@@ -50,7 +50,8 @@
   const results = $derived(bench ? bench.results.filter((result) => ofEngine(result.engine)) : []);
   const others = $derived((bench?.results.length ?? 0) - results.length);
   const regressions = $derived(bench ? bench.regressions.filter((regression) => results.some((result) => result.model === regression.model)) : []);
-  const ranking = $derived(perEngine ? perEngine.ranking.filter((entry) => entry.engine === engine) : []);
+  // the measures per engine are a ranking of the engines: every engine is shown (it has a column), the one measured with the selector below included
+  const ranking = $derived(perEngine ? perEngine.ranking : []);
 
   const number = (value: number | null | undefined, digits = 1): string => (value === null || value === undefined ? "—" : new Intl.NumberFormat(lang, { maximumFractionDigits: digits }).format(value));
 
@@ -95,7 +96,8 @@
 </script>
 
 <div class="measures">
-  <SpeedTest />
+  <!-- the quick speed test measures through Ollama only (POST /speed-test answers 409 otherwise); the measures below cover every engine -->
+  {#if engine === "ollama"}<SpeedTest />{/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
   <section class="bench" aria-labelledby="bench-title">

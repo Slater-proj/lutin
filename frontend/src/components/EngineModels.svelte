@@ -5,7 +5,7 @@
   // button, which waits for a second click that says its size, or says why it cannot be downloaded. The routes are `/engines/{id}/models*`. What
   // only Ollama and llama.cpp have (the guide, the proposals, the form by name) is around this component on the Models screen; the catalogue of
   // Lutin, grouped by family, is given as `children` and shown in the search until words are searched.
-  import { untrack, type Snippet } from "svelte";
+  import { onDestroy, untrack, type Snippet } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { readName } from "../lib/model_card";
   import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, libraryQuery, recommendedPath, removePath, searchPath, sizesShown, variantsPath, type Entry } from "../lib/library";
@@ -50,6 +50,8 @@
   let recommendedProblem = $state("");
   let detecting = $state(false); // the machine is being measured: the recommendations come a few seconds later
   let detectTries = 0;
+  let alive = true; // a retry planned when the screen leaves must not read again
+  onDestroy(() => (alive = false));
   let found = $state<Entry[] | null>(null); // null until a search is asked
   let more = $state(false);
   let page = $state(1);
@@ -114,7 +116,7 @@
       if (detecting) {
         detectTries += 1;
         setTimeout(() => {
-          if (part === "recommended") void loadRecommended();
+          if (alive && part === "recommended") void loadRecommended();
         }, 3000);
       }
     } catch (cause) {

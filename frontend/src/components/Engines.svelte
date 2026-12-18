@@ -108,7 +108,7 @@
       {@const share = percent(task.done, task.total)}
       <progress max="100" value={share ?? undefined} aria-label={engine.name}></progress>
       <p class="muted" role="status">{task.text}{share !== null ? " · " + share + " %" : ""}{task.total ? " · " + formatBytes(task.done, lang) + " / " + formatBytes(task.total, lang) : ""}</p>
-      <div class="actions"><button type="button" class="button" disabled={busy} onclick={() => cancel(engine)}>{t("engines.cancel_task")}</button></div>
+      <div class="actions"><button type="button" class="button" disabled={busy || !canConfigure} onclick={() => cancel(engine)}>{t("engines.cancel_task")}</button></div>
     {:else}
       {#if task && task.state === "failed"}<p class="error" role="status">{task.error}</p>{/if}
       {#if asking && asking.id === engine.id}
@@ -116,7 +116,7 @@
           <p><strong>{t(("engines.action." + asking.action) as MessageKey)}</strong></p>
           <p>{engine.actions[asking.action].reason}</p>
           <div class="actions">
-            <button type="button" class="button primary" disabled={busy} onclick={() => send(engine, asking!.action)}>{t("engines.confirm_yes")}</button>
+            <button type="button" class="button primary" disabled={busy || !canConfigure} onclick={() => send(engine, asking!.action)}>{t("engines.confirm_yes")}</button>
             <button type="button" class="button" onclick={() => (asking = null)}>{t("chat.cancel")}</button>
           </div>
         </div>
@@ -124,7 +124,7 @@
         <div class="actions">
           {#if !engine.current && engine.runs_here.possible}<button type="button" class="button primary" disabled={busy} onclick={() => use(engine)}>{t("engines.use")}</button>{/if}
           {#each ACTIONS.filter((action) => engine.actions[action].possible) as action (action)}
-            <button type="button" class="button" disabled={busy} onclick={() => click(engine, action)}>{t(("engines.action." + action) as MessageKey)}</button>
+            <button type="button" class="button" disabled={busy || !canConfigure} onclick={() => click(engine, action)}>{t(("engines.action." + action) as MessageKey)}</button>
           {/each}
         </div>
       {/if}
@@ -135,6 +135,7 @@
 <section class="engines" aria-labelledby="engines-title">
   <h2 id="engines-title">{t("engines.title")}</h2>
   <p class="muted">{t("engines.intro")}</p>
+  {#if !canConfigure}<p class="muted">{t("engines.not_here")}</p>{/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
   {#if !engines}

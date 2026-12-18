@@ -24,7 +24,7 @@ from .. import app_context as _context
 
 
 # --------------------------------------------------------------------------------------------------------------- models
-DOWNLOAD_STATES = {"en cours": "downloading", "termine": "done", "erreur": "failed"}
+DOWNLOAD_STATES = {"en cours": "downloading", "termine": "done", "erreur": "failed", "arrete": "stopped"}
 
 
 def _download(name, stored):
@@ -128,6 +128,17 @@ def install_model(request):
     if set(request.body) - {"name"} or not isinstance(name, str):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("name"))
     return 202, _download(name, _m.install_model(name))
+
+
+@route("DELETE", "/models/downloads/{name}", CONFIGURATOR)
+def stop_or_forget_download(request):
+    """A download of `GET /models` (`downloads`): asked to stop when it runs (202; its state becomes `stopped` once the
+    download let go), taken out of the list when it ended (200). Answers the downloads; 404 for a name with none."""
+    try:
+        running = _m.stop_or_forget_download(request.params["name"]) is not None
+    except KeyError:
+        raise ApiError(404, "not_found", _t("Aucun téléchargement de ce modèle.")) from None
+    return (202 if running else 200), {"downloads": [_download(n, stored) for n, stored in sorted(_m.PULLS.items())]}
 
 
 @route("DELETE", "/models/{name}", CONFIGURATOR)

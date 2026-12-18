@@ -17,7 +17,8 @@
   import { pageOf } from "../lib/address";
   import { MODELS_GROUPS, flatten, type ModelsTab } from "../lib/menu_groups";
   import { language, t, type MessageKey } from "../lib/messages";
-  import type { Models, Status } from "../lib/types";
+  import type { ActivityItem } from "../lib/activity";
+  import type { Download, Models, Status } from "../lib/types";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
   // Ollama and llama.cpp share the catalogue of Lutin (Ollama tags, which llama.cpp downloads without Ollama) and its proposals of the daily check.
@@ -44,7 +45,11 @@
   const canConfigure = $derived(may());
   // the installed part is read again when the list of the engine changes (a download ended, a model was deleted elsewhere)
   const installedKey = $derived(models ? models.current + "|" + models.models.map((model) => model.name).join(",") : "");
-  const downloading = $derived(models?.downloads.some((download) => download.state === "downloading") ?? false);
+  // the downloads of the other engines are tasks of the engine (`GET /activity`, the bar at the top): shown here too, and followed like those of
+  // Ollama so that the installed list is read again when one ends
+  let engineDownloads = $state<ActivityItem[]>([]);
+  const downloading = $derived((models?.downloads.some((download) => download.state === "downloading") ?? false) || engineDownloads.some((item) => item.state === "running"));
+  let stopping = $state("");
   const changed = (): void => {
     void guarded(load);
     onchanged();
@@ -65,13 +70,37 @@
   }
 
   async function load(): Promise<void> {
-    models = await api<Models>("GET", "/models");
+    const [answer, activity] = await Promise.all([api<Models>("GET", "/models"), api<{ items: ActivityItem[] }>("GET", "/activity").catch(() => null)]);
+    models = answer;
+    if (activity) engineDownloads = activity.items.filter((item) => item.kind === "engine" && item.action === "download");
     // nothing installed and no part named: the recommended ones are the first useful part (the list of a wide screen marks it too)
     if (chosen === null && models.models.length === 0 && !matchMedia("(max-width: 720px)").matches) {
       history.replaceState(null, "", "#/models/recommended");
       chosen = "recommended";
     }
   }
+
+  // a download of Ollama running is stopped, one that ended leaves the list; a download of another engine is its task, stopped the same way as on its card
+  const stopOrForget = (download: Download): Promise<void> =>
+    guarded(async () => {
+      stopping = download.name;
+      try {
+        await api("DELETE", "/models/downloads/" + encodeURIComponent(download.name));
+        await load();
+      } finally {
+        stopping = "";
+      }
+    });
+  const stopEngine = (item: ActivityItem): Promise<void> =>
+    guarded(async () => {
+      stopping = item.id;
+      try {
+        await api("DELETE", "/engines/" + encodeURIComponent(item.id.replace(/^engine:/, "")) + "/task");
+        await load();
+      } finally {
+        stopping = "";
+      }
+    });
 
   onMount(() => {
     void guarded(load);
@@ -105,7 +134,7 @@
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if models && !models.running}<p class="hint">{t("models.engine_hint")} <a href="#/models/engines">{t("models.tab_engines")}</a></p>{/if}
 
-  {#if models && models.downloads.length}
+  {#if models && (models.downloads.length || engineDownloads.length)}
     <h2>{t("models.downloads")}</h2>
     <ul class="cards downloads">
       {#each models.downloads as download (download.name)}
@@ -123,6 +152,33 @@
           {:else if download.state === "failed"}
             <p class="error">{download.text}</p>
             {#if download.restart_engine_advised}<p class="muted">{t("models.restart_advised")}</p>{/if}
+          {:else if download.state === "stopped"}
+            <p class="muted">{download.text}</p>
+          {/if}
+          {#if canConfigure}
+            <div class="actions">
+              <button type="button" class="button quiet" disabled={stopping === download.name} onclick={() => stopOrForget(download)}>{download.state === "downloading" ? t("models.download_stop") : t("models.download_forget")}</button>
+            </div>
+          {/if}
+        </li>
+      {/each}
+      {#each engineDownloads as item (item.id)}
+        {@const share = percent(item.done, item.total)}
+        <li class="card" data-state={item.state}>
+          <div class="line">
+            <strong>{item.name}</strong>
+            <span class="tag" class:bad={item.state === "failed"}>{t(item.state === "running" ? "models.state_downloading" : item.state === "failed" ? "models.state_failed" : "models.state_done")}</span>
+          </div>
+          {#if item.state === "running"}
+            <div class="ring-line">
+              <DownloadRing done={item.done} total={item.total} label={item.name} />
+              <p class="muted">{item.text}{share !== null ? " · " + share + " %" : ""}{item.total ? " · " + formatBytes(item.done, lang) + " / " + formatBytes(item.total, lang) : ""}</p>
+            </div>
+            {#if canConfigure}
+              <div class="actions"><button type="button" class="button quiet" disabled={stopping === item.id} onclick={() => stopEngine(item)}>{t("models.download_stop")}</button></div>
+            {/if}
+          {:else if item.text}
+            <p class={item.state === "failed" ? "error" : "muted"}>{item.text}</p>
           {/if}
         </li>
       {/each}
@@ -152,6 +208,11 @@
 </section>
 
 <style>
+  .downloads .actions {
+    display: flex;
+    gap: var(--space-2);
+  }
+
   .ring-line {
     display: flex;
     align-items: center;

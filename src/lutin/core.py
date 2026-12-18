@@ -711,6 +711,7 @@ from .agent import (  # noqa: F401, E402  (moved to agent.py: core re-exports it
     current_engine,
     extract_text_calls,
     install_model,
+    stop_or_forget_download,
     context_gauge,
     read_model_registry,
     fallback_model,

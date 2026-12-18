@@ -86,6 +86,7 @@ from .models import (  # noqa: F401
     forget_model,
     restore_models,
     install_model,
+    stop_or_forget_download,
     delete_model,
 )
 from .tool_calls import (  # noqa: F401

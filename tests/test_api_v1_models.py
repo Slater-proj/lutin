@@ -4,6 +4,7 @@ What is fixed here: the fields of the list and of a download, the translated sta
 
 import time
 import unittest
+import urllib.request
 from unittest import mock
 
 import test_api_v1_turns as U  # its callers and, through it, the fake engine of tests/test_engine.py (imported as modules: their tests do not run here)
@@ -67,6 +68,45 @@ class Models(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertEqual((download["state"], bool(download["text"])), ("failed", True))
+
+    def test_a_running_download_stops_and_an_ended_one_leaves_the_list(self):
+        name = "gemma4:12b"
+
+        class Pull:  # the stream of Ollama's /api/pull: the person stops the download after the first line
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def __iter__(self):
+                yield b'{"status": "pulling", "completed": 10, "total": 100}\n'
+                A.stop_or_forget_download(name)
+                yield b'{"status": "pulling", "completed": 20, "total": 100}\n'
+                yield b'{"status": "success"}\n'
+
+        real = urllib.request.urlopen
+
+        def urlopen(request, *args, **kwargs):  # only the pull is replaced: the list of the models is still read
+            url = request.full_url if isinstance(request, urllib.request.Request) else str(request)
+            return Pull() if url.endswith("/api/pull") else real(request, *args, **kwargs)
+
+        with mock.patch("urllib.request.urlopen", urlopen):
+            A.install_model(name)
+            for _ in range(60):
+                if A.PULLS[name]["statut"] != "en cours":
+                    break
+                time.sleep(0.05)
+        download = api("GET", "/api/v1/models")[1]["downloads"][0]
+        self.assertEqual(
+            (download["state"], download["done_bytes"]), ("stopped", 10), "the line after the stop is not read"
+        )
+        self.assertEqual(api("DELETE", "/api/v1/models/downloads/gemma4%3A12b"), (200, {"downloads": []}), "it leaves")
+        self.assertEqual(api("DELETE", "/api/v1/models/downloads/gemma4%3A12b")[1]["error"]["code"], "not_found")
+        A.PULLS[name] = {"statut": "en cours", "fait": 0, "total": 0, "texte": ""}  # one that runs: asked to stop
+        status, answer = api("DELETE", "/api/v1/models/downloads/gemma4%3A12b")
+        self.assertEqual((status, answer["downloads"][0]["state"]), (202, "downloading"))
+        self.assertTrue(A.PULLS[name]["arret"])
 
     def test_refusals_carry_a_code(self):
         fields = (400, {"error": {"code": "invalid_request", "message": "Champs acceptés : name."}})

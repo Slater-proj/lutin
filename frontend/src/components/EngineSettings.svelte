@@ -8,7 +8,7 @@
   import { t } from "../lib/messages";
   import MoeTuning from "./MoeTuning.svelte";
 
-  type Folder = { current: string; proposed: string | null; default: string; custom: boolean; changeable: boolean; models: { current: string; changeable: boolean } | null } | null;
+  type Folder = { current: string; proposed: string | null; default: string; custom: boolean; changeable: boolean; models: { current: string; changeable: boolean; custom?: boolean } | null } | null;
   type View = {
     engine: string;
     address_changeable: boolean;
@@ -44,7 +44,8 @@
       key: "",
       variant: answer.variant,
       install_folder: answer.folder?.custom ? answer.folder.current : "",
-      models_folder: "",
+      // the box starts with the folder kept, like the install folder: « Save » on an untouched box must not put the default back
+      models_folder: answer.folder?.models?.custom ? answer.folder.models.current : "",
       ...(answer.advanced ? { router: answer.advanced.router, models_kept: answer.advanced.models_kept, cpu_moe_layers: answer.advanced.cpu_moe_layers, pinned_version: answer.advanced.pinned_version, ngram_speculation: answer.advanced.ngram_speculation } : {}),
       ...(answer.colibri ? { colibri_model: answer.colibri.model, colibri_port: answer.colibri.port } : {}),
       ...(answer.lmstudio ? { lmstudio_port: answer.lmstudio.port } : {}),

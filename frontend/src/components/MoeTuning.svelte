@@ -36,7 +36,12 @@
   }
 
   async function halt(): Promise<void> {
-    tuning = await api<Tuning>("POST", path, { stop: true }).catch(() => tuning);
+    problem = "";
+    try {
+      tuning = await api<Tuning>("POST", path, { stop: true });
+    } catch (cause) {
+      problem = cause instanceof ApiError && cause.message ? cause.message : t("error.generic", String(cause)); // the search goes on: say why it was not stopped
+    }
   }
 
   onMount(async () => {

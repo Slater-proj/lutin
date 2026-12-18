@@ -141,6 +141,22 @@ def restore_models():
     return {"ok": True}
 
 
+class _Stopped(Exception):
+    """A download the person stopped (`stop_or_forget_download`)."""
+
+
+def stop_or_forget_download(model):
+    """A download running is asked to stop (its thread ends it at the next line of progress: the entry then says
+    « arrêté »); one that ended (done, failed, stopped) leaves the list. Returns the entry, or None when it left.
+    Raises KeyError for a model with no download."""
+    entry = PULLS[model]
+    if entry.get("statut") == "en cours":
+        entry.update({"arret": True, "texte": _t("arrêt demandé…")})
+        return entry
+    PULLS.pop(model, None)
+    return None
+
+
 def install_model(model):
     """Start downloading a model in the background and return its progress entry (PULLS[model])."""
     offline.require_online("télécharger un modèle")
@@ -176,6 +192,8 @@ def install_model(model):
             if agent.current_engine().id != engines.OLLAMA:
 
                 def progress(text="", done=0, total=0):
+                    if PULLS[model].get("arret"):
+                        raise _Stopped()
                     PULLS[model].update({"texte": _t("téléchargement"), "fait": done, "total": total})
 
                 agent.current_engine().download_from_ollama(model, progress)
@@ -194,6 +212,8 @@ def install_model(model):
                         continue
                     if event.get("error"):
                         raise RuntimeError(event["error"])
+                    if PULLS[model].get("arret"):
+                        raise _Stopped()  # leaving the stream closes it: Ollama stops the pull and keeps what it has
                     PULLS[model].update(
                         {
                             "texte": event.get("status", ""),
@@ -202,6 +222,8 @@ def install_model(model):
                         }
                     )
             PULLS[model]["statut"] = "termine"
+        except _Stopped:
+            PULLS[model].update({"statut": "arrete", "texte": _t("Téléchargement arrêté.")})
         except Exception as error:  # noqa: BLE001
             text = str(error)[:300]
             if "id_ed25519" in text:

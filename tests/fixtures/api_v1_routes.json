@@ -1195,6 +1195,11 @@
   "right": "session"
  },
  {
+  "method": "DELETE",
+  "path": "/api/v1/models/downloads/{name}",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/models/folder",
   "right": "session"

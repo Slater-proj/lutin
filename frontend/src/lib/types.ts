@@ -104,7 +104,7 @@ export interface ConversationOptions {
 
 export interface Download {
   name: string;
-  state: "downloading" | "done" | "failed";
+  state: "downloading" | "done" | "failed" | "stopped";
   done_bytes: number;
   total_bytes: number;
   text: string;

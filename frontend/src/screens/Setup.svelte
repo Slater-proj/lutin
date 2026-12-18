@@ -5,7 +5,10 @@
   import Devices from "../components/Devices.svelte";
   import DownloadRing from "../components/DownloadRing.svelte";
   import LanguageChoice from "../components/LanguageChoice.svelte";
+  import EngineModels from "../components/EngineModels.svelte";
   import ModelGuide from "../components/ModelGuide.svelte";
+  import type { ActivityItem } from "../lib/activity";
+  import { may } from "../lib/rights.svelte";
   import SpeedTest from "../components/SpeedTest.svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
@@ -54,7 +57,11 @@
   const offer = $derived(engineStep(engine));
   const task = $derived(engine?.task ?? null);
   const downloads = $derived(models?.downloads ?? []);
-  const downloading = $derived(downloads.some((download) => download.state === "downloading"));
+  // The guide by use downloads through POST /models: Ollama, and llama.cpp which takes the same models without Ollama. Another engine lists its
+  // own models (the part « Recommended » of the Models screen), and its downloads are tasks of the engine (`GET /activity`).
+  const guided = $derived(!engine || engine.id === "ollama" || engine.id === "llamacpp");
+  let engineDownloads = $state<ActivityItem[]>([]);
+  const downloading = $derived(downloads.some((download) => download.state === "downloading") || engineDownloads.some((item) => item.state === "running"));
   const hasModel = $derived((models?.models.length ?? 0) > 0);
 
   function explain(cause: unknown): string {
@@ -76,7 +83,9 @@
   }
 
   async function loadModels(): Promise<void> {
-    models = await api<Models>("GET", "/models");
+    const [answer, activity] = await Promise.all([api<Models>("GET", "/models"), api<{ items: ActivityItem[] }>("GET", "/activity").catch(() => null)]);
+    models = answer;
+    if (activity) engineDownloads = activity.items.filter((item) => item.kind === "engine" && item.action === "download");
   }
 
   // The model of the first launch becomes the one in use, as soon as its download starts (the old default named a model that may never be installed).
@@ -250,11 +259,19 @@
     {:else if step === "model"}
       <section>
         <h1>{t("setup.model_title")}</h1>
-        <p class="lead">{t("setup.model_body")}</p>
-        <ModelGuide onstarted={(model) => void guarded(() => choose(model))} onuse={(model) => void guarded(async () => {
-          await choose(model);
-          go("done");
-        })} />
+        {#if guided}
+          <p class="lead">{t("setup.model_body")}</p>
+          <ModelGuide onstarted={(model) => void guarded(() => choose(model))} onuse={(model) => void guarded(async () => {
+            await choose(model);
+            go("done");
+          })} />
+        {:else if engine}
+          <p class="lead">{t("setup.model_engine", engine.name)}</p>
+          <EngineModels engine={engine.id} engineName={engine.name} part="recommended" canConfigure={may()} onchanged={() => void guarded(loadModels)} onstarted={() => void guarded(loadModels)} />
+          {#each engineDownloads.filter((item) => item.state !== "done") as item (item.id)}
+            <p class={item.state === "failed" ? "problem" : "muted"} role="status">{item.name} · {item.text}{item.state === "running" && percent(item.done, item.total) !== null ? " · " + percent(item.done, item.total) + " %" : ""}</p>
+          {/each}
+        {/if}
         {#if downloads.length}
           <ul class="downloads" aria-label={t("models.downloads")}>
             {#each downloads as download (download.name)}

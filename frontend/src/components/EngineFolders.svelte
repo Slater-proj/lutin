@@ -53,7 +53,14 @@
       engines = await api<EnginesFolder>("PATCH", "/engines/folder", { path: enginesPath.trim() });
       notice = t("web.saved");
     });
-  const analyse = (): Promise<void> => act(async () => void (analysis = await api<Analysis>("POST", "/models/folder/analysis", { path: modelsPath.trim() })));
+  // the analysis is of the path typed when it was asked: once the box changes it no longer applies (its buttons would act on the new path)
+  let analysedFor = $state("");
+  const analyse = (): Promise<void> =>
+    act(async () => {
+      const path = modelsPath.trim();
+      analysis = await api<Analysis>("POST", "/models/folder/analysis", { path });
+      analysedFor = path;
+    });
   const copy = (): Promise<void> => act(async () => ((models = await api<ModelsFolder>("POST", "/models/folder/copy", { path: modelsPath.trim() })), follow()));
   const choose = (): Promise<void> => act(async () => {
       models = await api<ModelsFolder>("PATCH", "/models/folder", { path: modelsPath.trim() });
@@ -102,7 +109,7 @@
         <label class="field">{t("folders.new_path")}<input type="text" placeholder="D:/IA/ollama" bind:value={modelsPath} /></label>
         <button type="button" class="button" disabled={busy || !modelsPath.trim()} onclick={analyse}>{t("folders.analyse")}</button>
       </div>
-      {#if analysis}
+      {#if analysis && analysedFor === modelsPath.trim()}
         <div class="card">
           <p>{analysis.network ? t("folders.network") : t("folders.local")}{analysis.free_bytes !== null ? " · " + t("folders.free", formatBytes(analysis.free_bytes, lang)) : ""}</p>
           {#each analysis.warnings as warning, index (index)}<p class="warn">{warning}</p>{/each}
