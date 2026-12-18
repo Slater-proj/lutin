@@ -3480,5 +3480,14 @@
 "(pas de consignes)": "(no instructions)",
 "Ce fichier de projet est trop gros ({} Mo au plus).": "This project file is too big ({} MB at most).",
 "Cette version de l'export de projet n'est pas connue ({}).": "This version of the project export is not known ({}).",
-"Ce fichier n'est pas un projet exporté par Lutin (il manque {}).": "This file is not a project exported by Lutin ({} is missing)."
+"Ce fichier n'est pas un projet exporté par Lutin (il manque {}).": "This file is not a project exported by Lutin ({} is missing).",
+"Nom de secret refusé : une lettre ou « _ » d'abord, puis lettres, chiffres ou « _ » (60 au plus), comme GITHUB_TOKEN.": "Secret name refused: a letter or “_” first, then letters, digits or “_” (60 at most), like GITHUB_TOKEN.",
+"La valeur d'un secret est un texte.": "A secret's value is a text.",
+"La valeur d'un secret tient sur une ligne.": "A secret's value fits on one line.",
+"\nSecrets utilisables par tes commandes, en variables d'environnement : {}. Tu n'en connais que le nom : cite la variable dans la commande (%NOM% sous cmd, $env:NOM sous PowerShell, $NOM sous sh), n'écris jamais sa valeur ; dans la sortie, elle est remplacée par [secret: NOM].\n": "\nSecrets your commands can use, as environment variables: {}. You only know their names: name the variable in the command (%NAME% in cmd, $env:NAME in PowerShell, $NAME in sh), never write its value; in the output it is replaced by [secret: NAME].\n",
+"Nom de secret réservé : {} est une variable que lisent le système ou Lutin. Choisis-en un autre.": "Reserved secret name: {} is a variable the system or Lutin reads. Choose another one.",
+"La valeur d'un secret fait de {} à {} caractères.": "A secret's value is {} to {} characters long.",
+"Déjà {} secrets : supprimes-en un d'abord.": "Already {} secrets: delete one first.",
+"Champ attendu : value.": "Expected field: value.",
+"Secret inconnu.": "Unknown secret."
 }

@@ -67,6 +67,18 @@ après avoir ajouté le dossier) puis **Vérifier le fichier** : Lutin liste ce 
 projet**. Les consignes et le préréglage du projet sont gardés, une note différente d'une note d'ici est laissée telle
 quelle, et les permissions n'entrent que si tu les coches.
 
+## Coffre à secrets
+
+**Réglages › Sécurité › Coffre à secrets** garde les clés et jetons dont les commandes de tes projets ont besoin
+(`GITHUB_TOKEN`, une clé de déploiement) : une valeur se saisit une fois et ne se montre plus jamais, seulement son nom,
+sa date et ses quatre derniers caractères. Sous Windows chaque valeur est chiffrée pour ton compte Windows ; ailleurs
+elle est dans un fichier que seul ton compte lit, et l'écran dit qu'elle n'est pas chiffrée. Dans **Projets › un projet
+› Réglages du projet**, tu coches les secrets que reçoivent ses commandes : une commande lancée par le modèle dans ce
+projet les lit en variables d'environnement, le modèle n'en connaît que le nom, et une valeur est remplacée par
+`[secret: NOM]` dans ce qu'il lit. Une commande peut tout de même envoyer une valeur ailleurs : garde l'accord des
+commandes pour un projet qui a des secrets. La sauvegarde et l'export de projet n'emportent jamais de valeur ; les noms
+qu'utilise un projet et qui manquent au coffre sont listés, à saisir à nouveau.
+
 ## Permissions par projet
 
 Sur un projet de code, les mêmes accords reviennent toute la journée. Dans **Projets › un projet › Permissions**, tu

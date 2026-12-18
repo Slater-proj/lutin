@@ -93,9 +93,11 @@ def running_count():
         return sum(1 for p in RUNNING.values() if p.poll() is None)
 
 
-def start(command, shell, cwd, conversation="", timeout=DEFAULT_TIMEOUT_S, limits=None):
+def start(command, shell, cwd, conversation="", timeout=DEFAULT_TIMEOUT_S, limits=None, secret_env=None):
     """Start a command already decided and approved: its state. `command` is an argument list (shell False) or the text
-    a shell runs (shell True). `limits`: a `process_limits.Limits` (the settings' when not given)."""
+    a shell runs (shell True). `limits`: a `process_limits.Limits` (the settings' when not given). `secret_env`: variables
+    of the store of secrets (ADR 0046); the state keeps their names, and the end of the output read here shows the name
+    in place of a value (the log file itself holds what the command wrote)."""
     from . import process_limits
 
     if limits is None:
@@ -111,7 +113,7 @@ def start(command, shell, cwd, conversation="", timeout=DEFAULT_TIMEOUT_S, limit
             command,
             shell=shell,
             cwd=cwd,
-            env=child_env.minimal(),
+            env=child_env.minimal(secret_env or None),
             stdout=log,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
@@ -132,6 +134,7 @@ def start(command, shell, cwd, conversation="", timeout=DEFAULT_TIMEOUT_S, limit
         "exit": None,
         "reason": None,
         "timeout": timeout,
+        "secret_names": sorted(secret_env or {}),
     }
     _write(state)
     with LOCK:
@@ -251,15 +254,25 @@ def status(ident):
 
 
 def tail(ident, chars=TAIL_CHARS):
-    """The end of the job's output."""
-    read(ident)
+    """The end of the job's output, a secret it was given shown by its name (ADR 0046)."""
+    state = read(ident)
     path = folder() / f"{ident}.log"
+    given = {}
+    if state.get("secret_names"):
+        from . import secret_vault
+
+        given = secret_vault.values(state["secret_names"])
+    # read a little more than shown, so a value cut at the start is still found whole
+    extra = max((len(value) for value in given.values()), default=0)
     try:
         with open(path, "rb") as handle:
-            handle.seek(max(0, path.stat().st_size - chars * 4))
-            return handle.read().decode("utf-8", "replace")[-chars:]
+            handle.seek(max(0, path.stat().st_size - (chars + extra) * 4))
+            text = handle.read().decode("utf-8", "replace")
     except OSError:
         return ""
+    if not given:
+        return text[-chars:]
+    return secret_vault.mask(text[-(chars + extra) :], given)[-chars:]
 
 
 def cancel(ident, conversation=""):

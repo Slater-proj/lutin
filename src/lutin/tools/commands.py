@@ -7,7 +7,7 @@ import shutil
 
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import command_safety, docker_workspace, failures, project_permissions, safe_commands
+from .. import child_env, command_safety, docker_workspace, failures, project_permissions, safe_commands
 from ..command_safety import build_outside_project
 from ..i18n import t as _t
 from . import process
@@ -177,13 +177,17 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
             # what it did is not undone with the turn's files: undoing says so (ADR 0030)
             ctx["tour"].setdefault("commandes", []).append(commande[:300])
     stop = ctx.get("stop")
+    from .. import secret_vault
+
+    # the secrets of the conversation's project, as environment variables; their values never reach the model (ADR 0046)
+    secrets = secret_vault.for_turn(ctx)
 
     def launch(cmd, use_shell, cwd):
         """The one place this tool starts a process: a command in the Docker workspace, a followed job, or a command it
         waits for."""
         if workspace is not None:
             try:
-                inside = docker_workspace.exec_plan(workspace, cmd, use_shell)
+                inside = docker_workspace.exec_plan(workspace, cmd, use_shell, secret_env=secrets)
             except docker_workspace.DockerError as error:
                 raise _m.ToolError(str(error)) from None
             return process.start_process(
@@ -204,26 +208,36 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
                         cwd,
                         conversation=str((ctx.get("conv") or {}).get("id") or ""),
                         limits=limits,
+                        secret_env=secrets,
                     )
                 )
             except followed_jobs.JobError as error:
                 raise _m.ToolError(str(error), category=failures.classify(error)) from None
-        result = process.start_process(cmd, use_shell, cwd, stop, timeout=_m.COMMAND_TIMEOUT_S, limits=limits)
+        result = process.start_process(
+            cmd,
+            use_shell,
+            cwd,
+            stop,
+            timeout=_m.COMMAND_TIMEOUT_S,
+            limits=limits,
+            env=child_env.minimal(secrets) if secrets else None,
+        )
         if result[2] == "limit":
             ctx["limite_atteinte"] = limits.hit()
         return result
 
     try:
-        return _run_decided(commande, ctx, shell, plan, launch, contained=workspace is not None)
+        return _run_decided(commande, ctx, shell, plan, launch, contained=workspace is not None, secrets=secrets)
     except _Followed as followed:
         return _t(
             "Commande lancée en tâche suivie {} : elle tourne en arrière-plan, continue ton travail. Lis son état et la fin de sa sortie avec l'outil commande_suivie (action « etat »), arrête-la avec l'action « annuler »."
         ).format(followed.state["id"])
 
 
-def _run_decided(commande, ctx, shell, plan, launch, contained=False):
+def _run_decided(commande, ctx, shell, plan, launch, contained=False, secrets=None):
     """Run a command already decided and approved (or a safe read), through `launch`. `contained`: in a Docker workspace,
-    where the command is text for `sh` in the container's own folder (no PowerShell, no `pushd`)."""
+    where the command is text for `sh` in the container's own folder (no PowerShell, no `pushd`). `secrets`: the values
+    given to the command, replaced by their name in its output (ADR 0046)."""
     # a read without approval never uses a shell (nothing can be expanded or chained after the check)
     if plan is not None:
         if plan.kind == safe_commands.ECHO:
@@ -297,6 +311,10 @@ def _run_decided(commande, ctx, shell, plan, launch, contained=False):
         text = output.decode("utf-8")
     except UnicodeDecodeError:
         text = output.decode("cp850", "replace")
+    if secrets:
+        from .. import secret_vault
+
+        text = secret_vault.mask(text, secrets)
     # During a turn the loop bounds the output to a result's share of the window and keeps the whole text in the
     # archive (ADR 0019): cutting it here first would lose its middle before it is kept, so only an oversized output
     # is cut here.

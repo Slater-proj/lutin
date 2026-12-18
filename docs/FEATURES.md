@@ -65,6 +65,17 @@ a secret. Choose such a file on a project (here or on another machine, after add
 Lutin lists what would change, then **Import into this project**. The project's own instructions and preset are kept,
 a note that differs from one here is left as it is, and the permissions come in only if you tick them.
 
+## Store of secrets
+
+**Settings › Safety › Store of secrets** keeps the keys and tokens your projects' commands need (`GITHUB_TOKEN`, a
+deploy key): a value is typed in once and never shown again, only its name, its date and its last four characters. On
+Windows each value is encrypted for your Windows account; elsewhere it is in a file only your account reads, and the
+screen says it is not encrypted. In **Projects › a project › Project settings** you tick the secrets its commands get:
+a command the model runs in that project reads them as environment variables, the model knows their names only, and a
+value is replaced by `[secret: NAME]` in what it reads. A command can still send a value elsewhere: keep the approval of
+commands on for a project that has secrets. The backup and the project export never carry a value; the names a project
+uses that the store lacks are listed, to be typed again.
+
 ## Permissions per project
 
 On a code project the same approvals come back all day. In **Projects › a project › Permissions** you tick the commands

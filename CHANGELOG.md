@@ -11,7 +11,10 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
   snapshot before its first turn, put back from Missions after a confirmation; a folder too big to keep does not stop the
   mission, its card says so. **A project exports to one .zip and imports into another** (ADR 0029): its settings,
   secret names, permissions and memory, never its files, conversations or secret values; a dry run first, nothing of
-  the target overwritten, permissions only when ticked.
+  the target overwritten, permissions only when ticked. **A store of secrets** (ADR 0046): typed once in Settings ›
+  Safety, never shown again, encrypted for the Windows account (DPAPI) or in a file only its owner reads elsewhere; a
+  project ticks the secrets its commands get as environment variables, the model knows their names only and reads
+  `[secret: NAME]` in place of a value; never in a backup or an export.
 - **Fixed, user QA pass**: a review of every button and action of the interface.
   - *Nothing is lost*: a queued message no longer goes to another conversation; Stop stops the answer being written; an
     approved plan keeps the draft; saving the memory notes keeps the notes added elsewhere meanwhile (a changed note says

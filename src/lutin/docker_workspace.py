@@ -484,15 +484,20 @@ def _kill_exec(container, token):
     _docker(["exec", container, "sh", "-c", _kill_script(token)], KILL_TIMEOUT)
 
 
-def exec_plan(record, command, shell):
+def exec_plan(record, command, shell, secret_env=None):
     """How to run `command` (a text for `sh -c` when `shell`, else an argument list) in the workspace's container:
     Exec(argv, env, kill). `argv` is the `docker exec` program to start (through `process.start_process`), `kill`
-    stops what it started in the container. Makes the container if needed; a DockerError says what is wrong."""
+    stops what it started in the container. Makes the container if needed; a DockerError says what is wrong.
+    `secret_env` ({name: value}, ADR 0046) reach the command as variables: `--env NAME` without its value, which the docker
+    program reads from its own environment, so no value is on a command line."""
     container = ensure_container(record)
     token = secrets.token_hex(8)
     inner = ["sh", "-c", command] if shell else [str(part) for part in command]
-    argv = [docker_exe(), "exec", "--workdir", WORK, "--env", f"{TOKEN_VAR}={token}", container, *inner]
-    return Exec(argv, client_env(), lambda: _kill_exec(container, token))
+    named = [part for name in sorted(secret_env or {}) for part in ("--env", name)]
+    argv = [docker_exe(), "exec", "--workdir", WORK, "--env", f"{TOKEN_VAR}={token}", *named, container, *inner]
+    env = client_env()
+    env.update(secret_env or {})
+    return Exec(argv, env, lambda: _kill_exec(container, token))
 
 
 # ----------------------------------------------------------------------------------------------- end of a workspace

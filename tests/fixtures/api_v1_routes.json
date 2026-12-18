@@ -1436,6 +1436,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/projects/{id}/export",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/import",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/projects/{id}/map",
   "right": "session"
  },
@@ -1582,6 +1592,21 @@
  {
   "method": "POST",
   "path": "/api/v1/search-by-meaning/install",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/secrets",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/secrets/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/secrets/{name}",
   "right": "configurator"
  },
  {

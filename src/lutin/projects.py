@@ -270,9 +270,9 @@ def _agents_text(root, limit: int = AGENTS_MAX) -> str:
 
 
 def instructions_block(ident: str, root, num_ctx=None) -> str:
-    """What the model reads of the project: its instructions, then the AGENTS.md of the folder. Data in the stable
-    prefix (ADR 0013): they shape the work, they grant nothing (no tool, no approval, no rule changed: those are decided
-    by the code). '' when there is nothing."""
+    """What the model reads of the project: its instructions, the names of its secrets, then the AGENTS.md of the
+    folder. Data in the stable prefix (ADR 0013): they shape the work, they grant nothing (no tool, no approval, no rule
+    changed: those are decided by the code). '' when there is nothing."""
     found = get(ident)
     # On a small window each takes its share (AGENTS.md of a repository is often long); no window given: the whole text.
     own_limit = min(
@@ -282,7 +282,11 @@ def instructions_block(ident: str, root, num_ctx=None) -> str:
     agents = _agents_text(
         root, min(AGENTS_MAX, prompt_layout.share_budget(num_ctx, prompt_layout.INSTRUCTIONS_SHARE, 600, AGENTS_MAX))
     )
-    if not own and not agents:
+    from . import secret_vault
+
+    # the names of the secrets its commands get (ADR 0046): never a value
+    secret_names = secret_vault.prompt_line(ident) if found else ""
+    if not own and not agents and not secret_names:
         return ""
     text = _t(
         "\n\n# CONSIGNES DU PROJET{} (réglages du projet et AGENTS.md)\n"
@@ -290,6 +294,7 @@ def instructions_block(ident: str, root, num_ctx=None) -> str:
     ).format(" « {} »".format(found["name"]) if found else "")
     if own:
         text += "\n" + own + "\n"
+    text += secret_names
     if agents:
         text += "\n## AGENTS.md\n" + agents + "\n"
     return text

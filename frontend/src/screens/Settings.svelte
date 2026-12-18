@@ -32,6 +32,7 @@
   import LocalMetrics from "../components/LocalMetrics.svelte";
   import Replay from "../components/Replay.svelte";
   import SecurityCentre from "../components/SecurityCentre.svelte";
+  import SecretVault from "../components/SecretVault.svelte";
   import TrajectoryExports from "../components/TrajectoryExports.svelte";
   import AuxiliaryModels from "../components/AuxiliaryModels.svelte";
   import ApiCentre from "../components/ApiCentre.svelte";
@@ -217,6 +218,7 @@
     <div class="group"><ApiCentre /></div>
   {:else if name === "security_overview"}
     <div class="group"><SecurityCentre /></div>
+    <div class="group"><SecretVault /></div>
   {:else if name === "followed_jobs"}
     <div class="group"><FollowedJobs /></div>
   {:else if name === "workspaces"}

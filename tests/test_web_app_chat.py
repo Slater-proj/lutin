@@ -5625,10 +5625,14 @@ class Chat(unittest.TestCase):
             self.axe("on the project settings")
         p.evaluer(fill % (js("#psettings-instructions-principal"), js("Écris les dates en ISO.")))
         p.evaluer(fill % (js("#psettings-window-principal"), js("16384")))
-        # the secret names of a project are kept for team mode (ADR 0028 G-7), which does not use them yet: the screen shows no box for them,
-        # and saving its other settings keeps them as they are
+        # the secrets its commands get (ADR 0046) are boxes of the same form, read from the store when it opens (empty here); a change made
+        # elsewhere since the page read the project is kept: saving its other settings sends the secrets only when a box was changed
+        p.attendre("!!document.querySelector('.projects .card.current .psettings fieldset.secrets')")
+        self.assertIn(
+            "Aucun secret dans le coffre",
+            p.evaluer("document.querySelector('.projects .card.current .psettings fieldset.secrets').innerText"),
+        )
         projects.update("principal", secret_ids=["github", "huggingface"])
-        self.assertFalse(p.evaluer("!!document.querySelector('#psettings-secrets-principal')"))
         p.evaluer("document.querySelector('.projects .card.current .psettings button[type=submit]').click()")
         p.attendre(
             "document.querySelector('.projects .card.current .psettings [role=status]')?.innerText === 'Enregistré.'"
@@ -5638,6 +5642,60 @@ class Chat(unittest.TestCase):
             (kept["instructions"], kept["preset"], kept["secret_ids"]),
             ("Écris les dates en ISO.", {"num_ctx": 16384}, ["github", "huggingface"]),
         )
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_5u2a_a_secret_is_typed_once_then_given_to_a_project_and_never_shown_again(self):
+        """ADR 0046 (2026-12-18): a secret typed in Settings › Security is never shown again (its last four characters only), a project
+        ticks it in its settings, and a name a project lists that the store lacks is said, to be typed again."""
+        p = self.page
+        from lutin import projects, secret_vault
+
+        value = "pv-" + os.urandom(10).hex()  # drawn here: no key-like text in the repository
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-secret-vault-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(T.A.ROOT)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        projects.sync(T.A.read_config())  # the project of the main folder, as the Projects screen makes it
+        self.addCleanup(lambda: [secret_vault.delete(name) for name in secret_vault.names()])
+        self.addCleanup(lambda: projects.update("principal", secret_ids=[]))
+        fill = "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        p.evaluer("location.hash = '#/settings/safety'")
+        p.attendre("!!document.querySelector('.vault #vault-name')")
+        p.evaluer(fill % (js("#vault-name"), js("DEPLOY_TOKEN")))
+        p.evaluer(fill % (js("#vault-value"), js(value)))
+        p.evaluer("document.querySelector('.vault form button[type=submit]').click()")
+        p.attendre("document.querySelector('.vault [role=status]')?.innerText.includes('DEPLOY_TOKEN enregistré')")
+        self.assertEqual(secret_vault.values(["DEPLOY_TOKEN"]), {"DEPLOY_TOKEN": value})
+        shown = p.evaluer("document.querySelector('.vault').innerText")
+        self.assertNotIn(value, shown)
+        self.assertIn("finit par …" + value[-4:], shown)
+        self.assertEqual(
+            p.evaluer("document.querySelector('#vault-value').value"), "", "the value leaves the page once kept"
+        )
+        if AXE.is_file():
+            self.axe("on the store of secrets")
+
+        p.evaluer("location.hash = '#/projects'")
+        p.attendre("!!document.querySelector('.projects .card.current .psettings summary')")
+        p.evaluer("document.querySelector('.projects .card.current .psettings summary').click()")
+        box = ".projects .card.current .psettings fieldset.secrets input[value=DEPLOY_TOKEN]"
+        p.attendre("!!document.querySelector(%s)" % js(box))
+        p.evaluer("document.querySelector(%s).click()" % js(box))
+        p.evaluer("document.querySelector('.projects .card.current .psettings button[type=submit]').click()")
+        p.attendre(
+            "document.querySelector('.projects .card.current .psettings [role=status]')?.innerText === 'Enregistré.'"
+        )
+        self.assertEqual(projects.get("principal")["secret_ids"], ["DEPLOY_TOKEN"])
+
+        secret_vault.delete("DEPLOY_TOKEN")  # as after a restore on another machine: the store never travels
+        p.evaluer("location.hash = '#/settings/safety'")
+        p.attendre("document.querySelector('.vault .missing')?.innerText.includes('DEPLOY_TOKEN')")
+        self.assertIn("utilisé par", p.evaluer("document.querySelector('.vault .missing').innerText"))
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 

@@ -1279,6 +1279,14 @@
    "API",
    "memory",
    "security"
+  ],
+  "test_secret_vault": [
+   "integration",
+   "security"
+  ],
+  "test_api_v1_secret_vault": [
+   "API",
+   "security"
   ]
  },
  "scenarios": [

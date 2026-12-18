@@ -53,6 +53,8 @@ Builds on: ADR 0016 (paired machines), 0025 (tasks), 0026 (workspaces), 0027 (ev
     success. A worker needs « ended by budget » to be distinct from « done ».
   - G-6. `tasks.KINDS` has no team; dependencies (ADR 0025 point 4) have a column but no gating code.
   - G-7. Projects keep `secret_ids` (P-1) but nothing injects a secret into a child: there is no base yet for per-agent secret ids (C-27).
+    Since 2026-12-18 the store of secrets (ADR 0046) injects a project's secrets into the commands of its conversations; team mode does not
+    use it yet: a worker still gets none.
   - G-8. The evaluation suite is scripted: the model's answers are written in the task. It can prove that team mode is safe and correct; it
     cannot show that it is better. The opt-in real-model run (`LUTIN_EVAL_REAL=1`) is not built (`EVAL_BASELINE.md`, « Not yet »).
 
