@@ -11,6 +11,7 @@
   import ProjectMap from "../components/ProjectMap.svelte";
   import ProjectPermissions from "../components/ProjectPermissions.svelte";
   import ProjectSettings from "../components/ProjectSettings.svelte";
+  import ProjectTransfer from "../components/ProjectTransfer.svelte";
   import Takeover from "../components/Takeover.svelte";
   import ConversationImport from "../components/ConversationImport.svelte";
   import RightsNote from "../components/RightsNote.svelte";
@@ -155,6 +156,7 @@
             <ProjectMap id={project.id} name={project.name} {canConfigure} shown={mapShown(project)} />
             <ProjectDecisions id={project.id} name={project.name} />
             <ProjectPermissions id={project.id} name={project.name} {canConfigure} />
+            {#if project.instructions !== null}<ProjectTransfer id={project.id} name={project.name} {canConfigure} onchanged={(view) => (data = view)} />{/if}
           </li>
         {/each}
       </ul>

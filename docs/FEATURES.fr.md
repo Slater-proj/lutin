@@ -58,6 +58,15 @@ que tu l'acceptes (l'écran de conversation dit combien attendent) ; une décisi
 **Réglages › Général › Affichage** choisit le thème et les **animations** (comme le système, complètes, réduites ou aucune) ;
 le premier lancement montre un court accueil en trois écrans, et **Ctrl+K** mène partout.
 
+## Exporter et importer un projet
+
+**Projets › un projet › Exporter ou importer** télécharge un seul .zip avec les consignes du projet, son préréglage de
+modèle, les noms de ses secrets, ses permissions et sa mémoire (ses décisions comprises) : jamais les fichiers de son
+dossier, ses conversations ni la valeur d'un secret. Choisis un tel fichier sur un projet (ici ou sur une autre machine,
+après avoir ajouté le dossier) puis **Vérifier le fichier** : Lutin liste ce qui changerait, puis **Importer dans ce
+projet**. Les consignes et le préréglage du projet sont gardés, une note différente d'une note d'ici est laissée telle
+quelle, et les permissions n'entrent que si tu les coches.
+
 ## Permissions par projet
 
 Sur un projet de code, les mêmes accords reviennent toute la journée. Dans **Projets › un projet › Permissions**, tu

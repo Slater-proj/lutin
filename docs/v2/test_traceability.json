@@ -1269,6 +1269,16 @@
   ],
   "test_helpers_chosen_engine": [
    "unit"
+  ],
+  "test_project_transfer": [
+   "integration",
+   "memory",
+   "security"
+  ],
+  "test_api_v1_project_transfer": [
+   "API",
+   "memory",
+   "security"
   ]
  },
  "scenarios": [

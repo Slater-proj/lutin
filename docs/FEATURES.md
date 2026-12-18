@@ -57,6 +57,14 @@ says how many wait); one that replaces another takes its place only when you say
 **Settings › General › Display** chooses the theme and the **animations** (like the system, full, reduced or none); the first
 launch shows a short welcome in three screens, and **Ctrl+K** jumps anywhere.
 
+## Export and import of a project
+
+**Projects › a project › Export or import** downloads one .zip with the project's instructions, model preset, secret
+names, permissions and memory (its decisions among it): never the files of its folder, its conversations or the value of
+a secret. Choose such a file on a project (here or on another machine, after adding the folder) and **Check the file**:
+Lutin lists what would change, then **Import into this project**. The project's own instructions and preset are kept,
+a note that differs from one here is left as it is, and the permissions come in only if you tick them.
+
 ## Permissions per project
 
 On a code project the same approvals come back all day. In **Projects › a project › Permissions** you tick the commands

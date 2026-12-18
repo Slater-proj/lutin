@@ -3469,5 +3469,16 @@
 "LUTIN_CONFIG est posé par Lutin lui-même : « {} » est ignoré, la configuration lue est « {} ». Pour une autre configuration, choisis son dossier avec LUTIN_HOME.": "LUTIN_CONFIG is set by Lutin itself: « {} » is ignored, the configuration read is « {} ». For another configuration, choose its folder with LUTIN_HOME.",
 "le dossier n'a pas pu être lu": "the folder could not be read",
 "Pas d'instantané du dossier avant la mission ({}) : elle continue, et seules les sauvegardes de chaque tour permettent de revenir en arrière.": "No snapshot of the folder before the mission ({}): it goes on, and only the backups of each turn can take it back.",
-"Instantané du dossier pris avant le premier tour ({} fichiers) : Missions peut le restaurer.": "Snapshot of the folder taken before the first turn ({} files): Missions can put it back."
+"Instantané du dossier pris avant le premier tour ({} fichiers) : Missions peut le restaurer.": "Snapshot of the folder taken before the first turn ({} files): Missions can put it back.",
+"Ce fichier de projet est trop gros ou chiffré : il n'est pas lu.": "This project file is too big or encrypted: it is not read.",
+"Ce fichier n'est pas un projet exporté par Lutin.": "This file is not a project exported by Lutin.",
+"Ce fichier de projet a été modifié ou abîmé (son empreinte ne correspond pas) : il n'est pas importé.": "This project file was changed or damaged (its fingerprint does not match): it is not imported.",
+"La mémoire de ce fichier n'est pas celle d'un projet.": "The memory in this file is not a project's.",
+"Les noms de secrets de ce fichier sont refusés.": "The secret names in this file are refused.",
+"Ce fichier de projet est abîmé : il n'est pas importé.": "This project file is damaged: it is not imported.",
+"Ce fichier n'est pas un .zip.": "This file is not a .zip.",
+"(pas de consignes)": "(no instructions)",
+"Ce fichier de projet est trop gros ({} Mo au plus).": "This project file is too big ({} MB at most).",
+"Cette version de l'export de projet n'est pas connue ({}).": "This version of the project export is not known ({}).",
+"Ce fichier n'est pas un projet exporté par Lutin (il manque {}).": "This file is not a project exported by Lutin ({} is missing)."
 }

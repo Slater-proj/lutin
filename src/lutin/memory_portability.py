@@ -191,11 +191,32 @@ def _dump(state):
     return None if state is None else json.dumps(state, ensure_ascii=False)
 
 
-def import_bundle(bundle, dry_run: bool = True) -> dict:
+def _moved(bundle: dict, project: str) -> dict:
+    """The bundle of a project scope given to another project (the export of a project imported on another machine,
+    where its id differs, `project_transfer`): the scope's project in every memory and in the state each version keeps,
+    so a restore later stays in the project it came into. Called after the hash was checked on the bundle as made."""
+    moved = dict(bundle, project=project)
+    moved["memories"] = [dict(row, project=project) if isinstance(row, dict) else row for row in bundle["memories"]]
+    versions = []
+    for version in bundle["versions"]:
+        if isinstance(version, dict):
+            version = dict(version)
+            for side in ("before", "after"):
+                if isinstance(version.get(side), dict) and "project" in version[side]:
+                    version[side] = dict(version[side], project=project)
+        versions.append(version)
+    moved["versions"] = versions
+    return moved
+
+
+def import_bundle(bundle, dry_run: bool = True, project: str | None = None) -> dict:
     """Reconciles a bundle with this store and, unless `dry_run`, brings in what is new. Returns
     {dry_run, imported, would_import, identical, conflicts: [{memory, reason}], refused: [{memory, reason}], same_text}.
-    ValueError (nothing read) for a bundle that is not one, was altered, or has an unknown version."""
+    ValueError (nothing read) for a bundle that is not one, was altered, or has an unknown version. `project`: the
+    project a bundle of a project scope goes into, when it is not the one it was exported from."""
     _check_bundle(bundle)
+    if project is not None and bundle["scope"] == "project" and project != bundle["project"]:
+        bundle = _moved(bundle, project)
     history: dict[str, list[dict]] = {}
     for version in bundle["versions"]:
         if isinstance(version, dict) and isinstance(version.get("memory"), str):

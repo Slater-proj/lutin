@@ -10,7 +10,7 @@ from .. import projects as _projects
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import workspaces
 from ..i18n import t as _t
-from .routing import ApiError, CONFIGURATOR, SESSION, route
+from .routing import ApiError, Binary, CONFIGURATOR, SESSION, route
 
 
 # --------------------------------------------------------------------------------------------------------- projects
@@ -264,6 +264,53 @@ def change_project_path(request):
         )
     _m.change_work_path(request.params["id"], request.body["path"].strip())
     return _projects_view()
+
+
+# The export of a project and its import into a project of this machine (ADR 0029 point 5, `project_transfer`): one .zip
+# with its settings, its memory and its permissions, never its files, conversations or secret values. Both are for the
+# machine itself: the file holds the project's memory, and an import may grant permissions.
+def _settings_ready():
+    if not _projects._ready():
+        raise ApiError(
+            409,
+            "projects_not_migrated",
+            _t("Les réglages d'un projet arrivent avec la mise à jour des données : accepte-la dans Réglages."),
+        )
+
+
+@route("GET", "/projects/{id}/export", CONFIGURATOR)
+def project_export(request):
+    """The .zip of the project: lutin-project.json, memory.json, INSTRUCTIONS.md."""
+    from .. import project_transfer
+
+    _settings_ready()
+    try:
+        data = project_transfer.export_zip(request.params["id"])
+    except LookupError as missing:
+        raise ApiError(404, "not_found", str(missing)) from missing
+    name = project_transfer.file_name(_projects.get(request.params["id"]) or {})
+    return Binary(data, "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@route("POST", "/projects/{id}/import", CONFIGURATOR, raw=True, limit=20 * 1024 * 1024)
+def project_import(request):
+    """The bytes of a .zip made by « export » as the body. `?dry_run=0` writes (a dry run otherwise); `?permissions=1`
+    takes the permissions too. Answers what came in, or would: {dry_run, name, exported, instructions, preset,
+    secret_names, permissions, memory}."""
+    from .. import project_transfer
+
+    _settings_ready()
+    try:
+        return project_transfer.import_into(
+            request.params["id"],
+            request.raw,
+            dry_run=request.query.get("dry_run", "1") != "0",
+            permissions=request.query.get("permissions") == "1",
+        )
+    except LookupError as missing:
+        raise ApiError(404, "not_found", str(missing)) from missing
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from refused
 
 
 # The data of another assistant (an earlier Lutin, a folder of the same layout, or its .zip): what can be taken over,

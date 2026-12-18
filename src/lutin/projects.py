@@ -181,24 +181,31 @@ def _check_preset(preset) -> dict:
     return preset
 
 
+def check_instructions(instructions) -> str:
+    """The instructions of a project as given, or ValueError: too long, or holding what looks like a key."""
+    from . import secret_detector
+
+    if not isinstance(instructions, str) or len(instructions) > INSTRUCTIONS_MAX:
+        raise ValueError(_t("Consignes : {} caractères au plus.").format(INSTRUCTIONS_MAX))
+    if secret_detector.contains(instructions):
+        raise ValueError(
+            _t(
+                "Ces consignes contiennent ce qui ressemble à une clé : range-la dans les secrets et cite seulement son nom."
+            )
+        )
+    return instructions
+
+
 def update(ident: str, *, instructions=None, preset=None, secret_ids=None) -> dict:
     """Change the instructions, the model preset or the secret ids of a project. Raises LookupError for an unknown
     project, ValueError for a value refused (a secret in the instructions, an unknown preset key...)."""
-    from . import secret_detector, store
+    from . import store
 
     if get(ident) is None:
         raise LookupError(_t("Projet inconnu."))
     changes = {}
     if instructions is not None:
-        if not isinstance(instructions, str) or len(instructions) > INSTRUCTIONS_MAX:
-            raise ValueError(_t("Consignes : {} caractères au plus.").format(INSTRUCTIONS_MAX))
-        if secret_detector.contains(instructions):
-            raise ValueError(
-                _t(
-                    "Ces consignes contiennent ce qui ressemble à une clé : range-la dans les secrets et cite seulement son nom."
-                )
-            )
-        changes["instructions"] = instructions.strip()
+        changes["instructions"] = check_instructions(instructions).strip()
     if preset is not None:
         changes["preset"] = json.dumps(_check_preset(preset), ensure_ascii=False)
     if secret_ids is not None:

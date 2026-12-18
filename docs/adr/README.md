@@ -35,7 +35,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0026](0026-workspaces-local-ephemeral-docker-optional.md) | Workspaces: local by default, ephemeral when needed, Docker optional | Accepted (V2); snapshot before a mission in 2.2 |
 | [0027](0027-events-and-traces-in-one-local-format.md) | Events and traces: one local format, a sequence to catch up, nothing recorded by default | Accepted (V2) |
 | [0028](0028-team-mode.md) | Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge | Proposed (V2); implemented behind the switch `mode_equipe`, off by default, released since 2.1, experimental; the maintainer answered its open questions on 2026-12-18; the gate is not measured |
-| [0029](0029-projects-are-the-unit-of-work.md) | Projects are the unit of work | Proposed (V2) |
+| [0029](0029-projects-are-the-unit-of-work.md) | Projects are the unit of work | Accepted (V2); export and import of a project in 2.2 |
 | [0030](0030-a-turn-can-be-undone.md) | A turn can be undone | Accepted (V2) |
 | [0031](0031-engines-in-two-tiers.md) | Engines in two tiers: managed and connected | Withdrawn on 2026-11-24, kept for the record |
 | [0032](0032-a-visible-plan-approved-before-long-work.md) | A visible plan, approved before long work | Accepted (V2) |

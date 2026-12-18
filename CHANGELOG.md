@@ -9,7 +9,9 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
 - **New, ADR decisions (2026-12-18)**: the maintainer accepted ADRs 0023, 0024, 0026, 0029, 0034, 0035 and 0045; team mode
   (0028) stays experimental until its gate is measured. **An autonomous mission keeps its folder first** (ADR 0026): a
   snapshot before its first turn, put back from Missions after a confirmation; a folder too big to keep does not stop the
-  mission, its card says so.
+  mission, its card says so. **A project exports to one .zip and imports into another** (ADR 0029): its settings,
+  secret names, permissions and memory, never its files, conversations or secret values; a dry run first, nothing of
+  the target overwritten, permissions only when ticked.
 - **Fixed, user QA pass**: a review of every button and action of the interface.
   - *Nothing is lost*: a queued message no longer goes to another conversation; Stop stops the answer being written; an
     approved plan keeps the draft; saving the memory notes keeps the notes added elsewhere meanwhile (a changed note says

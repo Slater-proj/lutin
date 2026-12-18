@@ -1,6 +1,7 @@
 # ADR 0029 — Projects are the unit of work
 
-Status: **proposed**, decided by the maintainer on 2026-11-24 (V2 plan, D-5 and D-8, 2026-11-24).
+Status: **accepted** by the maintainer on 2026-12-18, with the export of a project built in 2.2 and a store of secrets
+(ADR 0046) to give the secret names a meaning. Decided on 2026-11-24 (V2 plan, D-5 and D-8).
 
 ## Context
 
@@ -26,6 +27,24 @@ person works on, and everything else hangs from it. Agents in repositories incre
 - One concept replaces four choices; scopes, presets and secret lists fall out of it.
 - The migration touches conversations (a project id): it is part of the next schema migration, with its backup (MIGRATION-001).
 - `AGENTS.md` written by a stranger is untrusted text: same rule as retrieved memory (SECURITY-009).
+
+## Implementation of point 5 (2.2, decided by the maintainer on 2026-12-18)
+
+The maintainer chose one .zip over a folder on the disk (a folder can only be written on this machine, a .zip comes from
+any device that may configure). `project_transfer.py`, `GET /api/v1/projects/{id}/export` and
+`POST /api/v1/projects/{id}/import` (both `configurator`), « Exporter ou importer » on each project:
+
+- The file holds `lutin-project.json` (name, instructions, preset, secret names, permissions; sealed with a SHA-256),
+  `memory.json` (the memory of the project scope with its history, its decisions among it, as `memory_portability`
+  exports it) and `INSTRUCTIONS.md`. Never a file of the folder, a conversation or a secret value. The « documents list »
+  of point 5 does not exist: a project has no list of documents of its own, its files are in its folder.
+- An import goes into a project that exists here, a dry run first. The instructions and the preset are taken only
+  when the project has none; the secret names are added; a memory that differs is a conflict, never overwritten; the
+  memory of another machine comes into this project's id with its whole history (`memory_portability._moved`, after
+  the seal was checked). The permissions are a grant: only with `?permissions=1`, unticked on the page, each command
+  checked again. A file altered, a command refused, a file too big or that inflates too much is refused before
+  anything is written.
+- Tests: `test_project_transfer` (5; 3 mutations caught), `test_api_v1_project_transfer` (2), browser test 5u3.
 
 ## Way back
 

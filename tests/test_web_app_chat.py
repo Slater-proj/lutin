@@ -5641,6 +5641,74 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_5u3_a_project_is_exported_then_its_file_checked_and_imported_from_the_page(self):
+        """ADR 0029 point 5 (2026-12-18): « Exporter ou importer » on a project downloads its .zip; a .zip chosen there is checked
+        first (what would change is listed, the permissions unticked), then imported; nothing of this project is overwritten."""
+        p = self.page
+        import base64
+
+        from lutin import project_permissions, project_transfer, projects
+
+        root = T.A.ROOT
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-project-transfer-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(root)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        projects.sync(T.A.read_config())  # the project of the main folder, as the Projects screen makes it
+        projects.update("principal", instructions="Écris les dates en ISO.")
+        self.addCleanup(lambda: projects.update("principal", instructions="", preset={}, secret_ids=[]))
+        project_permissions.grant("principal", ["pytest -q"], False)
+        self.addCleanup(project_permissions.revoke, "principal")
+        data = project_transfer.export_zip("principal")
+        project_permissions.revoke("principal")
+        card = ".projects .card.current .ptransfer"
+        p.evaluer("location.hash = '#/projects'")
+        p.attendre("!!document.querySelector(%s)" % js(card + " summary"))
+        p.evaluer("document.querySelector(%s).click()" % js(card + " summary"))
+        p.evaluer(
+            "window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push(this.download); };"
+        )
+        self.addCleanup(lambda: p.evaluer("delete HTMLAnchorElement.prototype.click"))
+        self.press(
+            "[...document.querySelectorAll(%s)].find(b => b.innerText.startsWith('Exporter ce projet'))"
+            % js(card + " .button")
+        )
+        p.attendre("window.__saved.length === 1")
+        self.assertRegex(p.evaluer("window.__saved[0]"), r"^lutin-project-[A-Za-z0-9_-]+-\d{8}\.zip$")
+        p.evaluer(
+            "(() => { const box = document.querySelector('#ptransfer-file-principal'); const bytes = Uint8Array.from(atob(%s), c => c.charCodeAt(0));"
+            " const files = new DataTransfer(); files.items.add(new File([bytes], 'project.zip', {type: 'application/zip'})); box.files = files.files;"
+            " box.dispatchEvent(new Event('change', {bubbles: true})); })()"
+            % js(base64.b64encode(data).decode("ascii"))
+        )
+        self.press(
+            "[...document.querySelectorAll(%s)].find(b => b.innerText === 'Vérifier le fichier')"
+            % js(card + " .button")
+        )
+        p.attendre("!!document.querySelector(%s)" % js(card + " .report"))
+        report = p.evaluer("document.querySelector(%s).innerText" % js(card + " .report"))
+        self.assertIn("Consignes : les mêmes qu'ici.", report)
+        self.assertIn("pytest -q", report)
+        self.assertFalse(
+            p.evaluer("document.querySelector(%s).checked" % js(card + " .report input[type=checkbox]")),
+            "a permission comes in only when ticked",
+        )
+        if AXE.is_file():
+            self.axe("on the export and import of a project")
+        self.press(
+            "[...document.querySelectorAll(%s)].find(b => b.innerText === 'Importer dans ce projet')"
+            % js(card + " .button")
+        )
+        p.attendre("document.querySelector(%s)?.innerText.startsWith('Importé')" % js(card + " [role=status]"))
+        self.assertEqual(project_permissions.get("principal")["commands"], [], "unticked: not granted")
+        self.assertEqual(projects.get("principal")["instructions"], "Écris les dates en ISO.")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
     def test_5p_an_addon_keeps_its_secret_and_is_not_started_before_it_is_set_up(self):
         p = self.page
         from lutin import addons, addons_comfyui
