@@ -231,7 +231,9 @@ Three routes serve the end of the guide. `GET`/`PATCH /api/v1/language` (`{"lang
 ## Models
 
 `GET /api/v1/models` gives what the model selector needs: `engine`, `running`, `current`, `models` (`[{"name", "size_bytes"}]`, the size may be null) and
-`downloads` (`[{"name", "state", "done_bytes", "total_bytes", "text", "restart_engine_advised"}]`, state `downloading`, `done` or `failed`).
+`downloads` (`[{"name", "state", "done_bytes", "total_bytes", "text", "restart_engine_advised"}]`, state `downloading`, `done`, `failed` or
+`stopped`). `DELETE /api/v1/models/downloads/{name}` (configurator) asks a download running to stop (`202`; it lets go of the stream at its next
+line and its state becomes `stopped`) and takes one that ended out of the list (`200`); both answer `{downloads}`, `404 not_found` without one.
 `POST /api/v1/models` with `{"name"}` starts a download and answers `202` with its state; `DELETE /api/v1/models/{name}` deletes a model and says which
 one is now `current`. A name that contains `/` is percent-encoded in the path. In strict offline mode a download is refused with `409 offline`.
 
@@ -416,7 +418,7 @@ title, extract, conversation}]}`, `400` for vague words. `GET /notes`: `{notes: 
 
 After the data update M-4 the notes are the memory centre (V2 P-3, ADR 0023), all routes `session`, `409 memory_not_migrated` before it:
 `GET /memories?scope=user|project|all&project=&status=active|deleted&q=` answers `{memories: [{id, scope, project, kind, text, status,
-importance, created_at, updated_at, version}]}` (`q` searches by words); `GET /memories/{id}` adds `history` (each version: `version`,
+importance, created_at, updated_at, version}]}` (`q` searches by words, among the forgotten ones with `status=deleted`); `GET /memories/{id}` adds `history` (each version: `version`,
 `author`, `source`, `reason`, `time`, `before`, `after`); `POST /memories {text, kind?, scope?, project?}` (201); `PATCH /memories/{id}
 {text?, kind?}`; `DELETE /memories/{id}` forgets (a version, kept); `POST /memories/{id}/restore {version}`; `POST /memories/{id}/purge
 {confirm: true}` deletes for real, history included (right `configurator`). A text holding a key is refused (`400`).
@@ -454,7 +456,8 @@ is a version (V2 A-2, ADR 0024): `GET /skills/{name}/versions` (session) answers
 locked}`, the newest first (`author` `file` is the text before the first change followed, then `user` or `model`; `source` a conversation,
 `page`, `undo` or `version N`; a deletion is a version with an empty text), `409 skill_versions_not_migrated` before M-6; `POST
 /skills/{name}/restore {version}` (configurator) writes that version's text again as a new version (a deleted skill comes back; the deletion
-itself `400`). `POST /skills/{name}/lock {locked}` (configurator) answers `{name, locked}`: a locked skill is refused to the model's tools, even
+itself `400`). `GET /deleted-skills` (session) lists the skills of `skills/` whose last version is their deletion: `{skills: [{name, deleted,
+version}]}`, `version` being the last one with a text (empty before M-6). `POST /skills/{name}/lock {locked}` (configurator) answers `{name, locked}`: a locked skill is refused to the model's tools, even
 with an approval; the page still changes it. Whatever the settings, the model's write and edit tools never write a skill (`skills/`,
 `.claude/skills/`) without asking.
 

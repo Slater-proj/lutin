@@ -1,7 +1,9 @@
 # Lutin 2.2 plan: a project map, then code and media tools
 
-Status: **proposal**, written on 2026-12-10 after desk research. Nothing here is built or measured yet. The maintainer chose the
-project map as the first piece of work after 2.1.0; code tools and media tools follow.
+Status: written on 2026-12-10 as a proposal after desk research. The project map (section 3) is **built on `lutin/v2.2`**, steps 1
+to 8 (§3.6); only the default of step 5 waits for the maintainer's measuring run on a real model. The code tools (section 4) and the
+media tools (section 5) remain proposals for the versions after 2.2. The maintainer chose the project map as the first piece of work
+after 2.1.0.
 
 The aim: a local model should not need the person to repeat context, nor read a whole project again, to know what was said,
 decided and written. It should *consult* a map of the project and search it as often as it needs, so that a 7B–30B model
@@ -178,12 +180,14 @@ Decided by the maintainer on 2026-12-16 (multiple-choice questions):
     accepted).
 2. Tree of summaries (job queue, idle-only, incremental), tool `carte`, the Map tab. **Done 2026-12-10** (ADR 0038,
    accepted 2026-12-11): the queue is the difference between the nodes and the conversations, not a table.
-3. `lire_source`, `sous_question`, the index line in the prompt (ADR 0039, accepted 2026-12-11).
-4. Decisions: `superseded_by`, candidates through proposals, tool `decisions`, the Decisions list.
+3. `lire_source`, `sous_question`, the index line in the prompt (ADR 0039, accepted 2026-12-11). **Done** (CHANGELOG 2.2.0).
+4. Decisions: `superseded_by`, candidates through proposals, tool `decisions`, the Decisions list. **Done** (ADR 0040,
+   accepted).
 5. The question set and the measuring run; the default decided. **Bench done 2026-12-16** (ADR 0041); the default waits
    for the maintainer's run of `tools/map_measure.py` on a real model.
 6. The interface: the living map, sources that open in the answer, the activity strip, the command palette, the
-   animation setting (§3.8).
+   animation setting (§3.8). **Done** (CHANGELOG 2.2.0: the constellation, the sources, the activity bar, Ctrl+K,
+   Settings › General › Display).
 7. Less strict where it is safe (§3.9): images in the `/v1` endpoint, a batch mode for scripts, permissions per project.
    Images **done 2026-12-16** (ADR 0042); batch mode **done 2026-12-16** (ADR 0043); permissions per project **done 2026-12-16** (ADR 0044). A Blender add-on, asked by the maintainer during 2.2, is written with ADR 0045 **proposed** (§5, « 3D and games »: the headless runner with confirmation).
 8. README and a page « using Lutin from a script » brought up to date with what the code already does. Decided by the

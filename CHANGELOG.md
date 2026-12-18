@@ -30,6 +30,16 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
     chat clears one conversation's panels, notices and errors when another opens, « / » commands report a refusal,
     `/speed` opens the measures and `/model` picks a model of this machine; Escape on a filled form asks first; a
     failed search, an unreachable source or a restore say so; refused switches go back; leaving a screen stops its polling.
+  - *Third round*: an Ollama download can be stopped, and one that ended removed from the list; the downloads of the
+    other engines show in Models and the installed list follows them; a device without the right sees engine actions
+    disabled; the quick speed test is offered only where it measures (Ollama), the engine ranking shows every engine; the
+    first launch with an engine that keeps its own models lists that engine's models; Ctrl+K finds each setting by name;
+    the memory search covers the forgotten notes; deleted skills are listed and can be brought back; a goal waiting for
+    an approval can be continued and a finished one deleted; an invalid side-task model name, a duplicate prompt name, a
+    refused ComfyUI folder or a stale folder analysis are said instead of passing silently; Settings stays usable when
+    its values cannot be read; the phone bar keeps one colour; `lutin` says when a hand-set `LUTIN_CONFIG` is ignored
+    (`LUTIN_HOME` chooses another configuration). `tests/visual_tour.py` photographs every screen, wide and narrow,
+    light and dark.
 
 - **Docs**: a page « using Lutin from a script » ([docs/SCRIPTING.md](docs/SCRIPTING.md), in English and French): the
   OpenAI endpoint with text and images, the API with the console token, the command line and the batch mode, every

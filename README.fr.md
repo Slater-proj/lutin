@@ -22,12 +22,11 @@ ligne de commande.
   <img src="assets/capture-app-chat.fr.png" alt="Le Chat de Lutin : une conversation où il a lu un fichier, corrigé une faute et propose d'annuler" width="94%">
 </p>
 
-> **La version 2.0 est en préparation** (préversions sur le canal `next` ; le canal stable reste en 1.x jusqu'à sa publication). Elle ajoute une
-> mémoire durable que tu peux lire et corriger, un travail qui survit à un plantage et qui s'annule, une exécution plus sûre et une vue de
-> diagnostic ; voir [Nouveautés de la 2.0](#nouveautés-de-la-20). Tes données ne sont migrées que si tu es d'accord, avec une sauvegarde, et
-> peuvent revenir en 1.x ([ROLLBACK](docs/ROLLBACK.fr.md)). Testé sous Windows et Linux en CI ; macOS et les cartes AMD et Intel ne sont pas
-> encore vérifiés : [ce qui est vérifié et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié) et
-> [la matrice de compatibilité](docs/v2/COMPATIBILITY.md).
+> **La version 2.1 est la version stable actuelle ; la 2.2 est en préparation** (versions candidates sur le canal `rc`). La 2.2 ajoute la
+> carte d'un projet, une palette de commandes et une interface plus calme et plus vivante ; voir [Nouveautés de la 2.2](#nouveautés-de-la-22).
+> Tes données ne sont migrées que si tu es d'accord, avec une sauvegarde, et peuvent revenir en arrière ([ROLLBACK](docs/ROLLBACK.fr.md)).
+> Testé sous Windows et Linux en CI ; macOS et les cartes AMD et Intel ne sont pas encore vérifiés :
+> [ce qui est vérifié et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié) et [la matrice de compatibilité](docs/v2/COMPATIBILITY.md).
 
 **Démarrage rapide**, en trois étapes :
 
@@ -53,6 +52,20 @@ ligne de commande.
 | **Ton contexte, gardé** | Reprends ton historique ChatGPT ou Claude, un projet Claude Code (`CLAUDE.md`, `.claude/`) ou les données d'un autre assistant, une catégorie à la fois, sans rien écraser ; garde tes prompts sous `/nom`. |
 | **Discret quand tu le veux** | Une conversation temporaire jamais enregistrée, et une conversation partagée en un seul fichier HTML autonome : aucun script, rien chargé de l'extérieur. |
 | **Facile à installer** | Une commande sous Windows, une sous Linux, ou une image Docker (Lutin seul ; la page installe le moteur). Aucune dépendance Python ; relancer l'installation ne casse rien de ce qui marche. |
+
+## Nouveautés de la 2.2
+
+La liste détaillée est dans le [CHANGELOG](CHANGELOG.md) (en anglais) ; le plan derrière elle dans [docs/v2/PLAN_2_2.md](docs/v2/PLAN_2_2.md).
+
+- **La carte d'un projet** (éteinte tant que tu ne l'allumes pas, Projets › Carte du projet) : quand la machine ne fait rien, Lutin résume
+  les sujets et les conversations d'un projet, dessinés en constellation ; le modèle la consulte, relit la source exacte avant d'affirmer
+  un fait et garde les décisions prises. Un modèle local n'a plus besoin qu'on lui répète tout le projet.
+- **Ctrl+K** mène à n'importe quel écran, réglage, conversation, projet ou modèle ; les sources d'une réponse s'ouvrent à côté d'elle ;
+  une barre en haut suit chaque téléchargement et chaque installation, quoi qui les ait lancés.
+- **Depuis un script** : des images dans le point d'accès compatible OpenAI, un mode par lots (`lutin batch`), des permissions par
+  projet, et [une page d'exemples que les tests exécutent](docs/SCRIPTING.fr.md).
+- **Une revue de chaque bouton** : rien de ce qui est tapé ne se perd, les actions destructrices demandent une fois de plus, un appareil
+  sans le droit voit pourquoi, et chaque écran a été regardé en large et en étroit, clair et sombre.
 
 ## Nouveautés de la 2.0
 

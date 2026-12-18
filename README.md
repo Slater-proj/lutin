@@ -21,11 +21,10 @@ folder you choose, **always with your approval**. In English and French, from th
   <img src="assets/capture-app-chat.png" alt="The Chat of Lutin: a conversation in which it read a file, fixed a typo and offers to undo" width="94%">
 </p>
 
-> **Version 2.0 is in preparation** (pre-releases on the `next` channel; the stable channel stays on 1.x until it is published). It adds a
-> durable memory you can read and correct, work that survives a crash and can be undone, safer execution and a diagnostics view; see
-> [What's new in 2.0](#whats-new-in-20). Your data is migrated only when you agree, with a backup, and can go back to 1.x
-> ([ROLLBACK](docs/ROLLBACK.md)). Tested on Windows and Linux in CI; macOS, AMD and Intel cards are not verified yet:
-> [what is verified and what is not](docs/DECISIONS.md#known-but-not-verified) and [the compatibility matrix](docs/v2/COMPATIBILITY.md).
+> **Version 2.1 is the current stable release; 2.2 is in preparation** (release candidates on the `rc` channel). 2.2 adds the map of a
+> project, a command palette and a calmer, livelier interface; see [What's new in 2.2](#whats-new-in-22). Your data is migrated only when you
+> agree, with a backup, and can go back ([ROLLBACK](docs/ROLLBACK.md)). Tested on Windows and Linux in CI; macOS, AMD and Intel cards are not
+> verified yet: [what is verified and what is not](docs/DECISIONS.md#known-but-not-verified) and [the compatibility matrix](docs/v2/COMPATIBILITY.md).
 
 **Quick start**, three steps:
 
@@ -51,6 +50,20 @@ folder you choose, **always with your approval**. In English and French, from th
 | **Your context, kept** | Bring your ChatGPT or Claude history in, take over a Claude Code project (`CLAUDE.md`, `.claude/`) or the data of another assistant, one category at a time, nothing overwritten; keep your prompts under `/name`. |
 | **Private when you want it** | A temporary chat that is never stored, and a conversation shared as one self-contained HTML file: no script, nothing fetched from outside. |
 | **Easy to install** | One command on Windows, one on Linux, or one Docker image (Lutin alone; the page installs the engine). No Python dependency; running the installer again changes nothing that works. |
+
+## What's new in 2.2
+
+The list with every detail is in the [CHANGELOG](CHANGELOG.md); the plan behind it in [docs/v2/PLAN_2_2.md](docs/v2/PLAN_2_2.md).
+
+- **The map of a project** (off until you turn it on, Projects › Project map): while the machine is idle, Lutin summarises a project's
+  topics and conversations, drawn as a constellation; the model consults it, reads the exact source again before it states a fact, and
+  keeps the decisions taken. A local model no longer needs the whole project repeated to it.
+- **Ctrl+K** reaches any screen, setting, conversation, project or model; the sources of an answer open beside it; one bar at the top
+  follows every download and installation, whatever started it.
+- **From a script**: images in the OpenAI-compatible endpoint, a batch mode (`lutin batch`), permissions per project, and
+  [a page with examples that the tests run](docs/SCRIPTING.md).
+- **A review of every button**: nothing typed is lost, destructive actions ask once more, a device without the right sees why, and
+  every screen was looked at wide and narrow, light and dark.
 
 ## What's new in 2.0
 
