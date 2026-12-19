@@ -76,6 +76,114 @@ own decision.
 | 8 | Unified search index (M-11) | **In 3.0, phase 2**: memory and project files first |
 | 9 | Map prototypes | **Sigma.js and cosmos.gl**, on the same data, in the mock-up step; Cytoscape.js left out |
 
+## 5b. New directions from the maintainer (2026-12-19, afternoon) — plan to be reworked
+
+The maintainer widened the 3.0 brief before any code. These directions **reopen** parts of this plan; the plan is not
+final until they are studied and the questions below answered. Where they conflict with an earlier decision, the
+direction below wins once confirmed.
+
+1. **Dependencies (revises D-2)**: allowed when they bring real value (the encrypted store is the example); the app must
+   be "of its time". Each dependency must be well maintained and not fragile (no one-person project), preferably backed
+   by a foundation or a recognised organisation. → a dependency policy: backing, active maintainers, a release in the
+   last 12 months, a licence allow-list, wheels for Windows on Python 3.10–3.14, pinned with hashes, an SBOM, bundled in
+   the Windows installer (which today ships an embedded Python and Lutin's wheel only).
+2. **Automatic local / cloud mix after a prompt**: heavy work (architecture, large reasoning, large code) proposed to a
+   strong cloud model (e.g. Claude Sonnet or Opus), small requests on this machine, according to the local model and
+   **its measured score on this machine**. A fluid inline proposal before any cloud send; a checkbox "always allow
+   provider X" (scope to decide); an exact log of what was sent; no private data unless the person accepts; the cloud
+   model gets a precise, packaged brief so it does not lose the topic. Extends ADRs 0048 and 0049.
+3. **Engines at their best — the heart of the application**: use the current innovations: models spread over VRAM, RAM
+   and SSD fluidly (MoE experts on the CPU, SSD streaming, tensor overrides, automatic fit), KV-cache techniques,
+   speculative decoding, quantisation choice, automatic optimum settings, several models on one machine, a per-machine
+   score of each model; validated, robust, simple for a beginner ("Lutin opens this world to newcomers"), with options
+   for experts. Audit whether Lutin does all it should for models, memory, permissions, tools, engines, model sizes,
+   proposals, analysis and tests.
+   - **Case to study and generalise**: a large model run on a modest PC with Hermes Agent,
+     <https://www.reddit.com/r/hermesagent/s/m8DFfzxgEh> (text given by the maintainer). What it shows:
+     - *Setup*: a 35B mixture-of-experts model with 3B active parameters (Qwen4-35B-A3B, an uncensored variant), quantised
+       UD-IQ4_XS, on a 12 GB RTX 40 card, a six-core CPU and 32 GB of DDR4, Windows 11; about 9.6 GiB of weights in VRAM
+       and 8.9 GiB in RAM; 256K context; 120–170 tokens/s on short prompts, about 95 at 250K; first read of 100K tokens
+       in 17.7 s, next turn in 0.8 s.
+     - *Engine*: Basalt-Ada (an RTX 40 fork of Basalt), after trying Colibri and Strata; it needs its own model format
+       (+34 GB on disk, format already changed once, a few tensors rounded); a speculative "drafter" (DFlash 2) for
+       writing speed.
+     - *What makes it work*: an MoE split (experts in RAM, the rest in VRAM); a 4-bit KV cache (`nvfp4`) to hold 256K on
+       12 GB; a **conversation cache** so the agent's small side requests to the same model do not throw away the long
+       context (each would otherwise force a full re-read); `release-vram-commit` because Windows ran out of commit
+       charge; a RAM reserve kept free for the rest of the PC; compaction at about half the context (130K of 256K),
+       because finding facts at 250K is not working well there; reasoning effort low by default (high was 55 % slower
+       with no gain on the task); a small starting prompt (5–6K tokens, 4 skills); a hand-off prompt written after the
+       second compaction; sub-agents capped at 50 steps.
+     - *Safety lesson*: the uncensored model obeyed orders hidden in e-mails, pages and files; a model judging commands
+       approved a force push and a disk-wide delete; manual approvals and a deny list were needed.
+     - **What Lutin must generalise** (to study and measure in the engine research): detect MoE models from the GGUF
+       header and place experts in RAM and the rest in VRAM automatically; choose the KV-cache type from the target
+       context and the free VRAM; keep one prefix / conversation cache so Lutin's own side calls (titles, summaries,
+       scribe, router) never evict the main conversation; watch the Windows commit charge and keep a RAM reserve;
+       enable a draft model when one exists and the measure shows a gain; set compaction from the measured useful
+       context, not the maximum; default reasoning effort from a measure; keep the system prompt small for local models;
+       mark uncensored / abliterated models in the catalogue with a warning and force manual approval for them (Lutin's
+       command decision is already code, never a model's judgement: keep it so). Prefer engines that load GGUF as is;
+       an engine with its own format is admitted only for a measured gain, keeps the original file, and is optional.
+       Lutin 2.2 already knows Colibri (`colibri.py`) and reaches Strata through the generic engine: start from there.
+   - **New Mistral models**: which are open, licences, sizes, engine support (llama.cpp, Ollama, vLLM); add them to the
+     catalogue, and to the cloud adapter (D-4 already has Mistral).
+4. **Visual first**: 3.0's central element is the interface, with animation and guaranteed fluidity; an easy live view of
+   a project or conversation (data map, generated files, control of the conversation and agents); more beautiful and
+   simpler than direct competitors; carte blanche to rethink the interface and to propose **several interface concepts**,
+   keeping every feature. Extends ADR 0052, D-18 and D-22.
+5. **Architecture open again**: any choice that limits the above may be challenged (server, PWA vs a desktop shell, page
+   framework, storage); new architectures or technologies may be proposed.
+
+### Research done
+
+Similar projects and experimental ideas (web, 2026-12-19; dates from secondary sources to verify):
+
+| # | Idea | Source | When |
+|---|---|---|---|
+| 1 | Provenance tiers (user > validated > agent inference > outside document) and bi-temporal facts (invalidated, never deleted) | memory surveys 2026, Graphiti / Zep | 3.0 memory |
+| 2 | Rewind and fork aligned between conversation and workspace; "last state where the checks passed" restorable in one click | Cline, Claude Code, OpenHands | 3.0 agents |
+| 3 | Deterministic local / cloud router that explains each decision | RouteLLM, PRISM | 3.0 routing |
+| 4 | Sleep-time consolidation that only writes proposals with evidence | Letta | 3.0 memory |
+| 5 | Inject only the relevant tools; staged skill index | AnythingLLM, Open WebUI, Hermes Agent | 3.0 agents |
+| 6 | AG-UI event vocabulary between server and interface (typed SSE events, state deltas, pauses for input) | AG-UI 1.0 | 3.0 interface |
+| 7 | Connector manifests and a permission diff on every update | MCPB manifest | 3.0 foundations |
+| 8 | Sub-agent invariants: inherit approvals, no nested spawning, caps, resume | Goose | 3.0 agents |
+| 9 | Grammar-constrained tool calls on llama.cpp (still validated on Lutin's side) | XGrammar-2, llguidance | 3.0 foundations |
+| 10 | Untrusted-data labels in approval rules ("CaMeL-lite") | CaMeL | 3.0 labels, 3.1 policy |
+| 11 | Verified skills, promoted only from missions that passed the project's checks | Hermes Agent, Voyager | 3.1 |
+| 12 | Personal benchmark from the project's documents + side-by-side votes, feeding the router | YourBench, Msty | 3.1 |
+| 13 | Hardened recipe format with permission diff; an inbox for tasks waiting for input | Goose recipes, MCP elicitation | 3.1 |
+| 14 | Remote missions and idle jobs on paired machines | LM Studio LM Link | 3.1 |
+| 15 | Signed run receipts (hash-chained events, Ed25519) | research 2026 | 3.2 |
+
+Later: OS-level Windows sandbox for agents, NPU engines (Foundry Local, Lemonade), splitting one model across machines
+(llama.cpp RPC has no authentication), personal LoRA through Unsloth (export a dataset, do not embed), screen memory
+(add-on only), A2A.
+
+### Research still to do (interrupted on 2026-12-19 by the usage limit)
+
+- Engines and tiered memory: llama.cpp offload flags and auto-fit, ik_llama.cpp, KTransformers, PowerInfer, SSD
+  streaming, vLLM / SGLang offload, Ollama's engine, LM Studio, ExLlamaV3, KV techniques, speculative decoding,
+  quantisation formats, auto-tuners, beginner UX of LM Studio / Jan / Msty / Lemonade / Foundry Local; maintainer health.
+- Lutin's own engine code against that state of the art (flags set, fit estimate, MoE awareness, benches feeding the
+  router).
+- Local / cloud mixing in products and research (Apple PCC, Minions, RouteLLM, FrugalGPT, PAPILLON), redaction
+  (Presidio, GLiNER), handoff briefs, prompt caching, outbound logs.
+- Interface: competitors' UI patterns, knowledge and agent-run visualisations, animation technology (View Transitions,
+  WebGPU, Motion, GSAP licence), Svelte design-system libraries and icon sets, three interface concepts.
+- Dependencies and architecture: Python and JavaScript candidates with backing and bus factor; http.server vs ASGI; PWA
+  vs Tauri 2 vs Electron; packaging.
+- The Hermes Agent case and the new Mistral models.
+
+### Questions to ask once the research is done
+
+Where to record the plan (only `docs/v3/`, or also the maintainer's private framing folder); the dependency policy
+thresholds; the scope of "always allow provider X" (per project, global, per data class); what counts as private data by
+default; whether several interface concepts are mocked up to choose from before code; PWA or a desktop shell; ASGI or
+the standard server; which engines are first-class in 3.0; the reference modest PC for the large-model case; whether the
+3.0 scope (phases 0 to 2) still holds with the visual and engine work added.
+
 ## 6. After 3.0
 
 | Version | Content | Exit |
