@@ -5,18 +5,18 @@
  },
  "exllamav3": {
   "depot": "turboderp-org/exllamav3",
-  "vue": "v1.7.1"
+  "vue": "v1.7.4"
  },
  "llamacpp": {
   "depot": "ggml-org/llama.cpp",
-  "vue": "b13077"
+  "vue": "b13358"
  },
  "ollama": {
   "depot": "ollama/ollama",
-  "vue": "v0.40.21"
+  "vue": "v0.40.22"
  },
  "strata": {
   "depot": "Niko1221/Strata",
-  "vue": "v0.2.29"
+  "vue": "v0.2.32"
  }
 }
