@@ -2,9 +2,11 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 2.2.0 (in progress on `lutin/v2.2`)
+## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 
-The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
+The project map (`docs/v2/PLAN_2_2.md` §3), step by step. No release candidate was published: 2.2.0 was tested in the CI
+(Linux and Windows, installers, Docker) and in the maintainer's QA passes on the branch. Not run before the release: the
+measure of the project map on a real model (the map stays off by default) and the Blender add-on against a real Blender.
 
 - **New, ADR decisions (2026-12-18)**: the maintainer accepted ADRs 0023, 0024, 0026, 0029, 0034, 0035 and 0045; team mode
   (0028) stays experimental until its gate is measured. **An autonomous mission keeps its folder first** (ADR 0026): a
