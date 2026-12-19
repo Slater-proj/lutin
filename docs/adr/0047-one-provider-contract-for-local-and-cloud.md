@@ -47,7 +47,7 @@ limits of its own; the mission asks that none be assumed interchangeable.
 Adapters are modules behind the contract; removing one removes its provider. The contract additions are optional
 fields with defaults, so 2.2 engines keep working unchanged.
 
-## Open questions
+## Answered questions
 
-- Remote engines configured in 2.2 (the generic engine on a cloud URL): cloud from day one, or kept with a warning
-  (`docs/v3/ROADMAP_V3.md` §5, question 2).
+- Remote engines configured in 2.2 (the generic engine on a cloud URL) are **cloud from 3.0 on**: they answer again once
+  the project allows the cloud and a budget is set (maintainer, 2026-12-19, `docs/v3/ROADMAP_V3.md` §5, answer 2).

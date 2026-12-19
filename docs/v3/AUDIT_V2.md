@@ -103,7 +103,7 @@ What this means for D-5:
 | Lutin starts the user-installed, unmodified `claude -p` or `codex exec`, with the user's own API key from Lutin's store, in an isolated copy | allowed |
 | Codex with the user's own ChatGPT sign-in, done through Codex's own flow, Lutin never reading its tokens | allowed for a free, local, open-source app |
 | Lutin reading, storing or passing on Claude.ai or ChatGPT session tokens; modifying or redistributing the Claude Code binary; naming a feature "Claude Code" | not allowed |
-| Lutin starting the user's `claude`, already signed in with a Pro / Max plan | **unclear**: "an end user signing in to the unmodified binary" is allowed, "routing requests through plan credentials on behalf of users" is not; only Anthropic can settle it |
+| Lutin starting the user's `claude`, already signed in with a Pro / Max plan | **unclear**: "an end user signing in to the unmodified binary" is allowed, "routing requests through plan credentials on behalf of users" is not; the maintainer chose **API key only** (2026-12-19) |
 | OpenHands headless | allowed, but it auto-approves every action: only inside the isolated copy, with no network beyond the model |
 
 ## 5. Project map: measure

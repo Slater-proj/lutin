@@ -44,10 +44,9 @@ S-1 is the only step that is not additive, and the one where a mistake loses acc
    machine (the store's key is bound to this account and machine, ADR 0046's rule kept: a backup or an export never
    carries a value, only names).
 
-**Rollback to 2.2** is where the decision lies (question in [ROADMAP_V3.md](ROADMAP_V3.md) §5): 2.2 cannot read the
-encrypted store. Either the plain files are kept, renamed, until the person confirms (a rollback then works, but the
-secrets stay in clear on disk meanwhile), or they are rewritten at once (safe, but a rollback to 2.2 asks the person to
-type the keys again).
+**Rollback to 2.2**: 2.2 cannot read the encrypted store. The maintainer chose (2026-12-19,
+[ROADMAP_V3.md](ROADMAP_V3.md) §5, answer 1) to **rewrite the files at once**: no secret stays in clear; a return to 2.2
+asks the person to type the keys again, and the screen of S-1 says so before it runs.
 
 ## 4. Backup, rollback, diagnosis
 

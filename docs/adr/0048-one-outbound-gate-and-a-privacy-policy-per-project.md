@@ -55,7 +55,11 @@ decision (ADR 0033) and an AST test that fails when a new place starts a process
 The gate wraps the existing calls; removing it means calling the providers directly again. The policy table is additive
 (M-8); with every project in `local_only`, 3.0 behaves like 2.2 with strict local engines.
 
-## Open questions
+## Answered questions
 
-- Is a machine of the local network local or a destination to allow (`docs/v3/ROADMAP_V3.md` §5, question 3)?
-- Does strict mode also stop network commands run on the host (question 4)?
+Maintainer, 2026-12-19 (`docs/v3/ROADMAP_V3.md` §5):
+
+- A **paired machine** counts as local; **any other address of the local network** is a destination the project must
+  allow, like the cloud (answer 3).
+- In strict mode, the command decision (ADR 0033) **refuses known network programs** run on the host and asks for an
+  unknown program; no firewall; the screen says it is not watertight (answer 4).

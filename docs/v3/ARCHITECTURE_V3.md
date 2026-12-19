@@ -98,7 +98,8 @@ run_turn / run_task (ADR 0015)  ──►  router (ADR 0049)  ──►  outboun
   task model of ADR 0025), one retry policy and one judge interface (checks first, a model judge only with evidence ids).
   This merge is done step by step, each step with the tests of the loop it absorbs.
 - **External coding agents** (D-5, phase 2, last item): an agent profile of kind "external program" whose worker is a
-  followed job running the user-installed CLI (`aider --message`, `claude -p`, `codex exec`, `openhands --headless`) in
+  followed job running the user-installed CLI (`aider --message`, `claude -p --bare` with an API key only, `codex exec`,
+  `openhands --headless`) in
   an ephemeral copy, through `command_safety.configured`, with the key from the store as an environment variable, its
   network limited to its provider when the workspace allows it, and its diff shown in the change review. Lutin never
   reads another program's session.
@@ -133,7 +134,7 @@ run_turn / run_task (ADR 0015)  ──►  router (ADR 0049)  ──►  outboun
 | Agents | `team.py`, `mission.py`, `task_tree.py`, `task_board.py`, `goals.py`, `workflows.py` | supervisor (ADR 0051); one scheduler |
 | Memory and knowledge | `memory_*.py`, `recall.py`, `project_index.py`, `map_*.py`, `embeddings.py`, `vector_store.py` | one chunk index, citations everywhere, map nodes for files and decisions |
 | Secrets | `secret_vault.py`, `secret_detector.py`, `turn_secrets.py` | encrypted store, one write check |
-| API | `api_v1/` (397 routes) | new routes declare their right (CLAUDE.md); OpenAPI generated from the route table if the maintainer reverses C-03 (question in the roadmap) |
+| API | `api_v1/` (397 routes) | new routes declare their right; OpenAPI generated from the route table and kept by a test (C-03 reversed for OpenAPI only, [ROADMAP_V3.md](ROADMAP_V3.md) §5) |
 | Interface | `frontend/` | new navigation (ADR 0052), PWA service worker, panels, dashboard, map |
 | Optional modules (own process) | add-ons, MCP servers | unchanged in 3.0; studio, computer and workflows in 3.1 to 3.3 |
 
@@ -154,11 +155,11 @@ a measure shows what the code lacks (D-9).
 - **PWA** (D-7): a service worker that caches the built interface only (never an API answer), a bilingual manifest whose
   colours come from the tokens. The CSP gains `worker-src 'self'`.
 - **Live channel**: NDJSON with `?since=` stays for conversations; the shell's polling of `/status`, `/health` and
-  `/node` becomes one event stream. WebSocket stays rejected unless the maintainer reverses ADR 0027 §3.
+  `/node` becomes one event stream. WebSocket stays rejected (ADR 0027 §3, confirmed on 2026-12-19).
 - **Project map** (D-22): drawn on the GPU by a graph library built into the page, fed by a paginated, level-of-detail
   API (the 2.2 route returns every node with its full summary); the layout runs in a worker served by Lutin (the CSP
-  forbids `blob:` workers); every node opens its source. The choice of library comes from the measure in
-  [AUDIT_V2.md](AUDIT_V2.md) §5 and a prototype of each candidate in the mock-up phase.
+  forbids `blob:` workers); every node opens its source. The library is chosen between Sigma.js and cosmos.gl from a
+  prototype of each in the mock-up step ([AUDIT_V2.md](AUDIT_V2.md) §5, [ROADMAP_V3.md](ROADMAP_V3.md) §5).
 - **Tests**: a screen that is redone keeps its browser tests, rewritten with it, never removed or loosened
   ([ROADMAP_V3.md](ROADMAP_V3.md) §1); axe-core on every screen in both themes; a parity test for the French and English messages.
 
