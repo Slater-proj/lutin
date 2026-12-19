@@ -1,0 +1,46 @@
+# ADR 0050: money budgets that block
+
+Status: **proposed** (3.0, phase 0, 2026-12-19). Nothing is built. Settles nothing until the maintainer accepts it.
+
+## Context
+
+D-15: no cloud call until a day **and** a month budget are set; a budget reached stops and asks the person, never a
+silent overrun; an alert at 80 %; limits also per agent and per provider.
+
+2.2's `budgets.py` is one authority for **task** budgets (hours, turns, errors, attempts, steps, machines) with effects
+stop, pause, block or fail; its docstring says money and tokens are not counted on purpose. `openai_engine.counts()`
+already reads the usage tokens a server reports; `metrics.py` counts tokens per model but no cost
+(`docs/v3/AUDIT_V2.md` §E4, §E16).
+
+## Decision
+
+- **Money becomes a kind of budget in `budgets.py`**, with the same effects vocabulary, scopes `global`, `provider`,
+  `project` and `agent`, and periods `day` and `month` (local time of the machine).
+- **Checked by the gate before every cloud call** (ADR 0048): the call's cost is estimated from the price table (ADR
+  0047) and the request's tokens, with the maximum output; if any applicable budget would be exceeded, the call does not
+  happen and the person is asked (raise the budget, use a local model, stop). A running mission or supervisor is
+  **paused**, never failed, by a budget.
+- **Recorded after the call** in `provider_usage` (M-8): tokens and cost, estimated, then corrected by the usage the
+  provider reports.
+- **No budget, no cloud**: a cloud provider is unusable until both a day and a month budget exist; the screen that adds a
+  key asks for them.
+- **Alert at 80 %** of each budget: a notice in the interface and an event; the outbound notifications of scheduled tasks
+  may carry it if the person chose so.
+- **Local calls cost nothing** in money; their tokens are still counted for the dashboard.
+
+## Consequences
+
+- The estimate errs on the high side (maximum output), so a call near the limit is refused rather than overrunning.
+- A streaming answer that goes over its estimate is not cut: the overrun is recorded and the next call is refused; the
+  person sees why.
+- The dashboard (phase 1) and the supervision view (phase 2) read `provider_usage`.
+
+## Alternatives rejected
+
+- **Alerts only**: D-15 chose blocking budgets.
+- **Counting at the provider's billing page**: not available for every provider and not in time to stop a loop.
+
+## Way back
+
+Money budgets are new rows of an existing authority; removing them removes cloud calls too (no budget, no cloud), which
+is the safe side.

@@ -53,6 +53,12 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0044](0044-permissions-per-project.md) | Permissions per project | Accepted (2.2) |
 | [0045](0045-a-blender-add-on.md) | A Blender add-on | Accepted (2.2) |
 | [0046](0046-a-store-of-secrets.md) | A store of secrets | Accepted (2.2) |
+| [0047](0047-one-provider-contract-for-local-and-cloud.md) | One provider contract for local engines and cloud adapters | Proposed (3.0, phase 0) |
+| [0048](0048-one-outbound-gate-and-a-privacy-policy-per-project.md) | One outbound gate and a privacy policy per project | Proposed (3.0, phase 0) |
+| [0049](0049-a-router-that-proposes-and-says-why.md) | A router that chooses among allowed models and says why | Proposed (3.0, phase 0) |
+| [0050](0050-money-budgets-that-block.md) | Money budgets that block | Proposed (3.0, phase 0) |
+| [0051](0051-a-supervisor-grown-from-team-mode.md) | A supervisor of agents grown from team mode | Proposed (3.0, phase 0) |
+| [0052](0052-a-navigation-of-spaces-that-appear-when-they-work.md) | A navigation of spaces that appear when they work | Proposed (3.0, phase 0) |
 
-ADRs 0023 and later are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
+ADRs 0047 and later are the 3.0 proposals; the audit and design behind them are in [../v3/](../v3/). ADRs 0023 to 0046 are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
 written on 2026-12-05 at level N3 because the N3+ model was not available: its N3+ validation is not done. A proposal becomes accepted only when the maintainer accepts it, one at a time.

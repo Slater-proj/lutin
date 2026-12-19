@@ -1,0 +1,46 @@
+# ADR 0049: a router that chooses among allowed models and says why
+
+Status: **proposed** (3.0, phase 0, 2026-12-19). Nothing is built. Settles nothing until the maintainer accepts it.
+
+## Context
+
+D-16: the router chooses alone among local models; it uses the cloud only in a project where it is allowed and for text
+that is not sensitive (D-3); every answer shows the model and the provider; the person can always force a model.
+
+2.2 has `model_router.py`: off by default (setting `routage`), local only, it classifies a request by regular
+expressions (images, code, reasoning, fast), picks among installed or paired-machine models by size, catalogue role and
+abilities, never above 95 % of VRAM, switches only for a clear gain, steps up once after an empty or looping answer, and
+says what it took and why (`tests/test_router_observatory.py`). It does not weigh privacy, cost, measured latency or
+context size (`docs/v3/AUDIT_V2.md` §E4). `auxiliary_models.py` already gives a model per side function (titles,
+summaries…).
+
+## Decision
+
+- **Extend `model_router`, do not replace it.** Candidates come from the provider registry (ADR 0047); the router never
+  sees a model the project's policy forbids, because it asks the gate (ADR 0048) which destinations are allowed for this
+  text before ranking.
+- **Rules first, in a fixed order**: required capabilities (images, tools, context needed by the conversation) →
+  fit on this machine (VRAM, the "one big model at a time" rule) → the class of the request (the 2.2 classes) →
+  measured speed and quality on this machine (benches already stored) → price, for cloud candidates only. A learned
+  preference comes later and only as a tie-breaker, from what the person forced before.
+- **Always shown**: the choice and its reason are stamped on the answer; the person can force a model for the message,
+  the conversation or the project; a forced model is never overridden.
+- **Off by default as in 2.2**; the first-launch guide offers to turn it on when more than one model fits.
+- **Measured**: a frozen set of requests with the expected class and capabilities; the router's precision on it is a
+  phase 2 exit number, run with a small local model.
+
+## Consequences
+
+- The router stays a pure function of declarations and measures, testable without an engine.
+- Cloud candidates appear only in projects that allow them; a machine without a local model gets cloud candidates only
+  after the person's explicit choice (D-20).
+
+## Alternatives rejected
+
+- **A model as router** (an LLM that picks the model): a call before every call, slower on small machines, and its
+  choice cannot be explained by a rule.
+- **A cost-first router**: D-3 and D-16 put privacy and the local machine first.
+
+## Way back
+
+The router is off by default; turned off, the configured model answers as in 2.2.

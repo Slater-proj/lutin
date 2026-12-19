@@ -1,0 +1,44 @@
+# ADR 0052: a navigation of spaces that appear when they work
+
+Status: **proposed** (3.0, phase 0, 2026-12-19). Nothing is built. Settles nothing until the maintainer accepts it.
+
+## Context
+
+The 3.0 mission lists thirteen spaces (Dashboard, Assistant, Projects, Memory, Agents, Automations, Computer,
+Development, Studio, Models, Server and network, Extensions, Settings) and asks that a space appear only when it has a
+real function (no empty screen). D-7 keeps a page installable as an application (PWA); D-18 asks for clickable mock-ups
+validated before the code.
+
+2.2's interface (`docs/v3/AUDIT_V2.md` §E1) has a hand-written hash router with a fixed list of five areas in
+`App.svelte` (chat, agents, projects, models, settings), sub-menus in `lib/menu_groups.ts`, no dashboard, memory under
+Settings, automations and extensions under Agents, no panels, a manifest but no service worker, and about 199 browser
+tests that fix its behaviour.
+
+## Decision
+
+- **An area registry** replaces the fixed list: each area declares its id, route, icon, label key, the condition for it
+  to appear (a function that reads what the server says is available) and its screens. The rail, the bottom bar of
+  small screens and the palette read the registry.
+- **3.0 areas**: Dashboard, Assistant, Projects, Memory, Agents, Models, Settings; Automations, Extensions and "Server and
+  network" when their screens are gathered from where they sit today. Computer, Development and Studio are not
+  registered until 3.1 to 3.3 give them a function.
+- **Routes keep working**: every 2.2 hash route redirects to its new place, so links, tests and habits survive.
+- **Screens migrate one by one**, each with its browser tests rewritten in the same change, never removed or loosened;
+  axe-core on every screen in both themes.
+- **PWA**: a service worker caching the built interface only (never an API answer), registered from Lutin's origin (the
+  CSP gains `worker-src 'self'`); a bilingual manifest whose colours come from the tokens.
+- **Layout**: panels with splitters; the layout is stored by the server, per device, so it follows the person.
+
+## Consequences
+
+- The mock-ups of phase 1 are drawn against this registry, so what the maintainer validates is what the code can do.
+- A space that loses its function (an optional module removed) disappears instead of showing an empty screen.
+
+## Alternatives rejected
+
+- **All thirteen spaces from the start**: screens without function, which the mission forbids.
+- **A routing library**: a runtime dependency for what the 2.2 router already does.
+
+## Way back
+
+The registry with the five 2.2 areas reproduces 2.2's navigation; the redirects keep old links.

@@ -1,0 +1,72 @@
+# Lutin 3.0 — migration from 2.2
+
+> **Design page, phase 0.** Written on 2026-12-19 on `lutin/v3.0` (base `23aaa17a`, release 2.2.0). Nothing here is
+> built. It follows the rules of the 2.x migrations (`docs/v2/MIGRATION_AND_ROLLBACK.md`, `src/lutin/schema_migrations.py`)
+> and the mission's rule: versioned, reversible, with a backup, never an automatic deletion of data.
+
+## 1. What 2.2 gives
+
+- **One database**, `donnees/lutin.db`, migrated M-2 to M-7 by `schema_migrations.py`. Each migration is additive, raises
+  `PRAGMA user_version` by one, writes its row in `migrations` in the same transaction, and runs only after a zip backup
+  read back to check it (`sauvegardes/avant-v2-<names>-<date>.zip`) and with the person's agreement (page, `lutin serve
+  --migrate`, or `migration_auto` for Docker). An older build opens a newer database and ignores what it does not know.
+  A data folder on a network share is not migrated.
+- **Settings and side files in JSON** in the data folder: `reglages.json` and the configuration, `moteurs.json` (engines,
+  with the key of the generic `openai` engine in clear), `mcp.json`, `github.json`, `recherche.json`,
+  `addons_data/secrets.json`, `secret_vault.json` (DPAPI on Windows, plain 0600 elsewhere), `noeud.json`, `prompts/`,
+  `observatoire.jsonl`, `journal-actions.jsonl`, `sorties.jsonl` (audit E7, E14).
+
+## 2. What 3.0 changes
+
+| # | Change | Kind | Needs |
+|---|---|---|---|
+| M-8 | New tables `provider_usage`, `budgets`, `agent_profiles`, `outbound_policy`, each with an `owner` column (D-8) | additive, in `lutin.db` | the usual backup; 2.2 ignores them |
+| M-9 | Answer stamp: provider, model, place, on each new message (columns on `messages`, empty for older rows) | additive | 2.2 ignores the columns |
+| M-10 | Map nodes for files and decisions, and the stored layout the paginated map route reads (D-22) | additive in `map_*` | the map of 2.2 keeps working on its own rows |
+| M-11 | One chunk table with words, trigrams and vectors for memory and project files (audit E7) | additive; old indexes kept until the new one is complete, then left unused (never dropped by a migration) | rebuilt in the background, the old path answering meanwhile |
+| S-1 | **Secrets into one encrypted store** (D-6): the values of `secret_vault.json`, `addons_data/secrets.json`, `mcp.json` (environment values and headers), `github.json`, `recherche.json` and the key in `moteurs.json` move into the new store; each file keeps the secret's **name** where the value was | **not additive**: it rewrites JSON files | its own backup and rollback, below |
+| S-2 | Settings for providers, router, budgets and the default mode | additive keys in the settings JSON, with defaults equal to 2.2's behaviour (local only, router off) | none |
+
+M-8 to M-11 are database migrations of the existing kind, numbered after M-7, written in `schema_migrations.py` with
+their tests on data written by 2.2.0 (the pattern of `tests/test_migration_m4.py` and `test_migration_m5.py`).
+
+## 3. The store of secrets (S-1)
+
+S-1 is the only step that is not additive, and the one where a mistake loses access to an account. It runs:
+
+1. **Only with the person's agreement**, on the page (Settings › Security), never at start without a screen unless
+   `migration_auto` is set, like the database migrations.
+2. **After a backup of the files it will touch**, in a zip of its own, encrypted with the new store's key (the backup
+   must not become the new place where secrets sit in clear).
+3. **Value by value, checked**: each value is written in the store, read back and compared before its file is changed;
+   a file is changed only when all of its values are in the store; an interrupted run is resumed from the journal.
+4. **With a report**: how many secrets moved, from which files, and what the person must do after a restore on another
+   machine (the store's key is bound to this account and machine, ADR 0046's rule kept: a backup or an export never
+   carries a value, only names).
+
+**Rollback to 2.2** is where the decision lies (question in [ROADMAP_V3.md](ROADMAP_V3.md) §5): 2.2 cannot read the
+encrypted store. Either the plain files are kept, renamed, until the person confirms (a rollback then works, but the
+secrets stay in clear on disk meanwhile), or they are rewritten at once (safe, but a rollback to 2.2 asks the person to
+type the keys again).
+
+## 4. Backup, rollback, diagnosis
+
+- **Before any 3.0 migration**: the zip of `schema_migrations.backup` (database and conversations as JSON), named
+  `avant-v3-<names>-<date>.zip`; for S-1 the encrypted zip above.
+- **Rollback of the program**: 2.2 opens a database migrated by 3.0 (M-8 to M-11 are additive and `store._schema` returns
+  when `user_version` is higher). What 3.0 added is ignored. What 2.2 writes meanwhile does not fill the 3.0 columns; on
+  the return to 3.0, a check fills what it can (the answer stamp stays empty for those rows, and says "unknown").
+- **Rollback of the data**: restore the `avant-v3` zip with the existing restore (`backup.py`: allow-list, a
+  before-restore zip, full check of the archive first).
+- **Diagnosis after migration**: `lutin doctor` and the data-migration screen gain a 3.0 section: database integrity
+  (`PRAGMA integrity_check`), counts of conversations, messages, memories and projects before and after, each secret
+  name present in the store and readable, the chunk index complete or still building.
+
+## 5. Proof before the phase 1 exit
+
+- A **real copy of 2.2 data** (conversations, memory, projects, settings, secrets) migrated, read back with no loss, and
+  the rollback tried, by the maintainer on their machine; the result noted with the machine and the data size, never the
+  data itself.
+- Automatic tests on data written by 2.2.0 for each of M-8 to M-11 and S-1: interrupted migration leaves the data as
+  before; a second run changes nothing; 2.2 opens the migrated database.
+- No test, fixture or log carries a real key (D-21): the tests of S-1 use made-up values.
