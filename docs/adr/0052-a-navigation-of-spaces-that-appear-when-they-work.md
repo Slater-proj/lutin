@@ -42,3 +42,10 @@ tests that fix its behaviour.
 ## Way back
 
 The registry with the five 2.2 areas reproduces 2.2's navigation; the redirects keep old links.
+
+## Update of 2026-12-23
+
+The maintainer chose the **Atelier** concept as the shell ([ROADMAP_V3.md](../v3/ROADMAP_V3.md) §2.3): the project canvas
+is the main view, the chat docks beside it, the timeline is a lens, and every area of the registry above opens inside that
+shell. The area registry of this ADR stays the way areas are declared.
+

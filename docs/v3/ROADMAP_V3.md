@@ -63,6 +63,17 @@
 | 18 | Real-trial machines | the maintainer's reference machine, a machine with no GPU, a modest machine with a 4 GB GPU and an integrated GPU |
 | 19 | Where the plan lives | **`docs/v3/` only** (public, English, no personal information) |
 
+### 2.3 The interface chosen (2026-12-23, after the three mock-ups)
+
+| # | Point | Decision |
+|---|---|---|
+| 1 | Shell | **A — Atelier** (the spatial canvas) is the shell of 3.0: "a clean effect and a real wow". The timeline of Mission Control becomes a lens; the Inspector tabs and the **filters** of Cockpit are taken into Atelier |
+| 2 | Model choice | The **model screen of Atelier** ("three reservoirs", estimates) is kept and must be **as beautiful for every model**: classic models that fit entirely in VRAM (a 27B dense model on a 24 GB card) as much as huge models spread over VRAM, RAM and SSD. Lutin detects the machine, proposes models, and lets the person **search and browse suggestions of every kind, sorted by category** as in 2.2 (chat, code, vision, reasoning, small, embeddings…), with the speed and fit estimates on every card |
+| 3 | Project map | Atelier's visual with Cockpit's filtering, a **list mode**, and a **right-click menu** on every element: a file shows its information, links, path and size and can be opened or deleted; a conversation the same; a decision can be **revoked or edited**. Every element shows **the text behind it** (what the AI retrieves). The links between elements are logical and typed, so **models use the map to find their way** without carrying a large context. The map is a real working tool, interactive and easy |
+| 4 | Conversations | Every 2.2 conversation and project option is reintegrated cleanly: allow commands, web search, tools, agents, the model and its settings, attachments, memory, the options of the current conversation… nothing lost, all easier to reach |
+| 5 | Every feature | All of Lutin is kept and modernised in the new theme, easier to find one's way: a real UI/UX work over every screen, not only the scenario of the mock-ups |
+| 6 | Logo | The **lutin** stays (the app's name and its character): the logo may be modernised, never replaced |
+
 ## 3. Phase 0 — audit and design (done)
 
 - 2026-12-19: [AUDIT_V2.md](AUDIT_V2.md), [ARCHITECTURE_V3.md](ARCHITECTURE_V3.md), [MIGRATION_V3.md](MIGRATION_V3.md),
@@ -78,7 +89,8 @@ chosen.
 
 | Step | Content | Exit proof |
 |---|---|---|
-| A.1 | Three clickable HTML mock-ups in `docs/v3/mockups/` (no build, no network, dark and light): **Atelier**, **Cockpit**, **Mission Control** (RESEARCH §3), each showing the same scenario — first launch, the model-fit assistant ("three reservoirs"), a chat that escalates to the cloud with the consent card and the preview drawer, an agent run writing files, the project map, the outbound log, settings | opened in a browser; animations honour `prefers-reduced-motion`; **the maintainer's choice** |
+| A.1 | **Done** (20fab684, choice of §2.3: Atelier). Three clickable HTML mock-ups in `docs/v3/mockups/` (no build, no network, dark and light): **Atelier**, **Cockpit**, **Mission Control** (RESEARCH §3), each showing the same scenario — first launch, the model-fit assistant ("three reservoirs"), a chat that escalates to the cloud with the consent card and the preview drawer, an agent run writing files, the project map, the outbound log, settings | opened in a browser; animations honour `prefers-reduced-motion`; **the maintainer's choice** |
+| A.1b | **Atelier v2**: the mock-up redone with §2.3 — the model screen for every kind of model with search and categories, the map's right-click menus, filters, list mode and text behind each element, every conversation and project option of 2.2, every 2.2 area placed in the shell, the modernised lutin logo | the maintainer's review |
 | A.2 | Design tokens (colours, type, spacing, motion durations and easings), Inter / Geist self-hosted, icon set (Lucide plus Lutin's own), dark and light; motion rules (transform and opacity only) | token file and a gallery page; axe-core clean on the gallery |
 
 ### B. Foundations
