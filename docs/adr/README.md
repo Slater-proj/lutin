@@ -59,6 +59,14 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0050](0050-money-budgets-that-block.md) | Money budgets that block | Proposed (3.0, phase 0) |
 | [0051](0051-a-supervisor-grown-from-team-mode.md) | A supervisor of agents grown from team mode | Proposed (3.0, phase 0) |
 | [0052](0052-a-navigation-of-spaces-that-appear-when-they-work.md) | A navigation of spaces that appear when they work | Proposed (3.0, phase 0) |
+| [0053](0053-a-dependency-policy.md) | A dependency policy instead of no dependency | Accepted (3.0, 2026-12-22) |
+| [0054](0054-an-asgi-server-behind-an-adapter.md) | An ASGI server (Starlette and uvicorn) behind an adapter | Accepted (3.0, 2026-12-22) |
+| [0055](0055-python-3-12-minimum.md) | Python 3.12 minimum, two versions tested | Accepted (3.0, 2026-12-22) |
+| [0056](0056-models-placed-over-vram-ram-and-ssd.md) | Models placed over VRAM, RAM and SSD, and a fit assistant that says what blocks | Accepted (3.0, 2026-12-22) |
+| [0057](0057-cloud-sends-proposed-briefed-and-logged.md) | Cloud sends proposed, briefed, pseudonymised and logged | Accepted (3.0, 2026-12-22) |
+| [0058](0058-front-end-libraries.md) | Front-end libraries for a modern interface | Accepted (3.0, 2026-12-22) |
+| [0059](0059-a-trust-setting-per-model.md) | A trust setting per model | Accepted (3.0, 2026-12-22) |
+| [0060](0060-optional-engines-for-very-large-models.md) | Optional engines for very large models | Accepted (3.0, 2026-12-22) |
 
-ADRs 0047 and later are the 3.0 proposals; the audit and design behind them are in [../v3/](../v3/). ADRs 0023 to 0046 are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
+ADRs 0047 and later are the 3.0 decisions (0053 to 0060 settled by the maintainer's answers of 2026-12-22, recorded in [../v3/ROADMAP_V3.md](../v3/ROADMAP_V3.md) §2); the audit and design behind them are in [../v3/](../v3/). ADRs 0023 to 0046 are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
 written on 2026-12-05 at level N3 because the N3+ model was not available: its N3+ validation is not done. A proposal becomes accepted only when the maintainer accepts it, one at a time.

@@ -63,3 +63,9 @@ Maintainer, 2026-12-19 (`docs/v3/ROADMAP_V3.md` §5):
   allow, like the cloud (answer 3).
 - In strict mode, the command decision (ADR 0033) **refuses known network programs** run on the host and asks for an
   unknown program; no firewall; the screen says it is not watertight (answer 4).
+
+## Update of 2026-12-22
+
+The maintainer's answers of 2026-12-22 complete this ADR through [ADR 0057](0057-cloud-sends-proposed-briefed-and-logged.md):
+the consent grant is per project and provider, attached files and secrets always ask again, personal data is
+pseudonymised and restored locally, and every send is written to the outbound log.

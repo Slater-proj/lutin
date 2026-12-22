@@ -1,0 +1,47 @@
+# ADR 0057: cloud sends proposed, briefed, pseudonymised and logged
+
+Status: **accepted** on 2026-12-22: the maintainer chose the scope of "always allow", pseudonymisation, a brief written
+by the local model and a log of what leaves ([ROADMAP_V3.md](../v3/ROADMAP_V3.md) §2.2 #13–#16). It completes ADRs 0048
+(gate) and 0049 (router).
+
+## Context
+
+The maintainer wants heavy work (architecture, large code, long reasoning) to go to a strong cloud model and small
+requests to stay on the machine, according to the local model's measured score; a fluid proposal before any send; a
+checkbox to always allow a chosen cloud; an exact record of what was sent; no private data without consent; and a
+precise prompt so the cloud model does not lose the topic.
+
+## Decision
+
+- **Proposal, never silent**: when the router (ADR 0049) judges the local model below the class threshold, an inline
+  card under the prompt says why (class, local score on this machine), which provider and model, the estimated tokens
+  and cost: **Send / See exactly what will be sent / Keep local**.
+- **"Always allow <provider> for this project"**: a grant stored per project and provider, shown as a badge, revocable
+  in one click. Attached files and any detected secret **always ask again**.
+- **Privacy filter before the gate**: secrets are blocked (gitleaks rules ported to Python); personal data (e-mails,
+  phone numbers, IBAN, user-name paths, names) is replaced by placeholders (`[PERSON_1]`, `[EMAIL_1]`) and restored
+  locally in the answer; each replacement is visible and can be undone in the preview. The placeholder map lives in
+  memory only.
+- **Brief**: the local model writes Goal / Context / Constraints / Expected output / "you have no other context", from
+  the conversation, memory and the relevant extracts; the person can edit it in the preview; a fixed template is used
+  when no local model runs. A stable prefix comes first so the provider's prompt cache works. The answer is merged back
+  into the conversation by the local model.
+- **Outbound log**: one append-only JSONL line per send (time, project, provider and model, reason, consent kind,
+  SHA-256 of the exact payload, redaction counts, tokens, cost, duration, status); the exact redacted payload kept in a
+  local file the person can purge; an **Outbound** screen to filter, read, export and purge.
+- **Budgets** (ADR 0050): no send without a month budget.
+
+## Consequences
+
+- Every cloud answer carries a "Cloud · <provider> <model>" stamp linked to its log line.
+- The privacy filter is code, tested on a frozen corpus; a model never decides alone what is private.
+- Presidio and GLiNER are optional modules (`[pii]`) for better name detection.
+
+## Alternatives rejected
+
+- **A global "always allow"**: the maintainer chose per project.
+- **Sending the whole conversation**: more data out, higher cost, and the topic gets lost in long histories.
+
+## Way back
+
+The card and the filter sit in front of the gate; turning hybrid mode off returns to explicit cloud use per message.

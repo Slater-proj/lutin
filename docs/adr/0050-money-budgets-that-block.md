@@ -44,3 +44,9 @@ already reads the usage tokens a server reports; `metrics.py` counts tokens per 
 
 Money budgets are new rows of an existing authority; removing them removes cloud calls too (no budget, no cloud), which
 is the safe side.
+
+## Update of 2026-12-22
+
+The maintainer chose (2026-12-22) **no send without a budget**: the first cloud key asks for a **monthly** budget
+(10 € proposed), with an alert at 80 % and a stop at 100 %; a day budget and per-task limits are optional. This
+replaces "both a day and a month budget" above.

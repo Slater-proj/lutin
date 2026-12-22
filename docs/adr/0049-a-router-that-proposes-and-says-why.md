@@ -44,3 +44,11 @@ summaries…).
 ## Way back
 
 The router is off by default; turned off, the configured model answers as in 2.2.
+
+## Update of 2026-12-22
+
+The maintainer asked (2026-12-22) that heavy work be **proposed** to a strong cloud model and small requests stay local,
+according to the local model's **measured score on this machine**. The router therefore adds, after the hard rules, a
+local classification of the request and a comparison with the per-machine score of workstream E.5; it proposes through
+the consent card of [ADR 0057](0057-cloud-sends-proposed-briefed-and-logged.md), with presets Economy / Balanced /
+Quality, and offers "Redo in the cloud" after a weak local answer.
