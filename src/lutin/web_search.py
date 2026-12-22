@@ -470,9 +470,9 @@ def results_exa(requete):
         body["category"] = "news"
     days = {"jour": 1, "semaine": 7, "mois": 31, "an": 366}.get(opts.get("periode") or "")
     if days:
-        body["startPublishedDate"] = (
-            datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=days)
-        ).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        body["startPublishedDate"] = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=days)).strftime(
+            "%Y-%m-%dT%H:%M:%S.000Z"
+        )
     data = _post("exa", EXA_URL, "search", body, {"x-api-key": _key("exa")})
     return [
         {
