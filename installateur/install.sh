@@ -2,7 +2,7 @@
 # Installe ou met a jour Lutin pour l'utilisateur courant (Linux, macOS) :
 #   curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash
 # Ce que fait ce script, et rien d'autre :
-#   1. verifie Python 3.10 ou plus (il ne l'installe pas : il dit quelle commande lancer)
+#   1. verifie Python 3.12 ou plus (il ne l'installe pas : il dit quelle commande lancer)
 #   2. cree (ou reutilise) un environnement prive dans ~/.local/share/lutin/venv et y installe Lutin
 #      - deja installe a la meme version : il ne change rien et le dit ; version differente : mise a jour
 #   3. place la commande « lutin » dans ~/.local/bin
@@ -42,10 +42,10 @@ AVANT="$(version_installee)"
 if [ ! -x "$VENV/bin/python" ]; then
   PYTHON=""
   for c in python3 python; do
-    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then PYTHON="$c"; break; fi
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then PYTHON="$c"; break; fi
   done
   if [ -z "$PYTHON" ]; then
-    echo "$(t "Python 3.10 ou plus est requis." "Python 3.10 or more is required.")" >&2
+    echo "$(t "Python 3.12 ou plus est requis." "Python 3.12 or more is required.")" >&2
     if command -v apt-get >/dev/null 2>&1; then echo "  Debian / Ubuntu :  sudo apt install python3 python3-venv python3-pip" >&2
     elif command -v dnf >/dev/null 2>&1; then echo "  Fedora :           sudo dnf install python3" >&2
     elif command -v pacman >/dev/null 2>&1; then echo "  Arch :             sudo pacman -S python" >&2

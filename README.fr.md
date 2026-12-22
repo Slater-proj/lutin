@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/Slater-proj/lutin/actions/workflows/release.yml?query=branch%3Amain"><img alt="Tests" src="https://github.com/Slater-proj/lutin/actions/workflows/release.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Slater-proj/lutin/releases/latest"><img alt="Dernière version" src="https://img.shields.io/github/v/release/Slater-proj/lutin?label=version&color=2fc08f"></a>
-  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-2fc08f">
+  <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-2fc08f">
   <img alt="Aucune dépendance" src="https://img.shields.io/badge/d%C3%A9pendances-aucune-2fc08f">
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-2fc08f"></a>
 </p>
@@ -138,7 +138,7 @@ Comment ça marche et ce qui passe sur le réseau : [docs/CLUSTER_ARCHITECTURE.f
 
 ## Installation
 
-Rien à installer avant sous Windows (l'installateur apporte Python si besoin) ; sous Linux et macOS il faut Python 3.10 ou plus. Aucun droit
+Rien à installer avant sous Windows (l'installateur apporte Python si besoin) ; sous Linux et macOS il faut Python 3.12 ou plus. Aucun droit
 administrateur.
 
 **Windows** : `lutin-setup-*.exe` depuis la [dernière version](https://github.com/Slater-proj/lutin/releases/latest), ou dans PowerShell :

@@ -25,7 +25,7 @@ import io
 import json
 import re
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .i18n import t as _t
 
@@ -87,7 +87,7 @@ def _date(value) -> str:
         if isinstance(value, bool):
             return ""
         if isinstance(value, (int, float)):
-            moment = datetime.fromtimestamp(float(value), tz=timezone.utc)
+            moment = datetime.fromtimestamp(float(value), tz=UTC)
         elif isinstance(value, str) and value.strip():
             moment = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
         else:

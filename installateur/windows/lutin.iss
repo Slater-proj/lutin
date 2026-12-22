@@ -1,5 +1,5 @@
 ﻿; Installateur Windows de Lutin (Inno Setup 6). Construit par construire.ps1, qui passe : Version, NumVersion, AppDir, WheelName.
-; Sans droits administrateur : tout va dans %LOCALAPPDATA%\Programs\Lutin. S'il y a deja un Python 3.10+ sur l'ordinateur, il est utilise (un environnement prive) et rien d'autre
+; Sans droits administrateur : tout va dans %LOCALAPPDATA%\Programs\Lutin. S'il y a deja un Python 3.12+ sur l'ordinateur, il est utilise (un environnement prive) et rien d'autre
 ; n'est installe ; sinon le Python embarque est copie. Les donnees (conversations, reglages) sont ailleurs (%APPDATA%\Lutin) et ne sont jamais touchees. English and French.
 
 #ifndef Version
@@ -50,8 +50,8 @@ en.RunLutin=Start Lutin now (the guided setup opens on the first start)
 fr.RunLutin=Lancer Lutin maintenant (la configuration guidée s'ouvre au premier lancement)
 en.UsingPython=An existing Python is used, nothing else is installed: %1
 fr.UsingPython=Un Python déjà installé est utilisé, rien d'autre n'est installé : %1
-en.UsingEmbedded=No suitable Python (3.10 or more) was found: the Python bundled with this installer is copied into the Lutin folder.
-fr.UsingEmbedded=Aucun Python adapté (3.10 ou plus) n'a été trouvé : le Python fourni avec cet installateur est copié dans le dossier de Lutin.
+en.UsingEmbedded=No suitable Python (3.12 or more) was found: the Python bundled with this installer is copied into the Lutin folder.
+fr.UsingEmbedded=Aucun Python adapté (3.12 ou plus) n'a été trouvé : le Python fourni avec cet installateur est copié dans le dossier de Lutin.
 en.CreatingEnv=Preparing Lutin...
 fr.CreatingEnv=Préparation de Lutin...
 en.InstallFailed=Lutin could not be installed with the Python found (%1). Run the installer again after fixing it, or use the /EMBEDDED=1 option.
@@ -129,7 +129,7 @@ begin
   Result := False;
   if (ExpandConstant('{param:EMBEDDED|0}') = '1') or (ExpandConstant('{param:EMBARQUE|0}') = '1') then
     Exit;
-  Programme := '-c "import sys;print(sys.executable) if sys.version_info>=(3,10) else sys.exit(1)"';
+  Programme := '-c "import sys;print(sys.executable) if sys.version_info>=(3,12) else sys.exit(1)"';
   if ExecuterEtLire('py -3 ' + Programme, Sortie) or ExecuterEtLire('python ' + Programme, Sortie) or ExecuterEtLire('python3 ' + Programme, Sortie) then
     if FileExists(Sortie) and (Pos('\windowsapps\', Lowercase(Sortie)) = 0) then
     begin

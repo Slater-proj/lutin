@@ -7,7 +7,7 @@ name = "lutin"
 dynamic = ["version"]                  # calculée par setuptools-scm d'après les étiquettes git (v1.2.3) ; la CI la fixe avec SETUPTOOLS_SCM_PRETEND_VERSION
 description = "A local AI assistant with no dependency: it picks the models that fit your machine, runs them on your computer, and asks before it changes a file or runs a command."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 keywords = ["llm", "local-ai", "ai-assistant", "ollama", "llama.cpp", "mcp", "agent", "offline", "privacy", "self-hosted"]
@@ -22,8 +22,6 @@ classifiers = [
     "Natural Language :: French",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
@@ -55,7 +53,7 @@ lutin = ["data/*", "data/en/*", "langues/*", "web/diagram_frame.js", "web/logo.s
 [tool.ruff]
 # Coding style: docs/CODING_STYLE.md. `ruff format` lays the code out; `ruff check` must pass before every commit.
 line-length = 120
-target-version = "py310"
+target-version = "py312"
 
 [tool.ruff.format]
 quote-style = "double"

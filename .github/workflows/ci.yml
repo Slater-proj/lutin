@@ -69,9 +69,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Les deux extrémités de Python sur Linux (la plus ancienne gérée et la plus récente), et une version courante sur Windows : trois séries au lieu de huit.
+        # The two supported ends of Python (ADR 0055: 3.12 minimum and the latest version every dependency supports) on Linux, and the installer's Python on Windows.
         include:
-          - {os: ubuntu-latest, python: "3.10"}
+          - {os: ubuntu-latest, python: "3.12"}
           - {os: ubuntu-latest, python: "3.14", coverage: true}
           - {os: windows-latest, python: "3.12"}
     steps:

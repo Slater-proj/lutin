@@ -47,7 +47,7 @@
 | 2 | Server | **Starlette + uvicorn**, migrated route by route behind an adapter; the rights table becomes a middleware (ADR 0054) |
 | 3 | Python dependencies | **Minimal core**: `cryptography`, `pypdf`, `numpy` (+ `starlette`, `uvicorn` from answer 2); everything else as optional modules (ADR 0053) |
 | 4 | Front-end dependencies | **Broad modernisation**: GPU graph library, Motion, Lucide, TanStack Virtual, micromark, Shiki, KaTeX, bits-ui (ADR 0058) |
-| 5 | Python versions | **Two versions only: 3.12 minimum and the latest (3.14)**; 3.10 and 3.11 dropped (ADR 0055) |
+| 5 | Python versions | **Two versions only: 3.12 minimum and the latest the dependencies support (3.14; 3.15 too young)**; 3.10 and 3.11 dropped (ADR 0055) |
 | 6 | Mock-ups | **Three clickable mock-ups** (Atelier, Cockpit, Mission Control) in `docs/v3/mockups/`, dark and light; the maintainer chooses, then the screens are coded one by one |
 | 7 | Desktop | **PWA in 3.0**; a thin Tauri 2 shell studied, not built |
 | 8 | Autonomy | **Large**: steps chained; stops only for the mock-up choice and for data migrations; nothing in `main`, nothing published |
@@ -85,7 +85,7 @@ chosen.
 
 | Step | Content | Exit proof |
 |---|---|---|
-| B.1 | **Python 3.12 minimum** (ADR 0055): `requires-python`, CI matrix 3.12 + 3.14, installers, docs | CI green on both |
+| B.1 | **Python 3.12 minimum** (ADR 0055): `requires-python`, CI matrix 3.12 + 3.14, Docker on 3.14, installers, docs | CI green on both |
 | B.2 | **Dependency policy** (ADR 0053): lock files with hashes, cooldown, SBOM, pip-audit / npm audit in CI, `.pth` check, installer wheelhouse | CI job; the installer built with the wheelhouse |
 | B.3 | **Encrypted store of secrets** (D-6, D-17): `cryptography` AES-GCM, key from DPAPI / Keychain / Secret Service or a master password; S-1 migration of the five stores and the engine key; the write check of audit §E14 (prompt library, task texts, notifications, file names) | tests per system on the CI; S-1 tests on 2.2 data; **stop: migration run on a copy by the maintainer** |
 | B.4 | **Outbound gate** (ADR 0048): one locality function; every model-text path behind it; the generic `openai` engine treated as remote; answer stamp (M-9); outbound log (JSONL, hash of the payload) | an AST test proves no other path reaches a provider; strict-local scenario: nothing leaves |

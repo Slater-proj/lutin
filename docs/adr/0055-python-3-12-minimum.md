@@ -10,9 +10,11 @@ onnxruntime and other candidates of ADR 0053 dropped it; the Windows installer a
 
 ## Decision
 
-- `requires-python = ">=3.12"`; classifiers 3.12, 3.13, 3.14.
-- The CI tests **3.12 and the latest stable (3.14 today)** on Linux and Windows; when a new version comes out, the oldest
-  tested version moves up only when it leaves security support.
+- `requires-python = ">=3.12"`, ruff `target-version = "py312"`; classifiers 3.12, 3.13, 3.14.
+- The CI tests **3.12 and 3.14** on Linux, and 3.12 on Windows, the version the installer embeds. The top of the matrix
+  is the newest version **for which every dependency, optional modules included, publishes wheels** (ADR 0053 rule 5):
+  3.15 (October 2026) is too young for that today. The Docker image uses the same top version. The minimum moves up
+  only when it leaves security support.
 - The Windows installer keeps embedding 3.12 until a newer embeddable package is proven by the CI.
 - Code may use 3.12 features (`type` statements, PEP 701 f-strings, `itertools.batched`).
 

@@ -13,7 +13,7 @@ Everything is automatic; nobody sets a version number by hand.
 | **The button** (Actions > release > Run workflow, on a branch) | **A pre-release of that branch**: tag `vX.Y.ZaN`, GitHub Release marked *pre-release*, Docker image `:next`. See « The button » below. |
 | **Pull request** | Tests only (`ci.yml`). |
 
-The tests (Windows and Linux, Python 3.10 to 3.13), the package check, the build of the Docker images and the secret scan run **before** any publication. If a test fails, nothing is published.
+The tests (Windows and Linux, Python 3.12 and 3.14, ADR 0055), the package check, the build of the Docker images and the secret scan run **before** any publication. If a test fails, nothing is published.
 
 **Built once, tested, published as it is.** The version is computed first; `ci.yml` builds the interface, the wheel, the source archive and the Windows installer once, with that version, and tests them. What is published are those very files: nothing is built a second time after the tests. The page of every run says at its top which version it makes and where to take it.
 

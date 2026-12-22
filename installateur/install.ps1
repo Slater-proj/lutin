@@ -1,7 +1,7 @@
 # Installe ou met a jour Lutin pour l'utilisateur courant (sans droits administrateur) :
 #   irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex
 # Ce que fait ce script, et rien d'autre :
-#   1. cherche Python 3.10 ou plus ; sinon l'installe pour l'utilisateur avec winget (Python.Python.3.12)
+#   1. cherche Python 3.12 ou plus ; sinon l'installe pour l'utilisateur avec winget (Python.Python.3.12)
 #   2. cree (ou reutilise) un environnement prive dans %LOCALAPPDATA%\Programs\Lutin et y installe Lutin
 #      - deja installe a la meme version : il ne change rien et le dit ; version differente : mise a jour
 #   3. ajoute la commande " lutin " au PATH de l'utilisateur (une seule fois)
@@ -28,7 +28,7 @@ function Trouver-Python {
     foreach ($cmd in @(@("py", "-3"), @("python"), @("python3"))) {
         $exe = Get-Command $cmd[0] -ErrorAction SilentlyContinue
         if (-not $exe -or $exe.Source -like "*\WindowsApps\*") { continue }       # le faux python du Microsoft Store n'est pas un vrai Python
-        $args = @($cmd | Select-Object -Skip 1) + @("-c", "import sys; print(int(sys.version_info >= (3, 10)))")
+        $args = @($cmd | Select-Object -Skip 1) + @("-c", "import sys; print(int(sys.version_info >= (3, 12)))")
         try { if ((& $exe.Source @args 2>$null) -eq "1") { return @($exe.Source) + @($cmd | Select-Object -Skip 1) } } catch { }
     }
     return
@@ -44,7 +44,7 @@ $avant = Version-Installee
 if (-not (Test-Path $pyvenv)) {
     $python = @(Trouver-Python)          # @() : sans cela un seul element (python seul, sans py -3) deviendrait une chaine et $python[0] serait sa premiere lettre
     if (-not $python) {
-        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Echec (T "Python 3.10 ou plus est requis. Installe-le depuis https://www.python.org/downloads/ puis relance ce script." "Python 3.10 or more is required. Install it from https://www.python.org/downloads/ then run this script again.") }
+        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Echec (T "Python 3.12 ou plus est requis. Installe-le depuis https://www.python.org/downloads/ puis relance ce script." "Python 3.12 or more is required. Install it from https://www.python.org/downloads/ then run this script again.") }
         Info (T "Python n'est pas installe : installation pour l'utilisateur courant (winget)..." "Python is not installed: installing it for the current user (winget)...")
         winget install --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements | Out-Null
         $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + [Environment]::GetEnvironmentVariable("Path", "Machine")
