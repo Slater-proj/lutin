@@ -25,7 +25,7 @@ for key, value in {
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
-from lutin import offline, updates, ollama_client  # noqa: E402
+from lutin import locality, offline, updates, ollama_client  # noqa: E402
 from lutin import core as A  # noqa: E402
 from lutin import security as S  # noqa: E402
 from lutin.hardware import Gpu, Profile  # noqa: E402
@@ -282,15 +282,15 @@ class Filet(Base):
             self.assertFalse(offline.address_allowed(host), host)
 
     def test_a_name_is_judged_on_its_addresses(self):
-        with mock.patch.object(offline.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("192.168.1.9", 0))]):
+        with mock.patch.object(locality.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("192.168.1.9", 0))]):
             self.assertTrue(offline.address_allowed("nas.maison"))
         with mock.patch.object(
-            offline.socket,
+            locality.socket,
             "getaddrinfo",
             return_value=[(2, 1, 6, "", ("192.168.1.9", 0)), (2, 1, 6, "", ("93.184.216.34", 0))],
         ):
             self.assertFalse(offline.address_allowed("mixte.example"), "one public address is enough to refuse")
-        with mock.patch.object(offline.socket, "getaddrinfo", side_effect=OSError("no DNS")):
+        with mock.patch.object(locality.socket, "getaddrinfo", side_effect=OSError("no DNS")):
             self.assertFalse(offline.address_allowed("inconnu.example"))
 
     def test_the_net_refuses_a_public_connection_before_any_send(self):

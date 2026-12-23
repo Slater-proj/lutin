@@ -24,10 +24,11 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import app_context as _context
-from . import child_env, command_safety, failures, secret_files
+from . import child_env, command_safety, failures, outbound_log, secret_files
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -739,7 +740,7 @@ def call(name, args, ctx):
             return _t("Refusé par l'utilisateur : l'outil du connecteur n'a pas été appelé.")
     try:
         c = connection(ident)
-        r = c.requete("tools/call", {"name": tool, "arguments": args}, TIMEOUT_CALL_S, ctx.get("stop"))
+        r = _logged_call(s, tool, args, ctx, c)
     except McpError as e:
         if not o.get("lecture"):
             _m.record_action(ctx, name, args, "erreur : " + str(e))
@@ -752,6 +753,27 @@ def call(name, args, ctx):
     return "{}\n{}{}".format(
         WARNING.format(s.get("nom", ident)), _t("(l'outil signale une erreur)\n") if r.get("isError") else "", body
     )
+
+
+def _logged_call(server, tool, args, ctx, opened):
+    """Call the tool; when the connector is reached over the network, its arguments leave: a line in the outbound log."""
+    ok = False
+    try:
+        reply = opened.requete("tools/call", {"name": tool, "arguments": args}, TIMEOUT_CALL_S, ctx.get("stop"))
+        ok = not reply.get("isError")
+        return reply
+    finally:
+        if server.get("type") == "http":
+            conv = ctx.get("conv") or {}
+            outbound_log.note(
+                outbound_log.CONNECTOR,
+                service=server.get("nom") or urllib.parse.urlsplit(server["url"]).hostname or "",
+                address=server["url"],
+                detail=tool + " " + json.dumps(args, ensure_ascii=False),
+                ok=ok,
+                project=str(conv.get("travail") or ""),
+                conversation=str(conv.get("id") or ""),
+            )
 
 
 def _close_all():

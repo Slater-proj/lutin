@@ -10,6 +10,7 @@ import threading
 import time
 import urllib.error
 
+from .. import gate, outbound_log
 from ..i18n import t as _t
 from . import client, probing
 from .node import allowed_body
@@ -125,6 +126,8 @@ class Routing:
     this Lutin.
     """
 
+    routes = True  # the gate hands it the request, and it comes back to the gate for the machine or the engine here
+
     def __init__(self, local, machine, opener=None, fallback=True, on_lost=None):
         self.local, self.machine, self.ouvrir = local, machine, opener
         self.fallback = fallback  # False: a request is never answered by the local engine in place of the machine
@@ -206,9 +209,16 @@ class Routing:
         try:
             # The node answers at once (state checked just before) but may wait for its engine: its own user, a model to
             # load. So the timeout is the request's, not 30 s.
-            return client.request(
-                self.machine, "/api/noeud/chat", {"corps": allowed_body(body)}, timeout=timeout, opener=self.ouvrir
+            sent = allowed_body(body)
+            return gate.paired(
+                self.machine,
+                sent,
+                lambda: client.request(
+                    self.machine, "/api/noeud/chat", {"corps": sent}, timeout=timeout, opener=self.ouvrir
+                ),
             )
+        except gate.Refused:
+            raise  # a refusal is not a failure of the machine
         except urllib.error.HTTPError as error:
             error.close()
             # The machine is already answering other requests: it is not down.
@@ -228,22 +238,27 @@ class Routing:
         """Answer a chat request in one piece: by the node when it is operational, else by the local engine."""
         reply = self._open_node(dict(body, stream=False), timeout)
         if reply is None:
-            return self.local.chat(body, timeout)
+            return gate.chat(self.local, body, timeout, gate.routed_origin())
+        reply, send = reply
         try:
             with reply:
-                return json.loads(reply.read(20_000_000).decode("utf-8", "replace") or "{}")
+                answer = json.loads(reply.read(20_000_000).decode("utf-8", "replace") or "{}")
+            send.end(outbound_log.DONE, answer)
+            return answer
         except (urllib.error.URLError, OSError, ValueError):
+            send.end(outbound_log.FAILED)
             report_failure(self.machine, body.get("model", ""))
             if not self.fallback:
                 self._lost(body, "unreachable")
-            return self.local.chat(body, timeout)
+            return gate.chat(self.local, body, timeout, gate.routed_origin())
 
     def chat_stream(self, body, timeout=900):
         """Answer a chat request as a stream: from the node when it is operational, else from the local engine."""
         reply = self._open_node(dict(body, stream=True), timeout)
         if reply is None:
-            return self.local.chat_stream(body, timeout)
-        return NodeStream(reply)
+            return gate.chat_stream(self.local, body, timeout, gate.routed_origin())
+        reply, send = reply
+        return gate.logged(NodeStream(reply), send)
 
 
 def route(local, settings, opener=None, fallback=True, on_lost=None):

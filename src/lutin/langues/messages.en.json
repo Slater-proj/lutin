@@ -3579,5 +3579,19 @@
 "Coffre des secrets : {} secret(s) chiffré(s), sauvegarde {}": "Store of secrets: {} secret(s) encrypted, backup {}",
 "Coffre des secrets : nouveau coffre, l'ancien est gardé sous {}": "Store of secrets: new store, the old one is kept as {}",
 "L'écriture a échoué ({}) : relance, rien n'est perdu.": "Writing failed ({}): run it again, nothing is lost.",
-"Ce texte contient ce qui ressemble à une clé ou à un mot de passe : il n'est pas gardé. Range la valeur dans le coffre (Réglages › Sécurité) et n'écris ici que son nom.": "This text holds what looks like a key or a password: it is not kept. Put the value in the store (Settings › Safety) and write only its name here."
+"Ce texte contient ce qui ressemble à une clé ou à un mot de passe : il n'est pas gardé. Range la valeur dans le coffre (Réglages › Sécurité) et n'écris ici que son nom.": "This text holds what looks like a key or a password: it is not kept. Put the value in the store (Settings › Safety) and write only its name here.",
+"sur Internet": "on the Internet",
+"sur une autre machine du réseau local": "on another machine of the local network",
+"{} est {} : Lutin ne sait pas de quel projet vient ce texte, il reste sur cette machine.": "{} is {}: Lutin does not know which project this text comes from, so it stays on this machine.",
+"{} est {}, et ce qui n'appartient à aucun projet reste sur cette machine. Pour l'autoriser : Journal › Autorisations.": "{} is {}, and what belongs to no project stays on this machine. To allow it: Log › Permissions.",
+"{} est {}, et ce projet garde tout sur cette machine. Pour l'autoriser : Projets › Permissions › Ce qui peut sortir.": "{} is {}, and this project keeps everything on this machine. To allow it: Projects › Permissions › What may leave.",
+"mode hors ligne : {} est {}, rien ne lui est envoyé.": "offline mode: {} is {}, nothing is sent to it.",
+"Le journal des envois ne peut pas être écrit ({}) : rien n'est envoyé.": "The outbound log cannot be written ({}): nothing is sent.",
+"Champs attendus : local_network, internet (vrai ou faux).": "Expected fields: local_network, internet (true or false).",
+"Rien n'a été envoyé. {}": "Nothing was sent. {}",
+"ce projet ne laisse rien sortir vers ce moteur": "this project lets nothing leave for this engine",
+"il est plus loin que le moteur choisi, ta demande sortirait : choisis-le toi-même": "it is farther than the engine you chose, so your request would leave: choose it yourself",
+"Filtre inconnu.": "Unknown filter.",
+"Ce texte n'est plus gardé.": "This text is no longer kept.",
+"Nombre attendu : limit.": "A number is expected: limit."
 }

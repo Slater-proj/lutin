@@ -2,6 +2,7 @@
 /compact), the handover document, the proposed title and the rephrased web search."""
 
 from .. import archive
+from .. import gate
 from .. import progress_sheet
 from ..i18n import t as _t
 import re
@@ -90,7 +91,8 @@ def handover_document(conv, r):
         )
         + text
     )
-    reply = agent.current_engine(r).chat(
+    reply = gate.chat(
+        agent.current_engine(r),
         {
             "model": r["modele"],
             "stream": False,
@@ -98,6 +100,7 @@ def handover_document(conv, r):
             "options": _m.model_options(r, 0.3, num_predict=HANDOVER_TOKENS),
         },
         300,
+        gate.of_conversation(conv, auxiliary_models.SUMMARIES),
     )
     output = (reply.get("message", {}).get("content") or "").strip()
     if not output:
@@ -177,7 +180,7 @@ def proposed_title(conv, r):
         + "\n".join(pieces)[:6000]
     )
     reply = side_chat(
-        r,
+        dict(r, _project=str(conv.get("travail") or ""), _conversation=str(conv.get("id") or "")),
         auxiliary_models.SUMMARIES,
         {
             "stream": False,

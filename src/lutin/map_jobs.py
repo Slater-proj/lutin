@@ -555,12 +555,11 @@ def _settings_of(project: str) -> dict:
 
 def _model_state(project: str) -> dict:
     """{in_memory, loaded (names, or None when the engine cannot say), remote} for the model that would summarise."""
-    from . import auxiliary_models, engines, loaded_resources
+    from . import auxiliary_models, engines, gate, loaded_resources, locality
     from .agent.engine import side_choices
 
     choice = side_choices(_settings_of(project), auxiliary_models.SUMMARIES)[0]
-    address = getattr(choice.engine, "address", None)
-    remote = callable(address) and not engines.is_local(address())
+    remote = gate.place_of(choice.engine) == locality.INTERNET
     in_memory = bool(choice.engine.in_memory(choice.model))
     if choice.engine_id == engines.OLLAMA:
         loaded = [item["nom"] for item in loaded_resources.loaded_ollama()]

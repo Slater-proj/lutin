@@ -18,7 +18,7 @@ from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard
 from . import web_search
-from . import outbound
+from . import outbound, outbound_log
 
 
 # ------------------------------------------------------------------- web access (no key, no account, no installation)
@@ -335,13 +335,27 @@ EXCERPT_BYTES = 500_000
 TIMEOUT_EXCERPTS = 12.0
 
 
+def _page_download(url, **options):
+    """`web_download` for a page to read: its address leaves this machine, so it has its line in the outbound log (a search
+    has its own, `outbound.record`)."""
+    ok = False
+    try:
+        result = web_download(url, **options)
+        ok = True
+        return result
+    finally:
+        outbound_log.note(
+            outbound_log.PAGE, service=urllib.parse.urlparse(url).hostname or "", address=url, detail=url, ok=ok
+        )
+
+
 def page_excerpt(url):
     """The readable start of a page (without menus or short lines), or '' if it cannot be read.
 
     It lets the model ANSWER from the content, not only list addresses.
     """
     try:
-        _, type_, raw = web_download(url, max_octets=EXCERPT_BYTES)
+        _, type_, raw = _page_download(url, max_octets=EXCERPT_BYTES)
     except _m.ToolError:
         return ""
     if "html" in type_ or raw.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
@@ -688,7 +702,7 @@ def read_pdf(url):
     import tempfile
     from . import text_extraction, attachments
 
-    final, _, raw = web_download(url, octets=True, max_octets=PDF_MAX_BYTES)
+    final, _, raw = _page_download(url, octets=True, max_octets=PDF_MAX_BYTES)
     if len(raw) >= PDF_MAX_BYTES:
         raise _m.ToolError(_t("Ce PDF est trop gros pour être lu ({} Mo au plus).").format(PDF_MAX_BYTES // 1_000_000))
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
@@ -720,7 +734,7 @@ def cached_page(url, now=time.time):
     if urllib.parse.urlsplit(url).path.lower().endswith(".pdf"):
         result = read_pdf(url)
     else:
-        result = web_download(url)
+        result = _page_download(url)
         # A PDF without ".pdf" in the address: known from its type, read again as bytes.
         if result[1] == "application/pdf":
             result = read_pdf(url)

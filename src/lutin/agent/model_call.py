@@ -4,6 +4,7 @@ template without tools, video memory, crash, malformed call, repetition)."""
 from .. import loop_detection
 from .. import observatory
 from .. import engines
+from .. import gate
 from .. import engine_capabilities
 from .. import failures
 from .. import images
@@ -56,6 +57,18 @@ RE_CONTEXT = re.compile(
     r"no query found|context (length|window|size|limit)|(exceeds?|exceeded) .{0,40}(context|maximum|limit)|maximum context|n_ctx|too long|truncat(ed|ing) (the )?(prompt|input)|prompt .{0,30}(too long|exceed)|input .{0,30}too (long|large)",
     re.I,
 )
+
+
+# On a stored answer, and in the turn's context until it is stored: where it was produced when it was not on this machine
+# ({id: its line in the outbound log, place, service, model, host}).
+SENT_TO = "sent_to"
+
+
+def stamped(message, ctx):
+    """The answer with where it was produced, when that is not this machine."""
+    if ctx.get(SENT_TO):
+        message[SENT_TO] = ctx[SENT_TO]
+    return message
 
 
 @dataclass
@@ -223,17 +236,29 @@ def _announce_provider_retry(call, error, wait, backoff):
 def _read_stream_once(call, current):
     """Read the engine's stream into the call's content, reasoning and tool calls; `current.looping` if it goes round."""
     chosen_engine = agent.current_engine(call.r)
+    # the stamp of the answer (M-9): set when the request leaves this machine, by this attempt and no other
+    call.ctx.pop(SENT_TO, None)
+
+    def left(send):
+        call.ctx[SENT_TO] = send
+        call.emit(dict(send, type="envoi"))
+
+    origin = gate.of_conversation(call.conv, gate.CONVERSATION, left)
     # The chosen engine (engines.py); Stop cuts even a model that is loading or frozen. The values are bound
     # as defaults so the lambda cannot see a later attempt's.
     with engines.InterruptibleStream(
-        lambda chosen_engine=chosen_engine, attempt_body=current.body: chosen_engine.chat_stream(attempt_body, 900),
+        lambda chosen_engine=chosen_engine, attempt_body=current.body: gate.chat_stream(
+            chosen_engine, attempt_body, 900, origin
+        ),
         call.stop,
     ) as stream:
         for event in stream:
             current.received = True
             if call.stop.is_set():
                 if call.content.strip():
-                    call.conv["messages"].append({"role": "assistant", "content": call.content, "ts": timestamp()})
+                    call.conv["messages"].append(
+                        stamped({"role": "assistant", "content": call.content, "ts": timestamp()}, call.ctx)
+                    )
                 raise _m.TurnStopped()
             if event.get("error"):
                 raise RuntimeError(event["error"])
@@ -460,6 +485,17 @@ def _error_kind(error, is_http, detail, flat):
 
 def _handle_error(call, attempt, error):
     """An engine or network error during an attempt. True: try again; False: the call ends (with a message)."""
+    if isinstance(error, gate.Refused):
+        # nothing was sent and nothing will be: no retry, no other engine, the person decides
+        call.emit(
+            {
+                "type": "erreur",
+                "texte": _t("Rien n'a été envoyé. {}").format(error),
+                "category": failures.SECURITY,
+                "refus": {"rule": error.rule, "place": error.place, "host": error.host, "project": error.project or ""},
+            }
+        )
+        return False
     r, emit = call.r, call.emit
     is_http = isinstance(error, urllib.error.HTTPError)
     if is_http:
@@ -540,7 +576,9 @@ def _fall_back_to_chain(call, kind, error, is_http, detail, engine_label):
     current = "{}:{}".format(r.get("moteur") or engines.OLLAMA, r.get("modele") or "")
     if current not in tried:
         tried.append(current)
-    found, skipped = provider_retry.next_in_chain(r, tried)
+    found, skipped = provider_retry.next_in_chain(
+        r, tried, project=gate.of_conversation(call.conv, gate.CONVERSATION).project
+    )
     for entry, reason in skipped:
         call.emit(
             {
@@ -549,12 +587,16 @@ def _fall_back_to_chain(call, kind, error, is_http, detail, engine_label):
                     entry,
                     _t("mode hors ligne strict, ce moteur est distant")
                     if reason == provider_retry.OFFLINE
+                    else _t("ce projet ne laisse rien sortir vers ce moteur")
+                    if reason == provider_retry.POLICY
+                    else _t("il est plus loin que le moteur choisi, ta demande sortirait : choisis-le toi-même")
+                    if reason == provider_retry.FARTHER
                     else _t("ce moteur n'est pas configuré")
                     if reason == provider_retry.NOT_CONFIGURED
                     else _t("écrire « moteur:modèle »"),
                 ),
                 "category": failures.SECURITY
-                if reason == provider_retry.OFFLINE
+                if reason in (provider_retry.OFFLINE, provider_retry.POLICY, provider_retry.FARTHER)
                 else failures.DEPENDENCY
                 if reason == provider_retry.NOT_CONFIGURED
                 else failures.VALIDATION,

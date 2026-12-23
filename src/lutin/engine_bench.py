@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import memory_estimate, engines
+from . import memory_estimate, engines, gate
 from .i18n import t
 from . import app_context as _context
 
@@ -80,7 +80,7 @@ def one_pass(moteur, model, ctx, clock=time.monotonic):
         "stream": True,
         "options": {"temperature": 0, "num_predict": 200, "num_ctx": ctx},
     }
-    with moteur.chat_stream(body, 300) as stream:
+    with gate.chat_stream(moteur, body, 300, gate.MEASURING) as stream:
         return _count(stream, clock)
 
 

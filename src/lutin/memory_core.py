@@ -152,12 +152,16 @@ def summary(num_ctx) -> dict:
 def _by_meaning(query: str, limit: int) -> list[dict]:
     """The notes close in meaning to `query` (P-7), when the meaning search is on and M-5 is done; [] otherwise. The
     notes of every scope are turned into vectors once (source `memory`); the caller keeps those of its scope."""
-    from . import embeddings, memory_store, vector_store
+    from . import embeddings, memory_store, outbound_policy, vector_store
 
     if not embeddings.active() or not vector_store.ready():
         return []
     notes = memory_store.every_active()
-    sims = embeddings.similarities("", [{"texte": m["text"]} for m in notes], str(query)[:900], source="memory")
+    # the notes of every project travel together: the project that lets the least leave decides
+    project = outbound_policy.strictest({outbound_policy.NO_PROJECT, *(m.get("project") or "" for m in notes)})
+    sims = embeddings.similarities(
+        "", [{"texte": m["text"]} for m in notes], str(query)[:900], source="memory", project=project
+    )
     ranked = sorted(((s, i) for i, s in sims.items() if s >= embeddings.THRESHOLD), reverse=True)[:limit]
     return [notes[i] for _, i in ranked]
 

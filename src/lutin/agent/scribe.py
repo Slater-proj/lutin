@@ -2,6 +2,7 @@
 in the background between turns."""
 
 from .. import engine_capabilities
+from .. import gate
 from .. import progress_sheet
 from ..i18n import t as _t
 import json
@@ -263,6 +264,7 @@ def _scribe_call(r, ident, exchange):
 def _scribe_attempt(r, ident, instruction, sections, exchange, choice):
     """One try with one candidate (engine and model): the instructions it answered, as a value read from its JSON."""
     engine = choice.engine
+    origin = gate.of_settings(dict(r, _conversation=str(ident)), auxiliary_models.COMPRESSION)
     # Ollama and llama.cpp constrain the output with a schema (ADR 0019, decision 4).
     schema = engine_capabilities.of(engine).grammar == engine_capabilities.YES
     scribe_body = {
@@ -285,12 +287,12 @@ def _scribe_attempt(r, ident, instruction, sections, exchange, choice):
     # Shown in the page's status bar.
     with _m.background_task("fiche:" + str(ident), _t("Mise à jour de la fiche de suivi")):
         try:
-            reply = engine.chat(scribe_body, 300)
+            reply = gate.chat(engine, scribe_body, 300, origin)
         except urllib.error.HTTPError:
             if not schema:
                 raise
             # An engine that refuses the schema (old Ollama, compatible server): free JSON, as before.
-            reply = engine.chat(dict(scribe_body, format="json"), 300)
+            reply = gate.chat(engine, dict(scribe_body, format="json"), 300, origin)
     return json.loads((reply.get("message", {}).get("content") or "{}").strip() or "{}")
 
 

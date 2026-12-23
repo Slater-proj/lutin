@@ -31,6 +31,7 @@ from pathlib import Path
 
 from . import batches
 from . import budgets
+from . import gate
 from . import tasks
 from . import text_extraction
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -346,8 +347,9 @@ def process_document(t, path, r, interrompre):
         "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": request_text}],
     }
     pieces, start = [], time.time()
+    origin = gate.of_folder(path, gate.BACKGROUND)
     # the engine chosen in the settings (Ollama, llama.cpp, an OpenAI-compatible server or a machine), as a conversation
-    with agent.current_engine(r).chat_stream(payload, 120) as flux:
+    with gate.chat_stream(agent.current_engine(r), payload, 120, origin) as flux:
         for piece in flux:
             if interrompre.is_set() or time.time() - start > DOCUMENT_TIMEOUT:
                 return None if interrompre.is_set() else _failure_timeout()

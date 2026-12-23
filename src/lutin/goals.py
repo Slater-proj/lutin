@@ -44,7 +44,7 @@ import urllib.error
 from datetime import datetime
 
 from . import app_context as _context
-from . import budgets, progress_sheet, storage, task_tree, tasks, turn_runner, workspaces
+from . import budgets, gate, progress_sheet, storage, task_tree, tasks, turn_runner, workspaces
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -389,9 +389,9 @@ def judge_request(goal, evidence, final_text):
     )
 
 
-def _ask_model(system, user):
+def _ask_model(system, user, conversation=""):
     """The one call to a model: the judge's answer as text. Raises JudgeError when there is none."""
-    from . import agent, engine_capabilities
+    from . import agent, auxiliary_models, engine_capabilities
     from .agent.engine import side_model
 
     try:
@@ -406,12 +406,15 @@ def _ask_model(system, user):
             "options": _m.model_options(r, 0.0),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }
+        origin = gate.of_settings(storage.apply_options({}, conversation), auxiliary_models.JUDGE)
         try:
-            reply = engine.chat(body, JUDGE_TIMEOUT_S)
+            reply = gate.chat(engine, body, JUDGE_TIMEOUT_S, origin)
         except urllib.error.HTTPError:
             if not schema:
                 raise
-            reply = engine.chat(dict(body, format="json"), JUDGE_TIMEOUT_S)  # an engine that refuses the schema
+            reply = gate.chat(
+                engine, dict(body, format="json"), JUDGE_TIMEOUT_S, origin
+            )  # an engine that refuses the schema
         return str((reply.get("message") or {}).get("content") or "")
     except Exception as error:  # noqa: BLE001 (whatever happened, the judge gave nothing usable)
         raise JudgeError(str(error)[:200] or type(error).__name__) from error
@@ -534,7 +537,9 @@ def run_checks(ident, goal, decision):
 def judge(goal, evidence, final_text):
     """Asks the judge and applies the rules: the decision (`decide`). A judge that fails is NEEDS_REVIEW."""
     try:
-        answer = _ask_model(JUDGE_INSTRUCTION, judge_request(goal, evidence, final_text))
+        answer = _ask_model(
+            JUDGE_INSTRUCTION, judge_request(goal, evidence, final_text), goal.get("conversation") or ""
+        )
     except JudgeError as error:
         return _needs_review(_t("Le juge n'a pas pu répondre : {}").format(error))
     return decide(answer, goal.get("criteria") or [], {item["id"] for item in evidence})

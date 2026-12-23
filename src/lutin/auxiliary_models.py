@@ -37,6 +37,7 @@ VALID_ENTRY = re.compile(r"^[A-Za-z0-9_./:-]{1,100}$")
 FROM_FUNCTION, FROM_GENERAL, FROM_MAIN = "function", "general", "main"
 # Why an entry was not used (the main model answers instead).
 NOT_CONFIGURED, OFFLINE, MISSING = "not_configured", "offline", "missing"
+POLICY = "policy"  # what the project lets leave does not reach that engine (lutin.outbound_policy)
 
 
 def clean(value):

@@ -29,10 +29,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import gate
 from . import offline as _hl
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard as _net_guard
-from . import sealed_store, secret_files
+from . import outbound_log, sealed_store, secret_files
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -373,6 +374,17 @@ def mask(text, variables):
     return text
 
 
+def _log_send(method, url, variables, ok):
+    """A line in the outbound log for a request of an extension that leaves this machine (address without its query)."""
+    outbound_log.note(
+        outbound_log.EXTENSION,
+        service=urllib.parse.urlsplit(url).hostname or "",
+        address=url,
+        detail=f"{method} {mask(url.split('?')[0], variables)}",
+        ok=ok,
+    )
+
+
 CLOSED = {}  # (hôte, port) -> instant jusqu'auquel on le sait fermé
 
 
@@ -441,7 +453,9 @@ def call(ident, nom, variables=None, timeout=TIMEOUT_CALL):
     try:
         with OPENER.open(req, timeout=timeout) as r:
             brut = r.read(MAX_REPLY + 1)
+        _log_send(methode, url, valeurs, True)
     except urllib.error.HTTPError as e:
+        _log_send(methode, url, valeurs, False)
         corps_err = e.read(4000).decode("utf-8", "replace")
         e.close()
         return {
@@ -710,7 +724,8 @@ def _ask_json(consigne):
 
     r = _m.settings()
     try:
-        rep = agent.current_engine(r).chat(
+        rep = gate.chat(
+            agent.current_engine(r),
             {
                 "model": r["modele"],
                 "stream": False,
@@ -726,6 +741,7 @@ def _ask_json(consigne):
                 ],
             },
             300,
+            gate.FOR_ADDON,
         )
         return json.loads(rep.get("message", {}).get("content") or "{}")
     except (urllib.error.URLError, OSError, ValueError) as e:

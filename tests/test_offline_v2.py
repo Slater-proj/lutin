@@ -34,6 +34,7 @@ import test_agent_model_call as MC  # the scripted engine and its environment (i
 import test_projects as P  # a temporary data folder with every migration done (idem)
 from fake_docker_program import FakeDocker
 from network_block import NetworkBlock
+from outbound_rules import allowing
 
 from lutin import core as _m  # noqa: E402
 from lutin import docker_workspace, engines, failures, memory_portability, memory_store, offline, openai_engine  # noqa: E402
@@ -140,23 +141,28 @@ class FallbackChain(MC.Base):
         self.assertEqual(block.attempts, [])
         self.assertEqual(r["moteur"], Local.id)
 
-    def test_online_the_same_chain_does_try_the_remote_engine(self):
+    def test_online_the_chain_says_that_the_remote_engine_is_farther_and_a_request_sent_there_leaves(self):
+        allowing(self, "", internet=True)
         _result, events, r, _block = self.run_chain([f"{Cloud.id}:big-model"], ONLINE)
-        self.assertEqual(r["moteur"], Cloud.id)
-        self.assertEqual(len([e for e in events if e.get("type") == "fournisseur"]), 1, "the switch is announced")
-        # the request that follows the switch goes to the remote engine: the block sees it leave
+        self.assertEqual(r["moteur"], "fake", "a request does not go farther by itself (ADR 0048)")
+        said = [e["texte"] for e in events if e.get("type") == "info" and e.get("category") == failures.SECURITY]
+        self.assertEqual(len(said), 1)
+        self.assertIn("choisis-le toi-même", said[0], "not the refusal of the strict mode")
+        # the person chooses it: the block sees the request leave
         with (
             mock.patch.dict(os.environ, ONLINE),
             mock.patch.dict(engines.CONTEXT, {"hors_ligne": offline.is_active}),
             NetworkBlock() as block,
         ):
-            self.call(engines.ENGINES[Cloud.id], r=r)
+            self.call(engines.ENGINES[Cloud.id], r=dict(r, moteur=Cloud.id, modele="big-model"))
         self.assertTrue(any(host == "api.example.com" for _kind, host in block.attempts), block.attempts)
 
     def test_the_choice_of_the_next_engine_follows_the_real_mode(self):
+        allowing(self, "", internet=True)
+        settings = {provider_retry.SETTING: [f"{Cloud.id}:m"], "moteur": Cloud.id}  # it already answers there
         for mode, expected in ((OFFLINE, provider_retry.OFFLINE), (ONLINE, None)):
             with mock.patch.dict(os.environ, mode), mock.patch.dict(engines.CONTEXT, {"hors_ligne": offline.is_active}):
-                found, skipped = provider_retry.next_in_chain({provider_retry.SETTING: [f"{Cloud.id}:m"]}, [])
+                found, skipped = provider_retry.next_in_chain(settings, [], project="")
             self.assertEqual(found is None, expected is not None, mode)
             self.assertEqual([reason for _entry, reason in skipped], [expected] if expected else [])
 

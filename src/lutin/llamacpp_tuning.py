@@ -193,6 +193,7 @@ def _speed(engine, model, count):
     }
     speeds = []
     for _ in range(REPEATS):
+        # not through the gate: the server Lutin has just started here, and `LlamaCppEngine.chat` refuses while a search runs
         answer = OpenAIEngine.chat(engine, body, 300)
         written, seconds = int(answer.get("eval_count") or 0), (answer.get("eval_duration") or 0) / 1e9
         if written and seconds > 0:

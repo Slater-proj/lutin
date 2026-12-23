@@ -18,7 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import secret_detector, secret_files, storage
+from . import outbound_log, secret_detector, secret_files, storage
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -254,8 +254,10 @@ def send(ident, title, message, open_url=None):
         raise ValueError(_t("Ce canal n'existe plus."))
     title, message = secret_detector.redact(title), secret_detector.redact(message)  # it leaves this machine
     address, body, headers = _request(channel, title, message)
+    sent = False
     try:
         _post(address, body, headers, open_url)
+        sent = True
     except urllib.error.HTTPError as e:
         e.close()
         raise ValueError(
@@ -264,6 +266,10 @@ def send(ident, title, message, open_url=None):
     except (urllib.error.URLError, OSError, ValueError) as e:
         reason = getattr(e, "reason", e)
         raise ValueError(_t("« {} » n'a pas répondu : {}").format(channel["nom"], str(reason)[:120])) from None
+    finally:
+        outbound_log.note(
+            outbound_log.NOTIFICATION, service=channel["nom"], address=address, detail=f"{title} — {message}", ok=sent
+        )
     return True
 
 

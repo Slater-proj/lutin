@@ -8,7 +8,7 @@ import threading
 import time
 from typing import ClassVar
 
-from .. import access, engines, power
+from .. import access, engines, gate, power
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import machines as _machines
 
@@ -107,7 +107,7 @@ class NodeMixin:
         try:
             if not corps.get("stream"):
                 self._let_local_user_through()
-                return self._send(200, engine.chat(corps, 900))
+                return self._send(200, gate.chat(engine, corps, 900, gate.LENDING))
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Connection", "close")
@@ -115,7 +115,7 @@ class NodeMixin:
             self.close_connection = True
             try:
                 self._let_local_user_through()
-                with engine.chat_stream(corps, 900) as flux:
+                with gate.chat_stream(engine, corps, 900, gate.LENDING) as flux:
                     for stream_event in flux:
                         self.wfile.write(json.dumps(stream_event, ensure_ascii=False).encode("utf-8") + b"\n")
                         self.wfile.flush()

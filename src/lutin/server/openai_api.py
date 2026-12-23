@@ -23,7 +23,7 @@ import urllib.error
 
 from .. import agent
 from .. import api_v1 as _api_v1
-from .. import offline
+from .. import gate, offline
 from .. import openai_endpoint as endpoint
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
@@ -183,7 +183,7 @@ class OpenAIMixin:
             if wish.stream:
                 return self._openai_stream(engine, request, wish, ident, created)
             try:
-                reply = engine.chat(dict(request, stream=False), 600)
+                reply = gate.chat(engine, dict(request, stream=False), 600, gate.SERVING)
             except Exception as failure:  # noqa: BLE001 (every failure of the engine is an answer in OpenAI's shape)
                 raise self._openai_failure(failure) from failure
             return self._openai_send(200, endpoint.completion(wish.model, reply, ident, created))
@@ -232,7 +232,7 @@ class OpenAIMixin:
     def _openai_stream(self, engine, request, wish, ident, created):
         """The answer as server-sent events. Once the first line is out, an error is a last event, then the end."""
         try:
-            stream = engine.chat_stream(request, 900)
+            stream = gate.chat_stream(engine, request, 900, gate.SERVING)
         except Exception as failure:  # noqa: BLE001
             raise self._openai_failure(failure) from failure
         self.send_response(200)

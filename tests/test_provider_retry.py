@@ -19,6 +19,8 @@ from unittest import mock
 
 import test_agent_model_call as MC  # the scripted engine and its temporary folders (its tests do not run here)
 
+from outbound_rules import allowing  # noqa: E402
+
 from lutin import engines, failures, openai_engine, provider_retry  # noqa: E402
 
 REFUSED = ConnectionRefusedError(10061, "connection refused")
@@ -304,8 +306,43 @@ class FallbackChain(MC.Base):
         _result, _events, r, _ctx = self.run_chain([f"{Cloud.id}:big-model", f"{Elsewhere.id}:m"], offline=True)
         self.assertEqual(r["moteur"], Elsewhere.id)
 
-    def test_online_a_cloud_engine_the_person_listed_may_answer(self):
-        _result, _events, r, _ctx = self.run_chain([f"{Cloud.id}:big-model"], offline=False)
+    def refusals(self, events):
+        return [e["texte"] for e in events if e.get("type") == "info" and e.get("category") == failures.SECURITY]
+
+    def test_a_project_that_lets_nothing_leave_gets_no_cloud_fallback(self):
+        result, events, r, _ctx = self.run_chain([f"{Cloud.id}:big-model"])
+        self.assertEqual((result[:2], r["moteur"]), ((False, False), "fake"))
+        self.assertEqual(len(self.refusals(events)), 1, "the person is told why")
+        self.assertIn("ne laisse rien sortir", self.refusals(events)[0])
+
+    def test_a_request_never_goes_farther_by_itself(self):
+        # the project allows the Internet, the chain names the cloud: the engine that failed was here, so going there is
+        # the person's choice, said and not taken (ADR 0048)
+        allowing(self, "", internet=True)
+        result, events, r, _ctx = self.run_chain([f"{Cloud.id}:big-model"])
+        self.assertEqual((result[:2], r["moteur"]), ((False, False), "fake"))
+        self.assertEqual(len(self.refusals(events)), 1)
+        self.assertIn("choisis-le toi-même", self.refusals(events)[0])
+
+    def test_online_a_cloud_engine_the_person_listed_answers_for_another_cloud_engine(self):
+        allowing(self, "", internet=True)
+
+        class First(Scripted):
+            id, name = "cloud-first", "First cloud"
+
+            def address(self):
+                return "https://203.0.113.7/v1"
+
+        primary = engines.save(First([refused(), refused(), refused()]))
+        self.addCleanup(engines.ENGINES.pop, First.id, None)
+        r = {"modele": "small", "num_ctx": 4096, "moteur": First.id, "machine": ""}
+        r["repli_fournisseurs"] = [f"{Cloud.id}:big-model"]
+        with (
+            mock.patch.object(provider_retry, "_random", random.Random(3)),
+            mock.patch.dict(engines.CONTEXT, {"hors_ligne": lambda: False}),
+        ):
+            result, _events, _conv, r, _ctx = self.call(primary, stop=RecordingStop(), r=r)
+        self.assertEqual(result[:2], (False, True))
         self.assertEqual((r["moteur"], r["modele"]), (Cloud.id, "big-model"))
 
     def test_a_failure_of_the_model_does_not_change_engine(self):

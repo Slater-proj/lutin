@@ -18,6 +18,8 @@ from unittest import mock
 
 import test_agent_model_call as MC  # its temporary folders and scripted engine (its tests do not run here)
 
+from outbound_rules import allowing  # noqa: E402
+
 from lutin import agent, auxiliary_models, engines  # noqa: E402
 from lutin.agent import summaries  # noqa: E402
 
@@ -167,9 +169,17 @@ class WhoAnswers(Base):
         (only,) = self.choices(modeles_annexes={"summaries": "aux-local:absent:1b"})
         self.assertEqual(only.skipped, [("aux-local:absent:1b", auxiliary_models.MISSING)])
 
-    def test_a_remote_engine_is_used_when_it_is_asked_for(self):
-        first, _last = self.choices(modeles_annexes={"summaries": "aux-cloud:big:1"})
+    def test_a_remote_engine_is_used_when_it_is_asked_for_and_the_project_lets_text_leave(self):
+        allowing(self, "open", internet=True)
+        first, _last = self.choices(modeles_annexes={"summaries": "aux-cloud:big:1"}, _project="open")
         self.assertEqual(first.engine, self.cloud)
+
+    def test_a_remote_engine_is_left_aside_when_the_project_lets_nothing_leave(self):
+        allowing(self, "open", internet=True)
+        for closed in ({"_project": "closed"}, {"_project": ""}, {}):  # another project, none, and one nobody can name
+            with self.subTest(closed):
+                (only,) = self.choices(modeles_annexes={"summaries": "aux-cloud:big:1"}, **closed)
+                self.assertEqual(only.skipped, [("aux-cloud:big:1", auxiliary_models.POLICY)])
 
 
 class NoAuxiliaryCallLeavesTheMachineOffline(Base):
@@ -190,7 +200,8 @@ class NoAuxiliaryCallLeavesTheMachineOffline(Base):
         self.assertEqual(reply["message"]["content"], "local answer")
 
     def test_the_same_request_reaches_the_remote_engine_when_online(self):
-        settings = self.settings(modeles_annexes={"summaries": "aux-cloud:big:1"})
+        allowing(self, "open", internet=True)
+        settings = self.settings(modeles_annexes={"summaries": "aux-cloud:big:1"}, _project="open")
         reply = agent.side_chat(settings, "summaries", {"messages": []}, 5)
         self.assertEqual(reply["message"]["content"], "cloud answer")
 

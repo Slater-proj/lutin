@@ -29,7 +29,7 @@ import urllib.error
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 
-from . import engines, failures
+from . import engines, failures, gate, locality, offline
 
 # The setting: a list of "engine:model", in order.
 SETTING = "repli_fournisseurs"
@@ -38,6 +38,7 @@ SETTING = "repli_fournisseurs"
 FALLBACK_ON = (failures.TRANSPORT, failures.RATE_LIMIT, failures.TIMEOUT, failures.PROVIDER)
 # Why an entry of the chain is skipped.
 NOT_CONFIGURED, OFFLINE, MALFORMED = "not_configured", "offline", "malformed"
+POLICY, FARTHER = "policy", "farther"
 # The jitter's source; tests give their own.
 _random = random.Random()
 
@@ -144,26 +145,36 @@ def configured(engine_id):
 
 
 def allowed(engine, offline_active):
-    """In offline mode, only an engine on this machine (an address-less engine such as Ollama follows OLLAMA_URL, which
-    the offline mode allows by itself)."""
-    if not offline_active:
+    """In offline mode, only an engine on this machine, or at an address the person set as a service of Lutin
+    (`offline.allowed_hosts`: OLLAMA_URL) that is not on the Internet."""
+    place = gate.place_of(engine, strict=offline_active)
+    if not offline_active or place == locality.THIS_MACHINE:
         return True
-    address = getattr(engine, "address", None)
-    return not callable(address) or engines.is_local(address())
+    return place != locality.INTERNET and locality.host_of(gate.address_of(engine)) in offline.allowed_hosts()
 
 
-def next_in_chain(settings, tried, offline_active=None):
+def _place_of_current(settings):
+    """Where the engine that failed is: a paired machine when one was chosen, else the engine of the settings."""
+    place = gate.place_of(engines.by_id(settings.get("moteur") or engines.OLLAMA))
+    paired = settings.get("machine") and locality.farther(locality.PAIRED_MACHINE, place)
+    return locality.PAIRED_MACHINE if paired else place
+
+
+def next_in_chain(settings, tried, offline_active=None, project=None):
     """The next entry of the person's chain for this turn: ((engine_id, model, engine) or None, skipped).
 
     `tried` holds the "engine:model" already used in this turn (the first engine included); the entry returned is added
     to it, and so is every entry skipped. `skipped` is a list of (entry, reason) with reason NOT_CONFIGURED, OFFLINE or
-    MALFORMED, to tell the person."""
+    MALFORMED, POLICY (the project lets nothing leave for that engine) or FARTHER (it is farther from the person than the
+    engine that failed: a request never goes farther by itself, ADR 0048), to tell the person."""
     chain = settings.get(SETTING) if isinstance(settings, dict) else None
     if not isinstance(chain, list):
         return None, []
     if offline_active is None:
         offline_active = bool(engines.CONTEXT["hors_ligne"]())
     skipped = []
+    project = settings.get("_project") if project is None else project
+    here = _place_of_current(settings)
     for entry in chain:
         parsed = _parse(entry)
         key = f"{parsed[0]}:{parsed[1]}" if parsed else repr(entry)
@@ -178,6 +189,10 @@ def next_in_chain(settings, tried, offline_active=None):
             skipped.append((key, NOT_CONFIGURED))
         elif not allowed(engine, offline_active):
             skipped.append((key, OFFLINE))
+        elif gate.refused(engine, project) is not None:
+            skipped.append((key, POLICY))
+        elif locality.farther(gate.place_of(engine), here):
+            skipped.append((key, FARTHER))
         else:
             return (parsed[0], parsed[1], engine), skipped
     return None, skipped

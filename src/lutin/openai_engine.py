@@ -493,14 +493,16 @@ class OpenAIEngine(engines.Engine):
         """
         return engines.is_local(self.address())
 
+    def wire(self, method, body):
+        """The body of `/v1/chat/completions` for a chat; the one of `/v1/embeddings` is already in its form."""
+        return (
+            body if method == "embeddings" else to_openai(dict(body, stream=method == "chat_stream"), self._template())
+        )
+
     def chat(self, body, timeout=60):
         """A complete answer in Ollama's format."""
-        return from_openai_full(
-            self._json("/chat/completions", to_openai(dict(body, stream=False), self._template()), timeout)
-        )
+        return from_openai_full(self._json("/chat/completions", self.wire("chat", body), timeout))
 
     def chat_stream(self, body, timeout=900):
         """The events of a streamed answer, in Ollama's format."""
-        return OpenAIStream(
-            self._request("/chat/completions", to_openai(dict(body, stream=True), self._template()), timeout, True)
-        )
+        return OpenAIStream(self._request("/chat/completions", self.wire("chat_stream", body), timeout, True))

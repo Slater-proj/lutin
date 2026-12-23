@@ -6,6 +6,7 @@ from .. import observatory
 from .. import model_router
 from .. import llamacpp_engine
 from .. import engines
+from .. import gate
 from .. import offline
 from .. import auxiliary_models
 from .. import provider_retry
@@ -57,6 +58,9 @@ def side_choices(r, function, offline_active=None):
         if not provider_retry.allowed(engine, offline_active):
             main.skipped.append((entry, auxiliary_models.OFFLINE))
             return [main]
+        if gate.refused(engine, r.get("_project")) is not None:
+            main.skipped.append((entry, auxiliary_models.POLICY))
+            return [main]
         installed = _installed(engine.models)
     else:
         engine_id, engine = main_id, main.engine
@@ -93,16 +97,17 @@ def side_chat(r, function, body, timeout):
     """One non-streaming request for a small task, answered by the auxiliary model of its function, and by the main model
     when that one cannot answer (an engine that is down, a model that fails). Raises what the last candidate raised."""
     choices = side_choices(r, function)
+    origin = gate.of_settings(r, function)
     for choice in choices[:-1]:
         try:
-            return choice.engine.chat(dict(body, model=choice.model), timeout)
+            return gate.chat(choice.engine, dict(body, model=choice.model), timeout, origin)
         except (urllib.error.URLError, OSError, ValueError) as error:
             _m.log_event(
                 f"Modèle annexe « {choice.model} » ({choice.engine_id}) hors d'atteinte pour {function} : {error!r}. "
                 "Le modèle principal répond."
             )
     last = choices[-1]
-    return last.engine.chat(dict(body, model=last.model), timeout)
+    return gate.chat(last.engine, dict(body, model=last.model), timeout, origin)
 
 
 # Model -> time of the last "it does not fit on the graphics card" warning.

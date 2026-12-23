@@ -19,13 +19,13 @@ wraps.
 
 import os
 import queue
-import re
 import socket
 import sys
 import threading
 import time
 
 from . import engine_capabilities
+from . import locality
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -99,8 +99,8 @@ CONTEXT = {
 
 
 def is_local(adresse):
-    """Does the address designate this machine (127.0.0.1, localhost, ::1)?"""
-    return bool(re.match(r"^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(/|$)", str(adresse or ""), re.I))
+    """Does the address designate this machine (see `locality`, which also knows the containers beside Lutin's)?"""
+    return locality.is_this_machine(adresse)
 
 
 class Engine:
@@ -155,6 +155,18 @@ class Engine:
         engine reserves nothing of the kind, or it spills over instead of failing.
         """
         return 0
+
+    # `chat`, `chat_stream` and `embeddings` are called by the outbound gate only (gate.py): it knows where the engine is
+    # and what the project lets leave.
+    def destination(self):
+        """The address the requests go to, or "" for an engine that runs in this process. An engine reached over the network
+        MUST say it: the gate decides on it."""
+        address = getattr(self, "address", None)
+        return str(address() or "") if callable(address) else ""
+
+    def wire(self, method, body):
+        """The JSON body this engine sends for `method` ("chat", "chat_stream", "embeddings"): what the outbound log keeps."""
+        return body
 
     def chat(self, body, timeout=60):
         """A complete answer (no stream): returns the answer dictionary, in Ollama's format."""

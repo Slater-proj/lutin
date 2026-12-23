@@ -69,6 +69,8 @@ EVENTS = {
     "contexte": ("context", {"id": "id", "modele": "model", "num_ctx": "window"}),
     # another engine of the person's fallback chain answers this request (RUNTIME-012)
     "fournisseur": ("provider", {"moteur": "engine", "modele": "model", "nom": "name"}),
+    # the request leaves this machine (lutin.gate): its line in the outbound log, where it goes
+    "envoi": ("sent", {}),
     "fin": ("end", {"conversation": "conversation"}),
 }
 
@@ -82,6 +84,8 @@ def event(stored):
     name, fields = known
     if name == "error":  # the shape of every v1 error, with the event's seq (V2 F-6) so that `since` counts it too
         error = {"type": name, "error": {"code": "turn_failed", "message": stored.get("texte", "")}}
+        if "refus" in stored:  # the outbound gate refused: which rule, where to, which project can allow it
+            error["error"].update(code="outbound_refused", details=stored["refus"])
         if "seq" in stored:
             error["seq"] = stored["seq"]
         return error

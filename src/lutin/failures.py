@@ -185,6 +185,7 @@ BY_CLASS = {
     "lutin.trajectory.Refused": SECURITY,
     "lutin.followed_jobs.JobError": VALIDATION,
     "lutin.heartbeats.HeartbeatError": VALIDATION,  # by its code: see `ERROR_CODES` (`tasks_not_migrated` is persistence)
+    "lutin.gate.Refused": SECURITY,  # the outbound gate: strict offline mode, or what the project lets leave
     "lutin.goals.JudgeError": MODEL,  # the judge gave nothing usable: the verdict is NEEDS_REVIEW, never success
     "lutin.llamacpp_engine.common.EngineError": DEPENDENCY,
     "lutin.machines.state.UnknownMachine": VALIDATION,

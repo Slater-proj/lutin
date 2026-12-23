@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from . import failures
+from . import gate
 from . import offline
 from . import i18n
 from .i18n import t as _t
@@ -776,7 +777,7 @@ def run_selftest(profond=False):
             "think": False,
             "options": _m.model_options(r, 0, num_predict=12),
         }
-        reply = engine.chat(body, 240)
+        reply = gate.chat(engine, body, 240, gate.CHECKING)
         if not (reply.get("message", {}).get("content") or "").strip():
             raise RuntimeError(_t("Le modèle n'a rien répondu."))
         v = _m.compute_speed(dict(reply, eval_count=max(int(reply.get("eval_count") or 0), 5)))

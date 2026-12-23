@@ -41,8 +41,29 @@ class Ollama:
         )
         return self.ouvrir(request, timeout=timeout)
 
+    name = "Ollama"
+
+    def destination(self):
+        """The address of this Ollama: the outbound gate decides on it."""
+        return self.url
+
+    def chat(self, body, timeout=60):
+        """A whole answer; called by the outbound gate only, `json` goes through it."""
+        return self._call("/api/chat", body, timeout)
+
     def json(self, path, body=None, timeout=5, methode=None):
-        """Call the API and return the parsed answer. Raises OllamaError, with a clear message, on any failure."""
+        """Call the API and return the parsed answer. Raises OllamaError, with a clear message, on any failure. A request
+        to a model (the benches) goes through the outbound gate, like every other one."""
+        if path != "/api/chat":
+            return self._call(path, body, timeout, methode)
+        from . import gate
+
+        try:
+            return gate.chat(self, body, timeout, gate.MEASURING)
+        except gate.Refused as error:
+            raise OllamaError(str(error)) from error
+
+    def _call(self, path, body=None, timeout=5, methode=None):
         try:
             with self._request(path, body, timeout, methode) as response:
                 return json.loads(response.read().decode("utf-8") or "{}")

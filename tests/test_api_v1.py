@@ -504,10 +504,12 @@ class Conversations(unittest.TestCase):
         ]
         A.conv_write(stored)
         asked = []
+        here = {"destination": lambda: "http://127.0.0.1:9"}  # the outbound gate asks every engine where it is
         engine = mock.Mock(
+            **here,
             chat=lambda body, timeout: (
                 asked.append(body) or {"message": {"content": "<think>hmm</think> « Budget   2027 » "}}
-            )
+            ),
         )
         with mock.patch.object(agent, "current_engine", return_value=engine):
             status, answer = call("POST", "/api/v1/conversations/" + identifier + "/ai-title", OWNER, body={})
@@ -520,7 +522,9 @@ class Conversations(unittest.TestCase):
         self.assertIn("[U] How much should we spend in 2027?", asked[0]["messages"][0]["content"])
         self.assertIs(asked[0]["think"], False)
         with mock.patch.object(
-            agent, "current_engine", return_value=mock.Mock(chat=lambda body, timeout: {"message": {"content": "  "}})
+            agent,
+            "current_engine",
+            return_value=mock.Mock(**here, chat=lambda body, timeout: {"message": {"content": "  "}}),
         ):
             self.assertEqual(
                 call("POST", "/api/v1/conversations/" + identifier + "/ai-title", OWNER, body={})[0],

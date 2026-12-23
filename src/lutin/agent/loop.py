@@ -35,7 +35,7 @@ from .context import (
 )
 from .summaries import rephrase_search
 from .turn import timestamp
-from .model_call import _call_model
+from .model_call import _call_model, stamped
 
 
 def _last_request(conv):
@@ -433,7 +433,7 @@ def agent_loop(conv, r, emit, ctx, stop):
         if not finished:
             # The text already written is kept in the conversation.
             if content.strip():
-                conv["messages"].append({"role": "assistant", "content": content, "ts": timestamp()})
+                conv["messages"].append(stamped({"role": "assistant", "content": content, "ts": timestamp()}, ctx))
             emit(
                 {
                     "type": "info",
@@ -514,7 +514,7 @@ def agent_loop(conv, r, emit, ctx, stop):
             )
             continue
         message.setdefault("ts", timestamp())
-        conv["messages"].append(message)
+        conv["messages"].append(stamped(message, ctx))
         if not calls:
             break
         # Written before the tools run (V2 F-6, ADR 0027 item 5b): a process killed during a tool leaves the call in

@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import engines
+from . import engines, gate
 from .i18n import t
 
 # a tool-calling model, 2.5 GB, on Hugging Face
@@ -302,7 +302,7 @@ def run(options, moteur, writer=print, entree=input, chemin_rapport=None, now=ti
     }
     first, text, final = None, "", {}
     try:
-        with moteur.chat_stream(body, 180) as stream:
+        with gate.chat_stream(moteur, body, 180, gate.CHECKING) as stream:
             for e in stream:
                 if e.get("error"):
                     raise ValueError(e["error"])
@@ -332,7 +332,8 @@ def run(options, moteur, writer=print, entree=input, chemin_rapport=None, now=ti
         try:
             messages = [{"role": "user", "content": "Quelle heure est-il ? Utilise l'outil heure."}]
             calls = []
-            with moteur.chat_stream(
+            with gate.chat_stream(
+                moteur,
                 {
                     "model": modele,
                     "messages": messages,
@@ -340,6 +341,7 @@ def run(options, moteur, writer=print, entree=input, chemin_rapport=None, now=ti
                     "options": {"num_ctx": ctx, "temperature": 0.1, "num_predict": 120},
                 },
                 180,
+                gate.CHECKING,
             ) as stream:
                 for e in stream:
                     calls += (e.get("message") or {}).get("tool_calls") or []
@@ -359,7 +361,8 @@ def run(options, moteur, writer=print, entree=input, chemin_rapport=None, now=ti
                     {"role": "tool", "tool_name": "heure", "content": "Il est 14 h 32."},
                 ]
                 answer = ""
-                with moteur.chat_stream(
+                with gate.chat_stream(
+                    moteur,
                     {
                         "model": modele,
                         "messages": messages,
@@ -367,6 +370,7 @@ def run(options, moteur, writer=print, entree=input, chemin_rapport=None, now=ti
                         "options": {"num_ctx": ctx, "temperature": 0.1, "num_predict": 80},
                     },
                     180,
+                    gate.CHECKING,
                 ) as stream:
                     for e in stream:
                         answer += (e.get("message") or {}).get("content") or ""

@@ -9,7 +9,7 @@ import secrets
 import shutil
 import subprocess
 import time
-from . import app_context as _context, git_safe
+from . import app_context as _context, gate, git_safe
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -366,7 +366,8 @@ def git_message_of(files, r=None):
     from . import agent
 
     # the chosen engine (Ollama, llama.cpp, another machine), not always Ollama
-    reply = agent.current_engine(r).chat(body, 300)
+    origin = gate.of_folder(_context.root(), gate.COMMIT_MESSAGE)
+    reply = gate.chat(agent.current_engine(r), body, 300, origin)
     text = (reply.get("message", {}).get("content") or "").strip()
     text = re.sub(r"^```\w*\n|\n```$", "", text).strip().strip('"')
     if not text:

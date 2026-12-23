@@ -230,8 +230,10 @@ class EngineAdapter:
         """Same contract as OllamaClient.json, for /api/chat only."""
         if path != "/api/chat":
             raise OllamaError(_t("Le banc ne demande que /api/chat."))
+        from . import gate
+
         try:
-            return self.moteur.chat(dict(body, stream=False), timeout)
+            return gate.chat(self.moteur, dict(body, stream=False), timeout, gate.MEASURING)
         # the engine's error (ErreurMoteur) is a ValueError
         except (ValueError, OSError) as e:
             raise OllamaError(str(e)) from e

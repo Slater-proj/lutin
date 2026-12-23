@@ -472,6 +472,12 @@ class OllamaEngine(engines.Engine):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
         return vectors
 
+    def destination(self):
+        return _m.OLLAMA
+
+    def wire(self, method, body):
+        return body if method == "embeddings" else with_keep_alive(body)
+
     def chat(self, body, timeout=60):
         return agent.ollama_json("/api/chat", body, timeout)
 
