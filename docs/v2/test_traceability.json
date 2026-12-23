@@ -918,6 +918,10 @@
    "security",
    "stress"
   ],
+  "test_gguf_model": [
+   "security",
+   "stress"
+  ],
   "test_robustness_gguf": [
    "security",
    "stress"

@@ -16,6 +16,8 @@ VERSIONS = (2, 3)
 MAX_ENTRIES = 4096
 MAX_STRING = 1 << 20
 MAX_ARRAY = 1 << 24
+# An array of numbers is kept up to this length (one figure per layer); a longer one is the tokenizer's.
+MAX_KEPT = 4096
 # The walk through the arrays of strings, element by element, is the only slow part (1.7 s per 4 million): the whole
 # header may hold this many, a real tokenizer has two or three arrays of 150,000 to 260,000. Past it: not readable.
 MAX_STRINGS = 2_000_000
@@ -48,8 +50,9 @@ def _string(handle):
 
 
 def _value(handle, kind, keep, budget):
-    """The value of type `kind`; read and dropped when `keep` is false (then None). `budget` is the one-item list of the
-    strings the header may still hold in its arrays."""
+    """The value of type `kind`; read and dropped when `keep` is false (then None). An array of numbers gives a list, an
+    array of strings is never kept. `budget` is the one-item list of the strings the header may still hold in its
+    arrays."""
     if kind in SIZES:
         data = _read(handle, SIZES[kind])
         return struct.unpack(FORMATS[kind], data)[0] if keep else None
@@ -61,6 +64,9 @@ def _value(handle, kind, keep, budget):
         (count,) = struct.unpack("<Q", _read(handle, 8))
         if count > MAX_ARRAY or inner == ARRAY:
             raise _Damaged()
+        if inner in SIZES and keep and count <= MAX_KEPT:
+            data = _read(handle, SIZES[inner] * count)
+            return [item for (item,) in struct.iter_unpack(FORMATS[inner], data)]
         if inner in SIZES:
             handle.seek(SIZES[inner] * count, 1)
         elif inner == STRING:
