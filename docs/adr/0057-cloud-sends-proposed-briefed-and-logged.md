@@ -45,3 +45,18 @@ precise prompt so the cloud model does not lose the topic.
 ## Way back
 
 The card and the filter sit in front of the gate; turning hybrid mode off returns to explicit cloud use per message.
+
+## What was built (2026-12-23, roadmap D.3 and D.4)
+
+- **The card** comes when a request to an online model is refused by the policy of its project: what it may cost at most, its
+  size, what was replaced, then « Send it this time », « Always for this project », « Answer on this machine » and « Read
+  what would leave ». The text shown is the request itself, kept in memory by the gate (`outbound_preview`), not a
+  description made for the card.
+- « This time » holds for the next turn of that conversation, within ten minutes, and is used up by it.
+- **« Always » opens the Internet for the project**, whichever the provider: it is the switch of the Log's permissions (ADR
+  0048), not a grant per provider. Attached files do not ask again once it is on.
+- **Personal data** (`privacy_filter`): e-mails, phone numbers, IBAN, cards and account names in paths get a stand-in,
+  put back in the answer, the reflection and the arguments of the tools. **Names of people are not recognised**: the
+  drawer says so. The replacements are listed in the drawer; undoing one alone is not built (a project may turn the filter
+  off).
+- Not built yet: the proposal by the router (D.2) and the brief (D.5).

@@ -17,6 +17,7 @@
     readOnly,
     inMemory,
     model,
+    online = "",
     onopenlist,
     onstartrename,
     onsaverename,
@@ -34,6 +35,7 @@
     hostName: string; // the name of that machine, when it is another one
     readOnly: boolean; // a device that only reads: nothing here changes the conversation
     inMemory: InMemory | null;
+    online?: string; // the provider that answers this conversation, "" for this machine
     modelSize?: number | null; // the size of the model in use, on disk: what a loading model fills, about
     model: string; // the name of the model in use: a device that only reads has no field, so no list of models
     onopenlist: () => void;
@@ -68,7 +70,9 @@
   {#if where}
     <p class="model on-host" title={t("chat.on_machine_help")}>{t("chat.on_machine", hostName)}</p>
   {:else}
-  {#if inMemory?.known}
+  {#if online}
+    <span class="memory loaded online" role="status" title={t("online.answering_help", online)}><Icon name="cloud" size={16} /><span class="memory-text">{t("online.answering", online)}</span></span>
+  {:else if inMemory?.known}
     {@const loading = inMemory.state === "loading"}
     {@const loadedGb = (inMemory.loading_bytes ?? 0) / 1e9}
     {@const filled = loading ? share(inMemory.loading_bytes, modelSize) : null}

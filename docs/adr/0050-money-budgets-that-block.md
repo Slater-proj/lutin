@@ -1,6 +1,7 @@
 # ADR 0050: money budgets that block
 
-Status: **proposed** (3.0, phase 0, 2026-12-19). Nothing is built. Settles nothing until the maintainer accepts it.
+Status: **built** on 2026-12-23 (roadmap D.6), on the maintainer's decision D-15 and the update of 2026-12-22. What was built, and how it differs, is at
+the end.
 
 ## Context
 
@@ -50,3 +51,13 @@ is the safe side.
 The maintainer chose (2026-12-22) **no send without a budget**: the first cloud key asks for a **monthly** budget
 (10 € proposed), with an alert at 80 % and a stop at 100 %; a day budget and per-task limits are optional. This
 replaces "both a day and a month budget" above.
+
+## What was built (2026-12-23, roadmap D.6)
+
+- `providers/budget.py`: one limit for the calendar month and, if wanted, a lower one per provider. **In US dollars** (10 $
+  proposed): every provider gives its prices in dollars, and a rate of exchange would be one more number that goes stale.
+- **Two JSON files** (`online_budget.json`, `online_spending.json`) instead of the tables of M-8: a few numbers per month
+  need no migration.
+- The estimate is **written before the send** and replaced by the real cost at the end. A crash leaves the estimate counted.
+  Spending that cannot be read or written stops the sends.
+- Not built: limits per project, per task and per day. The cost of each project is shown.

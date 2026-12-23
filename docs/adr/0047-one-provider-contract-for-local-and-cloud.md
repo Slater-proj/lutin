@@ -1,6 +1,7 @@
 # ADR 0047: one provider contract for local engines and cloud adapters
 
-Status: **proposed** (3.0, phase 0, 2026-12-19). Nothing is built. Settles nothing until the maintainer accepts it.
+Status: **built** on 2026-12-23 (roadmap D.1), on the maintainer's decision D-4 and answer 2 of the roadmap. What was built, and how it differs, is at
+the end.
 
 ## Context
 
@@ -51,3 +52,17 @@ fields with defaults, so 2.2 engines keep working unchanged.
 
 - Remote engines configured in 2.2 (the generic engine on a cloud URL) are **cloud from 3.0 on**: they answer again once
   the project allows the cloud and a budget is set (maintainer, 2026-12-19, `docs/v3/ROADMAP_V3.md` §5, answer 2).
+
+## What was built (2026-12-23, roadmap D.1)
+
+- `providers/` holds the five adapters over the standard library. `openai_like` serves OpenAI, OpenRouter, Mistral **and
+  Gemini** (its compatible path now carries tools, pictures and the signature of its reflection); only Anthropic has an
+  adapter for its own format. No vendor library, no proxy.
+- An engine declares `online` (a provider that wants a key) and `bills` (each request costs money). The generic `openai`
+  engine bills when its address is on the Internet: it needs a price the person typed, and a budget.
+- **Prices** come from the person, else a dated table (Anthropic), else OpenRouter's public list, read without a key. A
+  model without a price is not called.
+- **An online model is chosen for one conversation**, from the menu under the field, or for one answer (« Redo online »).
+  The setting of Lutin stays on this machine: titles, memory and background work never leave because of a menu.
+- Not built: rate limits declared per model, embeddings at a provider's, and one single Ollama client. No trial with a real
+  key has been done: the adapters are checked against fake servers only.

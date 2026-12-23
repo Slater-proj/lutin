@@ -23,6 +23,8 @@ export interface SendEntry {
   purpose?: string;
   consent?: string;
   masked?: number;
+  hidden?: number; // personal data replaced
+  cost?: number; // in dollars, a paid service only
   removed?: string[];
   detail?: string;
   tokens_in?: number;
@@ -38,6 +40,7 @@ export interface Policy {
   name: string;
   local_network: boolean;
   internet: boolean;
+  hide_personal?: boolean;
 }
 export type Policies = { policies: Policy[]; engine: { name: string; place: Place | "this_machine"; host: string } };
 export const NO_PROJECT = "-";
@@ -92,12 +95,17 @@ export type Said = { role: string; text: string };
  *  text is then shown as it left. */
 export function readable(text: string): Said[] | null {
   try {
-    const body = JSON.parse(text) as { messages?: unknown };
+    const body = JSON.parse(text) as { messages?: unknown; system?: unknown; tools?: unknown };
     if (!Array.isArray(body.messages) || !body.messages.length) return null;
-    return body.messages.map((message: { role?: unknown; content?: unknown; tool_calls?: unknown; images?: unknown }) => ({
+    // some providers take the instructions and the tools apart from the messages: they left too
+    const system = plain(body.system);
+    const tools = Array.isArray(body.tools) ? body.tools.map((tool: { name?: unknown; function?: { name?: unknown } }) => String(tool?.name ?? tool?.function?.name ?? "")).filter(Boolean) : [];
+    const before = [...(system ? [{ role: "system", text: system }] : []), ...(tools.length ? [{ role: "tools", text: tools.join(", ") }] : [])];
+    const said = body.messages.map((message: { role?: unknown; content?: unknown; tool_calls?: unknown; images?: unknown }) => ({
       role: String(message.role ?? ""),
       text: [plain(message.content), message.tool_calls ? JSON.stringify(message.tool_calls, null, 1) : "", plain(message.images)].filter(Boolean).join("\n\n"),
     }));
+    return [...before, ...said];
   } catch {
     return null;
   }

@@ -318,11 +318,25 @@ Refusals: `409 forced` (LUTIN_HORS_LIGNE=1 keeps it on for the launch), `409 not
 ## What leaves this machine (ADR 0048)
 
 `GET /outbound/policies` (session): `{policies: [{project, name, local_network, internet, changed}], engine: {name, place, host}}`, the project `-` for
-what belongs to none. `PUT /outbound/policies/{project}` (configurator) `{local_network, internet}`. `GET /outbound/log` (session, `?limit=`,
+what belongs to none. `PUT /outbound/policies/{project}` (configurator) `{local_network, internet, hide_personal?}`. `GET /outbound/log` (session, `?limit=`,
 `?project=`, `?kind=`, `?place=`): `{entries, more}`, the latest first; `GET /outbound/log/{id}/text` (session): the exact text that left, `404` once
 deleted. `DELETE /outbound/texts` and `DELETE /outbound/log` (configurator). `GET /status` carries `engine.place` (`this_machine`, `local_network`,
 `internet`). In the stream of a turn, `sent` `{id, place, service, model, host}` says that the request leaves, and an `error` whose code is
-`outbound_refused` carries `details` `{rule, place, host, project}`, `rule` one of `offline`, `policy`, `log`.
+`outbound_refused` carries `details` `{rule, place, host, project, preview}`, `rule` one of `offline`, `policy`, `log`, `price`, `budget`.
+
+A request to a paid model that its project does not let leave is kept an hour in memory under `preview`. `GET /outbound/previews/{id}` (session):
+`{id, conversation, service, host, model, text, bytes, masked, hidden, estimate}`; `POST /outbound/previews/{id}/allow` (configurator) lets the next turn
+of that conversation leave, once, within ten minutes: `{conversation}`; the caller then sends the message again.
+
+## Online models (ADR 0047, ADR 0050)
+
+`GET /online/providers` (session): `{providers: [{id, name, site, key_page, key, ready, detail, chosen}], prices_date, budget}`; `key` says whether there is
+one, never its value. `PUT` and `DELETE /online/providers/{id}/key` (configurator) `{key}`: kept once the provider has accepted it.
+`GET /online/providers/{id}/models` (session): `{models: [{id, name, context, output, capabilities, price, chosen}], error}`, prices in dollars per million
+tokens. `PUT /online/providers/{id}/models` (configurator) `{chosen}`. `PUT /online/prices` (configurator) `{engine, model, input, output}`, null for both to
+go back to the listed price; `POST /online/prices/refresh` (configurator). `GET /online/budget` (session): `{month, budget, proposed, provider_budgets,
+spent, waiting, state, providers, projects, months}`, `state` one of `missing`, `ok`, `alert`, `reached`; `PUT /online/budget` (configurator)
+`{month, providers?}`. A turn takes `engine` with `model`: that provider answers this message alone, the settings do not change.
 
 ## Web search
 

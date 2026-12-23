@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import { onlineNow } from "../lib/online_now.svelte";
   import type { Theme } from "../lib/theme";
   import type { Projects, Status } from "../lib/types";
   import ApprovalTray from "./ApprovalTray.svelte";
@@ -60,8 +61,8 @@
     return () => removeEventListener("lutin-project-chosen", onChosen);
   });
 
-  // where the engine in use answers, when it is neither this machine nor one paired with it
-  const away = $derived(status?.engine.place === "local_network" || status?.engine.place === "internet" ? status.engine.place : null);
+  // where the answers come from, when it is neither this machine nor one paired with it: the online model of the conversation, else the engine in use
+  const away = $derived(onlineNow.name ? "internet" : status?.engine.place === "local_network" || status?.engine.place === "internet" ? status.engine.place : null);
 </script>
 
 <div class="top" role="region" aria-label={t("top.label")}>
@@ -73,7 +74,7 @@
 
   <div class="trust" role="group" aria-label={t("trust.label")}>
     {#if away}
-      <a class={"segment away " + away} href="#/journal/permissions" title={t("trust.away_hint", status?.engine.name ?? "")}><i aria-hidden="true"></i><span>{t(`trust.${away}`)}</span></a>
+      <a class={"segment away " + away} href="#/journal/permissions" title={t("trust.away_hint", onlineNow.name || (status?.engine.name ?? ""))}><i aria-hidden="true"></i><span>{t(`trust.${away}`)}</span></a>
     {:else}
       <a class="segment local" href="#/journal" title={t("trust.local_hint")}><i aria-hidden="true"></i><span>{t("trust.local")}</span></a>
     {/if}

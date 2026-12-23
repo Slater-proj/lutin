@@ -20,7 +20,7 @@
 
 | # | Change | Kind | Needs |
 |---|---|---|---|
-| M-8 | New tables `provider_usage`, `budgets`, `agent_profiles`, each with an `owner` column (D-8) | additive, in `lutin.db` | the usual backup; 2.2 ignores them |
+| M-8 | New table `agent_profiles`, with an `owner` column (D-8). The budget and the spending were **built without a migration** (2026-12-23): `online_budget.json`, `online_spending.json` and `online_prices.json` | additive, in `lutin.db` | the usual backup; 2.2 ignores them |
 | M-9 | **Built without a migration** (2026-12-23). Answer stamp: `sent_to` (the line of the log, provider, model, place, host), a field of the stored message, only on an answer that came from elsewhere | additive, in the JSON of the message | 2.2 ignores the field |
 | M-10 | Map nodes for files and decisions, and the stored layout the paginated map route reads (D-22) | additive in `map_*` | the map of 2.2 keeps working on its own rows |
 | M-11 | One chunk table with words, trigrams and vectors for memory and project files (audit E7) | additive; old indexes kept until the new one is complete, then left unused (never dropped by a migration) | rebuilt in the background, the old path answering meanwhile |

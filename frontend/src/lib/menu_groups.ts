@@ -36,13 +36,14 @@ export const AUTOMATIONS_GROUPS = [{ id: "all", ids: ["automation", "tasks", "re
 /** Extensions: what gives Lutin new abilities, the store first. */
 export const EXTENSIONS_GROUPS = [{ id: "all", ids: ["store", "skills", "connectors", "addons", "prompts"] }] as const satisfies readonly MenuGroup[];
 
-/** Log: what left this machine, then what may leave. */
-export const JOURNAL_GROUPS = [{ id: "all", ids: ["sends", "permissions"] }] as const satisfies readonly MenuGroup[];
+/** Log: what left this machine, what may leave, then what it costs. */
+export const JOURNAL_GROUPS = [{ id: "all", ids: ["sends", "permissions", "budget"] }] as const satisfies readonly MenuGroup[];
 
-/** Models: the models themselves, then what they run on. */
+/** Models: those of this machine, what they run on, then those of a provider: this machine always comes first. */
 export const MODELS_GROUPS = [
   { id: "mine", ids: ["installed", "recommended", "search"] },
   { id: "hardware", ids: ["measures", "engines"] },
+  { id: "online", ids: ["online"] },
 ] as const satisfies readonly MenuGroup[];
 
 export type SettingsSection = (typeof SETTINGS_GROUPS)[number]["ids"][number];

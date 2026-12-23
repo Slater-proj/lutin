@@ -9,6 +9,7 @@
   import Engines from "../components/Engines.svelte";
   import EngineModels from "../components/EngineModels.svelte";
   import ModelProposals from "../components/ModelProposals.svelte";
+  import OnlineModels from "../components/OnlineModels.svelte";
   import Measures from "../components/Measures.svelte";
   import { api, ApiError } from "../lib/api";
   import { may } from "../lib/rights.svelte";
@@ -32,7 +33,7 @@
   type Tab = ModelsTab;
   const LABELS: Record<Tab, MessageKey> = {
     installed: "models.tab_installed", recommended: "models.tab_recommended", search: "models.tab_search",
-    measures: "models.tab_measures", engines: "models.tab_engines",
+    measures: "models.tab_measures", engines: "models.tab_engines", online: "models.tab_online",
   };
   let chosen = $state<Tab | null>(pageOf(location.hash, TABS));
   const tab = $derived<Tab>(chosen ?? (models && models.models.length === 0 ? "recommended" : "installed"));
@@ -189,6 +190,8 @@
     {#key refresh}
       <Engines {canConfigure} onchanged={changed} />
     {/key}
+  {:else if tab === "online"}
+    <OnlineModels offline={!!status?.offline} />
   {:else if !engine}
     <!-- the state of the server says which engine is in use; the models of an engine without a name are asked nowhere -->
     <p class="muted" role="status">{t("engines.loading")}</p>

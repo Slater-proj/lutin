@@ -15,6 +15,7 @@
   import { copyText } from "../lib/clipboard";
   import { forkPoint } from "../lib/fork";
   import type { WaitingFor } from "../lib/waiting_for";
+  import Menu, { type MenuLine } from "./Menu.svelte";
   import ToolCheck from "./ToolCheck.svelte";
   import { sourcesOfAnswer, toolChips, type SourceRef } from "../lib/sources";
   import SourceChips from "./SourceChips.svelte";
@@ -24,13 +25,14 @@
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
   // `onsource`: a chip of a cited source was chosen: the exact passage opens beside the conversation (components/SourcePanel.svelte).
-  let { items, pending, live, onedit, onregenerate, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
+  let { items, pending, live, onedit, onregenerate, redo = [], onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
     modelLoaded?: boolean | null; // the model of the answer being written is in memory (null: not known): its face sleeps while it is loaded
     onedit?: (item: Extract<Item, { role: "user" }>) => void;
     onregenerate?: () => void;
+    redo?: readonly MenuLine[]; // the online models that can answer the last request again; none: nothing is offered
     onpin?: (index: number, pinned: boolean) => void; // a request pinned: always in front of the model
     onfork?: (upto: number | null) => void; // « Branch »: a new conversation that starts as this one, up to the end of this answer
     onverify?: (question: string) => void; // « Verify »: the raw web results for the question that this answer answers
@@ -167,6 +169,7 @@
           <div class="answer-actions">
             <button type="button" class="quiet-action copy" onclick={() => copy(item.blocks, index)}>{copied === index ? t("chat.copied") : t("chat.copy")}</button>
             {#if onregenerate && index === lastAnswer && !pending && !live}<button type="button" class="quiet-action regenerate" onclick={onregenerate}>{t("chat.regenerate")}</button>{/if}
+            {#if redo.length && index === lastAnswer && !pending && !live}<Menu lines={redo} label={t("online.redo_label")} triggerClass="quiet-action redo">{#snippet trigger()}<Icon name="cloud" size={16} />{t("online.redo")}{/snippet}</Menu>{/if}
             {#if onfork && !pending && !live}<button type="button" class="quiet-action fork" onclick={() => onfork(forkPoint(items, index))}>{t("thread.fork")}</button>{/if}
             {#if onverify && questionOf(index)}<button type="button" class="quiet-action verify" disabled={verifying} aria-busy={verifying} onclick={() => onverify(questionOf(index))}>{verifying ? t("thread.verifying") : t("thread.verify")}</button>{/if}
             {#if item.at}<time class="when" datetime={item.at}>{when(item.at)}</time>{/if}
@@ -497,7 +500,7 @@
     margin-top: var(--space-1);
   }
 
-  .quiet-action {
+  .thread :global(.quiet-action) {
     min-height: 2rem;
     padding: 0 var(--space-2);
     border: 1px solid var(--color-border);
@@ -509,7 +512,7 @@
     cursor: pointer;
   }
 
-  .quiet-action:hover {
+  .thread :global(.quiet-action:hover) {
     color: var(--color-text);
   }
 
@@ -527,5 +530,11 @@
     align-self: center;
     color: var(--color-text-muted);
     font-size: var(--text-xs);
+  }
+
+  .thread :global(.redo) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
   }
 </style>

@@ -3,9 +3,11 @@
   // text stays one click away.
   import { api } from "../lib/api";
   import { formatBytes } from "../lib/format";
+  import { dollars } from "../lib/online";
   import { known, language, t, type MessageKey } from "../lib/messages";
-  import { readable, type SendEntry } from "../lib/outbound";
+  import type { SendEntry } from "../lib/outbound";
   import { explainError } from "../lib/session_rights";
+  import SentWords from "./SentWords.svelte";
   import SidePanel from "./SidePanel.svelte";
 
   let { entry, onclose }: { entry: SendEntry; onclose: () => void } = $props();
@@ -13,8 +15,6 @@
   let text = $state("");
   let problem = $state("");
   let loading = $state(false);
-  const said = $derived(text ? readable(text) : null);
-  const roleOf = (role: string): string => (["system", "user", "assistant", "tool"].includes(role) ? t(("journal.role." + role) as MessageKey) : role);
   const facts = $derived(
     (
       [
@@ -23,9 +23,10 @@
         ["journal.model", entry.model],
         ["journal.why", why(entry)],
         ["journal.project", entry.kind === "model" ? (entry.project ? entry.project_name || entry.project : t("journal.no_project")) : entry.project_name],
-        ["journal.consent", entry.consent ? t(entry.consent === "paired" ? "journal.consent_paired" : "journal.consent_project") : ""],
+        ["journal.consent", entry.consent ? t(entry.consent === "paired" ? "journal.consent_paired" : entry.consent === "once" ? "journal.consent_once" : "journal.consent_project") : ""],
         ["journal.removed", removed(entry)],
         ["journal.tokens", entry.tokens_in || entry.tokens_out ? t("journal.tokens_value", entry.tokens_in ?? 0, entry.tokens_out ?? 0) : ""],
+        ["journal.cost", entry.cost === undefined ? "" : dollars(entry.cost, language())],
         ["journal.seconds", entry.seconds ? t("journal.seconds_value", entry.seconds.toLocaleString()) : ""],
         ["journal.size", entry.bytes ? formatBytes(entry.bytes, language()) : ""],
       ] as [MessageKey, string | undefined][]
@@ -64,8 +65,8 @@
 
   /** What was taken out before it left. */
   export function removed(entry: SendEntry): string {
-    if (entry.masked) return t("journal.masked", entry.masked);
-    return (entry.removed ?? []).join(", ");
+    const said = [entry.masked ? t("journal.masked", entry.masked) : "", entry.hidden ? t("journal.hidden", entry.hidden) : ""].filter(Boolean);
+    return said.length ? said.join(" · ") : (entry.removed ?? []).join(", ");
   }
 </script>
 
@@ -85,17 +86,7 @@
       <p class="muted">{t("journal.text_gone")}</p>
     {:else}
       <p class="muted">{t("journal.exact_help")}</p>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="sent" tabindex="0" role="region" aria-label={t("journal.exact")}>
-        {#if said}
-          {#each said as message, index (index)}
-            <div class="message"><p class="role">{roleOf(message.role)}</p><p class="words">{message.text}</p></div>
-          {/each}
-          <details><summary>{t("journal.raw")}</summary><pre>{text}</pre></details>
-        {:else}
-          <pre>{text}</pre>
-        {/if}
-      </div>
+      <SentWords {text} label={t("journal.exact")} />
     {/if}
   {/if}
 </SidePanel>
@@ -138,37 +129,6 @@
   h3 {
     margin-top: var(--space-2);
     font-size: var(--text-md);
-  }
-
-  .sent {
-    position: relative; /* the texts inside scroll with it */
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: var(--space-3);
-    min-height: 8rem;
-    padding: var(--space-3);
-    overflow: auto;
-    border-radius: var(--radius-md);
-    background: var(--color-code-bg);
-  }
-
-  .role {
-    color: var(--color-accent-text);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
-  }
-
-  .words,
-  pre {
-    margin: 0;
-    font-size: var(--text-sm);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  pre {
-    font-family: var(--font-mono);
   }
 
   .problem {

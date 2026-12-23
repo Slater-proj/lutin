@@ -43,6 +43,11 @@ describe("the text that left", () => {
     expect(said?.[2].text).toContain("read");
   });
 
+  it("shows the instructions and the tools a provider takes apart from the messages: they left too", () => {
+    const body = { system: [{ type: "text", text: "Be brief" }], tools: [{ name: "read_file" }, { type: "function", function: { name: "web" } }], messages: [{ role: "user", content: [{ type: "text", text: "Hi" }] }] };
+    expect(readable(JSON.stringify(body))).toEqual([{ role: "system", text: "Be brief" }, { role: "tools", text: "read_file, web" }, { role: "user", text: "Hi" }]);
+  });
+
   it("is left as it is when it holds no message or is damaged", () => {
     expect(readable('{"input": ["a"]}')).toBeNull();
     expect(readable("{half")).toBeNull();

@@ -17,7 +17,11 @@
   import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
   import ModeChoice from "../components/ModeChoice.svelte";
+  import ConsentCard from "../components/ConsentCard.svelte";
+  import type { MenuLine } from "../components/Menu.svelte";
+  import { onlineNow } from "../lib/online_now.svelte";
   import ModelChoice from "../components/ModelChoice.svelte";
+  import { keepChoice, keptChoice, offered, parseOnline, type OnlineChoice, type Refusal } from "../lib/online";
   import OptionNotes from "../components/OptionNotes.svelte";
   import ToolsChoice from "../components/ToolsChoice.svelte";
   import { api, forget, streamTurn } from "../lib/api";
@@ -105,6 +109,15 @@
   }
   const suggested = $derived(suggestCommands(draft, projectCommands.map((command) => command.name)));
   let problem = $state("");
+  let online = $state<OnlineChoice | null>(null); // the online model this conversation uses: the setting of Lutin stays on this machine
+  let refusal = $state<Refusal | null>(null); // what the gate did not let leave, until the person decides
+  const tabStorage = (() => {
+    try {
+      return sessionStorage;
+    } catch {
+      return null;
+    }
+  })();
   let listOpen = $state(false);
   let box = $state<HTMLTextAreaElement | null>(null);
   let renaming = $state(false);
@@ -176,10 +189,23 @@
     tabMark.writing = live !== null && liveAt ? liveAt.id : null;
     return () => (tabMark.writing = null);
   });
+  $effect(() => {
+    onlineNow.name = online?.name ?? "";
+    return () => (onlineNow.name = "");
+  });
+  // The providers are read after the conversation of a reloaded page, and a model can leave the menus while it is in use.
+  $effect(() => {
+    const providers = modelList.online?.providers;
+    if (!providers) return;
+    untrack(() => {
+      if (online) online = offered(modelList.online).some((entry) => entry.id === online?.engine && entry.chosen.includes(online.model)) ? online : null;
+      else if (conversation && !where) online = keptChoice(tabStorage, conversation.id, providers);
+    });
+  });
   // The engine runs but the model to use is not on this machine: said in the thread before the person types (an error after sending is late).
   const modelNotice = $derived.by(() => {
     const choices = modelList.choices;
-    if (!choices || where || !status?.engine.running || !modelList.models?.running) return "";
+    if (!choices || online || where || !status?.engine.running || !modelList.models?.running) return "";
     if (choices.local.length === 0 && choices.groups.length === 0) return t("chat.no_model_notice");
     return choices.missing && !choices.missing.off ? t("chat.model_missing_notice", choices.missing.model) : "";
   });
@@ -245,6 +271,8 @@
       temporaryNext = false;
       conversation = read;
       where = machine;
+      refusal = null;
+      online = machine ? null : keptChoice(tabStorage, id, modelList.online?.providers ?? []);
       // What the screen held for the conversation left is cleared as this one is shown, not after its options are read: a rename, an edit
       // or a file attached once the conversation is on screen is not undone by the end of the opening (CI on Linux, Python 3.10: the
       // title box opened by a click in that moment was shut again).
@@ -293,6 +321,8 @@
     conversation = null;
     where = "";
     problem = "";
+    online = null;
+    refusal = null;
     toolsOpen = false;
     mission = null;
     showAddress(null);
@@ -385,11 +415,11 @@
   }
 
   /** Answers again from the last request: the same text and files, as an edit of that message that is sent at once. */
-  function regenerate(): void {
+  function regenerate(by: OnlineChoice | null = online): void {
     const last = [...items].reverse().find((item): item is Extract<Item, { role: "user" }> => item.role === "user");
     if (!last || busy) return;
     startEdit(last);
-    void send();
+    void send(undefined, by);
   }
 
   /** « Branch »: a new conversation that starts as this one, up to the end of the answer (`upto`, null: to the end); it opens at once, the first one is untouched. */
@@ -441,17 +471,20 @@
     void send(message);
   }
 
-  /** Sends what the field holds, or `answers` (a form's), which leave the field, the edit and the attached files alone. */
-  async function send(answers?: string): Promise<void> {
+  /** Sends what the field holds, or `answers` (a form's), which leave the field, the edit and the attached files alone. `by`: the online model that
+   *  answers this message, null for this machine. */
+  async function send(answers?: string, by: OnlineChoice | null = online): Promise<void> {
     const own = answers === undefined;
     const message = (own ? draft : answers).trim();
     if (!message || busy || (own && uploading(attached.list))) return;
+    refusal = null;
     await guarded(async () => {
       let fresh = false; // this message makes the conversation: once answered, it is named from what it says
       if (conversation === null) {
         fresh = true;
         conversation = await api<Conversation>("POST", "/conversations", temporaryNext ? { temporary: true } : {});
         temporaryNext = false;
+        keepChoice(tabStorage, conversation.id, online);
         if (!conversation.temporary) showAddress(conversation.id); // the first message makes the conversation: its address too (a temporary chat has none: a reload starts afresh)
         if (Object.keys(optionsToSend).length) {
           options = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(conversation.id)}/options`, optionsToSend);
@@ -477,7 +510,7 @@
         if (live) live = events.reduce(applyEvent, live);
       });
       try {
-        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent) }, (event) => {
+        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent), ...(by && at === "" ? { engine: by.engine, model: by.model } : {}) }, (event) => {
           if (event.type === "start") dispatchEvent(new Event("lutin-status")); // the server runs it now: the shell reads what runs, so that its mark outlives this screen
           frames.push(event);
         });
@@ -495,7 +528,8 @@
       } finally {
         // An error of the engine is a block of the turn being written, and the stored conversation does not hold it: reading it again would take the message away at once.
         // It stays above the field until the next message or another conversation.
-        const failure = live?.blocks.flatMap((block) => (block.kind === "error" ? [block.message] : []))[0] ?? "";
+        const failed = live?.blocks.find((block) => block.kind === "error");
+        const failure = failed?.message ?? "";
         // What is stored is the truth: the conversation is read again, whether the stream ended well or was cut.
         const stored = await api<Conversation>("GET", conversationPath(at, id)).catch(() => null);
         if (stored && where === at && conversation?.id === id) conversation = stored;          // the person may be reading another conversation now
@@ -507,7 +541,11 @@
         live = null;
         liveAt = null;
         if (document.hidden) tabMark.doneUnseen = true; // ended while the person was in another tab
-        if (failure && conversation?.id === id) problem = failure;
+        if (failed && conversation?.id === id) {
+          if (failed.refused) refusal = { rule: "", place: "", host: "", project: "", preview: "", ...failed.refusal, message: failure, asked: by };
+          else problem = failure;
+        }
+        if (by) void modelList.readOnline(); // what it cost
         passMood(failure ? "angry" : "happy"); // the logo is glad for a moment, or cross when the engine failed
         changesTick += 1;
         void modelList.readLoaded(); // a turn loads the model: the answer to « is it in memory » has changed
@@ -548,7 +586,24 @@
     });
   }
 
+  /** The next messages of this conversation go to this online model; null: this machine again. */
+  function chooseOnline(choice: OnlineChoice | null): void {
+    online = choice;
+    refusal = null;
+    if (conversation && !where) keepChoice(tabStorage, conversation.id, choice);
+  }
+
+  const redoOnline = $derived<MenuLine[]>(
+    offered(modelList.online).flatMap((provider) => [
+      { heading: provider.name },
+      ...provider.chosen.map((model): MenuLine => ({ label: model, icon: "cloud", onselect: () => regenerate({ engine: provider.id, name: provider.name, model }) })),
+    ]),
+  );
+
   async function chooseModel(value: string): Promise<void> {
+    const far = parseOnline(value, modelList.online?.providers ?? []);
+    chooseOnline(far);
+    if (far || value === modelList.choices?.current) return;
     const { machine, model } = parseChoice(value); // a model of another machine: that machine answers (as on the old page)
     await guarded(async () => {
       await api("PATCH", "/settings", { model, machine });
@@ -742,7 +797,7 @@
     {projects} onrename={(entry, title) => void change(entry.id, { title })} onpin={(entry) => void change(entry.id, { pinned: !entry.pinned })} onduplicate={(entry) => void duplicate(entry.id)} onmove={(entry, project) => void move(entry.id, project)} onexport={(entry, format) => void exportAs(entry.id, format)} />
 
   <section class="main">
-    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} model={modelList.models?.current ?? ""} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} />
+    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} readOnly={!!status?.access.read_only} online={online?.name ?? ""} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} model={modelList.models?.current ?? ""} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} />
     {#if temporary}
       <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
     {/if}
@@ -753,10 +808,15 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      {#if refusal}
+        {#key refusal}
+          <ConsentCard {refusal} canStay={!!refusal.asked && !!modelList.choices && modelList.choices.local.length + modelList.choices.groups.length > 0} onresend={() => regenerate(refusal?.asked ?? null)} onstay={() => (chooseOnline(null), regenerate(null))} onclose={() => (refusal = null)} />
+        {/key}
+      {/if}
       <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} {draft} onclose={() => (verify = null)} onanswer={answerApproval} />
       {#if status?.access.read_only}
         <!-- a device paired without the write right (SECURITY-017): it follows, it sends nothing -->
@@ -781,7 +841,7 @@
               <ModeChoice {options} onchange={changeOptions} />
               <ToolsChoice {options} offline={!!status?.offline} project={listing.conversations.find((entry) => entry.id === conversation?.id)?.project || projects?.current || ""} onchange={changeOptions} />
             {/if}
-            {#if !where}<ModelChoice choices={modelList.choices} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} onchoose={chooseModel} onchange={changeOptions} />{/if}
+            {#if !where}<ModelChoice choices={modelList.choices} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} online={offered(modelList.online)} onlineNow={online} budget={modelList.online?.budget ?? null} onchoose={chooseModel} onchange={changeOptions} />{/if}
           {/snippet}
         </Composer>
       {/if}

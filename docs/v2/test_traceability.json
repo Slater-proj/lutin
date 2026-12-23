@@ -1245,6 +1245,10 @@
   "test_web_app_motion": [
    "end to end"
   ],
+  "test_web_app_online": [
+   "end to end",
+   "security"
+  ],
   "test_web_app_options": [
    "end to end"
   ],

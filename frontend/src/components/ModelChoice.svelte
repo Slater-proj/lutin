@@ -1,14 +1,15 @@
 <script lang="ts">
-  // The model that answers, under the field: those of this machine by what they are for, those of each paired machine under its name, and how long an answer
-  // may be. Choosing one closes the panel: arrow keys only move, they never load a model on their way.
+  // The model that answers, under the field: those of this machine by what they are for, those of each paired machine under its name, those of the online
+  // providers (for this conversation only), and how long an answer may be. Choosing one closes the panel: arrow keys only move, they never load a model on their way.
   import Icon from "./Icon.svelte";
   import Pop from "./Pop.svelte";
   import { choiceValue, type Selector } from "../lib/machines";
   import { byUse } from "../lib/model_card";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
+  import { dollars, onlineValue, type Budget, type OnlineChoice, type OnlineProvider } from "../lib/online";
   import type { ConversationOptions } from "../lib/types";
 
-  let { choices, localByUse, loaded = false, engineStopped = false, disabled = false, options, onchoose, onchange }: {
+  let { choices, localByUse, loaded = false, engineStopped = false, disabled = false, options, online = [], onlineNow = null, budget = null, onchoose, onchange }: {
     choices: Selector | null;
     localByUse: { use: string; names: string[] }[];
     /** The model in use is in memory: the next answer starts at once. */
@@ -17,6 +18,10 @@
     engineStopped?: boolean;
     disabled?: boolean;
     options: ConversationOptions | null;
+    online?: OnlineProvider[];
+    /** The online model this conversation uses. */
+    onlineNow?: OnlineChoice | null;
+    budget?: Budget | null;
     onchoose: (value: string) => void;
     onchange: (patch: Partial<ConversationOptions>) => void;
   } = $props();
@@ -24,10 +29,11 @@
   const LENGTHS = [0, 512, 1024, 2048, 4096, 8192, 16384, 32768]; // the choices of the server (storage.LONGUEURS)
   let open = $state(false);
 
-  const none = $derived(!choices || (choices.local.length === 0 && choices.groups.length === 0));
-  const missing = $derived(!none && choices?.missing ? choices.missing : null);
+  const none = $derived(!onlineNow && (!choices || (choices.local.length === 0 && choices.groups.length === 0)));
+  const current = $derived(onlineNow ? onlineValue(onlineNow.engine, onlineNow.model) : (choices?.current ?? ""));
+  const missing = $derived(!none && !onlineNow && choices?.missing ? choices.missing : null);
   const shown = $derived(
-    none || !choices ? t(engineStopped ? "chat.engine_off_model" : "chat.no_model")
+    onlineNow ? onlineNow.model : none || !choices ? t(engineStopped ? "chat.engine_off_model" : "chat.no_model")
       : missing ? (missing.off ? t("chat.machine_off", missing.model, missing.name) : t("chat.model_missing", missing.model))
         : choices.current.slice(choices.current.indexOf("|") + 1),
   );
@@ -42,7 +48,7 @@
 
   function choose(value: string): void {
     open = false;
-    if (value !== choices?.current) onchoose(value);
+    if (value !== current) onchoose(value);
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -56,11 +62,12 @@
 </script>
 
 <Pop kind="model" bind:open {disabled} name={t("chat.model_title")} label={t("chat.model_button", shown)} title={missing?.off ? t("chat.machine_off_help", missing.name) : t("chat.model_title")}>
-  {#snippet trigger()}<span class="dot" class:loaded class:absent={none || !!missing} aria-hidden="true"></span><span class="pick-text" data-model={choices?.current ?? ""}>{shown}</span><Icon name="chevron" size={14} />{/snippet}
+  {#snippet trigger()}{#if onlineNow}<Icon name="cloud" size={16} />{:else}<span class="dot" class:loaded class:absent={none || !!missing} aria-hidden="true"></span>{/if}<span class="pick-text" data-model={current}>{shown}</span><Icon name="chevron" size={14} />{/snippet}
   {#if missing}<p class="pop-note missing">{missing.off ? t("chat.machine_off_help", missing.name) : t("chat.model_missing", missing.model)}</p>{/if}
   {#if none}
     <p class="pop-note">{t(engineStopped ? "chat.engine_off_model" : "chat.no_model_notice")}</p>
-  {:else}
+  {/if}
+  {#if !none || online.length}
     <!-- svelte-ignore a11y_no_static_element_interactions (the arrow keys are added to the buttons inside, which work without them) -->
     <div class="models" {onkeydown}>
       {#each groups as group (group.key)}
@@ -69,9 +76,23 @@
           <ul>
             {#each group.models as name (name)}
               {@const value = choiceValue(group.machine, name)}
-              {@const chosen = value === choices?.current}
+              {@const chosen = value === current}
               <li><button type="button" class="one" data-value={value} aria-current={chosen ? "true" : undefined} onclick={() => choose(value)}>
                 <span class="tick">{#if chosen}<Icon name="check" size={16} />{/if}</span><span>{name}</span>
+              </button></li>
+            {/each}
+          </ul>
+        </section>
+      {/each}
+      {#each online as provider (provider.id)}
+        <section class="online" aria-label={t("online.menu_group", provider.name)}>
+          <h3 class="pop-group">{t("online.menu_group", provider.name)}</h3>
+          <ul>
+            {#each provider.chosen as name (name)}
+              {@const value = onlineValue(provider.id, name)}
+              {@const chosen = value === current}
+              <li><button type="button" class="one" data-value={value} aria-current={chosen ? "true" : undefined} onclick={() => choose(value)}>
+                <span class="tick">{#if chosen}<Icon name="check" size={16} />{:else}<Icon name="cloud" size={16} />{/if}</span><span>{name}</span>
               </button></li>
             {/each}
           </ul>
@@ -87,8 +108,10 @@
       </select>
     </label>
   {/if}
-  <p class="pop-note">{t("chat.model_everywhere")}</p>
-  <nav class="pop-links" aria-label={t("chat.model")}><a href="#/models" onclick={() => (open = false)}>{t("chat.model_all")}</a></nav>
+  <p class="pop-note">
+    {#if onlineNow}{t("online.menu_note", onlineNow.name)}{#if budget?.budget}{" " + t("online.menu_budget", dollars(budget.spent, language()), dollars(budget.budget, language()))}{/if}{:else}{t("chat.model_everywhere")}{/if}
+  </p>
+  <nav class="pop-links" aria-label={t("chat.model")}><a href="#/models" onclick={() => (open = false)}>{t("chat.model_all")}</a><a href="#/models/online" onclick={() => (open = false)}>{t("online.menu_add")}</a></nav>
 </Pop>
 
 <style>

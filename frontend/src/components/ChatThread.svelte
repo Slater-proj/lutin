@@ -29,6 +29,8 @@
     onpick,
     onedit,
     onregenerate,
+    redo = [],
+    online = false,
     onpin,
     onverify,
     onsource,
@@ -54,6 +56,8 @@
     onpick: (text: string) => void;
     onedit: ComponentProps<typeof Thread>["onedit"];
     onregenerate: ComponentProps<typeof Thread>["onregenerate"];
+    redo?: ComponentProps<typeof Thread>["redo"];
+    online?: boolean; // an online model answers this conversation: the engine of this machine may be stopped
     onpin: ComponentProps<typeof Thread>["onpin"];
     onverify: ComponentProps<typeof Thread>["onverify"];
     onsource?: ComponentProps<typeof Thread>["onsource"]; // a source cited: shown beside (a conversation of this machine only)
@@ -64,7 +68,7 @@
 
 <div class="thread-area">
 <div class="scroll" class:welcoming={items.length === 0 && !shownPending && !shownLive} bind:this={follow.scroller} onscroll={follow.onThreadScroll}>
-  {#if status && !status.engine.running}
+  {#if status && !status.engine.running && !online}
     <p class="banner">{t("chat.engine_stopped", status.engine.name)}
       {#if status.access.can_configure}<button type="button" class="link" disabled={starting} onclick={onstartengine}>{starting ? t("chat.engine_starting") : t("chat.engine_start", status.engine.name)}</button>{/if}
       <a href="#/machines/health">{t("chat.engine_check")}</a></p>
@@ -75,7 +79,7 @@
   {#if items.length === 0 && !shownPending && !shownLive}
     <ChatWelcome {onpick} />
   {:else}
-    <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate}
+    <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate} redo={busy || where || status?.access.read_only ? [] : redo}
       onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline || status?.access.read_only ? undefined : onverify} onsource={where ? undefined : onsource} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
       canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} {waiting} {verifying} />
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}

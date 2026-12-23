@@ -15,8 +15,10 @@ export type Block =
   | { kind: "tool"; name: string; arguments: unknown; result: string | null; produced: Produced }
   | { kind: "notice"; text: string }
   | { kind: "dry_run"; title: string; detail: string; diff: string }
-  /** `refused`: the rule by which the outbound gate let nothing leave (its card leads to where it is changed). */
-  | { kind: "error"; message: string; refused?: string };
+  /** `refused`: the rule by which the outbound gate let nothing leave, and `refusal` the rest of what it said (components/ConsentCard.svelte). */
+  | { kind: "error"; message: string; refused?: string; refusal?: RefusalDetails };
+
+export type RefusalDetails = { rule?: string; place?: string; host?: string; project?: string; preview?: string };
 
 /** `index` is the position of the message in the stored conversation: what `replace_from` takes to answer again from it. */
 export interface Sent {
@@ -123,7 +125,7 @@ export function applyEvent(turn: LiveTurn, event: TurnEvent): LiveTurn {
     case "dry_run":
       return { ...turn, blocks: [...turn.blocks, { kind: "dry_run", title: event.title, detail: event.detail, diff: event.diff }] };
     case "error":
-      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message, refused: event.error.code === "outbound_refused" ? event.error.details?.rule : undefined }] };
+      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message, ...(event.error.code === "outbound_refused" ? { refused: event.error.details?.rule, refusal: event.error.details } : {}) }] };
     case "sent":
       return { ...turn, sent: farthest(turn.sent, { id: event.id, place: event.place, service: event.service, model: event.model, host: event.host }) };
     case "tokens":

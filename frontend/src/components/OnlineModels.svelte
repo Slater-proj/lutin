@@ -1,0 +1,171 @@
+<script lang="ts">
+  // Models › Online (#/models/online): the providers a person may add with a key of theirs, what each brings, and the month's budget without which nothing
+  // is sent (ADR 0047, ADR 0050). The three rules that hold for every one of them come first.
+  import { onMount } from "svelte";
+  import { api } from "../lib/api";
+  import { formatDay } from "../lib/format";
+  import { language, t } from "../lib/messages";
+  import type { Budget, OnlineProvider, OnlineView } from "../lib/online";
+  import { may } from "../lib/rights.svelte";
+  import { explainError } from "../lib/session_rights";
+  import Box from "./Box.svelte";
+  import BudgetForm from "./BudgetForm.svelte";
+  import BudgetGauge from "./BudgetGauge.svelte";
+  import Icon from "./Icon.svelte";
+  import OnlineProviderCard from "./OnlineProviderCard.svelte";
+  import RightsNote from "./RightsNote.svelte";
+
+  let { offline = false }: { offline?: boolean } = $props();
+
+  let view = $state<OnlineView | null>(null);
+  let problem = $state("");
+  let refreshing = $state(false);
+  let reading = $state(0); // bumped when the prices were read again: an open list shows the new ones
+  const hasKey = $derived(view?.providers.some((provider) => provider.key) ?? false);
+
+  onMount(() => {
+    api<OnlineView>("GET", "/online/providers").then((answer) => (view = answer), (cause: unknown) => (problem = explainError(cause)));
+  });
+
+  function changed(provider: OnlineProvider): void {
+    if (view) view = { ...view, providers: view.providers.map((entry) => (entry.id === provider.id ? provider : entry)) };
+    dispatchEvent(new Event("lutin-models-changed"));
+  }
+
+  const budgeted = (budget: Budget): void => {
+    if (view) view = { ...view, budget };
+  };
+
+  async function refresh(): Promise<void> {
+    refreshing = true;
+    problem = "";
+    try {
+      const { prices_date } = await api<{ prices_date: string }>("POST", "/online/prices/refresh", {});
+      if (view) view = { ...view, prices_date };
+      reading += 1;
+    } catch (cause) {
+      problem = explainError(cause);
+    }
+    refreshing = false;
+  }
+</script>
+
+<div class="online">
+  <header>
+    <h2>{t("online.title")}</h2>
+    <p>{t("online.intro")}</p>
+    <ul class="rules">
+      <li><Icon name="shield" size={18} />{t("online.rule_ask")}</li>
+      <li><Icon name="eye" size={18} />{t("online.rule_log")}</li>
+      <li><Icon name="flag" size={18} />{t("online.rule_budget")}</li>
+    </ul>
+  </header>
+  {#if offline}<p class="note" role="note">{t("online.offline")} <a href="#/settings/safety">{t("thread.see_offline")}</a></p>{/if}
+  <RightsNote />
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if !view}
+    {#if !problem}<p class="muted" role="status">{t("online.loading")}</p>{/if}
+  {:else}
+    {#if hasKey}
+      <Box>
+        {#if view.budget.budget === null && may()}
+          <h3>{t("budget.first")}</h3>
+          <p class="muted">{t("budget.first_help")}</p>
+          <BudgetForm budget={view.budget} onchanged={budgeted} />
+        {:else}
+          <BudgetGauge budget={view.budget} level={3} />
+          <p><a href="#/journal/budget">{t("budget.see")}</a></p>
+        {/if}
+      </Box>
+    {/if}
+    {#each view.providers as provider (provider.id)}
+      {#key reading}<OnlineProviderCard {provider} canConfigure={may()} {offline} onchanged={changed} />{/key}
+    {/each}
+    <div class="prices">
+      <p class="muted">{view.prices_date ? t("online.prices", formatDay(view.prices_date, language())) : t("online.prices_never")}</p>
+      {#if may()}<button type="button" class="button quiet" disabled={refreshing || offline} onclick={refresh}>{t(refreshing ? "online.prices_refreshing" : "online.prices_refresh")}</button>{/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .online {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+
+  h2 {
+    font-size: var(--text-lg);
+  }
+
+  h3 {
+    font-size: var(--text-md);
+  }
+
+  header p {
+    max-width: 70ch;
+  }
+
+  .rules {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+  }
+
+  .rules li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-lg);
+    background: var(--color-accent-soft);
+  }
+
+  .rules :global(svg) {
+    flex: none;
+    color: var(--color-accent-text);
+  }
+
+  .note {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-warning-soft);
+  }
+
+  .prices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .problem {
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-danger);
+    border-radius: var(--radius-md);
+    background: var(--color-danger-soft);
+  }
+</style>

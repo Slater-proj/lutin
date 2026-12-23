@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What one project lets leave this machine: two switches, kept as soon as they move. Opening the Internet says first what it means and waits for a yes;
+  // What one project lets leave this machine, and whether its personal data is replaced on the way: switches kept as soon as they move. Opening the Internet says first what it means and waits for a yes;
   // closing never asks. Drawn in the permissions of a project and in the Log.
   import { api } from "../lib/api";
   import { t } from "../lib/messages";
@@ -40,6 +40,10 @@
   <div class="line">
     <input id={id + "-web"} type="checkbox" role="switch" checked={policy.internet} disabled={!canConfigure || busy} onchange={internet} aria-describedby={id + "-web-help"} />
     <div><label for={id + "-web"}>{t("journal.allow_internet")}</label><p id={id + "-web-help"}>{t("journal.allow_internet_help")}</p></div>
+  </div>
+  <div class="line">
+    <input id={id + "-hide"} type="checkbox" role="switch" checked={policy.hide_personal ?? true} disabled={!canConfigure || busy} onchange={(event) => put({ hide_personal: event.currentTarget.checked })} aria-describedby={id + "-hide-help"} />
+    <div><label for={id + "-hide"}>{t("journal.hide_personal")}</label><p id={id + "-hide-help"}>{t("journal.hide_personal_help")}</p></div>
   </div>
   {#if asking}
     <div class="confirm" role="group" aria-label={t("journal.allow_internet")}>
