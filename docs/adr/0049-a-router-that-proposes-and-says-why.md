@@ -52,3 +52,15 @@ according to the local model's **measured score on this machine**. The router th
 local classification of the request and a comparison with the per-machine score of workstream E.5; it proposes through
 the consent card of [ADR 0057](0057-cloud-sends-proposed-briefed-and-logged.md), with presets Economy / Balanced /
 Quality, and offers "Redo in the cloud" after a weak local answer.
+
+## What was built (2026-12-23, first part of roadmap D.2)
+
+- **The local model answers first, always.** The proposal comes under its answer (`online_advice`), so nobody waits for a
+  card before reading something. Taking it asks the same request again; the policy, the card and the budget come after.
+- **Presets**: economy offers only after an empty answer or one asked for again; balanced also for code and reasoning when
+  the local model takes less than 9 GB; quality up to 40 GB, with the dearest of the chosen models. Off is one click away.
+- **The size of the local model stands in for its quality**: no score per machine exists yet (E.5). The page says it is a rule
+  of thumb.
+- The filing of requests (`model_router.classify`, unchanged) was measured on 48 frozen requests written for this:
+  precision 0.94, recall 0.77. It misses requests to design something that use none of its words.
+- Local routing stays off by default, as in 2.2.

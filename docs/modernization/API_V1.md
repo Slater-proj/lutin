@@ -337,6 +337,8 @@ tokens. `PUT /online/providers/{id}/models` (configurator) `{chosen}`. `PUT /onl
 go back to the listed price; `POST /online/prices/refresh` (configurator). `GET /online/budget` (session): `{month, budget, proposed, provider_budgets,
 spent, waiting, state, providers, projects, months}`, `state` one of `missing`, `ok`, `alert`, `reached`; `PUT /online/budget` (configurator)
 `{month, providers?}`. A turn takes `engine` with `model`: that provider answers this message alone, the settings do not change.
+`GET /conversations/{id}/online-advice` (session, `?again=1` when the answer was asked for again): `{advice}`, the online model to offer under the last answer
+`{engine, name, model, kind, reason, cost}`, or null; the setting `online_advice` is `off`, `economy`, `balanced` or `quality`.
 
 ## Web search
 

@@ -11,7 +11,7 @@ import secrets
 import threading
 import time
 import unicodedata
-from . import auxiliary_models, modes, secret_detector
+from . import auxiliary_models, modes, online_advice, secret_detector
 from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
@@ -169,6 +169,8 @@ def _save_settings(new_settings):
     r["copie_conversations"] = bool(r.get("copie_conversations"))
     r["conseil_machine"] = bool(r.get("conseil_machine", True))
     r["routage"] = bool(r.get("routage"))
+    if r.get("conseil_en_ligne") not in online_advice.PRESETS:
+        r["conseil_en_ligne"] = online_advice.BALANCED
     # None: automatic (tab visible when there are machines)
     r["cluster"] = None if r.get("cluster") is None else bool(r["cluster"])
     r["machine"] = str(r.get("machine") or "")

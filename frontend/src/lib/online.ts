@@ -67,6 +67,12 @@ export type OnlineChoice = { engine: string; name: string; model: string };
 /** What a refusal of the outbound gate says, with what was asked: enough to draw the card that lets the person decide. */
 export type Refusal = { message: string; rule: string; place: string; host: string; project: string; preview: string; asked: OnlineChoice | null };
 
+/** An online model that may do the last answer better, and why Lutin says so (GET /conversations/{id}/online-advice). */
+export type Advice = OnlineChoice & { kind: "code" | "reasoning" | "weak"; reason: string; cost: number };
+
+export const PRESETS = ["off", "economy", "balanced", "quality"] as const;
+export type Preset = (typeof PRESETS)[number];
+
 const MARK = "online:";
 /** The value of an online model in the model menu: like that of a paired machine, whose id never holds « : ». */
 export const onlineValue = (engine: string, model: string): string => `${MARK}${engine}|${model}`;

@@ -3633,5 +3633,9 @@
 "Prix attendus : deux nombres, en dollars par million de jetons.": "Expected prices: two numbers, in dollars per million tokens.",
 "La liste des prix n'a pas pu être lue ({}).": "The price list could not be read ({}).",
 "(continue)": "(go on)",
-"Le fichier {} est abîmé : supprime-le pour repartir de zéro.": "The file {} is damaged: delete it to start from zero."
+"Le fichier {} est abîmé : supprime-le pour repartir de zéro.": "The file {} is damaged: delete it to start from zero.",
+"ton modèle local n'a rien répondu": "your local model answered nothing",
+"tu as déjà redemandé cette réponse": "you already asked for this answer again",
+"du code, et ton modèle local est petit ({} Go)": "code, and your local model is small ({} GB)",
+"une demande qui fait réfléchir, et ton modèle local est petit ({} Go)": "a request that takes thought, and your local model is small ({} GB)"
 }

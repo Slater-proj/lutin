@@ -138,6 +138,8 @@ DEFAULT_SETTINGS = {
     "copie_conversations": False,
     "conseil_machine": True,
     "routage": False,
+    # When to offer an online model under an answer of this machine (online_advice.py): off, economy, balanced or quality.
+    "conseil_en_ligne": "balanced",
     "cluster": None,
     "moteur": "ollama",
     # The fallback chain (RUNTIME-012): "engine:model" in order, tried when the engine stays out of reach. Empty: none.

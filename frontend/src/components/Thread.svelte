@@ -16,6 +16,8 @@
   import { forkPoint } from "../lib/fork";
   import type { WaitingFor } from "../lib/waiting_for";
   import Menu, { type MenuLine } from "./Menu.svelte";
+  import OnlineAdvice from "./OnlineAdvice.svelte";
+  import type { Advice } from "../lib/online";
   import ToolCheck from "./ToolCheck.svelte";
   import { sourcesOfAnswer, toolChips, type SourceRef } from "../lib/sources";
   import SourceChips from "./SourceChips.svelte";
@@ -25,13 +27,15 @@
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
   // `onsource`: a chip of a cited source was chosen: the exact passage opens beside the conversation (components/SourcePanel.svelte).
-  let { items, pending, live, onedit, onregenerate, redo = [], onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
+  let { items, pending, live, onedit, onregenerate, redo = [], advice = null, onadvice, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
     modelLoaded?: boolean | null; // the model of the answer being written is in memory (null: not known): its face sleeps while it is loaded
     onedit?: (item: Extract<Item, { role: "user" }>) => void;
     onregenerate?: () => void;
+    advice?: Advice | null; // an online model may do the last answer better: said in one line under it
+    onadvice?: (taken: boolean) => void;
     redo?: readonly MenuLine[]; // the online models that can answer the last request again; none: nothing is offered
     onpin?: (index: number, pinned: boolean) => void; // a request pinned: always in front of the model
     onfork?: (upto: number | null) => void; // « Branch »: a new conversation that starts as this one, up to the end of this answer
@@ -175,6 +179,7 @@
             {#if item.at}<time class="when" datetime={item.at}>{when(item.at)}</time>{/if}
           </div>
         {/if}
+        {#if advice && onadvice && index === lastAnswer && !pending && !live}<OnlineAdvice {advice} {onadvice} />{/if}
       </li>
     {/if}
   {/each}

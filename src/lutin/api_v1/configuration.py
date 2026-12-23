@@ -156,6 +156,7 @@ SETTINGS = {
     "free_for_comfyui": ("liberer_si_comfy", "boolean"),
     "machine_advice": ("conseil_machine", "boolean"),
     "routing": ("routage", "boolean"),
+    "online_advice": ("conseil_en_ligne", "string"),  # off, economy, balanced or quality
     "cluster": ("cluster", "boolean?"),
     "conversation_backup": ("copie_conversations", "boolean"),
     "long_memory": ("memoire_longue", "string"),

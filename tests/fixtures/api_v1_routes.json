@@ -371,6 +371,11 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/conversations/{id}/online-advice",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/conversations/{id}/options",
   "right": "session"
  },

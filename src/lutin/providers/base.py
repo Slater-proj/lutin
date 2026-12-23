@@ -146,6 +146,20 @@ class OnlineEngine(OpenAIEngine):
         section_to_write(config, self.id)[CHOSEN] = list(dict.fromkeys(names))
         write_config(config)
 
+    def offers(self):
+        """The chosen models with what is known of them now, without waiting for the provider."""
+        found = ((name, self._entry(name, wait=False) or {}) for name in self.chosen())
+        return [
+            {
+                "engine": self.id,
+                "name": self.name,
+                "model": name,
+                "price": self.price(name),
+                "capabilities": entry.get("capabilities"),
+            }
+            for name, entry in found
+        ]
+
     def _entry(self, name, wait=True):
         return next((entry for entry in self._listed(wait)["models"] if entry["id"] == name), None)
 

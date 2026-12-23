@@ -77,6 +77,7 @@ class Online(unittest.TestCase):
         outbound_log.clear()
         for ident in IDS:
             engines.ENGINES[ident].set_key("")
+            engines.ENGINES[ident].choose([])
 
     def with_claude(self, month=50):
         claude = engines.ENGINES["anthropic"]
@@ -263,6 +264,28 @@ class Online(unittest.TestCase):
         self.answer("venue de loin")
         self.assertEqual(self.js("document.querySelectorAll('.thread .mine').length"), 1)
         self.assertFalse(self.js("!!document.querySelector('.memory.online')"), "that answer alone was online")
+
+    def test_a_hard_request_is_answered_here_then_offered_online(self):
+        self.with_claude()
+        T.regler({"modele": "qwen3:8b", "conseil_en_ligne": "balanced"})
+        outbound_policy.put("", local_network=False, internet=True)
+        self.open("/chat", ".pick-model")
+        self.say("Compare ces deux architectures")
+        self.page.attendre("!!document.querySelector('.advice')")
+        self.assertEqual(Provider.received, [], "the answer of this machine came first, nothing left")
+        self.assertIn(MODEL, self.js("document.querySelector('.advice').innerText"))
+        self.clean("advice")
+        self.click("document.querySelector('.advice .button')")
+        self.answer("venue de loin")
+        self.assertFalse(self.js("!!document.querySelector('.advice')"))
+        self.open("/models/online", "input[name=online-when]")
+        self.click("document.querySelector('input[name=online-when][value=off]')")
+        self.page.attendre("document.querySelector('input[name=online-when][value=off]').checked")
+        self.open("/chat", ".pick-model")
+        self.assertEqual(T.A.settings()["conseil_en_ligne"], "off")
+        self.say("Compare ces deux architectures")
+        self.page.attendre("!!document.querySelector('.thread .redo')")
+        self.assertFalse(self.js("!!document.querySelector('.advice')"))
 
     def test_without_a_budget_the_card_leads_to_it(self):
         self.with_claude(month=None)

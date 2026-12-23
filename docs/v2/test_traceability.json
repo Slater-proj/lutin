@@ -817,6 +817,9 @@
   "test_ollama_sharing": [
    "integration"
   ],
+  "test_online_advice": [
+   "unit"
+  ],
   "test_online_providers": [
    "security",
    "integration"

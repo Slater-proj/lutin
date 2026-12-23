@@ -4,7 +4,9 @@ leaves (ADR 0057)."""
 from __future__ import annotations
 
 from .. import engines as _engines
-from .. import outbound_preview
+from .. import offline as _offline
+from .. import online_advice, outbound_preview
+from ..core_proxy import lazy_core as _m
 from ..i18n import t as _t
 from ..llamacpp_engine.common import EngineError
 from ..providers import IDS, budget, prices
@@ -151,6 +153,40 @@ def set_online_budget(request):
         raise ApiError(400, "invalid_request", _t("Service en ligne inconnu."))
     _refused(budget.put, body["month"], body.get("providers"))
     return _budget()
+
+
+@route("GET", "/conversations/{id}/online-advice", SESSION)
+def conversation_online_advice(request):
+    """`{advice}`: the online model Lutin offers to answer the last message again, `{engine, name, model, kind, reason,
+    cost}` (`cost` in dollars, about), or null: the answer of this machine is good enough, it already came from a
+    provider, there is no online model, or the setting `online_advice` is off. `?again=1`: the person already asked for
+    this answer again. Asks nothing to any model or provider; 404 for an unknown conversation."""
+    try:
+        messages = _m.conv_read(request.params["id"]).get("messages") or []
+    except ValueError:
+        raise ApiError(404, "not_found", _t("Conversation inconnue.")) from None
+    start = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
+    settings = _m.settings()
+    if start is None or settings["conseil_en_ligne"] == online_advice.OFF or _offline.is_active():
+        return {"advice": None}
+    answers = [message for message in messages[start + 1 :] if message.get("role") == "assistant"]
+    if any(message.get("sent_to") for message in answers):
+        return {"advice": None}
+    offers = [offer for ident in IDS if _engines.by_id(ident).api_key() for offer in _engines.by_id(ident).offers()]
+    asked = messages[start]
+    return {
+        "advice": online_advice.advise(
+            asked.get("content"),
+            answer="".join(str(message.get("content") or "") for message in answers),
+            again=request.query.get("again") == "1",
+            images=bool(asked.get("images")),
+            model=settings["modele"],
+            catalogue=_m.MODELS,
+            preset=settings["conseil_en_ligne"],
+            offers=offers,
+            characters=sum(len(str(message.get("content") or "")) for message in messages[: start + 1]),
+        )
+    }
 
 
 def _preview(request):

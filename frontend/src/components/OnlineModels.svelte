@@ -5,7 +5,7 @@
   import { api } from "../lib/api";
   import { formatDay } from "../lib/format";
   import { language, t } from "../lib/messages";
-  import type { Budget, OnlineProvider, OnlineView } from "../lib/online";
+  import { PRESETS, type Budget, type OnlineProvider, type OnlineView, type Preset } from "../lib/online";
   import { may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
   import Box from "./Box.svelte";
@@ -21,11 +21,25 @@
   let problem = $state("");
   let refreshing = $state(false);
   let reading = $state(0); // bumped when the prices were read again: an open list shows the new ones
+  let preset = $state<Preset | null>(null); // when Lutin offers one of these models under an answer
   const hasKey = $derived(view?.providers.some((provider) => provider.key) ?? false);
 
   onMount(() => {
     api<OnlineView>("GET", "/online/providers").then((answer) => (view = answer), (cause: unknown) => (problem = explainError(cause)));
+    api<{ online_advice: Preset }>("GET", "/settings").then((settings) => (preset = settings.online_advice), () => undefined);
   });
+
+  async function choosePreset(wanted: Preset): Promise<void> {
+    const before = preset;
+    preset = wanted;
+    problem = "";
+    try {
+      await api("PATCH", "/settings", { online_advice: wanted });
+    } catch (cause) {
+      preset = before;
+      problem = explainError(cause);
+    }
+  }
 
   function changed(provider: OnlineProvider): void {
     if (view) view = { ...view, providers: view.providers.map((entry) => (entry.id === provider.id ? provider : entry)) };
@@ -76,6 +90,17 @@
           <BudgetGauge budget={view.budget} level={3} />
           <p><a href="#/journal/budget">{t("budget.see")}</a></p>
         {/if}
+      </Box>
+    {/if}
+    {#if hasKey && preset}
+      <Box>
+        <fieldset aria-describedby="online-when-help">
+          <legend>{t("online.when")}</legend>
+          <p id="online-when-help" class="muted">{t("online.when_help")}</p>
+          {#each PRESETS as value (value)}
+            <label><input type="radio" name="online-when" {value} checked={preset === value} onchange={() => choosePreset(value)} />{t(`online.when.${value}`)}</label>
+          {/each}
+        </fieldset>
       </Box>
     {/if}
     {#each view.providers as provider (provider.id)}
@@ -147,6 +172,27 @@
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
     background: var(--color-warning-soft);
+  }
+
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    padding: 0;
+    font-weight: var(--weight-strong);
+  }
+
+  fieldset label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--target);
   }
 
   .prices {
