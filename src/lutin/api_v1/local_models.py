@@ -9,8 +9,9 @@ import time
 from pathlib import Path
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import engine_capabilities as _engine_capabilities
+from .. import fit_assistant as _fit_assistant
 from .. import hardware as _hardware
+from .. import machine_probe as _machine_probe
 from .. import health as _health
 from .. import model_compat as _model_compat
 from .. import model_fit as _model_fit
@@ -260,7 +261,7 @@ def model_variants(request):
         raise ApiError(503, "unreachable", str(failed)) from None
     profile, installed = machine_profile(), set(_m.engine_state()["installes"])
     base = next((m for m in _m._CATALOGUE["modeles"] if m["id"] == name), {})
-    experts = _engine_capabilities.of(_m.current_engine()).experts_in_ram
+    engine = _m.current_engine()
     return {
         "model": name,
         "default": found["defaut"] and {"name": found["defaut"]["id"], "size_gb": found["defaut"]["go"]},
@@ -273,7 +274,9 @@ def model_variants(request):
                 "installed": v["id"] in installed,
                 "meaning": _variants.describe(v["precision"]),
                 "fit": _fit(
-                    _model_fit.judge(dict(base, go=v["go"]), profile, experts_en_ram=experts)
+                    _fit_assistant.verdict(
+                        engine, v["go"] * 1e9, base, name, download=v["id"] not in installed, profile=profile
+                    )
                     if profile is not None
                     else None
                 ),
@@ -312,7 +315,7 @@ def model_library(request):
         raise ApiError(503, "unreachable", str(failed)) from None
     profile, installed = machine_profile(), set(_m.engine_state()["installes"])
     judge = (
-        (lambda gb: _model_fit.judge({"go": gb}, profile))
+        (lambda gb: _fit_assistant.verdict(_m.current_engine(), gb * 1e9, profile=profile))
         if profile is not None
         else (lambda gb: {"niveau": "", "texte": ""})
     )
@@ -391,7 +394,9 @@ def machine_profile():
 def machine(request):
     """The machine in figures: `{"detected": false}` while the detection runs (ask again in a second or two), else its
     processor, memory, graphics cards and disks, and the memory Lutin
-    would let a model fill (`budget_gb`)."""
+    would let a model fill (`budget_gb`). `placement`: what the planner works with, in bytes and bytes per second:
+    the video memory, the memory and the disk of the models, what each keeps for the rest of the PC (`reserve`), and
+    what the person does meanwhile (`use`, "" while they have not said; `uses`: the answers)."""
     profile = machine_profile()
     if profile is None:
         return {"detected": False}
@@ -420,13 +425,41 @@ def machine(request):
         "budget_set_gb": float(_m.settings().get("budget_go") or 0) or None,
         "class": MACHINE_CLASSES.get(profile.classe(), profile.classe()),
         "summary": profile.resume(),
+        "placement": _placement_facts(profile, bool(request.handler._configurator())),
     }
+
+
+def _placement_facts(profile, configurator):
+    engine = _m.current_engine()
+    facts = _fit_assistant.machine(profile, _fit_assistant.models_folder(engine))
+    cards = [card for card in facts["cards"] if not card["integrated"]]
+    return {
+        "vram": sum(card["vram_total"] for card in cards),
+        "ram": facts["memory"]["total"],
+        "ram_speed": facts["memory"]["speed"],
+        "disk": {
+            "path": facts["disk"]["path"] if configurator else "",  # it often holds the name of the person
+            **{key: facts["disk"][key] for key in ("kind", "total", "free", "read_speed")},
+        },
+        "unified": facts["unified"],
+        "use": _fit_assistant.use(),
+        "uses": list(_machine_probe.USES),
+        "reserve": _fit_assistant.reserve(facts),
+        "chosen": sorted(_fit_assistant.chosen_reserve()),
+    }
+
+
+@route("POST", "/machine/disk-speed", CONFIGURATOR)
+def machine_disk_speed(request):
+    """Measures how fast the disk of the models is read, on one of their files and without the system's cache: about
+    five seconds, nothing is written. `{"read_speed": bytes per second}`, null when no file is large enough."""
+    return {"read_speed": _fit_assistant.measure_disk(_m.current_engine())}
 
 
 def _catalog_entry(model, profile, engine, installed):
     # a mixture-of-experts model larger than the card fits only on an engine that keeps its experts in memory
     fit = (
-        _model_fit.judge(model, profile, experts_en_ram=_engine_capabilities.of(engine).experts_in_ram)
+        _fit_assistant.verdict(engine, model["go"] * 1e9, model, download=model["id"] not in installed, profile=profile)
         if profile is not None
         else None
     )
@@ -445,7 +478,7 @@ def _catalog_entry(model, profile, engine, installed):
         "advanced": bool(model.get("avance")),
         "warning": _t(model.get("avertissement", "")),
         "installed": model["id"] in installed,
-        "fit": None if fit is None else {"level": FIT_LEVELS.get(fit["niveau"], fit["niveau"]), "text": fit["texte"]},
+        "fit": _fit(fit),
         "compatibility": {
             "compatible": compatibility["compatible"],
             "reasons": compatibility["raisons"],

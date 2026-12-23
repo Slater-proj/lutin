@@ -133,6 +133,12 @@ SETTINGS = {
     "disk_threshold_gb": ("seuil_disque_go", "number"),
     "data_cap_gb": ("plafond_donnees_go", "number"),
     "memory_budget_gb": ("budget_go", "number"),
+    # what the person does on the PC while a model runs ("" until they say) and what they want left free (null: decided
+    # by that use)
+    "pc_use": ("usage_pc", "string"),
+    "reserve_vram_gb": ("reserve_vram_go", "number?"),
+    "reserve_ram_gb": ("reserve_ram_go", "number?"),
+    "reserve_disk_gb": ("reserve_disque_go", "number?"),
     "command_ram_limit_gb": ("limite_ram_commande_go", "number"),
     "command_process_limit": ("limite_processus_commande", "integer"),
     "trash_max_gb": ("corbeille_go", "number"),

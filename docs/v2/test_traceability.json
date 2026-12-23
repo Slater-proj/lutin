@@ -818,6 +818,9 @@
   "test_page_preview": [
    "end to end"
   ],
+  "test_fit_assistant": [
+   "integration"
+  ],
   "test_placement": [
    "integration"
   ],

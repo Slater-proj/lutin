@@ -591,6 +591,11 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/engines/{id}/models/plan",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/engines/{id}/models/recommended",
   "right": "session"
  },
@@ -917,6 +922,11 @@
  {
   "method": "POST",
   "path": "/api/v1/machine/advice/dismiss",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/machine/disk-speed",
   "right": "configurator"
  },
  {

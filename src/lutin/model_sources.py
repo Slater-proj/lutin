@@ -21,7 +21,6 @@ its catalogue cannot be read or when it does not do what is asked.
 """
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from . import engine_capabilities
 from . import engines
 from . import model_fit
 from . import offline
@@ -49,8 +48,13 @@ class Unsupported(ValueError):
 
 
 def fit_view(fit):
-    """The verdict of the judge (`{niveau, texte}`) in the shape of the entries (`{level, text}`), or None."""
-    return None if not fit else {"level": FIT_LEVELS.get(fit["niveau"], fit["niveau"]), "text": fit["texte"]}
+    """The verdict of the judge (`{niveau, texte}`) in the shape of the entries (`{level, text}`), or None.
+
+    With `placement`, where the model goes (`fit_assistant.compact`), unless the engine is judged another way."""
+    if not fit:
+        return None
+    view = {"level": FIT_LEVELS.get(fit["niveau"], fit["niveau"]), "text": fit["texte"]}
+    return dict(view, placement=fit["placement"]) if fit.get("placement") else view
 
 
 def download_state(fit, can=None, installed=False):
@@ -65,7 +69,9 @@ def download_state(fit, can=None, installed=False):
     if offline.is_active() or engines.CONTEXT["hors_ligne"]():
         return {"possible": False, "reason": _t("Mode hors ligne : aucun téléchargement.")}
     if fit and fit.get("niveau") == "trop_gros":
-        return {"possible": False, "reason": fit["texte"]}
+        # Predicted too slow and nothing else: the person may try anyway (ROADMAP_V3 §2.2 #10).
+        insist = {"insist": True} if (fit.get("placement") or {}).get("insist") else {}
+        return {"possible": False, "reason": fit["texte"], **insist}
     return {"possible": True, "reason": ""}
 
 
@@ -135,13 +141,14 @@ def _judge(engine):
     """
     profile = model_fit.ready_profile()
     if profile is None:
-        return lambda gb: None
+        return lambda gb, **more: None
     if engine.id == engines.EXLLAMAV3:
         from . import managed_models
 
         return managed_models.judge(engine.id)
-    experts = engine_capabilities.of(engine).experts_in_ram
-    return lambda gb: model_fit.judge({"go": gb}, profile, experts_en_ram=experts) if gb else None
+    from . import fit_assistant
+
+    return lambda gb, **more: fit_assistant.verdict(engine, gb * 1e9, profile=profile, **more) if gb else None
 
 
 class ModelSource:
@@ -203,7 +210,7 @@ class CatalogueSource(ModelSource):
     the engine."""
 
     def _catalogue(self, installed):
-        from . import model_compat
+        from . import fit_assistant, model_compat
 
         profile = model_fit.ready_profile()
         for model in _m._CATALOGUE["modeles"]:
@@ -211,7 +218,9 @@ class CatalogueSource(ModelSource):
                 continue
             verdict = model_compat.evaluate(model, self.engine, installed)
             fit = (
-                model_fit.judge(model, profile, experts_en_ram=engine_capabilities.of(self.engine).experts_in_ram)
+                fit_assistant.verdict(
+                    self.engine, model["go"] * 1e9, model, download=model["id"] not in installed, profile=profile
+                )
                 if profile is not None
                 else None
             )
@@ -220,13 +229,15 @@ class CatalogueSource(ModelSource):
     def installed(self):
         state = self.engine.models()
         sizes, current = state.get("tailles") or {}, str(_m.settings().get("modele") or "")
-        judge = _judge(self.engine)
+        judge, known = _judge(self.engine), {model["id"]: model for model in _m._CATALOGUE["modeles"]}
         return [
             entry(
                 name,
                 name,
                 size_gb=round(sizes[name] / 1e9, 1) if sizes.get(name) else None,
-                fit=judge(sizes[name] / 1e9) if sizes.get(name) else None,
+                fit=judge(sizes[name] / 1e9, entry=known.get(name), name=name, download=False)
+                if sizes.get(name)
+                else None,
                 installed=True,
                 in_use=name == current,
             )
@@ -234,7 +245,7 @@ class CatalogueSource(ModelSource):
         ]
 
     def recommended(self):
-        from . import model_compat
+        from . import fit_assistant, model_compat
 
         profile = model_fit.ready_profile()
         if profile is None:
@@ -247,7 +258,9 @@ class CatalogueSource(ModelSource):
             if choice and choice.id not in seen:
                 seen.add(choice.id)
                 model = choice.modele
-                fit = model_fit.judge(model, profile, experts_en_ram=engine_capabilities.of(self.engine).experts_in_ram)
+                fit = fit_assistant.verdict(
+                    self.engine, model["go"] * 1e9, model, download=model["id"] not in installed, profile=profile
+                )
                 out.append(
                     entry(
                         model["id"],
@@ -345,18 +358,19 @@ class OllamaSource(CatalogueSource):
         return {"models": out, "more": bool(found["suite"])}
 
     def variants(self, ref):
-        from . import model_variants
+        from . import fit_assistant, model_variants
 
         found = model_variants.list_variants(ref)
         judge, installed = _judge(self.engine), set(self.engine.models().get("installes", []))
-        return [
+        base = next((model for model in _m._CATALOGUE["modeles"] if model["id"] == ref), None)
+        found_entries = [
             dict(
                 entry(
                     v["id"],
                     v["id"],
                     revision=v["precision"],
                     size_gb=v["go"],
-                    fit=judge(v["go"]),
+                    fit=judge(v["go"], entry=base, name=ref, download=v["id"] not in installed),
                     installed=v["id"] in installed,
                     summary=model_variants.describe(v["precision"]),
                     can=self.engine.downloadable(),
@@ -365,6 +379,7 @@ class OllamaSource(CatalogueSource):
             )
             for v in found["variantes"]
         ]
+        return fit_assistant.advise(found_entries)
 
     def download(self, ref, revision=""):
         self._require_in_use()
@@ -397,18 +412,21 @@ class LlamaCppSource(CatalogueSource):
         }
 
     def variants(self, ref):
+        from . import fit_assistant
+
         judge = _judge(self.engine)
-        return [
+        found = [
             entry(
                 ref,
                 ref,
                 revision=item["fichier"],
                 size_gb=round(item["taille"] / 1e9, 1) if item["taille"] else None,
-                fit=judge(item["taille"] / 1e9) if item["taille"] else None,
+                fit=judge(item["taille"] / 1e9, name=ref) if item["taille"] else None,
                 can=self.engine.downloadable(),
             )
             for item in self.engine.repo_files(ref)
         ]
+        return fit_assistant.advise(found)
 
     def download(self, ref, revision=""):
         self._require_in_use()
@@ -503,7 +521,9 @@ class ManagedSource(ModelSource):
     def variants(self, ref):
         if self.engine.id == engines.COLIBRI:
             raise ValueError(_t("Ce serveur n'a pas de quantifications à choisir."))
-        return [
+        from . import fit_assistant
+
+        found = [
             entry(
                 ref,
                 revision=q["revision"],
@@ -514,6 +534,7 @@ class ManagedSource(ModelSource):
             )
             for q in self._managed().quantizations(self.engine.id, ref)
         ]
+        return fit_assistant.advise(found)
 
     def download(self, ref, revision=""):
         return self._managed().download(self.engine.id, ref, revision)

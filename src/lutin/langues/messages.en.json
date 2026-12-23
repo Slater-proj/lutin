@@ -3527,5 +3527,7 @@
 "Réparti entre la carte graphique et la mémoire vive": "Spread over the graphics card and the RAM",
 "Tient sur la carte graphique": "Fits on the graphics card",
 "{} : {} à {} jetons par seconde, conversation de {} jetons.": "{}: {} to {} tokens per second, a conversation of {} tokens.",
-"{} : environ {} jetons par seconde, conversation de {} jetons.": "{}: about {} tokens per second, a conversation of {} tokens."
+"{} : environ {} jetons par seconde, conversation de {} jetons.": "{}: about {} tokens per second, a conversation of {} tokens.",
+"vérifier un modèle avant de le télécharger": "check a model before downloading it",
+"La taille de ce modèle n'est pas connue : je ne peux pas dire où il irait.": "The size of this model is not known: I cannot say where it would go."
 }

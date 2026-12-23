@@ -124,6 +124,12 @@ DEFAULT_SETTINGS = {
     "limite_processus_commande": 512,
     # budget_go: the memory the machine's maintainer accepts to fill with a model (0 = computed from the machine).
     "budget_go": 0.0,
+    # usage_pc: what the person does on the PC while the model runs ("" until they say); reserve_*_go: what they want
+    # left free (None = decided by the use), see fit_assistant.
+    "usage_pc": "",
+    "reserve_vram_go": None,
+    "reserve_ram_go": None,
+    "reserve_disque_go": None,
     "liberer_si_comfy": True,
     "rappels_auto": "scenario",
     "num_thread": None,

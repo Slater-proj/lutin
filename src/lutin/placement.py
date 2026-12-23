@@ -383,13 +383,3 @@ def _level(result, room):
     if result["whole_on_card"] and "context" not in codes and room["vram"] and used <= 0.75 * room["vram"]:
         return "great"
     return "good"
-
-
-def best(plans):
-    """The index of the quantisation to propose among `plans`, from the heaviest (the most faithful) to the lightest:
-    the first one that is at ease, else the first one that is not blocked; None when all are."""
-    for levels in (("great", "good"), ("tight",)):
-        for index, one in enumerate(plans):
-            if one["level"] in levels:
-                return index
-    return None

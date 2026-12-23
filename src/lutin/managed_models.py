@@ -57,7 +57,14 @@ def _judge(kind=""):
     if kind == "exllamav3":
         ctx = _context_size()
         return lambda gb, kv=None: _fit.judge_card_only(gb, profile, ctx, kv)
-    return lambda gb, kv=None: _fit.judge(dict({"go": gb}, **({"kv_mo_1k": kv} if kv else {})), profile)
+    from . import fit_assistant
+
+    server = engine(kind)
+    # LM Studio and Colibri both keep experts in the memory; Colibri also reads the ones that do not fit from the disk.
+    can = {"experts_in_ram": True, "from_disk": kind == "colibri"}
+    return lambda gb, kv=None: fit_assistant.verdict(
+        server, gb * 1e9, {"kv_mo_1k": kv} if kv else None, profile=profile, **can
+    )
 
 
 def judge(kind):

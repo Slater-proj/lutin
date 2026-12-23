@@ -327,15 +327,6 @@ class OtherFacts(unittest.TestCase):
         self.assertAlmostEqual(other["bytes"]["experts"] / other["bytes"]["dense"], 18.1 / 2.4, places=3)
         self.assertEqual(other["cache"], MODELS["experts 35B"]["cache"])
 
-    def test_the_quantisation_to_propose(self):
-        def of(*levels):
-            return placement.best([{"level": level} for level in levels])
-
-        self.assertEqual(of("blocked", "tight", "good", "great"), 2, "the heaviest one at ease")
-        self.assertEqual(of("blocked", "tight", "blocked"), 1)
-        self.assertIsNone(of("blocked", "blocked"))
-        self.assertIsNone(of())
-
 
 class Sentences(unittest.TestCase):
     def test_the_figures_are_written_as_the_language_wants(self):

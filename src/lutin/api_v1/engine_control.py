@@ -8,6 +8,7 @@ import concurrent.futures
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import engine_updates as _engine_updates
 from .. import engines as _engines
+from .. import fit_assistant as _fit_assistant
 from .. import model_fit as _model_fit
 from .. import model_sources as _model_sources
 from .. import offline as _offline
@@ -129,6 +130,46 @@ def engine_models_variants(request):
     return {"engine": engine.id, "ref": ref, "variants": found}
 
 
+def _figure(request, name, most):
+    """A positive whole number of the query, 0 when it is absent."""
+    text = request.query.get(name, "").strip()
+    if not text:
+        return 0
+    if not text.isascii() or not text.isdigit() or int(text[:20]) > most:
+        raise ApiError(400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format(name, "0…"))
+    return int(text)
+
+
+@route("GET", "/engines/{id}/models/plan", SESSION)
+def engine_models_plan(request):
+    """Where one model would go on this machine and how fast it would answer (`lutin.placement`, ADR 0056), before any
+    download: `?ref=&revision=&size=` (bytes, from the list), `&installed=1` for a model that is here, `&context=` the
+    length of conversation wanted, `&insist=1` to try a model predicted too slow, `&exact=1` to read the header of the
+    remote file (its first megabytes, 409 `offline` when Lutin is offline).
+
+    `{"detected": false}` while the machine is measured, else `{"detected": true, "engine", "model", "plan", "machine",
+    "use"}`: every size in bytes, the notes of the plan with their sentence (`text`) and their `ways` out."""
+    engine, _source_of_models = _source(request)
+    ref = request.query.get("ref", "").strip()[:160]
+    if not ref:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("ref, revision, size, context"))
+    flags = {name: request.query.get(name, "") == "1" for name in ("installed", "exact", "insist")}
+    try:
+        found = _sourced(
+            lambda: _fit_assistant.full_plan(
+                engine,
+                ref,
+                request.query.get("revision", "").strip()[:200],
+                size=_figure(request, "size", 1 << 50),
+                context=_figure(request, "context", 1 << 24),
+                **flags,
+            )
+        )
+    except ValueError as invalid:
+        raise ApiError(400, "invalid_request", str(invalid)) from None
+    return {"detected": False} if found is None else dict(found, detected=True, engine=engine.id)
+
+
 @route("POST", "/engines/{id}/models/check", SESSION)
 def engine_models_check(request):
     """`{"scope": "updates" | "new"}`: the newer versions of what ExLlamaV3 downloaded, or new models that fit this
@@ -166,7 +207,7 @@ def engine_models_download(request):
     engine, source = _source(request)
     _offline.require_online(_t("télécharger un modèle"))
     try:
-        _sourced(lambda: source.download(body["ref"].strip()[:160], str(body.get("revision") or "").strip()[:80]))
+        _sourced(lambda: source.download(body["ref"].strip()[:160], str(body.get("revision") or "").strip()[:200]))
     except ValueError as invalid:
         raise ApiError(400, "action_impossible", str(invalid)) from None
     return 202, {"started": True, "engine": engine.id}

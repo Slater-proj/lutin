@@ -363,18 +363,20 @@ def _cards(system, profile, speeds, launcher):
             listed = read_sysfs_cards()
             others = [gpu for gpu in others if gpu.fabricant not in ("amd", "intel")]
             nvidia += listed
-    return nvidia + [
-        {
-            "name": gpu.nom,
-            "vendor": gpu.fabricant,
-            "integrated": hardware.integrated_is(gpu),
-            "vram_total": round(gpu.vram_go * GIB),
-            "vram_free": round(gpu.libre_go * GIB) or None,
-            "link_speed": None,
-            "memory_speed": None,
-        }
-        for gpu in others
-    ]
+    return nvidia + [_from_gpu(gpu) for gpu in others]
+
+
+def _from_gpu(gpu):
+    """A card as the profile knows it."""
+    return {
+        "name": gpu.nom,
+        "vendor": gpu.fabricant,
+        "integrated": hardware.integrated_is(gpu),
+        "vram_total": round(gpu.vram_go * GIB),
+        "vram_free": round(gpu.libre_go * GIB) or None,
+        "link_speed": None,
+        "memory_speed": None,
+    }
 
 
 def probe(models_folder, profile=None, launcher=hardware.launch):
@@ -396,6 +398,36 @@ def probe(models_folder, profile=None, launcher=hardware.launch):
         # The NVIDIA driver of Windows moves to the memory, without a word, what overflows the card: everything slows
         # down instead of failing. The setting that forbids it is in the driver's own base, which Lutin does not read.
         "silent_overflow": system == "windows" and any(card["vendor"] == "nvidia" for card in cards),
+    }
+
+
+def from_profile(profile, models_folder=None):
+    """The same facts from the profile alone, at once: no command is run, the speeds are not known."""
+    if os.environ.get("LUTIN_DEMO"):
+        return _demo(profile, models_folder or "")
+    path = str(models_folder or "")
+    holding = [disk for disk in profile.disques if path.lower().startswith(disk.racine.lower())] or profile.disques[:1]
+    # The deepest root that holds the folder (« /data » before « / »).
+    disk = max(holding, key=lambda one: len(one.racine), default=None)
+    return {
+        "system": profile.systeme,
+        "cards": [_from_gpu(gpu) for gpu in profile.gpus],
+        "memory": {
+            "total": round(profile.ram_go * GIB),
+            "free": round(profile.ram_libre_go * GIB) or None,
+            "commit_limit": None,
+            "commit_free": None,
+            "speed": None,
+        },
+        "disk": {
+            "path": path,
+            "kind": "unknown",
+            "total": round(disk.total_go * GIB) if disk else None,
+            "free": round(disk.libre_go * GIB) if disk else None,
+            "read_speed": None,
+        },
+        "unified": any(gpu.fabricant == "apple" for gpu in profile.gpus),
+        "silent_overflow": profile.systeme == "windows" and any(gpu.fabricant == "nvidia" for gpu in profile.gpus),
     }
 
 

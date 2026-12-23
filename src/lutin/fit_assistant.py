@@ -1,0 +1,411 @@
+"""The model-fit assistant (3.0, E.3, ADR 0056): the planner (`placement`) at work on this machine and this engine.
+
+It keeps the facts of the machine (`machine_probe`, asked in the background: it runs programs), reads the facts of a
+model where they are (its file here, the header alone of a remote file, or what the catalogue says of it), applies what
+the person leaves to the rest of the PC, and gives three things:
+
+- `verdict`: the short answer of the lists, in the shape of `model_fit.judge` (`{niveau, texte}`) with where the model
+  goes;
+- `full_plan`: everything the screen of one model shows;
+- `launch_plan`: what the start of llama.cpp needs to put the model where the plan said.
+"""
+
+import io
+import os
+import re
+import threading
+import time
+import urllib.parse
+from pathlib import Path
+
+from . import (
+    app_context as _context,
+    engine_capabilities,
+    engines,
+    gguf_model,
+    machine_probe,
+    model_fit,
+    offline,
+    placement,
+    placement_texts,
+    updates,
+)
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from .i18n import t as _t
+
+GB = 1_000_000_000  # the catalogues and the sites write decimal gigabytes
+GIB = 1 << 30
+# The free memory and the free space move: asked again after this many seconds. The rest is read once by the probe.
+FACTS_TTL_S = 60
+REMOTE_TTL_S = 3600
+# The start of a remote file: most headers end before 16 MB (the words of the tokenizer), the largest before 64.
+REMOTE_STEPS = (2 << 20, 16 << 20, 64 << 20)
+LEVELS = {"great": "ideal", "good": "bien", "tight": "limite", "blocked": "trop_gros"}
+SETTINGS = {"vram": "reserve_vram_go", "ram": "reserve_ram_go", "disk": "reserve_disque_go"}
+# The engines that read a GGUF file through the system's cache: what fits nowhere else can stay on the disk.
+READS_FROM_DISK = (engines.LLAMACPP, engines.OLLAMA)
+
+_state = {"facts": None, "when": 0.0, "running": False}
+_files = {}  # path -> ((time, size), facts of the model)
+_remote = {}  # address -> (when, facts of the model)
+_lock = threading.Lock()
+
+_ACTIVE = re.compile(r"(\d+(?:\.\d+)?)b[-_ ]?a(\d+(?:\.\d+)?)b", re.IGNORECASE)
+
+
+# ---------------------------------------------------------------- the machine
+
+
+def models_folder(engine=None):
+    """The folder where the models of this engine go (the one of Ollama when the engine keeps its own)."""
+    folder = getattr(engine, "models_folder", None)
+    try:
+        found = folder() if callable(folder) else None
+    except (OSError, ValueError):
+        found = None
+    if found:
+        return Path(found)
+    from . import locations
+
+    return Path(os.environ.get("OLLAMA_MODELS") or locations.read_models_config() or Path.home() / ".ollama" / "models")
+
+
+def _probe(profile, folder):
+    try:
+        facts = machine_probe.probe(folder, profile)
+        with _lock:
+            _state.update(facts=facts, when=time.time())
+    except Exception:  # noqa: BLE001 — a machine that cannot be probed is judged on its profile
+        pass
+    finally:
+        with _lock:
+            _state["running"] = False
+
+
+def machine(profile=None, folder=None):
+    """The facts of this machine, or None while its profile is being read.
+
+    The first answers come from the profile alone (careful speeds); those of the probe follow a few seconds later."""
+    profile = profile or model_fit.ready_profile()
+    if profile is None:
+        return None
+    if os.environ.get("LUTIN_TESTS") and not os.environ.get("LUTIN_DEMO"):
+        return machine_probe.from_profile(profile, folder)  # the tests ask nothing of the machine that runs them
+    with _lock:
+        facts, fresh = _state["facts"], time.time() - _state["when"] < FACTS_TTL_S
+        start = not fresh and not _state["running"]
+        if start:
+            _state["running"] = True
+    if start:
+        folder = folder or models_folder()
+        threading.Thread(target=_probe, args=(profile, folder), daemon=True, name="machine-probe").start()
+    return facts or machine_probe.from_profile(profile, folder)
+
+
+def refresh():
+    """The next answer asks the machine again (a folder moved, a disk measured)."""
+    with _lock:
+        _state["when"] = 0.0
+
+
+def use():
+    """What the person does on the PC while the model runs; "" while they have not said."""
+    return str(_m.settings().get("usage_pc") or "")
+
+
+def chosen_reserve():
+    """{"vram", "ram", "disk"}: the bytes the person set themselves (none: the use decides)."""
+    settings, chosen = _m.settings(), {}
+    for name, key in SETTINGS.items():
+        value = settings.get(key)
+        if isinstance(value, (int, float)) and value >= 0:
+            chosen[name] = round(value * GIB)
+    return chosen
+
+
+def reserve(facts):
+    """The bytes left to the rest of the PC: `machine_probe.reserve` with the settings of the person."""
+    return machine_probe.reserve(facts, use() or machine_probe.DEFAULT_USE, chosen_reserve())
+
+
+# ---------------------------------------------------------------- the model
+
+
+def from_catalogue(size, entry=None, name=""):
+    """Facts for a model known by its size only, helped by the catalogue of Lutin or by its name (« 35B-A3B »)."""
+    entry = entry or {}
+    parameters, active = entry.get("params_b") or 0, entry.get("actifs_b") or 0
+    if not parameters:
+        named = _ACTIVE.search(name)
+        parameters, active = (float(named.group(1)), float(named.group(2))) if named else (1, 1)
+    per_thousand = entry.get("kv_mo_1k") or model_fit.DEFAULT_KV_MB_PER_1K
+    return placement.sketch(
+        size,
+        active_share=active / parameters if parameters else 1.0,
+        cache_per_token=round(per_thousand * (1 << 20) / 1000),
+        context=entry.get("ctx_max") or 131072,
+    )
+
+
+def of_file(path):
+    """The facts read in the header of this file, {} when it is not a GGUF; read again only when the file changes."""
+    try:
+        stat = os.stat(path)
+    except (OSError, ValueError):
+        return {}
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    with _lock:
+        kept = _files.get(str(path))
+    if kept and kept[0] == stamp:
+        return kept[1]
+    facts = gguf_model.read(path)
+    with _lock:
+        _files[str(path)] = (stamp, facts)
+    return facts
+
+
+def file_of(engine, name):
+    """The GGUF file of an installed model, or None (another format, an engine on another machine)."""
+    locate = getattr(engine, "_model_file", None)
+    if callable(locate):
+        try:
+            return Path(locate(name))
+        except ValueError:
+            return None
+    if engine.id == engines.OLLAMA and not engines.CONTEXT["en_docker"]():
+        from . import ollama_shared_models
+
+        shared = ollama_shared_models.read_shared(engines.CONTEXT["dossier_ollama"]())
+        found = shared.get(name) or shared.get(f"{name}:latest")
+        return Path(found["fichier"]) if found else None
+    return None
+
+
+def _address(engine, ref, revision):
+    """The address of the GGUF file a download would take, or ""."""
+    if "/" in ref and ":" not in ref:
+        if not revision.lower().endswith(".gguf"):
+            return ""
+        return f"https://huggingface.co/{urllib.parse.quote(ref)}/resolve/main/{urllib.parse.quote(revision)}"
+    if engine.id not in READS_FROM_DISK:
+        return ""
+    from . import ollama_registry, ollama_shared_models
+
+    manifest, _raw = ollama_registry.read_manifest(ref)
+    space, name, _tag = ollama_registry.decompose(ref)
+    for layer in manifest["layers"]:
+        if isinstance(layer, dict) and layer.get("mediaType") == ollama_shared_models.MODEL_TYPE:
+            digest = str(layer.get("digest") or "")
+            if ollama_registry.RE_DIGEST.match(digest):
+                return ollama_registry.URL.format(espace=space, nom=name, genre="blobs", reference=digest)
+    return ""
+
+
+def of_remote(engine, ref, revision="", http=updates.http_get):
+    """The facts read in the header of a remote file: only its first megabytes are downloaded. {} when they cannot be
+    read (no answer, a site that does not serve a part of a file, another format)."""
+    offline.require_online(_t("vérifier un modèle avant de le télécharger"))
+    from .ollama_registry import RegistryError
+
+    try:
+        address = _address(engine, ref, revision)
+    except RegistryError:
+        return {}
+    if not address:
+        return {}
+    with _lock:
+        kept = _remote.get(address)
+    if kept and time.time() - kept[0] < REMOTE_TTL_S:
+        return kept[1]
+    facts = {}
+    for length in REMOTE_STEPS:
+        try:
+            status, headers, body = http(address, {"Range": f"bytes=0-{length - 1}"}, 30, taille_max=length)
+        except OSError:
+            return {}
+        total = re.search(r"/(\d+)$", str(headers.get("content-range") or ""))
+        if status != 206 or not total:
+            return {}
+        facts = gguf_model.parse(io.BytesIO(body[:length]), int(total.group(1)))
+        if facts or len(body) >= int(total.group(1)):
+            break
+    if facts:
+        with _lock:
+            _remote[address] = (time.time(), facts)
+    return facts
+
+
+# ---------------------------------------------------------------- the plans
+
+
+def _options(engine):
+    """What this engine can do with a model that does not fit on the card."""
+    return {
+        "experts_in_ram": engine_capabilities.of(engine).experts_in_ram,
+        "from_disk": engine.id in READS_FROM_DISK,
+        "expert_cache": bool(
+            callable(getattr(engine, "option_available", None)) and engine.option_available("--moe-cache-fit")
+        ),
+    }
+
+
+def _limit(profile):
+    """The memory the person allows a model, in bytes (0: no limit of theirs)."""
+    imposed = getattr(profile, "budget_impose", None)
+    return round(profile.budget_go() * GIB) if callable(imposed) and imposed() else 0
+
+
+def _settled(facts):
+    """The machine once its programs are closed: the lists judge the machine, not the moment."""
+    memory = dict(facts["memory"], free=None, commit_free=None)
+    return dict(facts, memory=memory, cards=[dict(card, vram_free=None) for card in facts["cards"]])
+
+
+def _plan(engine, facts, on, profile, **options):
+    options.setdefault("context", int(_m.settings().get("num_ctx") or placement.WANTED_CONTEXT))
+    return placement.plan(facts, on, reserve(on), limit=_limit(profile), **{**_options(engine), **options})
+
+
+def compact(plan):
+    """What a line of a list shows of a plan."""
+    parts = ("dense", "conversation", "experts", "vision", "overhead", "lazy")
+    return {
+        "level": plan["level"],
+        "vram": sum(plan["vram"].get(part, 0) for part in parts),
+        "ram": sum(plan["ram"].get(part, 0) for part in parts),
+        "disk": sum(plan["disk"].get(part, 0) for part in parts),
+        "speed": None if plan["speed"] is None else [round(value, 1) for value in plan["speed"]],
+        "context": plan["context"],
+        "whole": plan["whole_on_card"],
+        # Blocked by its speed alone: the person may try anyway.
+        "insist": [note["code"] for note in plan["notes"] if note["blocks"]] == ["speed"],
+    }
+
+
+def verdict(engine, size, entry=None, name="", download=True, profile=None, **can):
+    """{"niveau", "texte", "placement"} of a model of `size` bytes with this engine; None while the machine is not known
+    or when the size is not. `download`: it would have to be downloaded first. `can`: what the engine does, when the
+    caller knows it better than `engine_capabilities`."""
+    profile = profile or model_fit.ready_profile()
+    on = machine(profile, models_folder(engine)) if profile is not None and size else None
+    if on is None:
+        return None
+    facts = from_catalogue(round(size), entry, name)
+    plan = _plan(engine, facts, _settled(on), profile, download=round(size) if download else 0, **can)
+    return {"niveau": LEVELS[plan["level"]], "texte": placement_texts.summary(plan), "placement": compact(plan)}
+
+
+def recommend(plans, sizes):
+    """(index, why) of the quantisation to take among `plans` (see `compact`), whose files are of these `sizes`.
+
+    `whole`: the most faithful one that is whole on the card without costing more than a quarter of the speed.
+    `spread`: none is, the most faithful that is at ease. `lightest`: tight in every size, the lightest answers best.
+    `none`: every one is blocked."""
+    order = sorted(range(len(plans)), key=lambda index: sizes[index])
+
+    def middle(index):
+        low, high = plans[index]["speed"]
+        return (low * high) ** 0.5
+
+    open_ones = [index for index in order if plans[index]["level"] != "blocked"]
+    whole = [index for index in open_ones if plans[index]["whole"]]
+    if whole:
+        fastest = max(middle(index) for index in whole)
+        return [index for index in whole if middle(index) >= 0.75 * fastest][-1], "whole"
+    at_ease = [index for index in open_ones if plans[index]["level"] in ("great", "good")]
+    if at_ease:
+        return at_ease[-1], "spread"
+    if open_ones:
+        return open_ones[0], "lightest"
+    return None, "none"
+
+
+def advise(entries):
+    """Mark the precision to take among the variants of a model (entries of `model_sources`): `advised`, why it is."""
+    judged = [one for one in entries if one["size_gb"] and (one["fit"] or {}).get("placement")]
+    index, why = recommend([one["fit"]["placement"] for one in judged], [one["size_gb"] for one in judged])
+    for place, one in enumerate(judged):
+        one["advised"] = why if place == index else ""
+    return entries
+
+
+def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, context=0, insist=False, projector=0):
+    """Everything the screen shows of one model on this machine; None while the machine is not known.
+
+    `exact`: read the header of the remote file (its first megabytes) instead of working from its size."""
+    profile = model_fit.ready_profile()
+    on = machine(profile, models_folder(engine)) if profile is not None else None
+    if on is None:
+        return None
+    path = file_of(engine, ref) if installed else None
+    facts = of_file(path) if path else {}
+    if not facts and exact and not installed:
+        facts = of_remote(engine, ref, revision)
+    read = bool(facts)
+    entry = next((model for model in _m._CATALOGUE["modeles"] if model["id"] == ref), None)
+    if not facts:
+        if not size:
+            raise ValueError(_t("La taille de ce modèle n'est pas connue : je ne peux pas dire où il irait."))
+        facts = from_catalogue(size, entry, f"{ref} {revision}")
+    whole = sum(facts["bytes"].values())
+    options = {"insist": insist, "projector": projector, "download": 0 if installed else size or whole}
+    if context:
+        options["context"] = context
+    busy = engine_loaded(engine)
+    plan = _plan(engine, facts, _settled(on) if busy else on, profile, **options)
+    return {
+        "model": {
+            "ref": ref,
+            "revision": revision,
+            "installed": installed,
+            "size": size or whole,
+            "read": read,  # the figures come from the file itself, not from its size
+            "architecture": facts.get("architecture", ""),
+            "mixture": bool(facts["bytes"]["experts"]),
+            "experts": facts["experts"],
+            "experts_used": facts["experts_used"],
+            "layers": facts["layers"] if read else 0,
+            "context_max": facts["context"],
+            "types": sorted(facts.get("types", {}), key=lambda name: -facts["types"][name])[:3],
+        },
+        "plan": dict(plan, notes=placement_texts.told(plan), summary=placement_texts.summary(plan)),
+        "machine": {
+            "cards": [card["name"] for card in on["cards"] if not card["integrated"]],
+            "disk": {"kind": on["disk"]["kind"], "read_speed": on["disk"]["read_speed"]},
+            "unified": on["unified"],
+        },
+        "use": use(),
+    }
+
+
+def engine_loaded(engine):
+    """True when this engine holds a model now, or cannot say: the memory it takes would be counted twice."""
+    try:
+        return not engine.load_is_known() or bool(engine.in_memory(str(_m.settings().get("modele") or "")))
+    except Exception:  # noqa: BLE001 — an engine that cannot say is taken as busy
+        return True
+
+
+def launch_plan(engine, path, context, projector=0):
+    """The plan for starting the file at `path` now, or None when it cannot be made (the launch is then the usual one)."""
+    profile = model_fit.ready_profile()
+    on = machine(profile, models_folder(engine)) if profile is not None else None
+    facts = of_file(path) if on is not None else {}
+    if not facts or facts["kind"] != "model":
+        return None
+    return _plan(engine, facts, _settled(on), profile, context=context, projector=projector, insist=True)
+
+
+def measure_disk(engine):
+    """Measure the read speed of the disk of the models (about five seconds); bytes per second or None."""
+    folder = models_folder(engine)
+    speed = machine_probe.measure_disk(folder)
+    with _lock:
+        if speed and _state["facts"]:
+            _state["facts"]["disk"]["read_speed"] = speed
+    return speed
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _state, initial=True)
+_context.register(__name__, _files, _remote)
