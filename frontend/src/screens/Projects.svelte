@@ -8,7 +8,6 @@
   import ProjectDetails from "../components/ProjectDetails.svelte";
   import ProjectGit from "../components/ProjectGit.svelte";
   import ProjectDecisions from "../components/ProjectDecisions.svelte";
-  import ProjectMap from "../components/ProjectMap.svelte";
   import ProjectPermissions from "../components/ProjectPermissions.svelte";
   import ProjectSettings from "../components/ProjectSettings.svelte";
   import ProjectTransfer from "../components/ProjectTransfer.svelte";
@@ -75,7 +74,11 @@
 
   const load = (): Promise<void> => act(() => api<Projects>("GET", "/projects"));
 
-  const select = (project: Project): Promise<void> => act(() => api<Projects>("POST", `/projects/${encodeURIComponent(project.id)}/select`, {}));
+  const select = (project: Project): Promise<void> => act(async () => {
+    const answer = await api<Projects>("POST", `/projects/${encodeURIComponent(project.id)}/select`, {});
+    dispatchEvent(new Event("lutin-project-chosen"));
+    return answer;
+  });
 
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -98,20 +101,12 @@
 
   const canConfigure = $derived(may());
 
-  // #/projects/map opens the map of the current project, #/projects/map/<id> that of another one
-  let mapAsked = $state<string | null>(null);
-  const readAddress = (): void => {
-    const parts = location.hash.replace(/^#\/?/, "").split("/");
-    mapAsked = parts[0] === "projects" && parts[1] === "map" ? decodeURIComponent(parts[2] ?? "") : null;
-  };
-  const mapShown = (project: Project): boolean => mapAsked !== null && (mapAsked === project.id || (mapAsked === "" && project.id === data?.current));
-
   onMount(() => {
-    readAddress();
-    window.addEventListener("hashchange", readAddress);
+    const onProjects = (): void => void (busy || load()); // the project chosen in the bar at the top
+    addEventListener("lutin-projects", onProjects);
     void load();
     void loadRights();
-    return () => window.removeEventListener("hashchange", readAddress);
+    return () => removeEventListener("lutin-projects", onProjects);
   });
 </script>
 
@@ -140,7 +135,7 @@
               {#if project.id !== data.current}
                 <button type="button" class="button primary" disabled={busy || !project.usable} onclick={() => select(project)}>{t("projects.use")}</button>
               {/if}
-              <a class="button" href={"#/projects/map/" + encodeURIComponent(project.id)}>{t("projects.map")}<span class="visually-hidden"> {project.name}</span></a>
+              <a class="button" href={"#/map/" + encodeURIComponent(project.id)}>{t("projects.map")}<span class="visually-hidden"> {project.name}</span></a>
               {#if removing === project.id}
                 <span class="confirm" role="group" aria-label={t("projects.remove_confirm", project.name)}>
                   <span>{t("projects.remove_confirm", project.name)}</span>
@@ -153,7 +148,6 @@
             </div>
             <ProjectDetails id={project.id} name={project.name} {canConfigure} onchanged={(view) => (data = view)} />
             <ProjectSettings {project} {canConfigure} onchanged={(view) => (data = view)} />
-            <ProjectMap id={project.id} name={project.name} {canConfigure} shown={mapShown(project)} />
             <ProjectDecisions id={project.id} name={project.name} />
             <ProjectPermissions id={project.id} name={project.name} {canConfigure} />
             {#if project.instructions !== null}<ProjectTransfer id={project.id} name={project.name} {canConfigure} onchanged={(view) => (data = view)} />{/if}

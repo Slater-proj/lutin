@@ -63,7 +63,7 @@
 </script>
 
 <div class="thread-area">
-<div class="scroll" bind:this={follow.scroller} onscroll={follow.onThreadScroll}>
+<div class="scroll" class:welcoming={items.length === 0 && !shownPending && !shownLive} bind:this={follow.scroller} onscroll={follow.onThreadScroll}>
   {#if status && !status.engine.running}
     <p class="banner">{t("chat.engine_stopped", status.engine.name)}
       {#if status.access.can_configure}<button type="button" class="link" disabled={starting} onclick={onstartengine}>{starting ? t("chat.engine_starting") : t("chat.engine_start", status.engine.name)}</button>{/if}
@@ -113,6 +113,12 @@
     position: relative; /* the texts hidden for the eyes inside are placed here and scroll with it, never by <main> (which would scroll too) */
     overflow-y: auto;
     scrollbar-width: thin;
+  }
+
+  /* The welcome fills what the banner above it leaves: no scroll bar for nothing. */
+  .scroll.welcoming {
+    display: flex;
+    flex-direction: column;
   }
 
   .banner {

@@ -8,7 +8,6 @@
   import Sections from "../components/Sections.svelte";
   import Engines from "../components/Engines.svelte";
   import EngineModels from "../components/EngineModels.svelte";
-  import Machines from "../components/Machines.svelte";
   import ModelProposals from "../components/ModelProposals.svelte";
   import Measures from "../components/Measures.svelte";
   import { api, ApiError } from "../lib/api";
@@ -33,7 +32,7 @@
   type Tab = ModelsTab;
   const LABELS: Record<Tab, MessageKey> = {
     installed: "models.tab_installed", recommended: "models.tab_recommended", search: "models.tab_search",
-    measures: "models.tab_measures", engines: "models.tab_engines", machines: "models.tab_machines",
+    measures: "models.tab_measures", engines: "models.tab_engines",
   };
   let chosen = $state<Tab | null>(pageOf(location.hash, TABS));
   const tab = $derived<Tab>(chosen ?? (models && models.models.length === 0 ? "recommended" : "installed"));
@@ -196,8 +195,6 @@
     <EngineModels {engine} {engineName} part="search" {canConfigure} onchanged={changed} onstarted={() => { refresh += 1; void guarded(load); }} />
   {:else if tab === "measures"}
     <Measures {engine} {engineName} installed={models?.models.map((model) => model.name) ?? []} {canConfigure} />
-  {:else if tab === "machines"}
-    <Machines onchanged={changed} />
   {:else if tab === "installed"}
     <EngineModels {engine} {engineName} part="installed" {canConfigure} {installedKey} onchanged={changed} onstarted={() => void guarded(load)} />
     {#if catalogue}

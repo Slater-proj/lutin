@@ -5,7 +5,8 @@
   import { onMount, tick } from "svelte";
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
-  import { AGENTS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten } from "../lib/menu_groups";
+  import { AREAS } from "../lib/areas";
+  import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten } from "../lib/menu_groups";
   import { applyMotion, MOTIONS } from "../lib/motion";
   import { listEntries, rank, settingEntries, type EntryKind, type Lists, type PaletteEntry } from "../lib/palette";
   import { FIELDS, SECTIONS } from "../lib/settings";
@@ -16,10 +17,12 @@
   const THEMES: Theme[] = ["light", "dark", "system"];
   const STATIC: PaletteEntry[] = [
     { kind: "action", label: t("palette.new_conversation"), group: t("palette.actions"), target: "new" },
-    ...(["chat", "agents", "projects", "models", "settings"] as const).map((area): PaletteEntry => ({ kind: "area", label: t(("nav." + area) as MessageKey), group: t("palette.areas"), target: "#/" + area })),
-    { kind: "section", label: t("tools.project_map"), group: t("nav.projects"), target: "#/projects/map" },
+    { kind: "action", label: t("palette.open_queue"), group: t("palette.actions"), target: "queue" },
+    ...AREAS.map((area): PaletteEntry => ({ kind: "area", label: t(("nav." + area.id) as MessageKey), group: t("palette.areas"), target: "#/" + area.id })),
     ...flatten(SETTINGS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("settings.s." + id) as MessageKey), group: t("nav.settings"), target: "#/settings/" + id })),
     ...flatten(AGENTS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("agents.tab." + id) as MessageKey), group: t("nav.agents"), target: "#/agents/" + id })),
+    ...flatten(AUTOMATIONS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("agents.tab." + id) as MessageKey), group: t("nav.automations"), target: "#/automations/" + id })),
+    ...flatten(EXTENSIONS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("agents.tab." + id) as MessageKey), group: t("nav.extensions"), target: "#/extensions/" + id })),
     ...flatten(MODELS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("models.tab_" + id) as MessageKey), group: t("nav.models"), target: "#/models/" + id })),
     ...THEMES.map((theme): PaletteEntry => ({ kind: "action", label: t("palette.theme_to", t(("display.theme." + theme) as MessageKey)), group: t("palette.actions"), target: "theme:" + theme })),
     ...MOTIONS.map((motion): PaletteEntry => ({ kind: "action", label: t("palette.motion_to", t(("display.motion." + motion) as MessageKey)), group: t("palette.actions"), target: "motion:" + motion })),
@@ -89,6 +92,10 @@
       if (entry.target === "new") {
         if (location.hash.startsWith("#/chat")) dispatchEvent(new CustomEvent("lutin-new-conversation"));
         location.hash = "#/chat";
+      } else if (entry.target === "queue") {
+        close();
+        dispatchEvent(new Event("lutin-open-queue"));
+        return;
       } else if (entry.target.startsWith("#/")) {
         location.hash = entry.target;
       } else if (kind === "theme") {
@@ -101,6 +108,8 @@
         return;
       } else if (kind === "project") {
         await api("POST", `/projects/${encodeURIComponent(value)}/select`, {});
+        dispatchEvent(new Event("lutin-project-chosen"));
+        dispatchEvent(new Event("lutin-projects"));
         location.hash = "#/projects";
       } else if (kind === "model") {
         await api("PATCH", "/settings", { model: value, machine: "" }); // a model of this machine: a lent one chosen before no longer answers
@@ -135,8 +144,13 @@
         void show();
       }
     };
+    const onAsk = (): void => void show(); // the button of the bar at the top
     addEventListener("keydown", onGlobal);
-    return () => removeEventListener("keydown", onGlobal);
+    addEventListener("lutin-open-palette", onAsk);
+    return () => {
+      removeEventListener("keydown", onGlobal);
+      removeEventListener("lutin-open-palette", onAsk);
+    };
   });
 </script>
 

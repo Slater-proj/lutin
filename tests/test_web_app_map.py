@@ -28,7 +28,8 @@ RECORD = """(() => { window.__anims = [];
       + (e.target.getAttribute('class') || e.target.tagName)), true); }
   return true; })()"""
 CARD = "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Carte étoilée'))"
-SVG = CARD + "?.querySelector('.constellation svg')"
+MAP = "document.querySelector('.map-screen .map')"
+SVG = MAP + "?.querySelector('.constellation svg')"
 WORLD = SVG + "?.querySelector('.world')"
 
 
@@ -107,7 +108,7 @@ class MapPage(unittest.TestCase):
         p.evaluer("window.__old = true; location.reload()")
         p.attendre("!window.__old && !!(%s)" % CARD, 15)
         p.evaluer(RECORD)
-        p.evaluer("%s.querySelector('details.map summary').click()" % CARD)
+        p.evaluer("location.hash = %s" % js("#/map/" + self.project))
         p.attendre("!!" + SVG, 15)
 
     def stars(self, level):
@@ -140,10 +141,10 @@ class MapPage(unittest.TestCase):
         )
         # The list stays one choice away.
         p.evaluer(
-            "%s.querySelector('details.map input[value=list]').click()" % CARD,
+            "%s.querySelector('input[value=list]').click()" % MAP,
         )
-        p.attendre("!!%s.querySelector('.tree') && !(%s)" % (CARD, SVG))
-        p.evaluer("%s.querySelector('details.map input[value=stars]').click()" % CARD)
+        p.attendre("!!%s.querySelector('.tree') && !(%s)" % (MAP, SVG))
+        p.evaluer("%s.querySelector('input[value=stars]').click()" % MAP)
         p.attendre("!!" + SVG)
         self.axe("on the constellation of a project's map")
         self.assertEqual(p.erreurs, [])
@@ -159,18 +160,18 @@ class MapPage(unittest.TestCase):
         self.assertEqual(sorted(p.evaluer(lit)), ["conversation", "project", "topic"], "its path to the centre")
         self.assertEqual(p.evaluer("(%s).querySelectorAll('line.lit').length" % SVG), 2)
         self.key("Enter", "Enter", 13, "\r")
-        p.attendre("!!%s.querySelector('.node-card')" % CARD)
-        chosen = p.evaluer("%s.querySelector('.node-card').innerText" % CARD)
+        p.attendre("!!%s.querySelector('.node-card')" % MAP)
+        chosen = p.evaluer("%s.querySelector('.node-card').innerText" % MAP)
         self.assertIn("Vanne du circuit", chosen)
         self.assertIn("Résumé sur vanne.", chosen)
         self.assertTrue(p.evaluer(star + ".classList.contains('chosen')"))
-        p.evaluer("%s.querySelector('.node-card .chip').focus()" % CARD)
+        p.evaluer("%s.querySelector('.node-card .chip').focus()" % MAP)
         self.key("Enter", "Enter", 13, "\r")
-        p.attendre("!!%s.querySelector('.source-panel pre.passage')" % CARD)
-        self.assertIn("Ferme la vanne", p.evaluer("%s.querySelector('.source-panel pre.passage').innerText" % CARD))
+        p.attendre("!!%s.querySelector('.source-panel pre.passage')" % MAP)
+        self.assertIn("Ferme la vanne", p.evaluer("%s.querySelector('.source-panel pre.passage').innerText" % MAP))
         self.axe("with a star and its source open")
         self.key("Escape", "Escape", 27)
-        p.attendre("!%s.querySelector('.source-panel')" % CARD)
+        p.attendre("!%s.querySelector('.source-panel')" % MAP)
         self.assertTrue(p.evaluer("document.activeElement.classList.contains('chip')"), "the focus back on the chip")
         self.assertEqual(p.erreurs, [])
 
@@ -179,7 +180,7 @@ class MapPage(unittest.TestCase):
         self.write_the_map()
         self.open_the_map()
         self.assertEqual(self.world(), "translate(0px, 0px) scale(1)")
-        p.evaluer("%s.querySelector('.constellation .tools button').click()" % CARD)  # zoom in
+        p.evaluer("%s.querySelector('.constellation .tools button').click()" % MAP)  # zoom in
         p.attendre("(%s).style.transform.includes('scale(1.25)')" % WORLD)
         self.assertTrue(p.evaluer("(%s).classList.contains('gliding')" % WORLD), "a button eases the change")
         p.evaluer("(%s).focus()" % SVG)
@@ -201,9 +202,7 @@ class MapPage(unittest.TestCase):
         self.conversation("0000ast4", "Pompe neuve", "Installe la pompe neuve")
         map_jobs.set_state(self.project, map_jobs.ON)
         # Read once by hand: a summary is waiting, so the open map reads itself again a few seconds later, with no click.
-        p.evaluer(
-            "[...%s.querySelectorAll('details.map .button')].find(b => b.innerText === 'Actualiser').click()" % CARD
-        )
+        p.evaluer("[...%s.querySelectorAll('.button')].find(b => b.innerText === 'Actualiser').click()" % MAP)
         time.sleep(1)
         while map_jobs.run_one(self.project, summarise) is not None:
             pass
@@ -223,38 +222,43 @@ class MapPage(unittest.TestCase):
             with self.subTest(motion=value):
                 self.open_the_map(value)
                 self.assertEqual(p.evaluer("document.documentElement.dataset.motion"), value)
-                p.evaluer("%s.querySelector('.constellation .tools button').click()" % CARD)
+                p.evaluer("%s.querySelector('.constellation .tools button').click()" % MAP)
                 p.attendre("(%s).style.transform.includes('scale(1.25)')" % WORLD)
                 self.assertFalse(p.evaluer("(%s).classList.contains('gliding')" % WORLD), "no glide")
                 star = "(%s).querySelector('.star[data-id=\"conv:0000ast1\"]')" % SVG
                 p.evaluer(star + ".focus()")
                 self.key("Enter", "Enter", 13, "\r")
-                p.attendre("!!%s.querySelector('.node-card')" % CARD)
-                p.evaluer("%s.querySelector('.node-card .chip').click()" % CARD)
-                p.attendre("!!%s.querySelector('.source-panel pre.passage')" % CARD)
-                p.evaluer("%s.querySelector('.source-panel .close').click()" % CARD)
+                p.attendre("!!%s.querySelector('.node-card')" % MAP)
+                p.evaluer("%s.querySelector('.node-card .chip').click()" % MAP)
+                p.attendre("!!%s.querySelector('.source-panel pre.passage')" % MAP)
+                p.evaluer("%s.querySelector('.source-panel .close').click()" % MAP)
                 if value == "none":
                     self.assertEqual(p.evaluer("document.getAnimations().length"), 0)
                 self.assertEqual(p.evaluer("window.__anims"), [], "no animation started in « %s »" % value)
         self.assertEqual(p.erreurs, [])
 
     def test_0_the_map_is_one_click_away(self):
-        """The map was one folded part among five of each project card: a « Map » button of the card, the address
-        #/projects/map/<id> and Ctrl+K open it unfolded and in view."""
+        """The map is an area of its own (3.0): the « Map » button of a project's card and the address of 2.2, #/projects/map/<id>, open it in view;
+        without a project in the address, it is the map of the project in use."""
         p = self.page
         self.write_the_map()
         p.aller(T.BASE + "/app/#/projects")
         p.evaluer("window.__old = true; location.reload()")
         p.attendre("!window.__old && !!(%s)" % CARD, 15)
-        self.assertFalse(p.evaluer("%s.querySelector('details.map').open" % CARD), "folded on the plain screen")
         p.evaluer(
             "[...%s.querySelectorAll('.actions a.button')].find(a => a.innerText.startsWith('Carte')).click()" % CARD
         )
-        p.attendre("location.hash === '#/projects/map/%s'" % self.project)
-        p.attendre("%s.querySelector('details.map').open" % CARD)
+        p.attendre("location.hash === '#/map/%s'" % self.project)
         p.attendre("!!" + SVG, 15)
-        top = p.evaluer("%s.querySelector('details.map').getBoundingClientRect().top" % CARD)
-        self.assertLess(top, p.evaluer("innerHeight"), "scrolled into view")
+        self.assertLess(p.evaluer("(%s).getBoundingClientRect().top" % MAP), p.evaluer("innerHeight"), "in view")
+        p.evaluer("location.hash = '#/chat'")
+        p.attendre("!document.querySelector('.map-screen')")
+        p.evaluer("location.hash = '#/projects/map/%s'" % self.project)  # a link kept since 2.2
+        p.attendre("location.hash === '#/map/%s' && !!%s" % (self.project, SVG), 15)
+        p.evaluer("location.hash = '#/map'")
+        p.attendre(
+            "document.querySelector('.map-screen select')?.value === %s" % js(T.appel("GET", "/projects")["current"])
+        )
         self.assertEqual(p.erreurs, [])
 
     def test_6_the_decisions_of_the_project_are_listed_and_the_replaced_ones_apart(self):

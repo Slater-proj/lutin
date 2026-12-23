@@ -39,7 +39,7 @@
   --color-decision: light-dark(#6a4bd1, #b59cff);
   --color-memory: light-dark(#b0386f, #f08fc0);
   --color-agent: light-dark(#3b7f1c, #8ee06b);
-  --color-automation: light-dark(#11809a, #6fd0e6);
+  --color-automation: light-dark(#0e7289, #6fd0e6);
   --color-waiting: light-dark(#2d55b8, #8fb4ff); /* something waits for the person: neither a success nor an alarm */
   --color-waiting-soft: light-dark(#e6ecfa, #1b2538);
   /* Where a model lives: the memory of the graphics card, the memory of the machine, the disk. */
@@ -57,6 +57,7 @@
 
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --text-2xs: 0.6875rem; /* the names under the icons of the rail, a key on the keyboard: nowhere else */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-md: 1rem;
@@ -104,7 +105,7 @@
   --motion-working: 1.2s; /* the beat of what shows that Lutin works (the dots, a model being loaded): the only loops */
   --motion-stagger: 150ms; /* the step between the dots of that beat */
 
-  --rail-width: 14rem;
+  --rail-width: 6.5rem;
   --list-width: 17.5rem;
   --measure: 46rem; /* the widest a line of text gets */
   --page-max: 100rem; /* the widest a screen gets (1600 px), centred beyond: its cards and fields go in columns (INTERFACE.md, « Layout and widths ») */

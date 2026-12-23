@@ -223,7 +223,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return;
     case "memory":
       done();
-      location.hash = "#/settings/knowledge";
+      location.hash = "#/memory";
       return;
     case "settings":
       done();

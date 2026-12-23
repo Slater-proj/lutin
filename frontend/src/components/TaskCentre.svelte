@@ -153,7 +153,7 @@
       {/each}
     </ul>
   {/if}
-  <p><a href="#/agents/tasks">{t("centre.manage")} : {t("centre.tasks")}</a></p>
+  <p><a href="#/automations/tasks">{t("centre.manage")} : {t("centre.tasks")}</a></p>
 
   <TaskTree />
 

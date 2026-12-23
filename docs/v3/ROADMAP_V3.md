@@ -100,7 +100,7 @@ chosen.
 |---|---|---|
 | A.1 | **Done** (20fab684, choice of §2.3: Atelier). Three clickable HTML mock-ups in `docs/v3/mockups/` (no build, no network, dark and light): **Atelier**, **Cockpit**, **Mission Control** (RESEARCH §3), each showing the same scenario — first launch, the model-fit assistant ("three reservoirs"), a chat that escalates to the cloud with the consent card and the preview drawer, an agent run writing files, the project map, the outbound log, settings | opened in a browser; animations honour `prefers-reduced-motion`; **the maintainer's choice** |
 | A.1b | **Atelier v2**: the mock-up redone with §2.3 — the model screen for every kind of model with search and categories, the map's right-click menus, filters, list mode and text behind each element, every conversation and project option of 2.2, every 2.2 area placed in the shell, the modernised lutin logo | the maintainer's review |
-| A.2 | Design tokens (colours, type, spacing, motion durations and easings), Inter / Geist self-hosted, icon set (Lucide plus Lutin's own), dark and light; motion rules (transform and opacity only) | token file and a gallery page; axe-core clean on the gallery |
+| A.2 | **Built** (2026-12-23: `styles/tokens.css`, `styles/fonts.css`, `Icon.svelte`, `#/gallery`; Motion waits for a first real need, ADR 0058). Design tokens (colours, type, spacing, motion durations and easings), Inter / Geist self-hosted, icon set (Lucide plus Lutin's own), dark and light; motion rules (transform and opacity only) | token file and a gallery page; axe-core clean on the gallery |
 
 ### B. Foundations
 
@@ -116,7 +116,7 @@ chosen.
 
 | Step | Content | Exit proof |
 |---|---|---|
-| C.1 | **Shell and navigation** (ADR 0052) in the chosen concept: rail, command bar, trust strip, one approval queue, PWA service worker, bilingual manifest | browser tests of each migrated screen; axe-core clean in both themes |
+| C.1 | **Shell built** (2026-12-23, `lib/areas.ts`, `Rail`, `TopBar`, `ApprovalTray`); left: service worker, bilingual manifest, panels. **Shell and navigation** (ADR 0052) in the chosen concept: rail, command bar, trust strip, one approval queue, PWA service worker, bilingual manifest | browser tests of each migrated screen; axe-core clean in both themes |
 | C.2 | **Chat**: streaming grouped per frame, tool calls as chips, comparison of two models, citations, long chats virtualised; micromark, Shiki and KaTeX replace the hand-made renderers with the same outputs on the existing test corpus | browser tests; 2,000 streamed messages make no frame > 50 ms (CDP trace, CPU throttled) |
 | C.3 | **Project map** (D-22): paginated level-of-detail route on stored rows; file and decision nodes (M-10); WebGL2 drawing with the prototype that wins (cosmos.gl or Sigma.js); layout in a Worker; accessible list beside it | first display < 1 s and pan / zoom p95 < 16.7 ms at 5,000 nodes (browser test); the maintainer's "it shines" |
 | C.4 | **Dashboard, files and diffs** (Keep / Revert / Compare), panels with a layout stored by the server | browser tests |

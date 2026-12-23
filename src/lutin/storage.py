@@ -248,9 +248,7 @@ def add_note(note, author="model", source="", project=""):
                     "fact", target, {"text": note}, evidence={"conversation": source} if source else {}
                 )
                 if done["status"] == "proposed":
-                    return _t(
-                        "Proposé : la personne valide cette note dans Réglages › Web et mémoire avant qu'elle soit retenue."
-                    )
+                    return _t("Proposé : la personne valide cette note dans Mémoire avant qu'elle soit retenue.")
             else:
                 memory_store.add(note, author=author, source=source, scope=target["scope"], project=project)
         except ValueError as refused:

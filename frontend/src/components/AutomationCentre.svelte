@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The automation centre (V2 UI-007), a part of the Agents screen (#/agents/automation): what Lutin starts by itself, put together from what the API
+  // The automation centre (V2 UI-007), a part of the Agents screen (#/automations/automation): what Lutin starts by itself, put together from what the API
   // already gives: the scheduled tasks (with their weekly, interval or cron trigger and their recipe), the goals (with their budgets) and the heartbeats.
   // Each block is short and leads to the page where it is managed (nothing is duplicated). The one thing that was missing is here: a form that sets a
   // scheduled task off at an interval, by a cron rule or through a recipe, for a session with the configurator right. The checks of a recipe are
@@ -127,7 +127,7 @@
         </ul>
         {#if tasks.length > SHOWN}<p class="muted">{t("auto.more", tasks.length - SHOWN)}</p>{/if}
       {/if}
-      <p><a href="#/agents/tasks">{t("centre.manage")} : {t("auto.tasks")}</a></p>
+      <p><a href="#/automations/tasks">{t("centre.manage")} : {t("auto.tasks")}</a></p>
     </div>
 
     <div class="block">

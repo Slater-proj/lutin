@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lineParser } from "./stream";
-import { catalogue, translate } from "./messages";
+import { catalogue } from "./messages.all";
+import { translate } from "./messages";
 import { applyEvent, approvalOf, elsewhereNotice, newTurn, storedToItems, withoutProduced, type LiveTurn } from "./turn";
 import type { TurnEvent } from "./types";
 

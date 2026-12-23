@@ -127,7 +127,7 @@ Cinq espaces : **Chat**, **Agents**, **Projets**, **Modèles** et **Réglages**,
 ## Plusieurs ordinateurs, un seul assistant
 
 Lutin sur ton portable peut utiliser le moteur du fixe qui a la carte graphique. Sur le fixe, **Réglages › Cette machine › Prêter cette machine**
-donne un code à usage unique ; sur le portable, **Modèles › Machines** s'appaire avec. Ensuite :
+donne un code à usage unique ; sur le portable, **Machines** s'appaire avec. Ensuite :
 
 - le Chat propose les modèles de chaque machine qui répond, sous son nom ; si elle s'éteint, cette machine répond à sa place, sans perdre un mot ;
 - une conversation tenue par le fixe se poursuit depuis le portable, ses fichiers, ses outils et ses accords restant sur le fixe ;

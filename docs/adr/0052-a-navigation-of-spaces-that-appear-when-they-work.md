@@ -1,6 +1,6 @@
 # ADR 0052: a navigation of spaces that appear when they work
 
-Status: **proposed** (3.0, phase 0, 2026-12-19). Nothing is built. Settles nothing until the maintainer accepts it.
+Status: **accepted** with the Atelier concept on 2026-12-23, and partly built the same day (see the last section).
 
 ## Context
 
@@ -49,3 +49,13 @@ The maintainer chose the **Atelier** concept as the shell ([ROADMAP_V3.md](../v3
 is the main view, the chat docks beside it, the timeline is a lens, and every area of the registry above opens inside that
 shell. The area registry of this ADR stays the way areas are declared.
 
+### What is built
+
+- The registry is `frontend/src/lib/areas.ts`: chat, map, projects, memory, agents, automations, models, machines,
+  extensions, settings. "Assistant" keeps its 2.2 name, Chat. "Server and network" is Machines for now; the access
+  settings stay in Settings. The Dashboard is not registered: the welcome of the chat and the approval queue do what
+  it would do today, and an area without a function of its own must not appear.
+- On a phone, four areas stay in the bottom bar (chat, map, projects, agents) and the others are under "More".
+- Every 2.2 address is rewritten in place to the new one, so the history of the browser is not polluted.
+- Still to build: the service worker, the bilingual manifest, the panels with a layout kept by the server, and the
+  condition that hides an area.

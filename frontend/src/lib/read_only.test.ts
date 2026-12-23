@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "./api";
-import { catalogue } from "./messages";
+import { catalogue } from "./messages.all";
 import { READ_ONLY_REFUSAL, refusalText, showsShellNote } from "./read_only";
 import type { Status } from "./types";
 

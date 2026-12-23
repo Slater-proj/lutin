@@ -147,7 +147,7 @@ export const SECTIONS = {
   health: ["health"],
   diagnostics: ["followed_jobs", "workspaces", "metrics", "replay"],
   data: ["backup", "storage"],
-  knowledge: ["knowledge", "web_search", "memory", "documents", "trajectory_exports"],
+  knowledge: ["knowledge", "web_search", "trajectory_exports"],
   tools: ["skills", "saved_prompts", "third_party_skills", "tools", "helpers"],
   advanced: ["sampling"],
 } as const satisfies Record<string, readonly Part[]>;

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Decisions list of a project (2.2, ADR 0040): what the person decided, drawn from its conversations and kept through the proposals, with the
-  // conversation it comes from, and the ones that were replaced. A candidate waits in Settings › Web and memory › To validate until the person accepts it.
+  // conversation it comes from, and the ones that were replaced. A candidate waits in Memory › To validate until the person accepts it.
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
 

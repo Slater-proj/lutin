@@ -613,7 +613,7 @@
     if (renaming) titleBox?.focus();
   });
 
-  const follow = createFollow({ pieces: () => [items, shownLive, shownPending], conversationId: () => conversation?.id ?? "", pending: () => shownPending });
+  const follow = createFollow({ pieces: () => [items, shownLive, shownPending], conversationId: () => conversation?.id ?? "", pending: () => shownPending, empty: () => items.length === 0 && !shownPending && !shownLive });
 
   onMount(() => {
     const onNew = (): void => startNew(); // « New conversation » of the Ctrl+K palette while the Chat is open

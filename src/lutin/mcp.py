@@ -717,7 +717,7 @@ def call(name, args, ctx):
     if not s or not o or not s.get("actif", True):
         raise _m.ToolError(_t("Outil de connecteur inconnu : {}").format(name))
     if not o.get("autorise"):
-        raise _m.ToolError(_t("Cet outil n'est pas autorisé (Agents › Connecteurs)."))
+        raise _m.ToolError(_t("Cet outil n'est pas autorisé (Extensions › Connecteurs)."))
     if not o.get("lecture"):
         if s.get("lecture_seule", True):
             raise _m.ToolError(_t("Ce connecteur est en lecture seule : cet outil peut modifier quelque chose."))

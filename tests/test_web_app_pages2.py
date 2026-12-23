@@ -493,7 +493,7 @@ class Pages2(unittest.TestCase):
         )
         conversation = self.conversation()
         T.appel("POST", "/heartbeats", {"conversation": conversation, "enabled": True}, attendu=201)
-        self.visit("#/agents/automation", "!!document.querySelector('.automation .summary')")
+        self.visit("#/automations/automation", "!!document.querySelector('.automation .summary')")
         p.attendre(
             "document.querySelector('.automation .summary').innerText.startsWith('0 tâches planifiées actives, 0 objectifs au travail, 1 vérifications périodiques')"
         )
@@ -507,7 +507,7 @@ class Pages2(unittest.TestCase):
         ):
             self.assertIn(text, said)
         hrefs = p.evaluer("[...document.querySelectorAll('.automation a')].map(a => a.getAttribute('href'))")
-        for href in ("#/agents/tasks", "#/agents/goals", "#/chat/" + conversation):
+        for href in ("#/automations/tasks", "#/agents/goals", "#/chat/" + conversation):
             self.assertIn(href, hrefs)
         self.assertEqual(goal["state"], "pending")
         if W.AXE.is_file():
@@ -603,7 +603,7 @@ class Pages2(unittest.TestCase):
         T.appel(
             "POST", "/scheduled-tasks", {"name": "Weekly", "request": "Look", "time": "08:00", "days": [1]}, attendu=201
         )
-        self.visit("#/agents/tasks", "document.querySelectorAll('.tasks li').length === 2")
+        self.visit("#/automations/tasks", "document.querySelectorAll('.tasks li').length === 2")
         said = p.evaluer("[...document.querySelectorAll('.tasks li')].map(li => li.innerText)")
         weekly = next(text for text in said if "Weekly" in text)
         self.assertNotIn("Modifier le rythme", weekly)
@@ -768,12 +768,12 @@ class Pages2(unittest.TestCase):
         scheduled_tasks.add("Morning notes", "Summarise the night", "07:45", [0, 1, 2, 3, 4])
         for width, height in ((1280, 800), (390, 844)):
             self.viewport(width, height)
-            self.visit("#/agents/tasks", "!!document.querySelector('.agents .tasks .card')")
+            self.visit("#/automations/tasks", "!!document.querySelector('.automations .tasks .card')")
             self.press(
-                "[...document.querySelectorAll('.agents .tasks .card .button')].find(b => b.innerText === 'Supprimer')"
+                "[...document.querySelectorAll('.automations .tasks .card .button')].find(b => b.innerText === 'Supprimer')"
             )
-            p.attendre("!!document.querySelector('.agents .tasks .confirm')")
-            box = "document.querySelector('.agents .tasks .confirm')"
+            p.attendre("!!document.querySelector('.automations .tasks .confirm')")
+            box = "document.querySelector('.automations .tasks .confirm')"
             where = "at %d px" % width
             rem = p.evaluer("parseFloat(getComputedStyle(document.documentElement).fontSize)")
             self.assertGreaterEqual(p.evaluer(box + ".getBoundingClientRect().width"), 18 * rem, "room " + where)

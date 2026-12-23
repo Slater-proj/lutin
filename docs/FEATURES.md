@@ -22,11 +22,11 @@ Tick **Dry run** under the message box (or `/essai on`). Lutin works normally bu
 
 ## Memory notes
 
-Settings › Web and memory › **Memory**: what Lutin decided to remember, to read, correct or delete. A wrong or outdated note no longer needs a manual edit of the file (that stays possible under « Edit the file by hand »).
+**Memory**: what Lutin decided to remember, to read, correct or delete. A wrong or outdated note no longer needs a manual edit of the file (that stays possible under « Edit the file by hand »).
 
 ## Memory centre, check-up and search
 
-Settings > Web and memory > **Memory** is a centre: search by words, change a note in place, see its **history** (who wrote each version and from where), go back to a version, **forget** a note (it can be put back) or **delete it for real** after a confirmation that says it cannot be undone. The **check-up** looks, without any model, for duplicates, contradictions, broken references and notes with no provenance, shows a plan and a dry-run difference, and applies it only after a second click; a rollback is kept. **Export** writes a project's memory (or yours) as one file with a hash; **import** is a dry run first and shows the conflicts. **Message search** finds an old message by words, date, project or type, as it was stored. At each request Lutin reads a small **core** of the memory (a share of the window) and finds the rest with the recall tool.
+**Memory** (in the left rail) is a centre: search by words, change a note in place, see its **history** (who wrote each version and from where), go back to a version, **forget** a note (it can be put back) or **delete it for real** after a confirmation that says it cannot be undone. The **check-up** looks, without any model, for duplicates, contradictions, broken references and notes with no provenance, shows a plan and a dry-run difference, and applies it only after a second click; a rollback is kept. **Export** writes a project's memory (or yours) as one file with a hash; **import** is a dry run first and shows the conflicts. **Message search** finds an old message by words, date, project or type, as it was stored. At each request Lutin reads a small **core** of the memory (a share of the window) and finds the rest with the recall tool.
 
 ## Undo a turn, plan first, and what survives a crash
 
@@ -51,7 +51,7 @@ and can be written again. *Paused* keeps the map and stops the work; *Off* keeps
 can find (read only; key files, secrets and big files are left out).
 
 The **Decisions** section of a project lists what was decided in its conversations, with the conversation it comes
-from. A new decision is drawn while Lutin rests and waits under **Settings › Web and memory › To validate** until you accept it (the conversation screen
+from. A new decision is drawn while Lutin rests and waits under **Memory › To validate** until you accept it (the conversation screen
 says how many wait); one that replaces another takes its place only when you say so.
 
 **Settings › General › Display** chooses the theme and the **animations** (like the system, full, reduced or none); the first
@@ -156,11 +156,11 @@ A conversation can be exported as a **local file** (the `trajectories` folder of
 
 ## Documents (PDF, Word, LibreOffice text, PowerPoint, Excel…)
 
-Drop your documents in the `docs/` folder of the workspace (or `documents/`). Lutin reads **PDF, .docx, .odt, .pptx, .xlsx and HTML pages**, besides Markdown and text without any external program, searches them offline and **quotes the page** (or slide, or sheet) it found the answer on. Settings › Web and memory › **Documents** lists what was read and has a search box; the assistant also uses it by itself through the `rappeler` and `lire` tools. Limits: scanned PDFs (pictures of text) and encrypted PDFs cannot be read; a document over 30 MB is refused; an unreadable document is reported, it never blocks the others.
+Drop your documents in the `docs/` folder of the workspace (or `documents/`). Lutin reads **PDF, .docx, .odt, .pptx, .xlsx and HTML pages**, besides Markdown and text without any external program, searches them offline and **quotes the page** (or slide, or sheet) it found the answer on. **Memory › Documents** lists what was read and has a search box; the assistant also uses it by itself through the `rappeler` and `lire` tools. Limits: scanned PDFs (pictures of text) and encrypted PDFs cannot be read; a document over 30 MB is refused; an unreadable document is reported, it never blocks the others.
 
 ## Scheduled tasks
 
-Agents › **Scheduled tasks**: a request Lutin handles by itself at a set time, on the days you choose (« every morning, sum up what changed in the repository »). The result is a conversation named « ⏰ name » in the list, with a *See the result* button.
+Automations › **Scheduled tasks**: a request Lutin handles by itself at a set time, on the days you choose (« every morning, sum up what changed in the repository »). The result is a conversation named « ⏰ name » in the list, with a *See the result* button.
 
 A task keeps **one conversation** (each run adds its dated request and its answer); a problem is written into it instead of silently doing nothing. Under *Settings › General › Notifications* you can add a channel (Gotify, ntfy, Telegram, or a webhook for Discord, Slack, Mattermost or a WhatsApp bridge you host) and attach it to a task: its result is sent when it has finished. Tokens stay on the machine and are never shown again.
 
@@ -234,7 +234,7 @@ tests use a fake Blender, so try it on your machine before relying on it.
 
 ## Telegram addon
 
-Talk to Lutin from your phone. Create a bot with @BotFather, paste its token (Agents › *Add-ons* › Telegram › *Set up…*), check, enable, then write `/appairer CODE` to your bot (the code is shown in the card): that chat is now **yours**.
+Talk to Lutin from your phone. Create a bot with @BotFather, paste its token (Extensions › *Add-ons* › Telegram › *Set up…*), check, enable, then write `/appairer CODE` to your bot (the code is shown in the card): that chat is now **yours**.
 
 - **Your messages are requests**: Lutin works **read-only** (it reads and searches, but changes nothing and runs nothing from Telegram) in a conversation "✈ Telegram" you can also read on the PC, and answers you directly.
 - **Other people**: ignored by default (not even a refusal). You can choose **a draft you approve on the page** before anything is sent, or **answering on its own**. In both cases the model has **no tool at all**: it can only write a reply following your instruction, the received message is treated as data, never as an order, and one person cannot trigger more than 20 replies an hour.
@@ -275,7 +275,7 @@ The `apercu_page` tool opens an HTML file of the working folder (or an address o
 
 ## Addons: optional features, one by one
 
-New features arrive as **addons**: optional modules shipped with Lutin, **off until you turn them on** (Agents › *Add-ons*). Each one has a setup guide (the steps to follow, with the fields to fill in), a **check** that must succeed before it can be enabled (the settings are right, the service answers as expected), and a **flow** (`flux.json`): the list of calls the addon makes to a service (address, method, fields, expected answer). The flow is data, not code, so it can change without touching Lutin.
+New features arrive as **addons**: optional modules shipped with Lutin, **off until you turn them on** (Extensions › *Add-ons*). Each one has a setup guide (the steps to follow, with the fields to fill in), a **check** that must succeed before it can be enabled (the settings are right, the service answers as expected), and a **flow** (`flux.json`): the list of calls the addon makes to a service (address, method, fields, expected answer). The flow is data, not code, so it can change without touching Lutin.
 
 - **Checked again every day.** If a service changes (new address, new format), the check fails and the addon shows *needs repair* instead of silently breaking.
 - **Repair with Lutin's help.** The model reads the service documentation and proposes a corrected flow; you see the difference and accept (or not). The previous version is kept and the shipped one comes back in one click. Nothing is ever applied on its own.
@@ -318,7 +318,7 @@ Safeguards: the sheet is capped (lines per section, line length, at most 10 % of
 
 ## Where things are: five screens, grouped sections
 
-Five screens: **Chat**, **Agents** (overview, automation, scheduled tasks, goals, missions, team, background work, add-ons, connectors), **Projects** (the folders Lutin works in), **Models** (recommended, installed, search, engines, measures, machines) and **Settings**. Each of the three that have a menu on the left (Agents, Models, Settings) groups its sections under headings: Settings has *Everyday* (General, Web and memory, Tools and skills), *Safety and access* (Safety, Devices), *This machine* (This machine, Health, Data) and *For experts* (API, Diagnostics, Advanced). The screen and the section are kept in the address; on a phone, the list of sections comes first. Ctrl+K opens a palette to jump to any of them.
+Ten areas in the left rail: **Chat**, **Map** (the project as a graph), **Projects** (the folders Lutin works in), **Memory** (notes, decisions to validate, documents), **Agents** (overview, goals, missions, team), **Automations** (automation, scheduled tasks), **Models** (recommended, installed, search, engines, measures), **Machines**, **Extensions** (store, add-ons, connectors) and **Settings**. The bar at the top says what is in use (the project, local or not, strict offline), and gathers in one queue everything that waits for your approval. On a phone, four areas stay at the bottom and the others are under « More ». The addresses of 2.2 still open the right place. Each screen with a menu on the left groups its sections under headings: Settings has *Everyday* (General, Web and memory, Tools and skills), *Safety and access* (Safety, Devices), *This machine* (This machine, Health, Data) and *For experts* (API, Diagnostics, Advanced). The screen and the section are kept in the address; on a phone, the list of sections comes first. Ctrl+K opens a palette to jump to any of them.
 
 ## Ollama models folder
 
@@ -384,7 +384,7 @@ The Models screen has three ways to follow what comes out, none of which needs a
 
 ## The store: skills and connectors
 
-**Agents › Store** is where you give your model new abilities. Two sides, kept in the address (`#/agents/store`, `#/agents/store/connectors`).
+**Extensions › Store** is where you give your model new abilities. Two sides, kept in the address (`#/extensions/store`, `#/extensions/store/connectors`).
 
 - **Skills.** Themes (development, documents and office, writing, data, research and web, design, productivity, skills and agents) are pre-made searches: clicking one searches the sources you set up (see *Third-party skills* above), and a list of skills picked from Anthropic's repository is shown without reading anything from the network. A card shows the name, where it comes from, its description, its size and whether it has scripts. *Review and install* opens the same review as the Settings: what the analysis found, the licence, each risk accepted on its own, a second press to copy, then the copy waits in quarantine until you validate it. Nothing is read from GitHub until you search or open a skill.
 - **Connectors.** The ready-to-plug servers as cards: a search box, a category (files, development, web and browser, data, notes...), a *Popular* mark on the ones most people start with, an *Online service* mark on the ones that talk to a service on the internet, what each one asks for (a folder, a token...), and a link to where it is published. Setting one up asks for its values, tries it, and allows only its read-only tools at first. The catalogue holds the official servers (files, git, web pages, memory, time, step-by-step thinking, SQLite) and the most used ones with your own token or folder: GitHub (read-only address), Playwright and Chrome DevTools (a browser), Context7 (library documentation), Brave Search, Notion, Obsidian, Figma, Excel workbooks, DuckDB, PostgreSQL (restricted mode), Wikipedia and arXiv, besides Home Assistant and n8n. Each is pinned to an exact version of the package its publisher releases; a token is kept as an environment variable or a header of the connector, never put on a command line, and never shown again.
@@ -401,7 +401,7 @@ The Settings page of third-party skills and the Connectors tab keep managing wha
 
 ## MCP connectors
 
-A connector plugs a tool server (Home Assistant, GitHub, files…) into the assistant, from **Agents › Connectors**. It is a program Lutin launches (command) or an address it calls (https). Only the machine itself, or a declared administrator, can add one: it launches a program.
+A connector plugs a tool server (Home Assistant, GitHub, files…) into the assistant, from **Extensions › Connectors**. It is a program Lutin launches (command) or an address it calls (https). Only the machine itself, or a declared administrator, can add one: it launches a program.
 
 The **catalogue** under the list brings well-known servers (Files, Web pages, Git, Time, Knowledge graph, Step-by-step reasoning, SQLite, Home Assistant, n8n) one click away: each runs at an exact version, its values are checked, it is tried at once and removed if it does not answer, and only its read-only tools are allowed from the start.
 

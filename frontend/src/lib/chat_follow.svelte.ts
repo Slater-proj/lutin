@@ -2,14 +2,14 @@
 const FOLLOW_MARGIN = 80; // pixels: closer than this to the end counts as « at the end »
 
 /** `pieces` reads what makes the thread grow (the messages, the answer being written, the message just sent): the end is followed when they change. */
-export function createFollow(source: { pieces: () => unknown[]; conversationId: () => string; pending: () => unknown }) {
+export function createFollow(source: { pieces: () => unknown[]; conversationId: () => string; pending: () => unknown; empty: () => boolean }) {
   let scroller = $state<HTMLElement | null>(null);
   let following = $state(true);
   let pinnedTop = 0; // where the thread was last left, by the person or by pinToEnd: a scroll that does not go above it is not the person leaving the end
   let followedId = ""; // the conversation the person is reading: a reload of the same one (every few seconds) does not bring them back to the end
 
   function pinToEnd(): void {
-    if (!scroller || !following) return;
+    if (!scroller || !following || source.empty()) return; // the welcome of an empty conversation is read from its top
     scroller.scrollTop = scroller.scrollHeight;
     pinnedTop = scroller.scrollTop;
   }

@@ -116,7 +116,7 @@
             </ul>
           {/if}
           {#if connectors.tool_limit.ecartes > 0}<p class="warn">{t("sec.mcp_left_out", connectors.tool_limit.ecartes)}</p>{/if}
-          <p><a href="#/agents/connectors">{t("sec.mcp_change")}</a></p>
+          <p><a href="#/extensions/connectors">{t("sec.mcp_change")}</a></p>
         </dd>
       </div>
     {/if}

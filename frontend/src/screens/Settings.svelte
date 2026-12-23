@@ -13,14 +13,12 @@
   import Access from "../components/Access.svelte";
   import GithubAccount from "../components/GithubAccount.svelte";
   import MachineTuning from "../components/MachineTuning.svelte";
-  import Documents from "../components/Documents.svelte";
   import Storage from "../components/Storage.svelte";
   import HelperPrograms from "../components/HelperPrograms.svelte";
   import WebSearch from "../components/WebSearch.svelte";
   import Sections from "../components/Sections.svelte";
   import DisplayChoice from "../components/DisplayChoice.svelte";
   import { SETTINGS_GROUPS, flatten, visibleGroups } from "../lib/menu_groups";
-  import Memory from "../components/Memory.svelte";
   import LearningCentre from "../components/LearningCentre.svelte";
   import Skills from "../components/Skills.svelte";
   import SavedPrompts from "../components/SavedPrompts.svelte";
@@ -185,8 +183,6 @@
     <div class="group"><HelperPrograms /></div>
   {:else if name === "storage"}
     <div class="group"><Storage /></div>
-  {:else if name === "documents"}
-    <div class="group"><Documents /></div>
   {:else if name === "tuning"}
     <div class="group"><MachineTuning /></div>
   {:else if name === "github"}
@@ -201,8 +197,6 @@
     <div class="group"><ApprovalRules /></div>
   {:else if name === "notifications"}
     <div class="group"><Notifications /></div>
-  {:else if name === "memory"}
-    <div class="group"><Memory /></div>
   {:else if name === "skills"}
     <div class="group"><LearningCentre /></div>
     <div class="group"><Skills /></div>

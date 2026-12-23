@@ -27,9 +27,9 @@ export function suggestionOf(name: string, args: unknown): Suggestion | null {
 }
 
 /** Where the set-up of a connector opens: the connectors of the store, on that connector. */
-export const setupLink = (connector: string): string => "#/agents/store/connectors/" + encodeURIComponent(connector);
+export const setupLink = (connector: string): string => "#/extensions/store/connectors/" + encodeURIComponent(connector);
 
-/** The connector named at the end of the address of the store (`#/agents/store/connectors/github`), or "". */
+/** The connector named at the end of the address of the store (`#/extensions/store/connectors/github`), or "". */
 export function connectorOf(hash: string): string {
   const parts = hash.replace(/^#\/?/, "").split("/");
   return parts[2] === "connectors" && ID.test(parts[3] ?? "") ? parts[3] : "";

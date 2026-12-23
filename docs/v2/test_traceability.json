@@ -1209,6 +1209,9 @@
   "test_web_app_scenarios": [
    "end to end"
   ],
+  "test_web_app_shell": [
+   "end to end"
+  ],
   "test_web_app_store": [
    "end to end"
   ],

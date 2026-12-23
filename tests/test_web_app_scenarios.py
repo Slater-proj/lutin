@@ -177,7 +177,7 @@ class Stories(unittest.TestCase):
         p.attendre("document.querySelector('.models .downloads .card')?.dataset.state === 'done'", 20)
         self.assertEqual(T.INSTALLES, ["qwen3:8b"])
         # back in the chat the person writes at once: the model is listed, the notice is gone, the answer comes from it
-        self.click_text("nav", "Chat", tag="a")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre("!!document.querySelector('#message')")
         p.attendre("document.querySelector('header select')?.options[0]?.textContent === 'qwen3:8b'")
         self.assertFalse(self.has(".thread-area .banner"), "no notice once a model is there")
@@ -241,7 +241,7 @@ class Stories(unittest.TestCase):
         time.sleep(1.5)
         self.assertEqual(p.evaluer("location.hash"), "#/settings", "the address says where the person went")
         self.assertIn("Un changement est gardé", self.text("main"))
-        self.click_text("nav", "Chat", tag="a")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre("document.querySelectorAll('.list .entry').length === 2")
         p.evaluer(
             "[...document.querySelectorAll('.list .entry')].find(e => e.innerText.includes('Voyage à Lisbonne')).click()"
@@ -250,7 +250,7 @@ class Stories(unittest.TestCase):
         # a visit to another area and back: the conversation is still the one open (it used to come back as an empty page)
         self.click_text("nav", "Réglages", tag="a")
         p.attendre("location.hash === '#/settings'")
-        self.click_text("nav", "Chat", tag="a")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre("document.querySelector('header h1')?.innerText === 'Voyage à Lisbonne'")
         self.assertEqual(p.evaluer("location.hash"), "#/chat/" + second)
         # rename the open one from the header, pin the other one
@@ -570,9 +570,7 @@ class Stories(unittest.TestCase):
         )
         # the chat says that a note waits, and where to decide (the model's own card only says « memoriser »)
         p.attendre("!!document.querySelector('.memory-waiting')")
-        self.assertEqual(
-            p.evaluer("document.querySelector('.memory-waiting a').getAttribute('href')"), "#/settings/knowledge"
-        )
+        self.assertEqual(p.evaluer("document.querySelector('.memory-waiting a').getAttribute('href')"), "#/memory")
         self.click_text(".memory-waiting", "Les voir", tag="a")
         p.attendre("document.querySelectorAll('.proposals .items > li').length === 1")
         self.press(
@@ -599,7 +597,7 @@ class Stories(unittest.TestCase):
         self.assertIn("et en français", given, "the corrected note reaches the model")
         self.assertNotIn("courtes" + chr(10), given + chr(10), "not the old wording")
         # forgotten: the model is no longer given it
-        self.go("#/settings/knowledge")
+        self.go("#/memory")
         p.attendre("document.querySelector('.memory-centre .memories')?.innerText.includes('et en français')")
         row = "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('et en français'))"
         self.press("[..." + row + ".querySelectorAll('button')].find(b => b.innerText === 'Oublier')")
@@ -626,11 +624,16 @@ class Stories(unittest.TestCase):
         self.open("#/chat")
         visited = []
         for area, label in (
-            ("agents", "Agents"),
+            ("map", "Carte"),
             ("projects", "Projets"),
+            ("memory", "Mémoire"),
+            ("agents", "Agents"),
+            ("automations", "Automatisations"),
             ("models", "Modèles"),
+            ("machines", "Machines"),
+            ("extensions", "Extensions"),
             ("settings", "Réglages"),
-            ("chat", "Chat"),
+            ("chat", "Conversations"),
         ):
             self.click_text("nav", label, tag="a")
             p.attendre(
@@ -653,19 +656,11 @@ class Stories(unittest.TestCase):
         for area, tabs in (
             (
                 "agents",
-                [
-                    "Automatisation",
-                    "Tâches planifiées",
-                    "Objectifs",
-                    "Missions",
-                    "Équipe",
-                    "Travail de fond",
-                    "Extensions",
-                    "Connecteurs",
-                    "En cours",
-                ],
+                ["Objectifs", "Missions", "Équipe", "Travail de fond", "En cours"],
             ),
-            ("models", ["Recommandés pour toi", "Rechercher", "Mesures", "Moteurs", "Machines", "Installés"]),
+            ("automations", ["Tâches planifiées", "Automatisation"]),
+            ("extensions", ["Extensions", "Connecteurs", "Boutique"]),
+            ("models", ["Recommandés pour toi", "Rechercher", "Mesures", "Moteurs", "Installés"]),
             (
                 "settings",
                 [
@@ -683,8 +678,8 @@ class Stories(unittest.TestCase):
                 ],
             ),
         ):
-            self.click_text("nav", {"agents": "Agents", "models": "Modèles", "settings": "Réglages"}[area], tag="a")
-            p.attendre("!!document.querySelector('main .sections')")
+            p.evaluer("document.querySelector('nav.rail a[href=\"#/%s\"]').click()" % area)
+            p.attendre("!!document.querySelector('main .screen.%s .sections, main .%s .sections')" % (area, area))
             for tab in tabs:
                 self.click_text("main .sections", tab, tag="a", exact=True)
                 p.attendre("document.querySelector('main .sections a[aria-current=page]')?.innerText === %s" % js(tab))
@@ -706,7 +701,7 @@ class Stories(unittest.TestCase):
             ("En cours", "#/agents/overview"),
             ("Mesures", "#/models/measures"),
             ("Moteurs", "#/models/engines"),
-            ("Machines", "#/models/machines"),
+            ("Machines", "#/machines"),
             ("Installés", "#/models/installed"),
             ("Recommandés", "#/models/recommended"),
             ("Rechercher", "#/models/search"),
@@ -747,7 +742,7 @@ class Stories(unittest.TestCase):
             json.loads(self.configuration.read_text(encoding="utf-8")).get("langue"), "en", "the choice is kept"
         )
         self.assertEqual(p.evaluer("location.hash"), "#/settings", "the page loads again where it was")
-        self.click_text("nav", "Chat", tag="a")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre(
             "location.hash === '#/chat/%s' && (document.querySelector('.thread')?.innerText ?? '').includes('Bonjour Lutin')"
             % conversation
@@ -773,7 +768,7 @@ class Stories(unittest.TestCase):
         p.attendre("!!document.querySelector('.language input[value=fr]')")
         p.evaluer("document.querySelector('.language input[value=fr]').click()")
         p.attendre("document.documentElement.lang === 'fr' && !!document.querySelector('nav')")
-        self.click_text("nav", "Chat", tag="a")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre(
             "location.hash === '#/chat/%s' && (document.querySelector('.thread')?.innerText ?? '').includes('Bonjour Lutin')"
             % conversation
@@ -844,27 +839,27 @@ class Stories(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_09_a_scheduled_task_is_created_run_and_its_result_is_found_in_the_chat(self):
-        """An expert automates a request: the task is created on the Agents screen, run at once, and what it did is where the person looks next: the
+        """An expert automates a request: the task is created on the Automations screen, run at once, and what it did is where the person looks next: the
         task says when it ran and how it ended, the overview counts it, and its conversation is in the Chat list with the answer in it."""
         from lutin import scheduled_tasks
 
         p = self.page
         self.addCleanup(lambda: [scheduled_tasks.remove(task["id"]) for task in scheduled_tasks.read()])
-        self.go("#/agents/tasks")
+        self.go("#/automations/tasks")
         p.attendre("!!document.querySelector('#task-name')")
         self.fill("#task-name", "Notes du matin")
         self.fill("#task-request", "Résume mes notes")
         self.fill("#task-time", "07:45")
         p.evaluer("document.querySelector('.add').requestSubmit()")
-        p.attendre("!!document.querySelector('.agents .tasks .card')")
+        p.attendre("!!document.querySelector('.automations .tasks .card')")
         T.SCENARIO[:] = [[{"content": "Voici le résumé de tes notes."}]]
-        self.click_text(".agents .tasks .card", "Lancer maintenant")
+        self.click_text(".automations .tasks .card", "Lancer maintenant")
         self.eventually(
             lambda: scheduled_tasks.read()[0].get("derniere_etat") not in (None, "", "en_cours"), "the task ran", 40
         )
         task = scheduled_tasks.read()[0]
         self.assertEqual(task["derniere_erreur"], "")
-        p.attendre("document.querySelector('.agents .tasks .card .badge')?.innerText === 'terminée'", 20)
+        p.attendre("document.querySelector('.automations .tasks .card .badge')?.innerText === 'terminée'", 20)
         # the overview names the task and its last run
         self.go("#/agents/overview")
         p.attendre("document.querySelector('main').innerText.includes('dernier passage')")
@@ -881,9 +876,9 @@ class Stories(unittest.TestCase):
         self.assertEqual(p.evaluer("location.hash"), "#/chat/" + task["derniere_conv"])
         self.assertIn("Résume mes notes", self.text(".thread"), "the request of the task is the first message")
         # « See the result » of the task card leads to the same conversation
-        self.go("#/agents/tasks")
-        p.attendre("!!document.querySelector('.agents .tasks .card')")
-        self.click_text(".agents .tasks .card", "Voir le résultat", tag="a")
+        self.go("#/automations/tasks")
+        p.attendre("!!document.querySelector('.automations .tasks .card')")
+        self.click_text(".automations .tasks .card", "Voir le résultat", tag="a")
         p.attendre("location.hash === '#/chat/%s'" % task["derniere_conv"])
         p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Voici le résumé de tes notes.')", 20)
         self.assertEqual(p.erreurs, [])

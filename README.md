@@ -121,7 +121,7 @@ machine** is there too: lend its engine, give a pairing code, answer the rights 
 ## Several computers, one assistant
 
 Lutin on your laptop can use the engine of the desktop that has the graphics card. On the desktop, **Settings › This machine › Lend this machine**
-gives a one-time code; on the laptop, **Models › Machines** pairs with it. From then on:
+gives a one-time code; on the laptop, **Machines** pairs with it. From then on:
 
 - the Chat offers the models of each machine that answers, under its name; if it goes off, this machine answers instead, without a word lost;
 - a conversation held by the desktop can be continued from the laptop, with its files, tools and approvals staying on the desktop;

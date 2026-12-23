@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AUX_FUNCTIONS, entriesOf, isValidEntry, withEntry } from "./auxiliary_models";
-import { catalogue } from "./messages";
+import { catalogue } from "./messages.all";
 
 describe("auxiliary models", () => {
   it("names the nine functions", () => {

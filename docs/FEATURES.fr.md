@@ -22,11 +22,11 @@ Coche **Essai à blanc** sous la zone de message (ou `/essai on`). Lutin travail
 
 ## Notes de l'assistant
 
-Réglages › Web et mémoire › **Mémoire** : ce que Lutin a décidé de retenir, à lire, corriger ou supprimer. Une note fausse ou dépassée ne demande plus de modifier le fichier à la main (ce qui reste possible sous « Modifier le fichier à la main »).
+**Mémoire** : ce que Lutin a décidé de retenir, à lire, corriger ou supprimer. Une note fausse ou dépassée ne demande plus de modifier le fichier à la main (ce qui reste possible sous « Modifier le fichier à la main »).
 
 ## Centre de la mémoire, bilan et recherche
 
-Réglages > Web et mémoire > **Mémoire** est un centre : chercher par mots, modifier une note sur place, voir son **historique** (qui a écrit chaque version et d'où), revenir à une version, **oublier** une note (elle se remet) ou la **supprimer pour de bon** après une confirmation qui dit que c'est irréversible. Le **bilan** cherche, sans modèle, doublons, contradictions, références cassées et notes sans provenance, montre un plan et une différence à blanc, et ne l'applique qu'au second clic ; un retour arrière est gardé. **Exporter** écrit la mémoire d'un projet (ou la tienne) en un fichier avec une empreinte ; **importer** commence à blanc et montre les conflits. La **recherche de messages** retrouve un ancien message par mots, date, projet ou type, tel qu'il a été enregistré. À chaque requête, Lutin lit un petit **noyau** de la mémoire (une part de la fenêtre) et trouve le reste avec l'outil de rappel.
+**Mémoire** (dans la colonne de gauche) est un centre : chercher par mots, modifier une note sur place, voir son **historique** (qui a écrit chaque version et d'où), revenir à une version, **oublier** une note (elle se remet) ou la **supprimer pour de bon** après une confirmation qui dit que c'est irréversible. Le **bilan** cherche, sans modèle, doublons, contradictions, références cassées et notes sans provenance, montre un plan et une différence à blanc, et ne l'applique qu'au second clic ; un retour arrière est gardé. **Exporter** écrit la mémoire d'un projet (ou la tienne) en un fichier avec une empreinte ; **importer** commence à blanc et montre les conflits. La **recherche de messages** retrouve un ancien message par mots, date, projet ou type, tel qu'il a été enregistré. À chaque requête, Lutin lit un petit **noyau** de la mémoire (une part de la fenêtre) et trouve le reste avec l'outil de rappel.
 
 ## Annuler un tour, plan d'abord, et ce qui survit à un plantage
 
@@ -52,7 +52,7 @@ arrête le travail ; *Désactivée* la garde et ne propose plus l'outil.
 que le modèle peut trouver (lecture seule ; fichiers de clés, secrets et gros fichiers exclus).
 
 La section **Décisions** d'un projet liste ce qui a été décidé dans ses conversations, avec la conversation d'où cela
-vient. Une nouvelle décision est tirée quand Lutin est au repos et attend sous **Réglages › Web et mémoire › À valider**
+vient. Une nouvelle décision est tirée quand Lutin est au repos et attend sous **Mémoire › À valider**
 que tu l'acceptes (l'écran de conversation dit combien attendent) ; une décision qui en remplace une autre ne prend sa place que si tu le dis.
 
 **Réglages › Général › Affichage** choisit le thème et les **animations** (comme le système, complètes, réduites ou aucune) ;
@@ -161,11 +161,11 @@ Une conversation peut être exportée dans un **fichier local** (le dossier `tra
 
 ## Documents (PDF, Word, texte LibreOffice, PowerPoint, Excel…)
 
-Dépose tes documents dans le dossier `docs/` du dossier de travail (ou `documents/`). Lutin lit les **PDF, .docx, .odt, .pptx, .xlsx et pages HTML**, en plus du Markdown et des textes sans programme externe, les cherche hors ligne et **cite la page** (ou la diapositive, ou la feuille) où il a trouvé la réponse. Réglages › Web et mémoire › **Documents** : liste de ce qui a été lu et zone de recherche ; l'assistant s'en sert aussi tout seul avec les outils `rappeler` et `lire`. Limites : les PDF scannés (images de texte) et les PDF chiffrés ne se lisent pas ; un document de plus de 30 Mo est refusé ; un document illisible est signalé sans bloquer les autres.
+Dépose tes documents dans le dossier `docs/` du dossier de travail (ou `documents/`). Lutin lit les **PDF, .docx, .odt, .pptx, .xlsx et pages HTML**, en plus du Markdown et des textes sans programme externe, les cherche hors ligne et **cite la page** (ou la diapositive, ou la feuille) où il a trouvé la réponse. **Mémoire › Documents** : liste de ce qui a été lu et zone de recherche ; l'assistant s'en sert aussi tout seul avec les outils `rappeler` et `lire`. Limites : les PDF scannés (images de texte) et les PDF chiffrés ne se lisent pas ; un document de plus de 30 Mo est refusé ; un document illisible est signalé sans bloquer les autres.
 
 ## Tâches planifiées
 
-Agents › **Tâches planifiées** : une demande que Lutin traite tout seul à l'heure dite, les jours choisis (« chaque matin, résume ce qui a changé dans le dépôt »). Le résultat est une conversation « ⏰ nom » dans la liste, avec un bouton *Voir le résultat*.
+Automatisations › **Tâches planifiées** : une demande que Lutin traite tout seul à l'heure dite, les jours choisis (« chaque matin, résume ce qui a changé dans le dépôt »). Le résultat est une conversation « ⏰ nom » dans la liste, avec un bouton *Voir le résultat*.
 
 Une tâche garde **une seule conversation** (chaque exécution y ajoute sa demande, datée, et sa réponse) ; un problème y est écrit au lieu d'un « rien fait » silencieux. Dans *Réglages › Général › Notifications*, ajoute un canal (Gotify, ntfy, Telegram, ou un webhook pour Discord, Slack, Mattermost ou un pont WhatsApp que tu héberges) et associe-le à une tâche : son résultat t'est envoyé quand elle a fini. Les jetons restent sur la machine et ne sont jamais réaffichés.
 
@@ -240,7 +240,7 @@ utilisent un faux Blender : essaie-le sur ta machine avant de t'y fier.
 
 ## Addon Telegram
 
-Parle à Lutin depuis ton téléphone. Crée un bot avec @BotFather, colle son jeton (Agents › *Extensions* › Telegram › *Configurer…*), vérifie, active, puis écris `/appairer CODE` à ton bot (le code est affiché dans la carte) : ce chat devient **le tien**.
+Parle à Lutin depuis ton téléphone. Crée un bot avec @BotFather, colle son jeton (Extensions › *Modules* › Telegram › *Configurer…*), vérifie, active, puis écris `/appairer CODE` à ton bot (le code est affiché dans la carte) : ce chat devient **le tien**.
 
 - **Tes messages sont des demandes** : Lutin travaille en **lecture seule** (il lit et cherche, mais ne modifie rien et ne lance rien depuis Telegram) dans une conversation « ✈ Telegram » que tu peux relire sur le PC, et te répond directement.
 - **Les autres personnes** : ignorées par défaut (pas même un refus). Tu peux choisir **un brouillon que tu valides sur la page** avant tout envoi, ou **une réponse seule**. Dans les deux cas le modèle n'a **aucun outil** : il ne peut que rédiger une réponse selon ta consigne, le message reçu est traité comme une donnée, jamais comme un ordre, et une personne ne peut pas déclencher plus de 20 réponses par heure.
@@ -281,7 +281,7 @@ L'outil `apercu_page` ouvre un fichier HTML du dossier de travail (ou une adress
 
 ## Addons : des fonctions facultatives, une par une
 
-Les nouvelles fonctions arrivent sous forme d'**addons** : des modules facultatifs livrés avec Lutin, **désactivés tant que tu ne les actives pas** (Agents › *Extensions*ion > *Extensions facultatives*). Chacun a un guide d'installation (les étapes à suivre, les champs à remplir), une **vérification** qui doit réussir avant l'activation (les réglages sont bons, le service répond comme prévu) et un **flux** (`flux.json`) : la liste des appels que l'addon fait à un service (adresse, méthode, champs, réponse attendue). Le flux est de la donnée, pas du code : il peut changer sans toucher à Lutin.
+Les nouvelles fonctions arrivent sous forme d'**addons** : des modules facultatifs livrés avec Lutin, **désactivés tant que tu ne les actives pas** (Extensions › *Modules* > *Extensions facultatives*). Chacun a un guide d'installation (les étapes à suivre, les champs à remplir), une **vérification** qui doit réussir avant l'activation (les réglages sont bons, le service répond comme prévu) et un **flux** (`flux.json`) : la liste des appels que l'addon fait à un service (adresse, méthode, champs, réponse attendue). Le flux est de la donnée, pas du code : il peut changer sans toucher à Lutin.
 
 - **Revérifié chaque jour.** Si un service change (nouvelle adresse, nouveau format), la vérification échoue et l'addon passe en *à réparer* au lieu de casser en silence.
 - **Réparer avec l'aide de Lutin.** Le modèle lit la documentation du service et propose un flux corrigé ; tu vois la différence et tu acceptes (ou non). L'ancienne version est gardée et la version livrée revient en un clic. Rien n'est jamais appliqué tout seul.
@@ -324,7 +324,7 @@ Garde-fous : la fiche est bornée (lignes par section, longueur des lignes, 10 %
 
 ## Où est quoi : cinq écrans, des rubriques regroupées
 
-Cinq écrans : **Chat**, **Agents** (en cours, automatisation, tâches planifiées, objectifs, missions, équipe, travail de fond, extensions, connecteurs), **Projets** (les dossiers où Lutin travaille), **Modèles** (recommandés, installés, recherche, moteurs, mesures, machines) et **Réglages**. Les trois écrans qui ont un menu à gauche (Agents, Modèles, Réglages) regroupent leurs rubriques sous des titres : les Réglages ont *Au quotidien* (Général, Web et mémoire, Outils et skills), *Sécurité et accès* (Sécurité, Appareils), *Cette machine* (Cette machine, Santé, Données) et *Pour aller plus loin* (API, Diagnostic, Avancé). L'écran et la rubrique sont gardés dans l'adresse ; sur un téléphone, la liste des rubriques vient d'abord. Ctrl+K ouvre une palette pour aller à n'importe laquelle.
+Dix espaces dans la colonne de gauche : **Chat**, **Carte** (le projet en graphe), **Projets** (les dossiers où Lutin travaille), **Mémoire** (notes, décisions à valider, documents), **Agents** (en cours, objectifs, missions, équipe), **Automatisations** (automatisation, tâches planifiées), **Modèles** (recommandés, installés, recherche, moteurs, mesures), **Machines**, **Extensions** (boutique, modules, connecteurs) et **Réglages**. La barre du haut dit ce qui sert (le projet, local ou non, hors ligne strict) et rassemble dans une seule file tout ce qui attend ton accord. Sur un téléphone, quatre espaces restent en bas et les autres sont sous « Plus ». Les adresses de la 2.2 ouvrent toujours le bon endroit. Les écrans qui ont un menu à gauche regroupent leurs rubriques sous des titres : les Réglages ont *Au quotidien* (Général, Web et mémoire, Outils et skills), *Sécurité et accès* (Sécurité, Appareils), *Cette machine* (Cette machine, Santé, Données) et *Pour aller plus loin* (API, Diagnostic, Avancé). L'écran et la rubrique sont gardés dans l'adresse ; sur un téléphone, la liste des rubriques vient d'abord. Ctrl+K ouvre une palette pour aller à n'importe laquelle.
 
 ## Dossier des modèles d'Ollama
 
@@ -390,7 +390,7 @@ L'écran Modèles a trois façons de suivre ce qui sort, sans attendre une nouve
 
 ## La boutique : skills et connecteurs
 
-**Agents › Boutique** est l'endroit où tu donnes de nouvelles capacités à ton modèle. Deux côtés, gardés dans l'adresse (`#/agents/store`, `#/agents/store/connectors`).
+**Extensions › Boutique** est l'endroit où tu donnes de nouvelles capacités à ton modèle. Deux côtés, gardés dans l'adresse (`#/extensions/store`, `#/extensions/store/connectors`).
 
 - **Skills.** Les thèmes (développement, documents et bureautique, rédaction, données, recherche et web, design, productivité, skills et agents) sont des recherches prêtes : un clic cherche dans les sources que tu as réglées (voir *Skills tiers* plus haut), et une sélection de skills du dépôt d'Anthropic est montrée sans rien lire sur le réseau. Une carte donne le nom, la provenance, la description, la taille et la présence de scripts. *Examiner et installer* ouvre le même examen que les Réglages : ce que l'analyse a trouvé, la licence, chaque risque accepté à part, un second appui pour copier, puis la copie attend en quarantaine que tu la valides. Rien n'est lu sur GitHub avant que tu cherches ou ouvres un skill.
 - **Connecteurs.** Les serveurs prêts à brancher en cartes : une recherche, une catégorie (fichiers, développement, web et navigateur, données, notes…), une marque *Populaire* sur ceux par lesquels la plupart commencent, une marque *Service en ligne* sur ceux qui parlent à un service sur internet, ce que chacun demande (un dossier, un jeton…) et un lien vers sa publication. Le configurer demande ses valeurs, l'essaie, et n'autorise d'abord que ses outils en lecture seule. Le catalogue compte les serveurs officiels (fichiers, git, pages web, mémoire, heure, raisonnement pas à pas, SQLite) et les plus utilisés avec ton propre jeton ou dossier : GitHub (adresse en lecture seule), Playwright et Chrome DevTools (un navigateur), Context7 (documentation de bibliothèques), Brave Search, Notion, Obsidian, Figma, classeurs Excel, DuckDB, PostgreSQL (mode restreint), Wikipédia et arXiv, en plus de Home Assistant et n8n. Chacun est épinglé à une version exacte du paquet que publie son éditeur ; un jeton est gardé comme variable d'environnement ou en-tête du connecteur, jamais mis sur une ligne de commande, et jamais réaffiché.
@@ -407,7 +407,7 @@ La page des skills tiers des Réglages et l'onglet Connecteurs continuent de gé
 
 ## Connecteurs MCP
 
-Un connecteur branche un serveur d'outils (Home Assistant, GitHub, fichiers…) sur l'assistant, depuis **Agents › Connecteurs**. C'est un programme que Lutin lance (commande) ou une adresse qu'il appelle (https). Seule la machine elle-même, ou un administrateur déclaré, peut en ajouter : c'est lancer un programme.
+Un connecteur branche un serveur d'outils (Home Assistant, GitHub, fichiers…) sur l'assistant, depuis **Extensions › Connecteurs**. C'est un programme que Lutin lance (commande) ou une adresse qu'il appelle (https). Seule la machine elle-même, ou un administrateur déclaré, peut en ajouter : c'est lancer un programme.
 
 Le **catalogue** sous la liste propose des serveurs connus (Fichiers, Pages web, Git, Heure, Mémoire en graphe, Raisonnement pas à pas, SQLite, Home Assistant, n8n) à un clic : chacun est lancé à une version exacte, ses valeurs sont contrôlées, il est essayé tout de suite et retiré s'il ne répond pas, et seuls ses outils de lecture sont autorisés d'emblée.
 

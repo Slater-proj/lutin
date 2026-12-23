@@ -15,21 +15,28 @@ export const SETTINGS_GROUPS = [
   { id: "expert", ids: ["api", "diagnostics", "advanced"] },
 ] as const satisfies readonly MenuGroup[];
 
-/** Agents: what is going on, then the work given to Lutin, then what extends it. */
+/** Agents: what is going on, then the work given to Lutin. */
 export const AGENTS_GROUPS = [
-  { id: "overview", ids: ["overview", "automation"] },
-  { id: "work", ids: ["tasks", "goals", "missions", "team", "jobs"] },
-  { id: "abilities", ids: ["store", "addons", "connectors"] },
+  { id: "overview", ids: ["overview"] },
+  { id: "work", ids: ["goals", "missions", "team", "jobs"] },
 ] as const satisfies readonly MenuGroup[];
+
+/** Automations: what starts by itself, seen together, then the scheduled tasks. */
+export const AUTOMATIONS_GROUPS = [{ id: "all", ids: ["automation", "tasks"] }] as const satisfies readonly MenuGroup[];
+
+/** Extensions: what gives Lutin new abilities, the store first. */
+export const EXTENSIONS_GROUPS = [{ id: "all", ids: ["store", "addons", "connectors"] }] as const satisfies readonly MenuGroup[];
 
 /** Models: the models themselves, then what they run on. */
 export const MODELS_GROUPS = [
   { id: "mine", ids: ["installed", "recommended", "search"] },
-  { id: "hardware", ids: ["measures", "engines", "machines"] },
+  { id: "hardware", ids: ["measures", "engines"] },
 ] as const satisfies readonly MenuGroup[];
 
 export type SettingsSection = (typeof SETTINGS_GROUPS)[number]["ids"][number];
 export type AgentsTab = (typeof AGENTS_GROUPS)[number]["ids"][number];
+export type AutomationsTab = (typeof AUTOMATIONS_GROUPS)[number]["ids"][number];
+export type ExtensionsTab = (typeof EXTENSIONS_GROUPS)[number]["ids"][number];
 export type ModelsTab = (typeof MODELS_GROUPS)[number]["ids"][number];
 
 /** The groups to show in a menu: the group of experts is left out while advanced mode is off, unless the part being read is in it (an address, a

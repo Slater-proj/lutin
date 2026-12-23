@@ -27,7 +27,7 @@
     justify-content: center;
     gap: var(--space-3);
     max-width: 38rem;
-    min-height: 100%;
+    flex: 1 0 auto;
     margin: 0 auto;
     padding: var(--space-6) var(--space-4);
     text-align: center;

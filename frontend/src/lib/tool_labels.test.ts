@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogue } from "./messages";
+import { catalogue } from "./messages.all";
 import { toolAbout, toolLabel } from "./tool_labels";
 
 // The tools of src/lutin/tool_table.py (TABLE): each one has a label in both languages (a tool added there must be added here).

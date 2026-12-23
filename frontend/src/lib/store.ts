@@ -170,7 +170,7 @@ export function safeLink(address: string): string {
 
 export type StoreMode = "skills" | "connectors";
 
-/** The side of the store named in the address (`#/agents/store/connectors`): the skills unless the connectors are named. */
+/** The side of the store named in the address (`#/extensions/store/connectors`): the skills unless the connectors are named. */
 export function storeModeOf(hash: string): StoreMode {
   return hash.replace(/^#\/?/, "").split("/")[2] === "connectors" ? "connectors" : "skills";
 }

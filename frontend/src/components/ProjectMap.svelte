@@ -1,6 +1,7 @@
 <script lang="ts">
   // The Map tab of a project (2.2, ADR 0038): the tree of summaries of its conversations, written while Lutin rests, its state (off by default, paused,
   // on), « run now », and « regenerate » per node. Each node shows where it comes from and whether it is up to date.
+  import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
   import { buildTree, conversationOf, rangeOf, type MapBranch, type MapNode, type MapView } from "../lib/project_map";
@@ -10,15 +11,7 @@
   import SourceChips from "./SourceChips.svelte";
   import SourcePanel from "./SourcePanel.svelte";
 
-  // `shown`: the address asked for this map (#/projects/map, the « Map » button of a project, the conversation tools): it opens unfolded, in view
-  let { id, name, canConfigure, shown = false }: { id: string; name: string; canConfigure: boolean; shown?: boolean } = $props();
-  let mapBox: HTMLDetailsElement | null = $state(null);
-
-  $effect(() => {
-    if (!shown || !mapBox) return;
-    mapBox.open = true;
-    requestAnimationFrame(() => mapBox?.scrollIntoView({ block: "start" }));
-  });
+  let { id, name, canConfigure }: { id: string; name: string; canConfigure: boolean } = $props();
 
   let view = $state<MapView | null>(null);
   let busy = $state(false);
@@ -43,7 +36,6 @@
   let written: Map<string, string> | null = null;
   let bloomed = $state(new Set<string>());
   let display = $state<"stars" | "list">("stars");
-  let open = $state(false);
   let chosen = $state<MapNode | null>(null);
   let source = $state<SourceRef | null>(null);
   let sourceChip: HTMLElement | null = null;
@@ -61,10 +53,12 @@
 
   $effect(() => {
     // « run now » also works while the map is paused: follow it then too
-    if (!open || !view || view.state === "off" || !view.pending) return;
+    if (!view || view.state === "off" || !view.pending) return;
     const timer = setTimeout(() => void load(), POLL_MS);
     return () => clearTimeout(timer);
   });
+
+  onMount(() => void load());
 
   // the centre before the project's own summary is written has no node: it says so instead of doing nothing
   let centrePending = $state(false);
@@ -120,9 +114,7 @@
   </li>
 {/snippet}
 
-<details class="map" id={"project-map-" + id} bind:this={mapBox} ontoggle={(event) => { open = (event.currentTarget as HTMLDetailsElement).open; if (open && !view) void load(); }}>
-  <summary>{t("projectmap.title")}<span class="visually-hidden"> {name}</span></summary>
-  <p class="muted">{t("projectmap.intro")}</p>
+<section class="map" id={"project-map-" + id} aria-label={t("projectmap.title") + " " + name}>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if view}
@@ -181,7 +173,7 @@
   {:else if !problem}
     <p class="muted" role="status">{t("projectmap.loading")}</p>
   {/if}
-</details>
+</section>
 
 <style>
   .map {
@@ -197,7 +189,7 @@
     cursor: pointer;
   }
 
-  .map > :not(summary) {
+  .map > :global(* + *) {
     margin-top: var(--space-2);
   }
 

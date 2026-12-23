@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, visibleGroups } from "./menu_groups";
+import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, visibleGroups } from "./menu_groups";
 import { SECTION_IDS } from "./settings";
-import { catalogue, type MessageKey } from "./messages";
+import { catalogue } from "./messages.all";
+import type { MessageKey } from "./messages";
 
 describe("the groups of the menus", () => {
   it("name every section of Settings once, in no other order than the groups'", () => {
@@ -14,6 +15,10 @@ describe("the groups of the menus", () => {
       ["agents", AGENTS_GROUPS, (id) => "agents.tab." + id],
       ["models", MODELS_GROUPS, (id) => "models.tab_" + id],
     ];
+    for (const id of [...flatten(AUTOMATIONS_GROUPS), ...flatten(EXTENSIONS_GROUPS)]) {
+      expect(catalogue.en[("agents.tab." + id) as MessageKey], id + " in English").toBeTruthy();
+      expect(catalogue.fr[("agents.tab." + id) as MessageKey], id + " in French").toBeTruthy();
+    }
     for (const [screen, groups, labelKey] of prefixes) {
       for (const group of groups) {
         for (const key of [screen + ".group." + group.id, ...group.ids.map(labelKey)]) {
@@ -25,7 +30,7 @@ describe("the groups of the menus", () => {
   });
 
   it("never repeat a part, and keep the first part of each screen first", () => {
-    for (const groups of [SETTINGS_GROUPS, AGENTS_GROUPS, MODELS_GROUPS]) {
+    for (const groups of [SETTINGS_GROUPS, AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MODELS_GROUPS]) {
       const all = flatten(groups);
       expect(new Set(all).size).toBe(all.length);
     }

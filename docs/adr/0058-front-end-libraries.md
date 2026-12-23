@@ -37,3 +37,13 @@ Fonts Inter and Geist (OFL), self-hosted. Avoided: GSAP (proprietary licence), R
 ## Way back
 
 Each library is wrapped in one component or module; the hand-made renderers stay in history and can be restored.
+
+## Update of 2026-12-23: what the first screens settled
+
+- **Motion waits for a need it alone answers.** Motion 15 depends on framer-motion, whose peers are React packages. The
+  shell uses Svelte's transitions and CSS; the Web Animations API comes next. Motion is added the day a real screen
+  needs what these cannot do, in its own commit.
+- **Fonts**: Inter for the text and Geist Mono for code, both under the OFL, served by Lutin.
+- **bits-ui** is used for the menus and the approval queue, wrapped in `Menu.svelte` and `ApprovalTray.svelte`.
+- **Texts are loaded for one language only**, which took the JavaScript of the first screen from 250.7 KB to about
+  199 KB after compression, for a budget of 250 KB.

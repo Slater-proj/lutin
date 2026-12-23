@@ -353,7 +353,7 @@ def principal(choix=None):
         ("capture-app-chat", "app/#/chat/a1b2c3d4", "1440,900"),
         ("capture-app-models", "app/#/models", "1440,900"),
         ("capture-app-settings", "app/#/settings/general", "1440,900"),
-        ("capture-app-agents", "app/#/agents/tasks", "1440,900"),
+        ("capture-app-agents", "app/#/automations/tasks", "1440,900"),
     )
     for language, suffix in (("en", ""), ("fr", ".fr")):
         with serveur_demo({"LUTIN_LANGUE": language}) as (port, tmp):
