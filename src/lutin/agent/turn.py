@@ -205,6 +205,7 @@ def _make_context(state, identity):
         "auto_ecriture": bool(r.get("auto_ecriture")),
         "auto_commandes": bool(r.get("auto_commandes")),
         "mission": r.get("_mission", ""),
+        "connectors_off": tuple(r.get("_connectors_off") or ()),
         forms.NOBODY: bool(r.get("_sans_personne")),
         "stop": state.stop,
         "conv": conv,

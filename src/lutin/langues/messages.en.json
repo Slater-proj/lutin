@@ -3497,5 +3497,6 @@
 "Carte du projet": "Project map",
 "Automatisations": "Automations",
 "Modèles": "Models",
-"Code à 6 chiffres": "6-digit code"
+"Code à 6 chiffres": "6-digit code",
+"Ce projet n'utilise pas ce connecteur (Projets › Skills et connecteurs).": "This project does not use this connector (Projects › Skills and connectors)."
 }

@@ -575,6 +575,7 @@ class Chat(unittest.TestCase):
         p.evaluer(
             "window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push(this.download); };"
         )
+        self.addCleanup(lambda: p.evaluer("delete HTMLAnchorElement.prototype.click"))
         p.evaluer(
             "[...document.querySelectorAll('.backup button')].find(b => b.innerText === 'Télécharger une sauvegarde').click()"
         )
@@ -2907,6 +2908,7 @@ class Chat(unittest.TestCase):
         p.evaluer(
             "window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push(this.download); };"
         )
+        self.addCleanup(lambda: p.evaluer("delete HTMLAnchorElement.prototype.click"))
         self.press(
             "[...document.querySelectorAll('.conversation-tools .button')].find(b => b.innerText === 'Enregistrer la conversation en Markdown')"
         )
@@ -2921,7 +2923,7 @@ class Chat(unittest.TestCase):
         self.press("document.querySelector('.conversation-tools .button.danger:not(.quiet)')")
         self.eventually(lambda: progress_sheet.read(c["id"])["decisions"] == [], "the sheet was deleted")
 
-        p.evaluer("location.hash = '#/projects'")
+        p.evaluer("location.hash = '#/projects/git'")
         p.attendre("!!document.querySelector('.project-git input[type=checkbox]')")
         p.evaluer("document.querySelector('.project-git input[type=checkbox]').click()")
         self.press(
@@ -3032,7 +3034,7 @@ class Chat(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.addCleanup(release.set)
-        p.evaluer("location.hash = '#/projects'")
+        p.evaluer("location.hash = '#/projects/git'")
         p.attendre("document.querySelectorAll('.project-git fieldset input[type=checkbox]').length === 4")
         ticked = (
             "[...document.querySelectorAll('.project-git fieldset input[type=checkbox]')].filter(b => b.checked).length"
@@ -4173,7 +4175,7 @@ class Chat(unittest.TestCase):
                 p.evaluer("location.hash = '#/%s'" % address)
                 p.attendre("!!document.querySelector(%s)" % js(ready))
                 self.axe("on %s (%s)" % (address, theme))
-            p.evaluer("location.hash = '#/projects'")
+            p.evaluer("location.hash = '#/projects/add'")
             p.attendre("!!document.querySelector('#project-path')")
             self.axe("on the Projects screen (%s)" % theme)
         p.commande("Emulation.setDeviceMetricsOverride", width=360, height=740, deviceScaleFactor=1, mobile=True)
@@ -4183,7 +4185,7 @@ class Chat(unittest.TestCase):
                 ("chat", "#message"),
                 ("models", ".models .sections"),
                 ("settings", ".settings .sections"),
-                ("projects", "#project-path"),
+                ("projects/add", "#project-path"),
                 ("agents", ".agents .sections"),
                 ("memory", "#memory-context"),
                 ("machines", ".machines-screen h2"),
@@ -5000,7 +5002,7 @@ class Chat(unittest.TestCase):
         environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
         environment.start()
         self.addCleanup(environment.stop)
-        p.evaluer("location.hash = '#/projects'")
+        p.evaluer("location.hash = '#/projects/add'")
         p.attendre("!!document.querySelector('#project-path')")
         if AXE.is_file():
             self.axe("on the Projects screen")
@@ -5024,22 +5026,21 @@ class Chat(unittest.TestCase):
         p.attendre("!!document.querySelector('.projects .problem')")
         p.evaluer(form % js(folder))
         p.attendre("[...document.querySelectorAll('.projects .card strong')].some(e => e.innerText === 'Demo folder')")
-        self.assertEqual(
-            p.evaluer("document.querySelector('#project-path').value"),
-            "",
-            "the form is cleared once the folder is added",
+        p.attendre("document.querySelector('#project-title')?.innerText === 'Demo folder'")
+        self.assertRegex(
+            p.evaluer("location.hash"), r"^#/projects/overview/.+", "the page of the project just added opens"
         )
         self.assertTrue(p.evaluer("!!document.querySelector('.projects .card.current')"), "one folder is in use")
-        p.evaluer(
-            "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Demo folder')).querySelector('.button.primary').click()"
-        )
+        if AXE.is_file():
+            self.axe("on the page of a project")
+        p.evaluer("document.querySelector('.project .actions .button.primary').click()")
         p.attendre("document.querySelector('.projects .card.current strong').innerText === 'Demo folder'")
         self.assertEqual(
             Path(T.A.ROOT).resolve(), Path(folder).resolve(), "the folder of the next conversations is the chosen one"
         )
-        p.evaluer(
-            "[...[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Demo folder')).querySelectorAll('.actions .button')].find(b => b.innerText === 'Retirer de la liste').click()"
-        )
+        p.evaluer("document.querySelector('.project .tabs a[data-tab=folder]').click()")
+        p.attendre("!!document.querySelector('.project-folder .button.danger')")
+        p.evaluer("document.querySelector('.project-folder .button.danger').click()")
         p.attendre("!!document.querySelector('.projects .confirm')")
         self.assertTrue(Path(folder).is_dir())
         p.evaluer("document.querySelector('.projects .confirm .danger').click()")
@@ -5092,20 +5093,22 @@ class Chat(unittest.TestCase):
             ]
         )
         p.evaluer("location.hash = '#/projects'")
-        card = "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Details folder'))"
-        p.attendre("!!" + card)
-        p.evaluer(card + ".querySelector('details.details summary').click()")
-        p.attendre("!!%s?.querySelector('.details .facts')" % card)
-        facts = p.evaluer(card + ".querySelector('.details .facts').innerText")
+        listed = "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Details folder'))"
+        p.attendre("!!" + listed)
+        p.evaluer(listed + ".querySelector('a').click()")
+        card = "document.querySelector('.project')"
+        p.attendre("document.querySelector('#project-title')?.innerText === 'Details folder'")
+        p.attendre("!!%s?.querySelector('.facts')" % card)
+        facts = p.evaluer(card + ".querySelector('.facts').innerText")
         self.assertIn("CLAUDE.md", facts, "what Lutin reads there is said")
         p.attendre(
-            "[...%s.querySelectorAll('.details .button')].some(b => b.innerText.startsWith('Reprendre ses données'))"
+            "[...%s.querySelectorAll('.overview .button')].some(b => b.innerText.startsWith('Reprendre ses données'))"
             % card
         )
         if AXE.is_file():
             self.axe("on the details of a working folder")
         p.evaluer(
-            "[...%s.querySelectorAll('.details .button')].find(b => b.innerText.startsWith('Reprendre ses données')).click()"
+            "[...%s.querySelectorAll('.overview .button')].find(b => b.innerText.startsWith('Reprendre ses données')).click()"
             % card
         )
         p.attendre("!!%s.querySelector('.takeover fieldset')" % card)
@@ -5115,19 +5118,21 @@ class Chat(unittest.TestCase):
         p.attendre("!!%s.querySelector('.takeover [role=group]')" % card)
         self.assertNotIn("0000beef", [c["id"] for c in T.A.conv_list()], "asking is not taking over")
         p.evaluer("%s.querySelector('.takeover [role=group] .button.primary').click()" % card)
-        p.attendre(
-            "!!%s.querySelector('.details .taken li')" % card
-        )  # the report stays once the takeover block is gone
+        p.attendre("!!%s.querySelector('.taken li')" % card)  # the report stays once the takeover block is gone
         self.eventually(lambda: "0000beef" in [c["id"] for c in T.A.conv_list()], "the conversation was taken over")
         (base / "elsewhere").mkdir()
+        p.evaluer("document.querySelector('.project .tabs a[data-tab=folder]').click()")
+        p.attendre("!!document.querySelector('.project-folder form')")
         p.evaluer(
-            "(() => { const box = [...%s.querySelectorAll('.details label')].find(l => l.innerText.startsWith('Le déplacer')).querySelector('input'); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            "(() => { const box = [...%s.querySelectorAll('.project-folder label')].find(l => l.innerText.startsWith('Le déplacer')).querySelector('input'); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
             % (card, json.dumps(str(base / "elsewhere")))
         )
-        p.evaluer("[...%s.querySelectorAll('.details .button')].find(b => b.innerText === 'Déplacer…').click()" % card)
-        p.attendre("!!%s.querySelector('.details [role=group]')" % card)
+        p.evaluer(
+            "[...%s.querySelectorAll('.project-folder .button')].find(b => b.innerText === 'Déplacer…').click()" % card
+        )
+        p.attendre("!!%s.querySelector('.project-folder [role=group]')" % card)
         self.assertTrue(folder.is_dir(), "asking is not moving")
-        p.evaluer("%s.querySelector('.details [role=group] .button.primary').click()" % card)
+        p.evaluer("%s.querySelector('.project-folder [role=group] .button.primary').click()" % card)
         self.eventually(lambda: (base / "elsewhere" / "site" / "CLAUDE.md").is_file(), "the folder went with its files")
         p.attendre("%s.querySelector('.path').innerText.includes('elsewhere')" % card)
         self.assertEqual(p.erreurs, [])
@@ -5576,7 +5581,7 @@ class Chat(unittest.TestCase):
         self.addCleanup(environment.stop)
         fill = "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         press = "[...document.querySelectorAll('.claude-import .button')].find(b => b.innerText === %s).click()"
-        p.evaluer("location.hash = '#/projects'")
+        p.evaluer("location.hash = '#/projects/add'")
         p.attendre("!!document.querySelector('#claude-path')")
         p.evaluer(fill % (js("#claude-path"), js(plain)))
         p.evaluer(press % js("Regarder dedans"))
@@ -5631,13 +5636,12 @@ class Chat(unittest.TestCase):
         self.addCleanup(environment.stop)
         self.addCleanup(lambda: projects.update("principal", instructions="", preset={}, secret_ids=[]))
         fill = "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
-        p.evaluer("location.hash = '#/projects'")
-        p.attendre("!!document.querySelector('.projects .card.current .psettings summary')")
-        p.evaluer("document.querySelector('.projects .card.current .psettings summary').click()")
+        p.evaluer("location.hash = '#/projects/instructions'")
+        p.attendre("!!document.querySelector('.project .psettings')")
         p.attendre("!!document.querySelector('#psettings-instructions-principal')")
         self.assertIn(
             "aucun droit",
-            p.evaluer("document.querySelector('.projects .card.current .psettings').innerText"),
+            p.evaluer("document.querySelector('.project .psettings').innerText"),
             "the page says what instructions cannot do",
         )
         if AXE.is_file():
@@ -5646,16 +5650,14 @@ class Chat(unittest.TestCase):
         p.evaluer(fill % (js("#psettings-window-principal"), js("16384")))
         # the secrets its commands get (ADR 0046) are boxes of the same form, read from the store when it opens (empty here); a change made
         # elsewhere since the page read the project is kept: saving its other settings sends the secrets only when a box was changed
-        p.attendre("!!document.querySelector('.projects .card.current .psettings fieldset.secrets')")
+        p.attendre("!!document.querySelector('.project .psettings fieldset.secrets')")
         self.assertIn(
             "Aucun secret dans le coffre",
-            p.evaluer("document.querySelector('.projects .card.current .psettings fieldset.secrets').innerText"),
+            p.evaluer("document.querySelector('.project .psettings fieldset.secrets').innerText"),
         )
         projects.update("principal", secret_ids=["github", "huggingface"])
-        p.evaluer("document.querySelector('.projects .card.current .psettings button[type=submit]').click()")
-        p.attendre(
-            "document.querySelector('.projects .card.current .psettings [role=status]')?.innerText === 'Enregistré.'"
-        )
+        p.evaluer("document.querySelector('.project .psettings button[type=submit]').click()")
+        p.attendre("document.querySelector('.project .psettings [role=status]')?.innerText === 'Enregistré.'")
         kept = projects.get("principal")
         self.assertEqual(
             (kept["instructions"], kept["preset"], kept["secret_ids"]),
@@ -5699,16 +5701,13 @@ class Chat(unittest.TestCase):
         if AXE.is_file():
             self.axe("on the store of secrets")
 
-        p.evaluer("location.hash = '#/projects'")
-        p.attendre("!!document.querySelector('.projects .card.current .psettings summary')")
-        p.evaluer("document.querySelector('.projects .card.current .psettings summary').click()")
-        box = ".projects .card.current .psettings fieldset.secrets input[value=DEPLOY_TOKEN]"
+        p.evaluer("location.hash = '#/projects/instructions'")
+        p.attendre("!!document.querySelector('.project .psettings')")
+        box = ".project .psettings fieldset.secrets input[value=DEPLOY_TOKEN]"
         p.attendre("!!document.querySelector(%s)" % js(box))
         p.evaluer("document.querySelector(%s).click()" % js(box))
-        p.evaluer("document.querySelector('.projects .card.current .psettings button[type=submit]').click()")
-        p.attendre(
-            "document.querySelector('.projects .card.current .psettings [role=status]')?.innerText === 'Enregistré.'"
-        )
+        p.evaluer("document.querySelector('.project .psettings button[type=submit]').click()")
+        p.attendre("document.querySelector('.project .psettings [role=status]')?.innerText === 'Enregistré.'")
         self.assertEqual(projects.get("principal")["secret_ids"], ["DEPLOY_TOKEN"])
 
         secret_vault.delete("DEPLOY_TOKEN")  # as after a restore on another machine: the store never travels
@@ -5742,10 +5741,9 @@ class Chat(unittest.TestCase):
         self.addCleanup(project_permissions.revoke, "principal")
         data = project_transfer.export_zip("principal")
         project_permissions.revoke("principal")
-        card = ".projects .card.current .ptransfer"
-        p.evaluer("location.hash = '#/projects'")
-        p.attendre("!!document.querySelector(%s)" % js(card + " summary"))
-        p.evaluer("document.querySelector(%s).click()" % js(card + " summary"))
+        card = ".project .ptransfer"
+        p.evaluer("location.hash = '#/projects/folder'")
+        p.attendre("!!document.querySelector(%s)" % js(card + " input[type=file]"))
         p.evaluer(
             "window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push(this.download); };"
         )
@@ -6682,6 +6680,9 @@ class Chat(unittest.TestCase):
         for screen in ("#/chat", "#/projects", "#/map", "#/memory", "#/machines"):
             p.evaluer("location.hash = '%s'" % screen)
             check(screen)
+        for part in ("instructions", "decisions", "tools", "permissions", "git", "folder", "add"):
+            p.evaluer("location.hash = '#/projects/%s'" % part)
+            check("#/projects/" + part)
         for screen in ("#/settings", "#/agents", "#/automations", "#/extensions"):
             p.evaluer("location.hash = '%s'" % screen)
             p.attendre("document.querySelectorAll('.sections a').length > 1")

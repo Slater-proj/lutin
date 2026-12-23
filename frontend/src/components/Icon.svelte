@@ -35,6 +35,11 @@
   import Sun from "@lucide/svelte/icons/sun";
   import Timer from "@lucide/svelte/icons/timer";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import BookOpen from "@lucide/svelte/icons/book-open";
+  import GitBranch from "@lucide/svelte/icons/git-branch";
+  import Hammer from "@lucide/svelte/icons/hammer";
+  import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
+  import Lightbulb from "@lucide/svelte/icons/lightbulb";
   import X from "@lucide/svelte/icons/x";
 
   const ICONS = {
@@ -71,6 +76,11 @@
     shield: ShieldCheck,
     cloud: Cloud,
     waiting: Bell,
+    book: BookOpen,
+    decision: Lightbulb,
+    git: GitBranch,
+    overview: LayoutDashboard,
+    skill: Hammer,
     history: History,
   } as const;
 

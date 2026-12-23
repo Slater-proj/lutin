@@ -438,15 +438,14 @@ class Stories(unittest.TestCase):
         self.addCleanup(lambda: approval_rules._path().unlink(missing_ok=True))
         self.addCleanup(approval_rules._CHAT.clear)
         # the folder is added and used from the Projects screen
-        self.open("#/projects")
+        self.open("#/projects/add")
         p.attendre("!!document.querySelector('#project-path')")
         self.fill("#project-path", str(folder))
         self.fill("#project-name", "Mon projet")
         p.evaluer("document.querySelector('.projects .add').requestSubmit()")
         p.attendre("[...document.querySelectorAll('.projects .card strong')].some(e => e.innerText === 'Mon projet')")
-        p.evaluer(
-            "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Mon projet')).querySelector('.button.primary').click()"
-        )
+        p.attendre("document.querySelector('#project-title')?.innerText === 'Mon projet'")
+        p.evaluer("document.querySelector('.project .actions .button.primary').click()")
         p.attendre("document.querySelector('.projects .card.current strong').innerText === 'Mon projet'")
         self.assertEqual(
             Path(T.A.ROOT).resolve(), folder.resolve(), "the folder of the next conversations is the chosen one"
@@ -525,16 +524,14 @@ class Stories(unittest.TestCase):
     def use_folder(self, folder, name):
         """The person adds a working folder on the Projects screen and makes it the current one (the folder of the next conversations)."""
         p = self.page
-        self.go("#/projects")
+        self.go("#/projects/add")
         p.attendre("!!document.querySelector('#project-path')")
         self.fill("#project-path", str(folder))
         self.fill("#project-name", name)
         p.evaluer("document.querySelector('.projects .add').requestSubmit()")
         p.attendre("[...document.querySelectorAll('.projects .card strong')].some(e => e.innerText === %s)" % js(name))
-        p.evaluer(
-            "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes(%s)).querySelector('.button.primary').click()"
-            % js(name)
-        )
+        p.attendre("document.querySelector('#project-title')?.innerText === %s" % js(name))
+        p.evaluer("document.querySelector('.project .actions .button.primary').click()")
         p.attendre("document.querySelector('.projects .card.current strong').innerText === %s" % js(name))
         self.assertEqual(Path(T.A.ROOT).resolve(), Path(folder).resolve())
 

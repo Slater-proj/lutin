@@ -12,6 +12,7 @@ from unittest import mock
 
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 
+from lutin import mcp  # noqa: E402
 from lutin.server import pages  # noqa: E402  (after the harness: it prepares the data folder)
 
 T, js = W.T, W.js
@@ -245,6 +246,80 @@ class Shell(unittest.TestCase):
         p.attendre("!!document.querySelector('.memory-screen')", 15)
         self.assertEqual(p.evaluer("location.hash"), "#/memory", "where the person was")
         p.erreurs.clear()  # the browser reports the 502 itself
+
+    def test_8_a_project_has_its_page_its_parts_and_chooses_its_skills_and_connectors(self):
+        """The list on the left, one project on the right, each part an address; a skill of its folder and a connector of the machine are set aside
+        for this project only, with the keyboard; on a phone, the list then the project, with a way back."""
+        p = self.page
+        settings = Path(tempfile.mkdtemp(prefix="lutin-project-page-"))
+        folder = Path(tempfile.mkdtemp(prefix="lutin-project-folder-"))
+        for made in (settings, folder):
+            self.addCleanup(shutil.rmtree, made, True)
+        (settings / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(T.A.ROOT)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(settings / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        (folder / "skills").mkdir()
+        (folder / "skills" / "devis.md").write_text("# Rédiger un devis\n", encoding="utf-8")
+        tool = {"autorise": True, "lecture": True, "description": "d", "schema": {}}
+        mcp.write(
+            {
+                "serveurs": {
+                    "agenda": {"nom": "Agenda", "type": "http", "url": "http://127.0.0.1:9", "outils": {"lister": tool}}
+                }
+            }
+        )
+        self.addCleanup(mcp.write, {"serveurs": {}})
+        state = T.A.add_work(str(folder), "Map")  # its id is made from its name: never taken for an address of 2.2
+        ident = next(entry["id"] for entry in state["liste"] if entry["nom"] == "Map")
+        self.addCleanup(T.A.remove_work, ident, False)
+        self.addCleanup(p.evaluer, "document.documentElement.removeAttribute('data-theme')")
+
+        p.evaluer("location.hash = '#/projects'")
+        p.attendre("document.querySelectorAll('.projects .card').length === 2")
+        p.evaluer("[...document.querySelectorAll('.projects .card a')].find(a => a.innerText.includes('Map')).click()")
+        p.attendre("document.querySelector('#project-title')?.innerText === 'Map'")
+        self.assertEqual(p.evaluer("location.hash"), "#/projects/overview/" + ident)
+        self.assertEqual(
+            p.evaluer("document.activeElement.id"), "project-title", "the reader is brought to the project"
+        )
+        self.assertNotEqual(
+            T.appel("GET", "/projects")["current"], ident, "looking at a project does not change the one in use"
+        )
+        for theme in ("light", "dark"):
+            p.evaluer("document.documentElement.setAttribute('data-theme', %s)" % js(theme))
+            for part in ("overview", "instructions", "decisions", "tools", "permissions", "git", "folder"):
+                p.evaluer("document.querySelector('.tabs a[data-tab=%s]').click()" % part)
+                p.attendre("document.querySelector('.tabs a[aria-current=page]').dataset.tab === %s" % js(part))
+                p.attendre(
+                    "!!document.querySelector('.part').innerText.trim() && !document.querySelector('.part [role=status]')?.innerText"
+                )
+                self.axe("on the part « %s » of a project (%s)" % (part, theme))
+
+        p.evaluer("document.querySelector('.tabs a[data-tab=tools]').click()")
+        for box in ("#ptools-connector-agenda", '[id="ptools-skill-devis.md"]'):
+            p.attendre("!!document.querySelector(%s) && !document.querySelector(%s).disabled" % (js(box), js(box)))
+            p.evaluer("document.querySelector(%s).focus()" % js(box))
+            self.key(" ", 32)
+            p.attendre(
+                "!document.querySelector(%s).checked && !document.querySelector(%s).disabled" % (js(box), js(box))
+            )
+        view = T.appel("GET", "/projects/%s/tools" % ident)
+        self.assertEqual([entry["on"] for entry in view["skills"] + view["connectors"]], [False, False])
+
+        p.commande("Emulation.setDeviceMetricsOverride", width=360, height=740, deviceScaleFactor=1, mobile=True)
+        try:
+            shown = "(s => !!document.querySelector(s)?.getClientRects().length)"
+            p.attendre(shown + "('.project .tabs') && !" + shown + "('.projects .card')")
+            self.assertLessEqual(p.evaluer("document.documentElement.scrollWidth"), 360)
+            self.axe("on a project on a phone")
+            p.evaluer("document.querySelector('.projects .back').click()")
+            p.attendre(shown + "('.projects .card') && !" + shown + "('.project .tabs')")
+        finally:
+            p.commande("Emulation.clearDeviceMetricsOverride")
+        self.clean()
 
 
 if __name__ == "__main__":

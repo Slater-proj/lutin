@@ -164,7 +164,9 @@ def mode_tools(r):
     if not r.get("_sans_mcp") and not modes.without_tools(r.get("mode")):
         try:
             # MCP connectors: only the tools allowed one by one (see mcp.py), within their share of the window.
-            tools += mcp.exposed_tools(modes.read_only(r.get("mode")), budget=connector_budget(r))
+            tools += mcp.exposed_tools(
+                modes.read_only(r.get("mode")), budget=connector_budget(r), aside=r.get("_connectors_off") or ()
+            )
         except Exception as error:  # noqa: BLE001  (a broken connector must not prevent answering)
             _m.log_event(f"Connecteurs MCP : liste impossible ({error!r}).")
     if any(t["function"]["name"] == "comfy_generer" for t in tools):
@@ -192,7 +194,9 @@ def announce_connector_tools(r, emit, conversation):
     from .context import TOLD
 
     try:
-        left = mcp.left_out_for_budget(modes.read_only(r.get("mode")), connector_budget(r))
+        left = mcp.left_out_for_budget(
+            modes.read_only(r.get("mode")), connector_budget(r), aside=r.get("_connectors_off") or ()
+        )
     except Exception:  # noqa: BLE001  (a broken connector list must not prevent answering)
         return
     if not left or TOLD["connecteurs"].get(conversation) == left:

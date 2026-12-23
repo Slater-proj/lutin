@@ -329,12 +329,12 @@ def delete_note(line):
     return {"ok": True}
 
 
-def list_skills():
-    """The skill sheets (skills/*.md): project content, built by the user.
+def list_skills(root=None):
+    """The skill sheets (skills/*.md) of the folder at work, or of `root`: project content, built by the user.
 
     Only the titles are read here (the content is read on demand with the « lire » tool).
     """
-    folder = _context.root() / "skills"
+    folder = Path(root or _context.root()) / "skills"
     try:
         files = sorted(folder.glob("*.md"), key=lambda p: p.name)
     except OSError:

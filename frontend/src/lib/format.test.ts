@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, percent } from "./format";
+import { formatBytes, percent, formatDay } from "./format";
 
 describe("sizes", () => {
   it("are shown in the unit and with the decimal mark of the language", () => {
@@ -22,5 +22,18 @@ describe("progress", () => {
     expect(percent(-5, 100)).toBe(0);
     expect(percent(0, 0)).toBeNull();
     expect(percent(10, 0)).toBeNull();
+  });
+});
+
+describe("formatDay", () => {
+  it("says the day, with the year only when it is another one", () => {
+    const today = new Date(2026, 11, 23);
+    expect(formatDay("2026-12-03T14:05:09", "fr", today)).toBe("3 déc.");
+    expect(formatDay("2026-12-03 14:05", "en", today)).toBe("3 Dec");
+    expect(formatDay("2025-02-01", "en", today)).toBe("1 Feb 2025");
+  });
+
+  it("says nothing for what is not a date", () => {
+    for (const stamp of ["", "yesterday", "2026"]) expect(formatDay(stamp, "fr")).toBe("");
   });
 });

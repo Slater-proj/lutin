@@ -55,7 +55,7 @@ folder you choose, **always with your approval**. In English and French, from th
 
 The list with every detail is in the [CHANGELOG](CHANGELOG.md); the plan behind it in [docs/v2/PLAN_2_2.md](docs/v2/PLAN_2_2.md).
 
-- **The map of a project** (off until you turn it on, Projects › Project map): while the machine is idle, Lutin summarises a project's
+- **The map of a project** (off until you turn it on, Map): while the machine is idle, Lutin summarises a project's
   topics and conversations, drawn as a constellation; the model consults it, reads the exact source again before it states a fact, and
   keeps the decisions taken. A local model no longer needs the whole project repeated to it.
 - **Ctrl+K** reaches any screen, setting, conversation, project or model; the sources of an answer open beside it; one bar at the top

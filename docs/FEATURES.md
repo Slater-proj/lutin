@@ -40,7 +40,7 @@ A long command can be **followed**: it runs in the background after the same app
 
 A project can keep a **map**: summaries of its conversations, grouped by topic, that the model opens with the tool
 `carte` instead of reading everything again, then follows to the sources it needs (`lire_source`). It is **off by
-default**, project by project: **Projects › a project › Project map**, then *Map: On*. The summaries are written while
+default**, project by project: **Map** (or Projects › a project › **Map**), then *Map: On*. The summaries are written while
 Lutin rests (two minutes without an answer, one at a time, never during an answer and never unloading a model), by the
 auxiliary model when you set one, otherwise by the chat model already loaded; *Run now* starts at once. The map shows as
 a **constellation** (the project at the centre, its topics around, its conversations at the edge; drag, wheel or `+`
@@ -57,9 +57,20 @@ says how many wait); one that replaces another takes its place only when you say
 **Settings › General › Display** chooses the theme and the **animations** (like the system, full, reduced or none); the first
 launch shows a short welcome in three screens, and **Ctrl+K** jumps anywhere.
 
+## A page for each project (3.0)
+
+**Projects** lists your projects on the left and opens one on the right, with its parts: overview, instructions,
+decisions, skills and connectors, permissions, Git, folder. Looking at a project does not change the one Lutin works in:
+**Use this project** does.
+
+In **Projects › a project › Skills and connectors** you choose what this project uses, among the skills of its folder and
+the connectors of this machine. Everything is used unless you set it aside, also what you add later. A skill set aside is
+no longer shown to the model; a connector set aside is refused even if the model calls it. Nothing is deleted, and your
+other projects are not affected.
+
 ## Export and import of a project
 
-**Projects › a project › Export or import** downloads one .zip with the project's instructions, model preset, secret
+**Projects › a project › Folder › Export or import** downloads one .zip with the project's instructions, model preset, secret
 names, permissions and memory (its decisions among it): never the files of its folder, its conversations or the value of
 a secret. Choose such a file on a project (here or on another machine, after adding the folder) and **Check the file**:
 Lutin lists what would change, then **Import into this project**. The project's own instructions and preset are kept,
@@ -70,7 +81,7 @@ a note that differs from one here is left as it is, and the permissions come in 
 **Settings › Safety › Store of secrets** keeps the keys and tokens your projects' commands need (`GITHUB_TOKEN`, a
 deploy key): a value is typed in once and never shown again, only its name, its date and its last four characters. On
 Windows each value is encrypted for your Windows account; elsewhere it is in a file only your account reads, and the
-screen says it is not encrypted. In **Projects › a project › Project settings** you tick the secrets its commands get:
+screen says it is not encrypted. In **Projects › a project › Instructions** you tick the secrets its commands get:
 a command the model runs in that project reads them as environment variables, the model knows their names only, and a
 value is replaced by `[secret: NAME]` in what it reads. A command can still send a value elsewhere: keep the approval of
 commands on for a project that has secrets. The backup and the project export never carry a value; the names a project
@@ -130,7 +141,7 @@ When the curator is on (Settings › Tools and skills), it also looks for **two 
 
 ## Bringing your history in from ChatGPT or Claude
 
-Projects › **Bring your history in**: choose the file of your data export (the `conversations.json`, or the `.zip` exactly as it was sent: ChatGPT may split it in several files, all are read). Lutin says first what it holds (how many conversations and messages, from when to when), you may keep only the latest N, then they are written as Lutin conversations **with their original dates**, so the list keeps its order and the message search finds them. Only your messages and the answers are kept: no tool calls, no hidden messages, no attachments (a picture reads `[image]`); for ChatGPT, the branch you last read. A message over 200,000 characters or a conversation over 5,000 messages is cut and says so in its text. Importing only adds: a conversation already brought in is skipped and never overwritten, so the same file twice changes nothing. The file is read on this machine and goes nowhere. The two formats were written from their public description; if an export of yours is refused or comes out wrong, tell us which fields differ.
+Projects › Add or import › **Bring your history in**: choose the file of your data export (the `conversations.json`, or the `.zip` exactly as it was sent: ChatGPT may split it in several files, all are read). Lutin says first what it holds (how many conversations and messages, from when to when), you may keep only the latest N, then they are written as Lutin conversations **with their original dates**, so the list keeps its order and the message search finds them. Only your messages and the answers are kept: no tool calls, no hidden messages, no attachments (a picture reads `[image]`); for ChatGPT, the branch you last read. A message over 200,000 characters or a conversation over 5,000 messages is cut and says so in its text. Importing only adds: a conversation already brought in is skipped and never overwritten, so the same file twice changes nothing. The file is read on this machine and goes nowhere. The two formats were written from their public description; if an export of yours is refused or comes out wrong, tell us which fields differ.
 
 ## Branching a conversation
 

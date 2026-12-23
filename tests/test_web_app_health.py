@@ -339,7 +339,7 @@ class GitFollowing(Browser):
     def test_projects_git_offers_the_same_set_up(self):
         """Projects › Git said only « not a repository »: it explains git and turns it on the same way."""
         p = self.page
-        p.evaluer("location.hash = '#/projects'")
+        p.evaluer("location.hash = '#/projects/git'")
         p.attendre("!!document.querySelector('.project-git .git')")
         box = "document.querySelector('.project-git')"
         self.assertIn("chaque dossier de travail", p.evaluer("%s.innerText" % box))

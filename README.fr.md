@@ -57,7 +57,7 @@ ligne de commande.
 
 La liste détaillée est dans le [CHANGELOG](CHANGELOG.md) (en anglais) ; le plan derrière elle dans [docs/v2/PLAN_2_2.md](docs/v2/PLAN_2_2.md).
 
-- **La carte d'un projet** (éteinte tant que tu ne l'allumes pas, Projets › Carte du projet) : quand la machine ne fait rien, Lutin résume
+- **La carte d'un projet** (éteinte tant que tu ne l'allumes pas, Carte) : quand la machine ne fait rien, Lutin résume
   les sujets et les conversations d'un projet, dessinés en constellation ; le modèle la consulte, relit la source exacte avant d'affirmer
   un fait et garde les décisions prises. Un modèle local n'a plus besoin qu'on lui répète tout le projet.
 - **Ctrl+K** mène à n'importe quel écran, réglage, conversation, projet ou modèle ; les sources d'une réponse s'ouvrent à côté d'elle ;

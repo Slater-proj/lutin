@@ -40,7 +40,7 @@ Une commande longue peut être **suivie** : elle tourne en arrière-plan après 
 
 Un projet peut garder une **carte** : des résumés de ses conversations, regroupés par sujet, que le modèle ouvre avec
 l'outil `carte` au lieu de tout relire, puis qu'il suit jusqu'aux sources dont il a besoin (`lire_source`). Elle est
-**désactivée par défaut**, projet par projet : **Projets › un projet › Carte du projet**, puis *Carte : Active*. Les
+**désactivée par défaut**, projet par projet : **Carte** (ou Projets › un projet › **Carte**), puis *Carte : Active*. Les
 résumés s'écrivent quand Lutin est au repos (deux minutes sans réponse, un à la fois, jamais pendant une réponse et
 sans jamais décharger un modèle), par le modèle auxiliaire si tu en as réglé un, sinon par le modèle de discussion déjà
 chargé ; *Lancer maintenant* démarre tout de suite. La carte s'affiche en **constellation** (le projet au centre, ses
@@ -58,9 +58,20 @@ que tu l'acceptes (l'écran de conversation dit combien attendent) ; une décisi
 **Réglages › Général › Affichage** choisit le thème et les **animations** (comme le système, complètes, réduites ou aucune) ;
 le premier lancement montre un court accueil en trois écrans, et **Ctrl+K** mène partout.
 
+## Une page par projet (3.0)
+
+**Projets** montre tes projets à gauche et en ouvre un à droite, avec ses parties : aperçu, consignes, décisions,
+skills et connecteurs, permissions, Git, dossier. Regarder un projet ne change pas celui dans lequel Lutin travaille :
+c'est **Utiliser ce projet** qui le fait.
+
+Dans **Projets › un projet › Skills et connecteurs**, tu choisis ce que ce projet utilise, parmi les skills de son
+dossier et les connecteurs de cette machine. Tout est utilisé sauf ce que tu mets de côté, y compris ce que tu ajouteras
+plus tard. Un skill mis de côté n'est plus montré au modèle ; un connecteur mis de côté est refusé même si le modèle
+l'appelle. Rien n'est supprimé, et tes autres projets ne changent pas.
+
 ## Exporter et importer un projet
 
-**Projets › un projet › Exporter ou importer** télécharge un seul .zip avec les consignes du projet, son préréglage de
+**Projets › un projet › Dossier › Exporter ou importer** télécharge un seul .zip avec les consignes du projet, son préréglage de
 modèle, les noms de ses secrets, ses permissions et sa mémoire (ses décisions comprises) : jamais les fichiers de son
 dossier, ses conversations ni la valeur d'un secret. Choisis un tel fichier sur un projet (ici ou sur une autre machine,
 après avoir ajouté le dossier) puis **Vérifier le fichier** : Lutin liste ce qui changerait, puis **Importer dans ce
@@ -73,7 +84,7 @@ quelle, et les permissions n'entrent que si tu les coches.
 (`GITHUB_TOKEN`, une clé de déploiement) : une valeur se saisit une fois et ne se montre plus jamais, seulement son nom,
 sa date et ses quatre derniers caractères. Sous Windows chaque valeur est chiffrée pour ton compte Windows ; ailleurs
 elle est dans un fichier que seul ton compte lit, et l'écran dit qu'elle n'est pas chiffrée. Dans **Projets › un projet
-› Réglages du projet**, tu coches les secrets que reçoivent ses commandes : une commande lancée par le modèle dans ce
+› Consignes**, tu coches les secrets que reçoivent ses commandes : une commande lancée par le modèle dans ce
 projet les lit en variables d'environnement, le modèle n'en connaît que le nom, et une valeur est remplacée par
 `[secret: NOM]` dans ce qu'il lit. Une commande peut tout de même envoyer une valeur ailleurs : garde l'accord des
 commandes pour un projet qui a des secrets. La sauvegarde et l'export de projet n'emportent jamais de valeur ; les noms
@@ -135,7 +146,7 @@ Quand le curateur est activé (Réglages › Outils et skills), il cherche aussi
 
 ## Reprendre son historique de ChatGPT ou de Claude
 
-Projets › **Reprendre votre historique** : choisissez le fichier de l'export de vos données (le `conversations.json`, ou le `.zip` tel qu'il a été envoyé : ChatGPT peut le couper en plusieurs fichiers, tous sont lus). Lutin dit d'abord ce qu'il contient (combien de conversations et de messages, de quand à quand), vous pouvez ne garder que les N dernières, puis elles sont écrites comme des conversations de Lutin **avec leurs dates d'origine** : la liste garde son ordre et la recherche de messages les trouve. Seuls vos messages et les réponses sont gardés : pas d'appels d'outils, pas de messages cachés, pas de pièces jointes (une image s'écrit `[image]`) ; pour ChatGPT, la branche lue en dernier. Un message de plus de 200 000 caractères ou une conversation de plus de 5 000 messages est coupé et le dit dans son texte. L'import ne fait qu'ajouter : une conversation déjà reprise est passée et jamais écrasée, donc le même fichier deux fois ne change rien. Le fichier est lu sur cette machine et ne va nulle part. Les deux formats ont été écrits d'après leur description publique ; si un de vos exports est refusé ou sort de travers, dites-nous quels champs diffèrent.
+Projets › Ajouter ou importer › **Reprendre ton historique** : choisissez le fichier de l'export de vos données (le `conversations.json`, ou le `.zip` tel qu'il a été envoyé : ChatGPT peut le couper en plusieurs fichiers, tous sont lus). Lutin dit d'abord ce qu'il contient (combien de conversations et de messages, de quand à quand), vous pouvez ne garder que les N dernières, puis elles sont écrites comme des conversations de Lutin **avec leurs dates d'origine** : la liste garde son ordre et la recherche de messages les trouve. Seuls vos messages et les réponses sont gardés : pas d'appels d'outils, pas de messages cachés, pas de pièces jointes (une image s'écrit `[image]`) ; pour ChatGPT, la branche lue en dernier. Un message de plus de 200 000 caractères ou une conversation de plus de 5 000 messages est coupé et le dit dans son texte. L'import ne fait qu'ajouter : une conversation déjà reprise est passée et jamais écrasée, donc le même fichier deux fois ne change rien. Le fichier est lu sur cette machine et ne va nulle part. Les deux formats ont été écrits d'après leur description publique ; si un de vos exports est refusé ou sort de travers, dites-nous quels champs diffèrent.
 
 ## Brancher une conversation
 

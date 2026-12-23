@@ -1496,6 +1496,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/projects/{id}/tools",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/projects/{id}/tools",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/prompts",
   "right": "session"
  },

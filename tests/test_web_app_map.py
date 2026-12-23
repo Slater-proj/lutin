@@ -238,16 +238,16 @@ class MapPage(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_0_the_map_is_one_click_away(self):
-        """The map is an area of its own (3.0): the « Map » button of a project's card and the address of 2.2, #/projects/map/<id>, open it in view;
+        """The map is an area of its own (3.0): the « Map » button of a project's page and the address of 2.2, #/projects/map/<id>, open it in view;
         without a project in the address, it is the map of the project in use."""
         p = self.page
         self.write_the_map()
         p.aller(T.BASE + "/app/#/projects")
         p.evaluer("window.__old = true; location.reload()")
         p.attendre("!window.__old && !!(%s)" % CARD, 15)
-        p.evaluer(
-            "[...%s.querySelectorAll('.actions a.button')].find(a => a.innerText.startsWith('Carte')).click()" % CARD
-        )
+        p.evaluer("%s.querySelector('a').click()" % CARD)
+        p.attendre("document.querySelector('#project-title')?.innerText.includes('Carte étoilée')")
+        p.evaluer("document.querySelector('.project .actions a[href^=\"#/map/\"]').click()")
         p.attendre("location.hash === '#/map/%s'" % self.project)
         p.attendre("!!" + SVG, 15)
         self.assertLess(p.evaluer("(%s).getBoundingClientRect().top" % MAP), p.evaluer("innerHeight"), "in view")
@@ -292,20 +292,20 @@ class MapPage(unittest.TestCase):
         p.aller(T.BASE + "/app/#/projects")
         p.evaluer("window.__old = true; location.reload()")
         p.attendre("!window.__old && !!(%s)" % CARD, 15)
-        p.evaluer("%s.querySelector('details.decisions summary').click()" % CARD)
-        p.attendre("!!%s.querySelector('details.decisions .list li')" % CARD)
-        shown = p.evaluer("%s.querySelector('details.decisions .list').innerText" % CARD)
+        p.evaluer("location.hash = %s" % js("#/projects/decisions/" + self.project))
+        p.attendre("!!document.querySelector('.project .decisions .list li')")
+        shown = p.evaluer("document.querySelector('.project .decisions .list').innerText")
         self.assertIn("Les essais se font le mardi", shown)
         self.assertNotIn("lundi", shown, "a replaced decision is not listed among the current ones")
         self.assertTrue(
             p.evaluer(
-                "%s.querySelector('details.decisions .list a').getAttribute('href') === '#/chat/0000ast1'" % CARD
+                "document.querySelector('.project .decisions .list a').getAttribute('href') === '#/chat/0000ast1'"
             ),
             "the decision leads to the conversation it comes from",
         )
-        p.evaluer("[...%s.querySelectorAll('details.decisions input')][1].click()" % CARD)
-        p.attendre("%s.querySelector('details.decisions .list').innerText.includes('lundi')" % CARD)
-        self.assertIn("remplacée le", p.evaluer("%s.querySelector('details.decisions .list').innerText" % CARD))
+        p.evaluer("[...document.querySelectorAll('.project .decisions input')][1].click()")
+        p.attendre("document.querySelector('.project .decisions .list').innerText.includes('lundi')")
+        self.assertIn("remplacée le", p.evaluer("document.querySelector('.project .decisions .list').innerText"))
         self.assertEqual(p.erreurs, [])
 
 

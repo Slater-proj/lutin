@@ -2,6 +2,7 @@
   // The Permissions section of a project (2.2, ADR 0044): the exact commands that run without asking in its main folder,
   // proposed from its files and ticked by the person, and whether edits there are allowed. Kept in Lutin's data, never in
   // the project; valid until revoked; each use is shown in the conversation as « Allowed by the project ».
+  import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
   import { body, choices, cleanCommand, type Choice, type PermissionsView } from "../lib/project_permissions";
@@ -39,9 +40,7 @@
     }
   }
 
-  function toggle(event: Event): void {
-    if ((event.currentTarget as HTMLDetailsElement).open) void load();
-  }
+  onMount(() => void load());
 
   function add(): void {
     if (!typed.trim()) return; // nothing typed: nothing to add, and nothing wrong
@@ -71,8 +70,8 @@
   }
 </script>
 
-<details class="permissions" ontoggle={toggle}>
-  <summary>{t("permissions.title")}<span class="visually-hidden"> {name}</span></summary>
+<section class="permissions" aria-labelledby="permissions-title">
+  <h3 id="permissions-title">{t("permissions.title")}<span class="visually-hidden"> {name}</span></h3>
   <p class="muted">{t("permissions.intro")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if view === null && !problem}
@@ -109,24 +108,22 @@
     {/if}
     {#if saved}<p class="muted" role="status">{saved}</p>{/if}
   {/if}
-</details>
+</section>
 
 <style>
   .permissions {
-    flex-basis: 100%;
-    font-size: var(--text-sm);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
   }
 
-  summary {
-    min-height: var(--target);
-    display: inline-flex;
-    align-items: center;
-    color: var(--color-accent-text);
-    cursor: pointer;
-  }
-
-  .permissions > :not(summary) {
-    margin-top: var(--space-2);
+  h3 {
+    margin: 0;
+    font-size: var(--text-md);
   }
 
   p {

@@ -242,7 +242,8 @@ def move_project(request):
 def change_project_path(request):
     """`{"path": "E:/code/site"}`: the folder was moved by hand, this is where it is now. Nothing is moved.
     Or any of `{"instructions": text, "preset": {"model", "engine", "mode", "num_ctx"}, "secret_ids": [names]}`: the
-    project's settings (after the data update M-4, else 409). Instructions guide the model; they grant no right."""
+    project's settings (after the data update M-4, else 409). Instructions guide the model; they grant no right.
+    What the project sets aside is left as it is, whatever the preset says: it has its own route (`/tools`)."""
     settings = {"instructions", "preset", "secret_ids"}
     if request.body and set(request.body) <= settings:
         if not _projects._ready():
@@ -252,7 +253,7 @@ def change_project_path(request):
                 _t("Les réglages d'un projet arrivent avec la mise à jour des données : accepte-la dans Réglages."),
             )
         try:
-            _projects.update(request.params["id"], **request.body)
+            _projects.update_settings(request.params["id"], **request.body)
         except LookupError as missing:
             raise ApiError(404, "not_found", str(missing)) from missing
         except ValueError as refused:
@@ -264,6 +265,59 @@ def change_project_path(request):
         )
     _m.change_work_path(request.params["id"], request.body["path"].strip())
     return _projects_view()
+
+
+def _tools_view(ident):
+    """What a project may use: its skills, and the connectors of this machine that are turned on."""
+    from .. import mcp
+
+    entry = next((e for e in _m.works_state()["liste"] if e["id"] == ident), None)
+    found = _projects.get(ident)
+    if entry is None or found is None:
+        raise ApiError(404, "not_found", _t("Projet inconnu."))
+    skills_off, connectors_off = (set(found["preset"].get(key) or ()) for key in _projects.SET_ASIDE)
+    return {
+        "skills": [
+            {"name": name, "title": title, "on": name not in skills_off}
+            for name, title in _m.list_skills(entry["chemin"])
+        ],
+        "connectors": [
+            {
+                "id": connector["id"],
+                "name": connector["nom"],
+                "active": bool(connector["actif"]),
+                "read_only": bool(connector["lecture_seule"]),
+                "tools": sum(1 for tool in connector["outils"] if tool["autorise"]),
+                "on": connector["id"] not in connectors_off,
+            }
+            for connector in mcp.view()
+        ],
+    }
+
+
+@route("GET", "/projects/{id}/tools", SESSION)
+def project_tools(request):
+    """The skills of the project's folder and the connectors of this machine, each with `on`: whether the project uses it.
+    `active` and `tools` (the tools allowed one by one) come from the connector itself."""
+    _settings_ready()
+    return _tools_view(request.params["id"])
+
+
+@route("PUT", "/projects/{id}/tools", CONFIGURATOR)
+def set_project_tools(request):
+    """`{"skills_off": [names], "connectors_off": [ids]}`, one or both: what the project sets aside. The model is no longer
+    shown those skills, and may no longer call those connectors in the conversations of the project. Nothing is deleted."""
+    _settings_ready()
+    body = request.body
+    if not body or set(body) - set(_projects.SET_ASIDE) or not all(isinstance(names, list) for names in body.values()):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(_projects.SET_ASIDE)))
+    try:
+        _projects.set_aside(request.params["id"], **body)
+    except LookupError as missing:
+        raise ApiError(404, "not_found", str(missing)) from missing
+    except (TypeError, ValueError) as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from refused
+    return _tools_view(request.params["id"])
 
 
 # The export of a project and its import into a project of this machine (ADR 0029 point 5, `project_transfer`): one .zip

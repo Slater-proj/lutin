@@ -177,7 +177,8 @@ def _skill_lines(skills, room):
 
 def _skills_block(r):
     """The skill list of the system message: the titles only, within a share of the window."""
-    skills = _m.list_skills()
+    aside = set(r.get("_skills_off") or ())  # by the project (projects.PRESET)
+    skills = [skill for skill in _m.list_skills() if skill[0] not in aside]
     if not skills:
         return ""
     from .. import invisible_text

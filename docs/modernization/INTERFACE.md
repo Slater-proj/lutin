@@ -109,7 +109,9 @@ Nothing is missing from the Agents screen.
 
 ## Projects
 
-The working folders: list with the one in use, « use this folder », add by path, remove from the list (nothing is deleted), with the reason shown for a folder that cannot be used. Adding and removing is for the machine itself. Verified in Chrome (test 5i) with the accessibility checks. The folder browser goes down folder by folder from the home, documents and drives (machine itself only). Missing: moving a folder, the import of a Claude project and the take-over of another assistant's data.
+Since 3.0 (`screens/Projects.svelte`, `ProjectPage`, addresses in `lib/projects_page.ts`): the projects on the left, one of them on the right with its parts, each an address `#/projects/<part>/<project>`: overview, instructions, decisions, skills and connectors, permissions, Git, folder (move, export, import, remove). Looking at a project does not change the one in use: « Use this project » does. On a phone, the list, then the project with a way back. What all the projects share (memory, connectors, settings) is under the list, apart. **Skills and connectors** (`ProjectTools`, `GET` / `PUT /projects/{id}/tools`): everything is used unless it is set aside; a skill set aside is no longer shown to the model, a connector set aside is refused even when it is called. Saving the instructions never undoes that choice. Verified in Chrome (`test_web_app_shell.py`, test 8), both themes, with axe.
+
+As brought over from 2.2: the working folders: list with the one in use, « use this folder », add by path, remove from the list (nothing is deleted), with the reason shown for a folder that cannot be used. Adding and removing is for the machine itself. Verified in Chrome (test 5i) with the accessibility checks. The folder browser goes down folder by folder from the home, documents and drives (machine itself only). Missing: moving a folder, the import of a Claude project and the take-over of another assistant's data.
 
 ## Models
 

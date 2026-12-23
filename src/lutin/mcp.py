@@ -642,17 +642,17 @@ def limit_tools(mode_lecture_seulement=False):
     return {"max": MAX_TOOLS, "exposables": total, "ecartes": max(0, total - MAX_TOOLS)}
 
 
-def exposed_tools(mode_lecture_seulement=False, sans_limite=False, budget=None):
+def exposed_tools(mode_lecture_seulement=False, sans_limite=False, budget=None, aside=()):
     """Return the tools in Ollama's format that the model receives: allowed one by one, and only those that change
     nothing when the connector is read-only (or when the mode requires it).
 
     budget: the characters the tools may take together (their JSON form; None: no bound). The first tools that fit are
     kept, in the same order: a tool too big for what is left is skipped, the following ones still get their turn. The
     result depends on nothing but the connectors and the budget, so the start of the request stays the same
-    (ADR 0013)."""
+    (ADR 0013). aside: the connectors the project at work sets aside."""
     out = []
     for ident, s in read()["serveurs"].items():
-        if not s.get("actif", True):
+        if not s.get("actif", True) or ident in aside:
             continue
         for name, o in sorted(s.get("outils", {}).items()):
             if not o.get("autorise"):
@@ -684,12 +684,14 @@ def exposed_tools(mode_lecture_seulement=False, sans_limite=False, budget=None):
     return kept
 
 
-def left_out_for_budget(mode_lecture_seulement=False, budget=None):
+def left_out_for_budget(mode_lecture_seulement=False, budget=None, aside=()):
     """How many of the tools the model would receive are left out because they do not fit `budget` (the window's share
     for connectors). 0 without a budget."""
     if budget is None:
         return 0
-    return len(exposed_tools(mode_lecture_seulement)) - len(exposed_tools(mode_lecture_seulement, budget=budget))
+    return len(exposed_tools(mode_lecture_seulement, aside=aside)) - len(
+        exposed_tools(mode_lecture_seulement, budget=budget, aside=aside)
+    )
 
 
 def text_of_result(result):
@@ -716,6 +718,9 @@ def call(name, args, ctx):
     o = (s or {}).get("outils", {}).get(tool or "")
     if not s or not o or not s.get("actif", True):
         raise _m.ToolError(_t("Outil de connecteur inconnu : {}").format(name))
+    if ident in ctx.get("connectors_off", ()):
+        # the model was not shown it; a name kept from an earlier conversation is refused all the same
+        raise _m.ToolError(_t("Ce projet n'utilise pas ce connecteur (Projets › Skills et connecteurs)."))
     if not o.get("autorise"):
         raise _m.ToolError(_t("Cet outil n'est pas autorisé (Extensions › Connecteurs)."))
     if not o.get("lecture"):

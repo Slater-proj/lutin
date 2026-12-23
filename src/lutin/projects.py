@@ -72,7 +72,17 @@ def import_workspaces(connection: sqlite3.Connection, cfg: dict) -> dict:
 
 INSTRUCTIONS_MAX = 8000
 AGENTS_MAX = 8000
-PRESET = {"model": "modele", "engine": "moteur", "mode": "mode", "num_ctx": "num_ctx"}  # v1 name -> setting
+# v1 name -> setting. The two lists hold what the project sets aside: the names of its skills the model is not shown, and the connectors it may
+# not call (3.0). What is set aside is kept, never what is chosen: a skill or a connector added later is there, as before.
+PRESET = {
+    "model": "modele",
+    "engine": "moteur",
+    "mode": "mode",
+    "num_ctx": "num_ctx",
+    "skills_off": "_skills_off",
+    "connectors_off": "_connectors_off",
+}
+SET_ASIDE = ("skills_off", "connectors_off")
 SECRET_ID = re.compile(r"^[A-Za-z0-9_.-]{1,60}$")
 
 
@@ -176,6 +186,13 @@ def _check_preset(preset) -> dict:
         if key == "num_ctx":
             if not isinstance(value, int) or isinstance(value, bool) or not 512 <= value <= 1_048_576:
                 raise ValueError(_t("Préréglage : num_ctx est un nombre entre 512 et 1 048 576."))
+        elif key in SET_ASIDE:
+            if (
+                not isinstance(value, list)
+                or len(value) > 300
+                or not all(isinstance(n, str) and len(n) <= 200 for n in value)
+            ):
+                raise ValueError(_t("Préréglage : valeur refusée pour {}.").format(key))
         elif not isinstance(value, str) or len(value) > 200 or (key == "mode" and not modes.is_valid(value)):
             raise ValueError(_t("Préréglage : valeur refusée pour {}.").format(key))
     return preset
@@ -223,6 +240,25 @@ def update(ident: str, *, instructions=None, preset=None, secret_ids=None) -> di
                 [*changes.values(), ident],
             )
     return get(ident)
+
+
+def update_settings(ident: str, **changes) -> dict:
+    """`update` for the settings form: a page read before a skill was set aside sends the old preset back, and must not undo it."""
+    found = get(ident)
+    if found is not None and isinstance(changes.get("preset"), dict):
+        kept = {key: found["preset"][key] for key in SET_ASIDE if key in found["preset"]}
+        changes["preset"] = {k: v for k, v in changes["preset"].items() if k not in SET_ASIDE} | kept
+    return update(ident, **changes)
+
+
+def set_aside(ident: str, **lists) -> dict:
+    """Keep what the project sets aside (`skills_off`, `connectors_off`: names), the rest of its preset untouched."""
+    found = get(ident)
+    if found is None:
+        raise LookupError(_t("Projet inconnu."))
+    preset = {key: value for key, value in found["preset"].items() if key not in lists}
+    preset.update({key: sorted(set(names)) for key, names in lists.items() if names})
+    return update(ident, preset=preset)
 
 
 def of_conversation(conv: dict) -> str:
