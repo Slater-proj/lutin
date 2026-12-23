@@ -6,7 +6,6 @@ import os
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -26,6 +25,7 @@ for d in ("projet", "donnees", "memoire"):
 
 from lutin import core as A  # noqa: E402
 from lutin import web_search, outbound, web  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 
 
 class Cleaning(unittest.TestCase):
@@ -180,7 +180,7 @@ class Api(unittest.TestCase):
     def setUpClass(cls):
         from lutin import security as S
 
-        cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+        cls.serveur = LutinServer(("127.0.0.1", 0), A.Handler)
         threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
         cls.port = cls.serveur.server_address[1]
         cls.avant = A.SECURITY

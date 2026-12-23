@@ -200,7 +200,10 @@ class Page:
         """Where the page was and what it showed when a wait ran out, and what the threads of this process (the test server runs in it) were
         doing: a wait that fails on a slow machine is otherwise a blank."""
         try:
-            page = self.evaluer("[location.href, document.readyState, document.body.innerText.slice(0, 300)]")
+            page = self.evaluer(
+                "[location.href, document.readyState, (document.querySelector('main') || document.body).innerText.slice(0, 900)]"
+            )
+            page = f"{page}\nerrors: {self.erreurs[-3:]}"
         except ErreurCdp as error:
             page = "page unreadable: %s" % error
         stacks = []

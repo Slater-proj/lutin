@@ -46,7 +46,7 @@ TEXT = "(document.querySelector('.thread') || document.body).innerText"
 PARTS = {
     "settings/general": "#setting-temperature",
     "settings/knowledge": "#web-searxng",
-    "settings/tools": ".helpers .button",
+    "settings/tools": ".helpers li",
     "settings/safety": "#rule-command",
     "settings/data": ".backup dl",
     "settings/diagnostics": ".workspaces .figures",

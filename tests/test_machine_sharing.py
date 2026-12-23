@@ -8,7 +8,6 @@ import tempfile
 import threading
 import unittest
 import urllib.error
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -29,6 +28,7 @@ for d in ("projet", "donnees", "memoire"):
 from lutin import core as A  # noqa: E402
 from lutin import machines, engines, memory_store, storage  # noqa: E402
 from lutin import llamacpp_engine as llamacpp  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)
 
 
@@ -337,7 +337,7 @@ class Api(Base):
     def setUpClass(cls):
         from lutin import security
 
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+        cls.server = LutinServer(("127.0.0.1", 0), A.Handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.port = cls.server.server_address[1]
         cls.before = A.SECURITY

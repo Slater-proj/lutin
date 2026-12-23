@@ -29,6 +29,7 @@ from lutin import offline, updates, ollama_client  # noqa: E402
 from lutin import core as A  # noqa: E402
 from lutin import security as S  # noqa: E402
 from lutin.hardware import Gpu, Profile  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 
 
 class FauxOllama(BaseHTTPRequestHandler):
@@ -225,7 +226,7 @@ class ServerTests(Base):
         super().setUp()
         self.avant = (A.SECURITY, A.DEVICES)
         A.SECURITY = S.Security()
-        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+        self.srv = LutinServer(("127.0.0.1", 0), A.Handler)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.port = self.srv.server_address[1]
 

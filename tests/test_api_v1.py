@@ -10,7 +10,6 @@ import os
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -34,6 +33,7 @@ for folder in ("project", "donnees", "memoire"):
 from lutin import api_v1  # noqa: E402
 from lutin import core as A  # noqa: E402
 from lutin import security as S  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "api_v1_routes.json"
 ELSEWHERE = {"X-Forwarded-For": "203.0.113.7"}  # relayed from another device: never « this machine's browser »
@@ -67,7 +67,7 @@ def setUpModule():
     ):
         patch.start()
         unittest.addModuleCleanup(patch.stop)
-    SERVER = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+    SERVER = LutinServer(("127.0.0.1", 0), A.Handler)
     threading.Thread(target=SERVER.serve_forever, daemon=True).start()
     # the cleanups run last first: the server stops, then its socket closes
     unittest.addModuleCleanup(SERVER.server_close)

@@ -8,7 +8,6 @@ import tempfile
 import threading
 import unittest
 import zipfile
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -43,8 +42,9 @@ CONFIG.write_text(
 from lutin import access, backup  # noqa: E402
 from lutin import core as A  # noqa: E402
 from lutin import security as S  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 
-SERVER = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+SERVER = LutinServer(("127.0.0.1", 0), A.Handler)
 threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 PORT = SERVER.server_address[1]
 TESTS_ROOT = Path(__file__).resolve().parent.parent

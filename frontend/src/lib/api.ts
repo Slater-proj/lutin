@@ -4,6 +4,7 @@ import { refusalText } from "./read_only";
 import type { TurnEvent } from "./types";
 
 const PREFIX = "/api/v1";
+const AGAIN_MS = 300;
 
 function pageToken(): string {
   return document.querySelector<HTMLMetaElement>('meta[name="lutin-token"]')?.content ?? "";
@@ -27,9 +28,16 @@ export class ApiError extends Error {
 async function send(method: string, path: string, body: unknown, signal?: AbortSignal, raw = false): Promise<Response> {
   const headers: Record<string, string> = { "X-Token": pageToken() };
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  const ask = (): Promise<Response> => fetch(PREFIX + path, { method, headers, body: body === undefined ? undefined : raw ? String(body) : JSON.stringify(body), credentials: "same-origin", signal });
   let response: Response;
   try {
-    response = await fetch(PREFIX + path, { method, headers, body: body === undefined ? undefined : raw ? String(body) : JSON.stringify(body), credentials: "same-origin", signal });
+    // A read whose connection is cut is asked once more: a screen asks its parts once, and one of them would stay empty. A change never is: the
+    // server may have made it before the cut.
+    response = await ask().catch(async (cause: unknown) => {
+      if (method !== "GET" || signal?.aborted) throw cause;
+      await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
+      return ask();
+    });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
     throw new ApiError(0, "unreachable", "");

@@ -15,7 +15,6 @@ import re
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -39,6 +38,7 @@ for folder in ("project", "donnees", "memoire"):
 from lutin import access, power  # noqa: E402
 from lutin import core as A  # noqa: E402
 from lutin import security as S  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 
 CONTRACT = json.loads((Path(__file__).resolve().parent / "fixtures" / "api_contract.json").read_text(encoding="utf-8"))
 ELSEWHERE = {
@@ -114,7 +114,7 @@ def setUpModule():
     for patch in patches:
         patch.start()
         unittest.addModuleCleanup(patch.stop)
-    SERVER = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+    SERVER = LutinServer(("127.0.0.1", 0), A.Handler)
     threading.Thread(target=SERVER.serve_forever, daemon=True).start()
     unittest.addModuleCleanup(SERVER.shutdown)
     PORT = SERVER.server_address[1]
