@@ -53,6 +53,7 @@ OPEN_TO_NOBODY = {
     ("GET", "/manifest.webmanifest"): (
         200,
     ),  # what a phone needs to offer « add to home screen »: a name and icons, nothing of the user's
+    ("GET", "/service-worker.js"): (200,),  # the page shown when Lutin is stopped: the same for everyone
     ("GET", "/icone.svg"): (200,),
     ("GET", "/logo.svg"): (200,),
 }

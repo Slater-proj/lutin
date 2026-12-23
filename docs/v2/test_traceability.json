@@ -1022,6 +1022,10 @@
   "test_stages": [
    "unit"
   ],
+  "test_standalone_pages": [
+   "security",
+   "integration"
+  ],
   "test_stop_levels": [
    "execution",
    "concurrency"

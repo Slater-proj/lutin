@@ -9,8 +9,9 @@
     <meta name="lutin-version" content="__VERSION__" />
     <title>Lutin</title>
     <link rel="icon" type="image/svg+xml" href="/icone.svg" />
-    <!-- « Add to home screen » on a phone: the manifest and the icons are drawn by the server (lutin.server._statique_pwa). -->
-    <meta name="theme-color" content="#0b0f14" />
+    <!-- Installed as an application: the manifest, the icons and the service worker come from the server (lutin.standalone_pages). -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f3" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101214" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Lutin" />

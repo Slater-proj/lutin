@@ -1013,8 +1013,6 @@ from .serving import (  # noqa: F401, E402  (moved to serving.py: core re-export
     bind_port,
     also_listen_locally,
     write_console_file,
-    LOGIN_PAGE_TEXTS,
-    LOGIN_PAGE,
     main,
 )
 

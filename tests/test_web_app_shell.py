@@ -12,6 +12,8 @@ from unittest import mock
 
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 
+from lutin.server import pages  # noqa: E402  (after the harness: it prepares the data folder)
+
 T, js = W.T, W.js
 TRAY = "document.querySelector('.approval-tray')"
 WAITING = "document.querySelector('.trust .segment.waiting')"
@@ -220,6 +222,29 @@ class Shell(unittest.TestCase):
                 "served by Lutin, not by the system: " + font,
             )
         self.clean()
+
+    def test_7_a_stopped_lutin_says_so_and_the_page_comes_back_by_itself(self):
+        """An installed Lutin whose server is stopped shows Lutin's own page, in both themes, and opens again where it was once the server answers.
+        The server is not stopped for real: it answers what a proxy answers in front of nothing (502), for the page only."""
+        p = self.page
+        p.evaluer("navigator.serviceWorker.ready.then(() => true)")
+        p.evaluer("location.hash = '#/memory'")
+        stopped = mock.patch.object(
+            pages.PagesMixin, "_new_interface", lambda handler, path: handler._send(502, "", "text/html; charset=utf-8")
+        )
+        stopped.start()
+        try:
+            p.evaluer("window.__old = true; location.reload()")
+            p.attendre("!window.__old && document.querySelector('h1')?.innerText === 'Lutin est arrêté'")
+            for scheme in ("light", "dark"):
+                p.commande("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": scheme}])
+                self.axe("on the page of a stopped Lutin (%s)" % scheme)
+        finally:
+            stopped.stop()
+            p.commande("Emulation.setEmulatedMedia", features=[])
+        p.attendre("!!document.querySelector('.memory-screen')", 15)
+        self.assertEqual(p.evaluer("location.hash"), "#/memory", "where the person was")
+        p.erreurs.clear()  # the browser reports the 502 itself
 
 
 if __name__ == "__main__":

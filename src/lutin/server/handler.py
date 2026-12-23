@@ -114,7 +114,7 @@ class Handler(
                     "Content-Security-Policy": "default-src 'none'; sandbox",
                 },
             )
-        if chemin in ("/manifest.webmanifest", "/icone.svg", "/logo.svg") or re.match(
+        if chemin in ("/manifest.webmanifest", "/service-worker.js", "/icone.svg", "/logo.svg") or re.match(
             r"^/icone-(180|192|512)\.png$", chemin
         ):
             return self._pwa_static(chemin)

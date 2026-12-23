@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import context  # noqa: F401
-from lutin import model_catalog, cli, config, i18n
+from lutin import model_catalog, cli, config, i18n, standalone_pages
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "lutin"
 VARIABLE = re.compile(r"\{[^{}]*\}")
@@ -286,14 +286,14 @@ class Completude(unittest.TestCase):
             self.assertIn(detail, self.dico)
 
     def test_module_level_constants_are_translated(self):
-        from lutin import terminal_chat, setup_wizard, core
+        from lutin import terminal_chat, setup_wizard
 
         for texte in (
             cli.HELP_GENERAL,
             terminal_chat.HELP,
             setup_wizard.WARNING_NETWORK,
             setup_wizard.WARNING_PROXY,
-            *core.LOGIN_PAGE_TEXTS,
+            *standalone_pages.LOGIN_PAGE_TEXTS,
         ):
             self.assertIn(texte, self.dico, texte[:60])
         for _, titre, detail in setup_wizard.LEVELS_TEXT.values():

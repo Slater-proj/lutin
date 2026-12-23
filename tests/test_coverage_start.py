@@ -36,7 +36,7 @@ for key, value in {
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
-from lutin import config, schema_migrations, security, serving, startup  # noqa: E402
+from lutin import config, schema_migrations, security, serving, standalone_pages, startup  # noqa: E402
 from lutin import core as A  # noqa: E402
 
 
@@ -378,8 +378,8 @@ class Serving(unittest.TestCase):
         self.assertTrue(stored["adresse"].startswith("http://192.168.1.5:"))
 
     def test_the_sign_in_page_carries_every_text_the_translation_lists(self):
-        for text in serving.LOGIN_PAGE_TEXTS:
-            self.assertIn(text, serving.LOGIN_PAGE)
+        for text in standalone_pages.LOGIN_PAGE_TEXTS:
+            self.assertIn(text, standalone_pages.LOGIN_PAGE)
 
 
 class Main(CoreState, unittest.TestCase):

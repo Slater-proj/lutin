@@ -3489,5 +3489,13 @@
 "La valeur d'un secret fait de {} à {} caractères.": "A secret's value is {} to {} characters long.",
 "Déjà {} secrets : supprimes-en un d'abord.": "Already {} secrets: delete one first.",
 "Champ attendu : value.": "Expected field: value.",
-"Secret inconnu.": "Unknown secret."
+"Secret inconnu.": "Unknown secret.",
+"Lutin est arrêté": "Lutin is stopped",
+"Lance Lutin sur l'ordinateur où il est installé : cette page se rouvre toute seule dès qu'il répond.": "Start Lutin on the computer where it is installed: this page opens again by itself as soon as it answers.",
+"Réessayer": "Try again",
+"Assistant IA local": "Local AI assistant",
+"Carte du projet": "Project map",
+"Automatisations": "Automations",
+"Modèles": "Models",
+"Code à 6 chiffres": "6-digit code"
 }

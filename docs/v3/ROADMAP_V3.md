@@ -116,7 +116,7 @@ chosen.
 
 | Step | Content | Exit proof |
 |---|---|---|
-| C.1 | **Shell built** (2026-12-23, `lib/areas.ts`, `Rail`, `TopBar`, `ApprovalTray`); left: service worker, bilingual manifest, panels. **Shell and navigation** (ADR 0052) in the chosen concept: rail, command bar, trust strip, one approval queue, PWA service worker, bilingual manifest | browser tests of each migrated screen; axe-core clean in both themes |
+| C.1 | **Shell built** (2026-12-23, `lib/areas.ts`, `Rail`, `TopBar`, `ApprovalTray`); with the service worker, the manifest in both languages and the sign-in page (`standalone_pages.py`); left: panels (C.4). **Shell and navigation** (ADR 0052) in the chosen concept: rail, command bar, trust strip, one approval queue, PWA service worker, bilingual manifest | browser tests of each migrated screen; axe-core clean in both themes |
 | C.2 | **Chat**: streaming grouped per frame, tool calls as chips, comparison of two models, citations, long chats virtualised; micromark, Shiki and KaTeX replace the hand-made renderers with the same outputs on the existing test corpus | browser tests; 2,000 streamed messages make no frame > 50 ms (CDP trace, CPU throttled) |
 | C.3 | **Project map** (D-22): paginated level-of-detail route on stored rows; file and decision nodes (M-10); WebGL2 drawing with the prototype that wins (cosmos.gl or Sigma.js); layout in a Worker; accessible list beside it | first display < 1 s and pan / zoom p95 < 16.7 ms at 5,000 nodes (browser test); the maintainer's "it shines" |
 | C.4 | **Dashboard, files and diffs** (Keep / Revert / Compare), panels with a layout stored by the server | browser tests |

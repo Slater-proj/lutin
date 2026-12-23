@@ -57,5 +57,9 @@ shell. The area registry of this ADR stays the way areas are declared.
   it would do today, and an area without a function of its own must not appear.
 - On a phone, four areas stay in the bottom bar (chat, map, projects, agents) and the others are under "More".
 - Every 2.2 address is rewritten in place to the new one, so the history of the browser is not polluted.
-- Still to build: the service worker, the bilingual manifest, the panels with a layout kept by the server, and the
-  condition that hides an area.
+- The service worker (`src/lutin/standalone_pages.py`) does less than planned, on purpose: it caches nothing. The files
+  of the build are already kept for good by the browser (`ASSET_CACHE`), and the page carries a token, so it must never
+  be stored. What an installed application lacked is a page of its own while Lutin is stopped: that is what it holds,
+  and that page opens Lutin again, where the person was, as soon as the server answers.
+- The manifest is written in the language of Lutin, with its colours from the tokens and three shortcuts.
+- Still to build: the panels with a layout kept by the server, and the condition that hides an area.

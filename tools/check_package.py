@@ -25,6 +25,7 @@ DANS_LA_ROUE = (
     "lutin/web/icones/icone-512.png",
     "lutin/web/icones/icone-180.png",
     "lutin/web/lutin.ico",
+    "lutin/standalone_pages.py",
     "lutin/tray.py",
     "lutin/no_console.py",
     "lutin/model_discovery.py",

@@ -17,3 +17,7 @@ const target = document.getElementById("app");
 void loadTexts().finally(() => {
   if (target) mount(App, { target });
 }); // the page is drawn in one go, in its language
+
+// Lutin installed as an application says that it is stopped instead of showing the browser's error (ADR 0052). Only on this machine or over HTTPS:
+// elsewhere the browser refuses it, and nothing is missing from the page.
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/service-worker.js").catch(() => undefined);

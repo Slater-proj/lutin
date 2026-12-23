@@ -32,7 +32,7 @@ ASSET_CACHE = "private, max-age=31536000, immutable"
 # Everything comes from this server: no inline script, no inline style, no other origin. `blob:` and `data:` are for the images of a conversation
 # and for the drawings of the diagrams. The only frame is the one that draws diagrams (ADR 0011): it has its own policy, below.
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; "
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
     "frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 # The page that draws diagrams (ADR 0011). Mermaid needs inline styles, which the interface forbids: it runs alone in a sandboxed frame, where it has
