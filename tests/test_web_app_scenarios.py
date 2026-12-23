@@ -215,6 +215,10 @@ class Stories(unittest.TestCase):
         second = self.conversation_id()
         self.assertNotEqual(first, second)
         p.attendre("document.querySelectorAll('.list .entry').length === 2")
+        # the server has the title: the page reads its list again after it, in its own time
+        p.attendre(
+            "[...document.querySelectorAll('.list .entry .title')].some(e => e.innerText === 'Voyage à Lisbonne')"
+        )
         titles = p.evaluer("[...document.querySelectorAll('.list .entry .title')].map(e => e.innerText)")
         self.assertEqual(titles, ["Voyage à Lisbonne", "Menus de la semaine"], "the newest conversation is first")
         # the words of a message find the conversation, accents and capitals ignored
