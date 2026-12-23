@@ -123,6 +123,8 @@
   }
 
   const opening = latestOnly(); // two conversations clicked quickly: the slower answer of the first must not replace the second
+  // The conversation asked for, from the click (or the address) until it is on screen or could not be read: what is sent meanwhile waits for it.
+  let reading: { id: string; machine: string; settled: Promise<void> } | null = null;
 
   const watching = createElsewhere({
     conversationId: () => conversation?.id,
@@ -213,6 +215,13 @@
   /** Opens a conversation of this machine, or of the paired machine `machine`: that one keeps it, runs its turns and has its own options. */
   async function open(id: string, machine = ""): Promise<void> {
     const ticket = opening.begin();
+    let settle = (): void => undefined;
+    const mine = { id, machine, settled: new Promise<void>((resolve) => (settle = resolve)) };
+    reading = mine;
+    const settled = (): void => {
+      if (reading === mine) reading = null;
+      settle();
+    };
     await guarded(async () => {
       let read: Conversation;
       try {
@@ -243,6 +252,7 @@
       if (!machine) listing.seen = markSeen(id, read.updated_at);
       toolsOpen = false;
       mission = null;
+      settled();
       const readOptions = machine ? null : await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`);
       if (!opening.current(ticket)) return;
       options = readOptions;
@@ -251,6 +261,7 @@
       if (machine) watching.stopWatching();
       else await watching.watch(id);
     });
+    settled(); // not read, or another one was asked for since
   }
 
   let temporaryNext = $state(false); // the next conversation is a temporary chat: made at the first message, kept in memory only
@@ -273,6 +284,7 @@
     commandNotice = "";
     temporaryNext = false;
     opening.begin(); // a conversation still loading does not come back over the new one
+    reading = null;
     watching.stopWatching();
     conversation = null;
     where = "";
@@ -527,7 +539,7 @@
     if (!approval) return;
     await guarded(async () => {
       await api("POST", approvalPath(where, approval.id), { approved, remember, ...(restore ? { restore_auto_approval: true } : {}) });
-      if (live?.approval) live = { ...live, approval: null };
+      if (live?.approval?.id === approval.id) live = { ...live, approval: null }; // the next card may have come before this answer: it stays
       watching.waitingCards = watching.waitingCards.filter((card) => card.id !== approval.id);
     });
   }
@@ -599,17 +611,34 @@
     if (leavesRecall(event.key)) recallAt = -1;
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      submitDraft();
+      void submitDraft();
     }
   }
 
   function onSubmit(event: SubmitEvent): void {
     event.preventDefault();
-    submitDraft();
+    void submitDraft();
+  }
+
+  let held = false; // a message waits for the conversation being read
+
+  /** The conversation being read is on screen: true. False when it could not be read or the person went elsewhere: what is typed stays in the field. */
+  async function onceRead(): Promise<boolean> {
+    if (!reading) return true;
+    if (held || editing !== null) return false; // sent once; an edit belongs to the conversation that is being left
+    held = true;
+    const { id, machine } = reading;
+    const files = attached.list; // attached for this message: showing the conversation clears the field's files
+    while (reading) await reading.settled;
+    held = false;
+    if (gone || conversation?.id !== id || where !== machine) return false;
+    attached.list = files;
+    return true;
   }
 
   /** What « send » does: a « / » command is carried out here; a message typed while an answer runs waits in the queue and leaves after it. */
-  function submitDraft(): void {
+  async function submitDraft(): Promise<void> {
+    if (!draft.trim() || !(await onceRead())) return;
     const typed = draft.trim();
     if (!typed) return;
     recallAt = -1;

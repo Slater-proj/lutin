@@ -240,7 +240,7 @@ class Stories(unittest.TestCase):
         )
         time.sleep(1.5)
         self.assertEqual(p.evaluer("location.hash"), "#/settings", "the address says where the person went")
-        self.assertIn("Un changement est gardé", self.text("main"))
+        p.attendre("document.querySelector('main')?.innerText.includes('Un changement est gardé')")
         self.click_text("nav", "Conversations", tag="a")
         p.attendre("document.querySelectorAll('.list .entry').length === 2")
         p.evaluer(

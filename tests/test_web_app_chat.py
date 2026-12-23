@@ -114,6 +114,21 @@ def choose_in_list(p, title, line, within=".list"):
     p.evaluer(wanted + ".click()")
 
 
+# Nothing fades or slides any more (what turns for as long as something works does not count).
+SETTLED = "document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity)"
+
+
+def used_before():
+    """This Lutin has already been used: its pages open on what they are about. Without it, a fake engine slow to answer once made the server believe
+    that no model was installed: it opened the guide of the first launch, and remembered it for every test that followed."""
+    flag = api_v1._setup_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text('{"done": true}', encoding="utf-8")
+
+
+used_before()  # for every browser test, which all import this module
+
+
 class Chat(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -933,6 +948,76 @@ class Chat(unittest.TestCase):
         )
         self.assertEqual(approval_rules.user_rules(), [], "and not written as a rule")
         self.assertFalse(p.evaluer("!!document.querySelector('.card')"), "the second time was not asked")
+        self.assertEqual(p.erreurs, [])
+
+    def in_its_own_conversation(self):
+        """Opens a new conversation for one test and comes back, at its end, to the one the tests after it go on in."""
+        p = self.page
+        back = p.evaluer("location.hash")
+        own = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+
+        def leave():
+            T.SCENARIO.clear()
+            T.appel("POST", "/conversations/%s/stop" % own, {})
+            p.evaluer("location.hash = %r; window.__old = true; location.reload()" % back)
+            p.attendre("!window.__old && document.querySelectorAll('.thread .mine').length > 0")
+
+        self.addCleanup(leave)
+        return own
+
+    def slow_answers(self, condition):
+        """The answers of the requests for which `condition` (JavaScript on `url` and `method`) is true come 1.5 s late."""
+        self.page.evaluer(
+            "window.__realFetch = window.fetch; window.fetch = async (address, init) => { const url = String(address), method = init?.method ?? 'GET';"
+            " const answer = await window.__realFetch(address, init);"
+            " if (%s) await new Promise((resolve) => setTimeout(resolve, 1500)); return answer; }; true" % condition
+        )
+
+    def test_3hb_a_message_sent_while_the_conversation_opens_goes_into_that_conversation(self):
+        """On a slow machine the page had the address of a conversation, not the conversation yet: the message made another one, then the page showed
+        the one of the address, and the approval the message asked for was on no screen."""
+        p = self.page
+        own = self.in_its_own_conversation()
+        p.evaluer("location.hash = '#/settings'")
+        p.attendre("!document.querySelector('#message')")
+        self.slow_answers("method === 'GET' && url.endsWith('/conversations/%s')" % own)
+        before = {entry["id"] for entry in T.appel("GET", "/conversations")["conversations"]}
+        T.SCENARIO[:] = [[{"content": "Answered in the right place."}]]
+        p.evaluer("location.hash = '#/chat/%s'" % own)
+        p.attendre("!!document.querySelector('#message')")
+        self.write("Sent before the conversation was read")
+        p.attendre("!document.querySelector('.composer button[type=submit]').disabled")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        p.attendre(TEXT + ".includes('Answered in the right place.')")
+        p.attendre("!!document.querySelector('.composer button[type=submit]')")
+        self.assertEqual(p.evaluer("location.hash"), "#/chat/" + own)
+        self.assertEqual({entry["id"] for entry in T.appel("GET", "/conversations")["conversations"]}, before)
+        self.assertEqual(p.evaluer("document.querySelectorAll('.thread .mine').length"), 1, "sent once")
+        self.assertEqual(p.evaluer("document.querySelector('#message').value"), "")
+        self.assertEqual(p.erreurs, [])
+
+    def test_3hc_the_card_that_comes_before_the_answer_to_the_one_before_stays_on_screen(self):
+        """The answer given to a card came back after the next card had arrived, and took that one away: nobody could answer it any more."""
+        p = self.page
+        own = self.in_its_own_conversation()
+        p.evaluer("location.hash = '#/chat/%s'; window.__old = true; location.reload()" % own)
+        p.attendre("!window.__old && !!document.querySelector('.composer button[type=submit]')")
+        self.slow_answers("method === 'POST' && url.includes('/approvals/')")
+        T.SCENARIO[:] = [
+            [T.appel_outil("executer", commande="hostname")],
+            [T.appel_outil("executer", commande="python --version")],
+            [{"content": "Both were answered."}],
+        ]
+        self.write("Two commands")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        for words in ("hostname", "python --version"):
+            p.attendre("!!document.querySelector('.card')?.innerText.includes('%s')" % words)
+            time.sleep(2 if words == "python --version" else 0)  # the late answer to the first card has come
+            p.evaluer(
+                "[...document.querySelectorAll('.card .button')].find(b => b.innerText === 'Oui, une fois').click()"
+            )
+        p.attendre(TEXT + ".includes('Both were answered.')")
+        p.attendre("!document.querySelector('.card') && !!document.querySelector('.composer button[type=submit]')")
         self.assertEqual(p.erreurs, [])
 
     def test_3i_a_diagram_is_drawn_in_an_isolated_frame_and_shown_as_an_image(self):
@@ -4167,9 +4252,7 @@ class Chat(unittest.TestCase):
         if not p.evaluer("typeof axe === 'object'"):
             p.evaluer(AXE.read_text(encoding="utf-8"))
         # What fades in is measured once it is there: half-way, its colours are neither those of the page nor those of the design.
-        p.attendre(
-            "document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity)"
-        )
+        p.attendre(SETTLED)
         return json.loads(
             p.evaluer(
                 "axe.run(document, {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}).then(r => JSON.stringify(r.violations.map(v => ({id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 4).map(n => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split(String.fromCharCode(10)).slice(0, 3).join(' | '))}))))"
@@ -4420,7 +4503,7 @@ class Chat(unittest.TestCase):
                 T.INSTALLES.__setitem__(slice(None), installed),
                 T.A.PULLS.clear(),
                 T.A.save_settings({"modele": model}),
-                flag.unlink(missing_ok=True),
+                used_before(),
             )
         )
         T.INSTALLES[:] = []
