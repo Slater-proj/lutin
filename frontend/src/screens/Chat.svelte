@@ -168,6 +168,10 @@
     const now = status;
     if (now) untrack(() => void listing.followTurns(now));
   });
+  // The list of the models was read while the engine did not answer (busy, or started since): it is empty, not true. Read again once the engine runs.
+  $effect(() => {
+    if (status?.engine.running) untrack(() => { if (modelList.models?.running === false) void modelList.loadModels().catch(() => undefined); });
+  });
   $effect(() => {
     tabMark.writing = live !== null && liveAt ? liveAt.id : null;
     return () => (tabMark.writing = null);
@@ -175,7 +179,7 @@
   // The engine runs but the model to use is not on this machine: said in the thread before the person types (an error after sending is late).
   const modelNotice = $derived.by(() => {
     const choices = modelList.choices;
-    if (!choices || where || !status?.engine.running) return "";
+    if (!choices || where || !status?.engine.running || !modelList.models?.running) return "";
     if (choices.local.length === 0 && choices.groups.length === 0) return t("chat.no_model_notice");
     return choices.missing && !choices.missing.off ? t("chat.model_missing_notice", choices.missing.model) : "";
   });

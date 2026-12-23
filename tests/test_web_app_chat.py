@@ -6994,6 +6994,29 @@ class Chat(unittest.TestCase):
             self.axe("on the memory mark")
         self.assertEqual(p.erreurs, [])
 
+    def test_5za_models_read_while_the_engine_did_not_answer_are_read_again(self):
+        """The engine was slow to answer once, when the page opened: the chat said « no model is installed » until the page was loaded again."""
+        p = self.page
+        back = p.evaluer("location.hash")
+        late = p.commande(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="window.__empty = 0; const real = window.fetch; window.fetch = async (url, init) => {"
+            " const answer = await real(url, init);"
+            " if (!String(url).endsWith('/api/v1/models') || (init?.method ?? 'GET') !== 'GET' || window.__empty) return answer;"
+            " window.__empty += 1; const said = await answer.json();"
+            " return new Response(JSON.stringify({ ...said, running: false, models: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }); };",
+        )["identifier"]
+        try:
+            p.evaluer("window.__old = true; location.reload()")
+            p.attendre("!window.__old && window.__empty === 1 && !!document.querySelector('.pick-model')")
+            p.attendre("!document.querySelector('.pick-model').innerText.includes('Aucun modèle')", 15)
+            self.assertNotIn("Aucun modèle", p.evaluer("document.querySelector('.thread-area')?.innerText ?? ''"))
+        finally:
+            p.commande("Page.removeScriptToEvaluateOnNewDocument", identifier=late)
+            p.evaluer("window.__old = true; location.hash = %r; location.reload()" % back)
+            p.attendre("!window.__old && !!document.querySelector('#message')")
+        self.assertEqual(p.erreurs, [])
+
     def test_3o_deleting_a_conversation_offers_the_files_it_created_and_trashes_only_the_ticked_ones(self):
         """The deletion dialog lists the files the conversation created (from its turn checkpoints, ADR 0030): none is ticked by default, a file
         changed since has no box, cancelling deletes nothing, pressing Delete with no tick keeps every file, and a ticked file goes to the trash."""
