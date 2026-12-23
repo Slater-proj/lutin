@@ -186,6 +186,7 @@ BY_CLASS = {
     "lutin.trajectory.Refused": SECURITY,
     "lutin.followed_jobs.JobError": VALIDATION,
     "lutin.heartbeats.HeartbeatError": VALIDATION,  # by its code: see `ERROR_CODES` (`tasks_not_migrated` is persistence)
+    "lutin.providers.budget.Exceeded": PERMISSION,  # the person sets the budget: asking again changes nothing
     "lutin.gate.Refused": SECURITY,  # the outbound gate: strict offline mode, or what the project lets leave
     "lutin.goals.JudgeError": MODEL,  # the judge gave nothing usable: the verdict is NEEDS_REVIEW, never success
     "lutin.llamacpp_engine.common.EngineError": DEPENDENCY,
@@ -274,6 +275,7 @@ HTTP = {
 # The error codes of Lutin's own answers: `/api/v1` (`ApiError`) and the seats of turns (`TurnRefused`).
 # `tests/test_failures.py` reads every code the code writes and fails on one missing here.
 ERROR_CODES = {
+    "budget_unreadable": PERSISTENCE,
     "invalid_request": VALIDATION,
     "invalid_workflow": VALIDATION,
     "invalid_permission": VALIDATION,  # a project permission naming a pattern, a chain or a hardline command
