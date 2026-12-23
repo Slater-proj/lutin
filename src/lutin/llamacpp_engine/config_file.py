@@ -38,7 +38,7 @@ def read_config():
     data = {}
     for attempt in range(CONFIG_ATTEMPTS):
         try:
-            data = json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else {}
+            data = json.loads(path.read_text(encoding="utf-8")) if path else {}  # no file: the OSError below
             break
         except PermissionError:
             if attempt == CONFIG_ATTEMPTS - 1:
