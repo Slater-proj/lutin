@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { AREAS, areaOf, canonical } from "./areas";
 import { fromLegacy } from "./address";
-import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, flatten, MODELS_GROUPS, SETTINGS_GROUPS } from "./menu_groups";
+import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, flatten, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS } from "./menu_groups";
 
 const PARTS: Record<string, string[]> = {
   agents: flatten(AGENTS_GROUPS),
   automations: flatten(AUTOMATIONS_GROUPS),
   extensions: flatten(EXTENSIONS_GROUPS),
+  machines: flatten(MACHINES_GROUPS),
+  memory: flatten(MEMORY_GROUPS),
   models: flatten(MODELS_GROUPS),
   settings: flatten(SETTINGS_GROUPS),
 };
@@ -44,7 +46,8 @@ describe("the areas", () => {
     expect(canonical("#/agents/store/connectors/github")).toBe("#/extensions/store/connectors/github");
     expect(canonical("#/projects/map")).toBe("#/map");
     expect(canonical("#/projects/map/a%20b")).toBe("#/map/a%20b");
-    expect(canonical("#/models/machines")).toBe("#/machines");
+    expect(canonical("#/models/machines")).toBe("#/machines/paired");
+    expect(canonical("#/settings/health")).toBe("#/machines/health");
     expect(canonical("#/map/a%20b")).toBeNull();
     expect(canonical("#/chat/0123abcd")).toBeNull();
     expect(canonical("#/projects")).toBeNull();

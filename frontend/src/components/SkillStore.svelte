@@ -185,7 +185,7 @@
   {#if offline}<p class="warn" role="status">{t("store.sk.offline")}</p>{/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if done}
-    <p class="done" role="status">{done} <a href="#/settings/tools">{t("store.sk.validate_link")}</a></p>
+    <p class="done" role="status">{done} <a href="#/extensions/skills">{t("store.sk.validate_link")}</a></p>
   {/if}
 
   <fieldset class="where">
@@ -300,7 +300,7 @@
     </div>
   {/if}
 
-  <p class="muted">{t("store.sk.manage")} <a href="#/settings/tools">{t("store.sk.manage_link")}</a></p>
+  <p class="muted">{t("store.sk.manage")} <a href="#/extensions/skills">{t("store.sk.manage_link")}</a></p>
 </section>
 
 <style>

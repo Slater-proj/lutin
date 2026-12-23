@@ -33,7 +33,7 @@ Do this with two real PCs (A = where you work, B = the other one).
 
 | Step | Do | See |
 |---|---|---|
-| Pair | On B: Settings › This machine, turn on lending, copy the code; on A: "Add a machine" | B appears, green status within 10 s |
+| Pair | On B: Machines › Lend this machine, turn on lending, copy the code; on A: "Add a machine" | B appears, green status within 10 s |
 | Wake | Switch B off, "Wake" button on A | B starts; the status turns green without a second click (the machine is probed every 2 s) |
 | Icon | On B, after Windows starts | Lutin's icon sits next to the clock (maybe under the "^" arrow) |
 | Answer here | Choose "This machine" or "B" in "Who answers your messages?" | The answer really comes from the chosen engine (engine name shown in the conversation) |

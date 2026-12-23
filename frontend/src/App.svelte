@@ -59,7 +59,7 @@
     }
   };
   let lastChat = $state<string | null>(keptChat()); // the conversation open in the Chat the last time: the « Chat » link comes back to it after a visit to another area
-  let nodeWaiting = $state(0); // rights requests and a shutdown asked by another machine: a badge on Settings, as on the old page (ADR 0016, stage 5)
+  let nodeWaiting = $state(0); // rights requests and a shutdown asked by another machine: a badge on Machines, where they are answered (ADR 0016, stage 5)
 
   async function refreshNode(): Promise<void> {
     nodeWaiting = waiting(await api<NodeView>("GET", "/node").catch(() => null));

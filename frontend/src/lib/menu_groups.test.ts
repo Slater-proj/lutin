@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, visibleGroups } from "./menu_groups";
+import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, visibleGroups } from "./menu_groups";
 import { SECTION_IDS } from "./settings";
 import { catalogue } from "./messages.all";
 import type { MessageKey } from "./messages";
@@ -14,10 +14,15 @@ describe("the groups of the menus", () => {
       ["settings", SETTINGS_GROUPS, (id) => "settings.s." + id],
       ["agents", AGENTS_GROUPS, (id) => "agents.tab." + id],
       ["models", MODELS_GROUPS, (id) => "models.tab_" + id],
+      ["machines", MACHINES_GROUPS, (id) => "machines.tab." + id],
     ];
     for (const id of [...flatten(AUTOMATIONS_GROUPS), ...flatten(EXTENSIONS_GROUPS)]) {
       expect(catalogue.en[("agents.tab." + id) as MessageKey], id + " in English").toBeTruthy();
       expect(catalogue.fr[("agents.tab." + id) as MessageKey], id + " in French").toBeTruthy();
+    }
+    for (const id of flatten(MEMORY_GROUPS)) {
+      expect(catalogue.en[("memory.tab." + id) as MessageKey], id + " in English").toBeTruthy();
+      expect(catalogue.fr[("memory.tab." + id) as MessageKey], id + " in French").toBeTruthy();
     }
     for (const [screen, groups, labelKey] of prefixes) {
       for (const group of groups) {
@@ -30,7 +35,7 @@ describe("the groups of the menus", () => {
   });
 
   it("never repeat a part, and keep the first part of each screen first", () => {
-    for (const groups of [SETTINGS_GROUPS, AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MODELS_GROUPS]) {
+    for (const groups of [SETTINGS_GROUPS, AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS]) {
       const all = flatten(groups);
       expect(new Set(all).size).toBe(all.length);
     }
@@ -41,10 +46,10 @@ describe("the groups of the menus", () => {
 
   it("leaves the experts' group out until advanced mode is on, except for a part being read", () => {
     const ids = (advanced: boolean, current: string | null): string[] => visibleGroups(SETTINGS_GROUPS, advanced, current).map((group) => group.id);
-    expect(ids(false, null)).toEqual(["daily", "safety", "machine"]);
-    expect(ids(false, "general")).toEqual(["daily", "safety", "machine"]);
-    expect(ids(true, "general")).toEqual(["daily", "safety", "machine", "expert"]);
-    expect(ids(false, "api")).toEqual(["daily", "safety", "machine", "expert"]); // an address or a link to it: not shut out
+    expect(ids(false, null)).toEqual(["daily", "safety"]);
+    expect(ids(false, "general")).toEqual(["daily", "safety"]);
+    expect(ids(true, "general")).toEqual(["daily", "safety", "expert"]);
+    expect(ids(false, "diagnostics")).toEqual(["daily", "safety", "expert"]); // an address or a link to it: not shut out
     expect(visibleGroups(AGENTS_GROUPS, false, null)).toHaveLength(AGENTS_GROUPS.length); // only Settings has experts' parts
     expect(visibleGroups(MODELS_GROUPS, false, null)).toHaveLength(MODELS_GROUPS.length);
   });

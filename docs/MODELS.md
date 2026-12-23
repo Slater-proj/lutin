@@ -49,7 +49,7 @@ A graphics card is **not required**, in Docker or elsewhere: without one, Ollama
 
 ## Not crushing the PC
 
-Settings › **This machine** (and the safeguards just above it):
+Machines › **Memory and limits** (with the safeguards):
 
 | Setting | What it does |
 |---|---|

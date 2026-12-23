@@ -33,7 +33,7 @@ Réussi le 6 novembre 2026 (0.16.5, Windows, NVIDIA, version CUDA) : environ 247
 
 | Étape | Fais | Vois |
 |---|---|---|
-| Appairer | Sur B : Réglages › Cette machine, activer le prêt, copier le code ; sur A : « Ajouter une machine » | B apparaît, statut vert en moins de 10 s |
+| Appairer | Sur B : Machines › Prêter cette machine, activer le prêt, copier le code ; sur A : « Ajouter une machine » | B apparaît, statut vert en moins de 10 s |
 | Réveil | Éteindre B, bouton « Réveiller » sur A | B s'allume ; le statut passe au vert sans second clic (la machine est sondée toutes les 2 s) |
 | Icône | Sur B, après le démarrage de Windows | L'icône de Lutin est près de l'horloge (au besoin sous la flèche « ^ ») |
 | Répondre ici | Choisir « Cette machine » ou « B » dans « Qui répond à tes messages ? » | La réponse vient bien du moteur choisi (nom du moteur visible dans la conversation) |

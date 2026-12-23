@@ -123,7 +123,7 @@
     {/if}
 
     {#if !view.pairing_possible}
-      <p class="note">{t("devices.local_level")} {#if compact}{t("devices.open_access_later")}{:else}<a href="#/settings/devices" onclick={() => document.getElementById("access-title")?.focus()}>{t("devices.open_access")}</a>{/if}</p>
+      <p class="note">{t("devices.local_level")} {#if compact}{t("devices.open_access_later")}{:else}<a href="#/machines/devices" onclick={() => document.getElementById("access-title")?.focus()}>{t("devices.open_access")}</a>{/if}</p>
     {:else if !may("here")}
       <RightsNote need="here" />
     {:else if code}

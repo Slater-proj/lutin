@@ -78,7 +78,7 @@ def library_help(text):
         return _t(
             " Le fichier du modèle n'a pas pu être chargé : il est incomplet, trop grand pour la mémoire, d'un format que"
             " cette version de llama.cpp ne lit pas, ou ce n'est pas un modèle complet. Choisis un autre modèle (Modèles"
-            " › Installés), ou mets llama.cpp à jour (Réglages › Moteur)."
+            " › Installés), ou mets llama.cpp à jour (Modèles › Moteurs)."
         )
     match = re.search(r"error while loading shared libraries: (\S+?):", str(text))
     if not match:

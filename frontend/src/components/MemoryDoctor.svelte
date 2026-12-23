@@ -86,8 +86,8 @@
   });
 </script>
 
-<details class="doctor">
-  <summary>{t("mtools.doctor.title")}</summary>
+<section class="doctor" aria-labelledby="mtools-doctor">
+  <h2 id="mtools-doctor">{t("mtools.doctor.title")}</h2>
   <p class="muted">{t("mtools.doctor.help")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <p class="notice" role="status">{notice}</p>
@@ -103,7 +103,7 @@
       {#each COUNTS as name (name)}<li>{t(("mtools.c." + name) as MessageKey, doctor.diagnosis.counts[name])}</li>{/each}
     </ul>
 
-    <h4>{t("mtools.plan_title")}</h4>
+    <h3>{t("mtools.plan_title")}</h3>
     {#if doctor.plan.operations.length === 0}
       <p class="muted">{t("mtools.plan_none")}</p>
     {:else}
@@ -129,7 +129,7 @@
         </div>
       {/if}
       {#if preview}
-        <h4 id="mtools-diff">{t("mtools.diff_title")}</h4>
+        <h3 id="mtools-diff">{t("mtools.diff_title")}</h3>
         <ul class="plain" aria-labelledby="mtools-diff">
           {#each preview.diff as item (item.operation)}
             <li>{t("mtools.diff_line", item.before.version, item.after.version, item.before.text)}<span class="muted"> ({wordOr("mtools.why.", item.why)}{#if item.keep}; {t("mtools.keep", item.keep.text)}{/if})</span></li>
@@ -148,7 +148,7 @@
     {/if}
 
     {#if doctor.plan.review.length > 0}
-      <h4>{t("mtools.review_title")}</h4>
+      <h3>{t("mtools.review_title")}</h3>
       <ul class="plain">
         {#each doctor.plan.review as item, index (index)}
           <li>
@@ -159,7 +159,7 @@
       </ul>
     {/if}
 
-    <h4>{t("mtools.backups_title")}</h4>
+    <h3>{t("mtools.backups_title")}</h3>
     {#if doctor.backups.length === 0}
       <p class="muted">{t("mtools.backups_none")}</p>
     {:else}
@@ -183,19 +183,23 @@
       </ul>
     {/if}
   {/if}
-</details>
+</section>
 
 <style>
   .doctor {
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
   }
 
-  summary {
-    cursor: pointer;
-    font-weight: 600;
+  h2 {
+    margin: 0;
+    font-size: var(--text-lg);
   }
 
-  h4,
+  h3 {
+    font-size: var(--text-md);
+  }
+
+  h3,
   p {
     margin: var(--space-2) 0 0;
   }

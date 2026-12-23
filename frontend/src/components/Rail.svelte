@@ -12,7 +12,7 @@
     lastChat: string | null;
     mood: Mood;
     version: string;
-    /** What another machine asks this one: a count on Settings, where it is answered. */
+    /** What another machine asks this one: a count on Machines, where it is answered. */
     nodeWaiting: number;
     healthLevel: "ok" | "warning" | "critical" | "";
   } = $props();
@@ -37,9 +37,9 @@
 {#snippet link(entry: Area)}
   <a href={"#/" + entry.id + (entry.id === "chat" && lastChat ? "/" + lastChat : "")} aria-current={area === entry.id ? "page" : undefined} title={t(("nav.hint." + entry.id) as MessageKey)}>
     <Icon name={entry.icon} /><span class="name" class:long={entry.id === "chat"}>{t(("nav." + entry.id) as MessageKey)}</span>{#if entry.id === "chat"}<span class="name short">{t("nav.chat_short")}</span>{/if}
-    {#if entry.id === "settings" && nodeWaiting > 0}<span class="count" aria-hidden="true">{nodeWaiting}</span><span class="visually-hidden">{t("nav.waiting", nodeWaiting)}</span>{/if}
-    <!-- The health light: the machine needs attention (memory, disk, graphics card), the details in Settings › Health. -->
-    {#if entry.id === "settings" && (healthLevel === "warning" || healthLevel === "critical")}<span class={"health-dot " + healthLevel} title={t(("nav.health_" + healthLevel) as MessageKey)} aria-hidden="true"></span><span class="visually-hidden">{t(("nav.health_" + healthLevel) as MessageKey)}</span>{/if}
+    {#if entry.id === "machines" && nodeWaiting > 0}<span class="count" aria-hidden="true">{nodeWaiting}</span><span class="visually-hidden">{t("nav.waiting", nodeWaiting)}</span>{/if}
+    <!-- The health light: the machine needs attention (memory, disk, graphics card), the details in Machines › State and health. -->
+    {#if entry.id === "machines" && (healthLevel === "warning" || healthLevel === "critical")}<span class={"health-dot " + healthLevel} title={t(("nav.health_" + healthLevel) as MessageKey)} aria-hidden="true"></span><span class="visually-hidden">{t(("nav.health_" + healthLevel) as MessageKey)}</span>{/if}
   </a>
 {/snippet}
 

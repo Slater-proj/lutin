@@ -67,7 +67,7 @@
         {:else}
           <p class="empty">{t("ptools.no_skill")}</p>
         {/if}
-        <div class="links"><a class="button quiet" href="#/settings/tools">{t("ptools.write_skill")}</a><a class="button quiet" href="#/extensions/store">{t("ptools.find_skill")}</a></div>
+        <div class="links"><a class="button quiet" href="#/extensions/skills">{t("ptools.write_skill")}</a><a class="button quiet" href="#/extensions/store">{t("ptools.find_skill")}</a></div>
       </section>
       <section aria-labelledby="ptools-connectors">
         <h3 id="ptools-connectors">{t("ptools.connectors")}</h3>

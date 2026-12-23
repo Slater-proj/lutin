@@ -59,6 +59,7 @@
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import SquareSlash from "@lucide/svelte/icons/square-slash";
   import Terminal from "@lucide/svelte/icons/terminal";
+  import UserRound from "@lucide/svelte/icons/user-round";
 
   const ICONS = {
     chat: MessageSquare,
@@ -118,6 +119,7 @@
     spark: Sparkles,
     slash: SquareSlash,
     terminal: Terminal,
+    person: UserRound,
   } as const;
 
   export type IconName = keyof typeof ICONS;

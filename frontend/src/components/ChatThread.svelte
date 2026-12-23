@@ -67,7 +67,7 @@
   {#if status && !status.engine.running}
     <p class="banner">{t("chat.engine_stopped", status.engine.name)}
       {#if status.access.can_configure}<button type="button" class="link" disabled={starting} onclick={onstartengine}>{starting ? t("chat.engine_starting") : t("chat.engine_start", status.engine.name)}</button>{/if}
-      <a href="#/settings/health">{t("chat.engine_check")}</a></p>
+      <a href="#/machines/health">{t("chat.engine_check")}</a></p>
   {/if}
   {#if modelNotice}
     <p class="banner">{modelNotice} <a href="#/models">{t("chat.model_get")}</a></p>

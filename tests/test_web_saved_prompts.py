@@ -1,4 +1,4 @@
-"""The saved-prompts manager (Settings > Tools) in a real Chrome, against a real server (the harness of tests/test_web_app_chat.py): a prompt is written,
+"""The saved-prompts manager (Extensions > Saved prompts) in a real Chrome, against a real server (the harness of tests/test_web_app_chat.py): a prompt is written,
 listed, changed, called back by its slash command's text and deleted, a name that is a command of Lutin is refused, and the screen is clean for axe-core.
 Hermetic: the prompts of the temporary data folder are removed. Skipped without a build of the interface or without a browser."""
 
@@ -40,7 +40,7 @@ class SavedPrompts(unittest.TestCase):
 
     def test_a_prompt_is_written_listed_changed_and_deleted(self):
         p = self.page
-        p.evaluer("location.hash = '#/settings/tools'")
+        p.evaluer("location.hash = '#/extensions/prompts'")
         p.attendre("!!document.querySelector('#prompt-name')")
         self.assertTrue(p.evaluer("!!document.querySelector('.prompts-empty')"), "no prompt yet: the page says so")
         self.submit("recap", "Résume en 3 points : $ARGUMENTS")
@@ -73,7 +73,7 @@ class SavedPrompts(unittest.TestCase):
 
     def test_a_name_that_is_a_command_of_lutin_is_refused_before_it_is_sent(self):
         p = self.page
-        p.evaluer("location.hash = '#/settings/tools'")
+        p.evaluer("location.hash = '#/extensions/prompts'")
         p.attendre("!!document.querySelector('#prompt-name')")
         p.evaluer("(() => { const set = %s; set('#prompt-name', 'help'); set('#prompt-text', 'Un texte'); })()" % SET)
         p.attendre("!!document.querySelector('#prompt-name-help ~ .problem')")

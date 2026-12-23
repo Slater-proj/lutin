@@ -244,7 +244,7 @@
       {/if}
       {#if exported}
         <p class="notice" role="status">{t("tools.evaluation_done", exported.path, exported.turns)}</p>
-        <p class="muted"><a href="#/settings/knowledge">{t("tools.evaluation_list")}</a></p>
+        <p class="muted"><a href="#/memory/learning">{t("tools.evaluation_list")}</a></p>
       {/if}
       {@render said("evaluation")}
     </div>

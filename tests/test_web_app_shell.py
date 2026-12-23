@@ -13,7 +13,7 @@ from unittest import mock
 
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 
-from lutin import mcp, store  # noqa: E402
+from lutin import mcp, memory_store, store  # noqa: E402
 from lutin.server import pages  # noqa: E402  (after the harness: it prepares the data folder)
 
 T, js, choose_in_list = W.T, W.js, W.choose_in_list
@@ -59,17 +59,24 @@ class Shell(unittest.TestCase):
             ("#/agents/store/connectors", "#/extensions/store/connectors", "extensions"),
             ("#/agents/addons", "#/extensions/addons", "extensions"),
             ("#/agents/connectors", "#/extensions/connectors", "extensions"),
-            ("#/models/machines", "#/machines", "machines"),
-            ("#/projects/map", "#/map", "map"),
-            ("#/settings/health", "#/settings/health", "settings"),
+            ("#/models/machines", "#/machines/paired", "machines"),
+            ("#/settings/health", "#/machines/health", "machines"),
+            ("#/settings/machine", "#/machines/limits", "machines"),
+            ("#/settings/devices", "#/machines/devices", "machines"),
+            ("#/settings/api", "#/machines/api", "machines"),
+            ("#/settings/safety", "#/settings/safety", "settings"),
         ):
             p.evaluer("location.hash = %s" % js(old))
             p.attendre("location.hash === %s" % js(new))
             p.attendre(
                 "document.querySelector('nav.rail a[aria-current=page]')?.getAttribute('href') === %s" % js("#/" + area)
             )
-            if area not in ("machines", "map"):
+            if area != "map":
                 p.attendre("document.querySelector('main .sections a[aria-current=page]') !== null")
+        p.evaluer("location.hash = '#/projects/map'")
+        p.attendre("location.hash === '#/map' && !!document.querySelector('.map-screen')")
+        p.evaluer("location.hash = '#/settings/safety'")
+        p.attendre("!!document.querySelector('.settings')")
         p.evaluer("history.back()")
         p.attendre("location.hash === '#/map' && !!document.querySelector('.map-screen')")
         self.clean()
@@ -430,6 +437,61 @@ class Shell(unittest.TestCase):
         p.attendre("!(%s)" % (entry % js("(copie)")))
         self.assertIsNone(store.read(copied))
         self.assertEqual(p.erreurs, [])
+
+    def test_10_a_note_is_for_the_person_or_for_one_project(self):
+        """Memory (3.0): a note says who it is for when it is written, says it on its card, is handed from one to the other, and the list shows
+        those of the person, of the project in use, or all of them."""
+        p = self.page
+        settings = Path(tempfile.mkdtemp(prefix="lutin-memory-scope-"))
+        self.addCleanup(shutil.rmtree, settings, True)
+        (settings / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(T.A.ROOT)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(settings / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        project = T.appel("GET", "/projects")["current"]
+        self.assertTrue(project)
+
+        def remove():
+            for kept in ({"scope": "user"}, {"scope": "project", "project": project}):
+                for status in ("active", "deleted"):
+                    for note in memory_store.listing(kept["scope"], kept.get("project", ""), status=status):
+                        if "mésange" in note["text"]:
+                            memory_store.purge(note["id"])
+
+        self.addCleanup(remove)
+        fill = "((s, v) => { const box = document.querySelector(s); box.value = v; box.dispatchEvent(new Event(box.tagName === 'SELECT' ? 'change' : 'input', {bubbles: true})); })(%s, %s)"
+        card = "[...document.querySelectorAll('.memories > li')].find(li => li.innerText.includes(%s))"
+        press = "[...(" + card + ").querySelectorAll('button')].find(b => b.innerText === %s).click()"
+        p.evaluer("location.hash = '#/memory'")
+        p.attendre("!!document.querySelector('.new select')")
+        for whom, text in (("me", "Une mésange pour moi"), ("project", "Une mésange du projet")):
+            p.evaluer(fill % (js(".new select"), js(whom)))
+            p.evaluer(fill % (js("#mcentre-text"), js(text)))
+            p.evaluer("document.querySelector('.new').requestSubmit()")
+            p.attendre("!!(%s)" % (card % js(text)))
+        self.assertEqual(p.evaluer("(%s).querySelector('.owner').innerText" % (card % js("pour moi"))), "Moi")
+        self.assertTrue(p.evaluer("!!(%s).querySelector('.owner.project')" % (card % js("du projet"))))
+        self.axe("on the notes of the person and of the project")
+
+        def texts(scope):
+            p.evaluer("document.querySelector('.scopes input[value=%s]').click()" % scope)
+            p.attendre("document.querySelector('.scopes input[value=%s]').checked" % scope)
+            said = p.evaluer("[...document.querySelectorAll('.memories .text')].map(e => e.innerText)")
+            return sorted(text for text in said if "mésange" in text)
+
+        self.assertEqual(texts("me"), ["Une mésange pour moi"])
+        self.assertEqual(texts("project"), ["Une mésange du projet"])
+        self.assertEqual(len(texts("all")), 2)
+        p.evaluer(press % (js("pour moi"), js("Réserver au projet")))
+        p.attendre("!!(%s).querySelector('.owner.project')" % (card % js("pour moi")))
+        self.assertEqual(len(texts("project")), 2)
+        self.assertEqual([n for n in memory_store.listing("user") if "mésange" in n["text"]], [], "it left the person")
+        p.evaluer(press % (js("pour moi"), js("Garder partout")))
+        p.attendre("!(%s)" % (card % js("pour moi")))
+        self.assertEqual(texts("me"), ["Une mésange pour moi"])
+        self.clean()
 
 
 if __name__ == "__main__":

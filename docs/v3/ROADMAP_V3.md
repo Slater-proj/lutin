@@ -122,7 +122,7 @@ chosen.
 | C.4 | **Dashboard, files and diffs** (Keep / Revert / Compare), panels with a layout stored by the server | browser tests |
 | C.5 | **Lenses**: the timeline (Mission Control) and the canvas (Atelier) over the same event and graph model, whichever concept is the shell | browser tests |
 | C.6 | **Model-fit assistant screens** (workstream E.3) and the **Outbound** screen (D.6) | browser tests |
-| C.7 | **Projects built** (2026-12-23: a page per project, skills and connectors chosen project by project), **list of conversations built** (grouped by date, a menu each, one project or all), **composer built** (mode, tools and model in the box of the message). Every 2.2 screen not listed above moved into the new shell with its tests (settings, automations, machines, extensions, recipes, models, measures, memory, projects, sharing) | the 2.2 browser tests, ported, green |
+| C.7 | **Projects built** (2026-12-23: a page per project, skills and connectors chosen project by project), **list of conversations built** (grouped by date, a menu each, one project or all), **composer built** (mode, tools and model in the box of the message), **memory, machines, extensions and settings sorted** (what rules the memory, the machine or the skills is set where it is; a note is for the person or for one project; the addresses of 2.2 still lead there). Every 2.2 screen not listed above moved into the new shell with its tests (settings, automations, machines, extensions, recipes, models, measures, memory, projects, sharing) | the 2.2 browser tests, ported, green |
 
 ### D. Hybrid intelligence (local and cloud)
 

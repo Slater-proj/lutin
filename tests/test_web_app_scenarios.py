@@ -565,19 +565,29 @@ class Stories(unittest.TestCase):
         )
         # the chat says that a note waits, and where to decide (the model's own card only says « memoriser »)
         p.attendre("!!document.querySelector('.memory-waiting')")
-        self.assertEqual(p.evaluer("document.querySelector('.memory-waiting a').getAttribute('href')"), "#/memory")
+        self.assertEqual(
+            p.evaluer("document.querySelector('.memory-waiting a').getAttribute('href')"),
+            "#/memory/waiting",
+        )
         self.click_text(".memory-waiting", "Les voir", tag="a")
         p.attendre("document.querySelectorAll('.proposals .items > li').length === 1")
         self.press(
             "[...document.querySelectorAll('.proposals .items > li button')].find(b => b.innerText === 'Accepter')"
         )
+        p.attendre("document.querySelectorAll('.proposals .items > li').length === 0")
+        self.go("#/memory/memories")
         p.attendre(
             "[...document.querySelectorAll('.memory-centre .memories > li')].some(li => li.innerText.includes('réponses courtes'))"
         )
         row_text = p.evaluer(
             "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('réponses courtes')).innerText"
         )
-        self.assertIn("projet", row_text, "a note of the project says it belongs to the project")
+        self.assertTrue(
+            p.evaluer(
+                "!![...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('réponses courtes')).querySelector('.owner.project')"
+            ),
+            "a note of the project says it belongs to the project: " + row_text,
+        )
         # corrected from the page
         row = "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('réponses courtes'))"
         self.press("[..." + row + ".querySelectorAll('button')].find(b => b.innerText === 'Modifier')")
@@ -636,17 +646,17 @@ class Stories(unittest.TestCase):
             )
             self.assertTrue(p.evaluer("location.hash").startswith("#/" + area))
             visited.append(area)
-        # the experts' sections of Settings (API, Diagnostic, Avancé) are offered only in « Mode avancé »: off (the default), the menu
+        # the experts' sections of Settings (Diagnostic, Avancé) are offered only in « Mode avancé »: off (the default), the menu
         # leaves them out; the person ticks the mode, as a person who wants them does, and every tab is then within reach
         p.evaluer("location.hash = '#/settings/general'")
         p.attendre("!!document.querySelector('#setting-advanced')")
-        for expert in ("api", "diagnostics", "advanced"):
+        for expert in ("diagnostics", "advanced"):
             self.assertFalse(
                 p.evaluer("!!document.querySelector('main .sections a[href=\"#/settings/%s\"]')" % expert),
                 "not offered before « Mode avancé »: " + expert,
             )
         self.press("document.querySelector('#setting-advanced')")
-        p.attendre("!!document.querySelector('main .sections a[href=\"#/settings/api\"]')")
+        p.attendre("!!document.querySelector('main .sections a[href=\"#/settings/diagnostics\"]')")
         # the tabs of each screen: the click changes the address and marks the tab
         for area, tabs in (
             (
@@ -654,27 +664,37 @@ class Stories(unittest.TestCase):
                 ["Objectifs", "Missions", "Équipe", "Travail de fond", "En cours"],
             ),
             ("automations", ["Tâches planifiées", "Automatisation"]),
-            ("extensions", ["Extensions", "Connecteurs", "Boutique"]),
+            ("extensions", ["Extensions", "Skills", "Connecteurs", "Prompts enregistrés", "Boutique"]),
+            (
+                "memory",
+                [
+                    "À valider",
+                    "Consignes",
+                    "Documents et recherche",
+                    "Vérifier et transférer",
+                    "Apprentissage",
+                    "Mémoires",
+                ],
+            ),
+            (
+                "machines",
+                [
+                    "Mémoire et limites",
+                    "Machines appairées",
+                    "Prêter cette machine",
+                    "Appareils et accès",
+                    "API",
+                    "État et santé",
+                ],
+            ),
             ("models", ["Recommandés pour toi", "Rechercher", "Mesures", "Moteurs", "Installés"]),
             (
                 "settings",
-                [
-                    "Sécurité",
-                    "Appareils",
-                    "API",
-                    "Cette machine",
-                    "Santé",
-                    "Diagnostic",
-                    "Données",
-                    "Web et mémoire",
-                    "Outils et skills",
-                    "Avancé",
-                    "Général",
-                ],
+                ["Sécurité", "Recherche web", "Outils", "Diagnostic", "Données", "Avancé", "Général"],
             ),
         ):
             p.evaluer("document.querySelector('nav.rail a[href=\"#/%s\"]').click()" % area)
-            p.attendre("!!document.querySelector('main .screen.%s .sections, main .%s .sections')" % (area, area))
+            p.attendre("!!document.querySelector('main .%s .sections, main .%s-screen .sections')" % (area, area))
             for tab in tabs:
                 self.click_text("main .sections", tab, tag="a", exact=True)
                 p.attendre("document.querySelector('main .sections a[aria-current=page]')?.innerText === %s" % js(tab))
@@ -791,8 +811,8 @@ class Stories(unittest.TestCase):
         root = T.A.ROOT
         self.addCleanup(lambda: T.A.set_root(root))
         self.use_folder(folder, "Dossier des skills")
-        # the skill is written from the Settings
-        self.go("#/settings/tools")
+        # the skill is written from Extensions
+        self.go("#/extensions/skills")
         p.attendre("!!document.querySelector('#skill-name')")
         self.fill("#skill-name", "cuisine.md")
         self.fill("#skill-text", "# Cuisine" + chr(10) + "À lire quand je parle de cuisine." + chr(10) + "Sel d abord.")
@@ -818,7 +838,7 @@ class Stories(unittest.TestCase):
             "- skills/cuisine.md : Cuisine", self.system_text(), "the skill is listed for the model, with its title"
         )
         # deleting the skill takes it away
-        self.go("#/settings/tools")
+        self.go("#/extensions/skills")
         p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Cuisine')")
         self.click_text(".skills .item", "Supprimer")
         p.attendre("!!document.querySelector('.skills .confirm')")
@@ -938,7 +958,7 @@ class Stories(unittest.TestCase):
                     "document.querySelector('main').innerText.length > 0 && location.hash === %s" % js("#/" + area)
                 )
                 self.assertEqual(p.evaluer(notes), 1, "said once on " + area)
-                self.assertIn("Réglages › Appareils", self.text(".read-only-note"))
+                self.assertIn("Machines › Appareils et accès", self.text(".read-only-note"))
             # a change the server refuses: the page says why, in words
             p.attendre("!!document.querySelector('#rule-command')")
             self.fill("#rule-command", "npm publish *")

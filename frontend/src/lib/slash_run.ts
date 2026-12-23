@@ -81,7 +81,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return;
     case "health":
       done();
-      location.hash = "#/settings/health";
+      location.hash = "#/machines/health";
       return;
     case "compact":
       if (!id || ctx.where) return done(t("slash.no_conversation"));
@@ -219,7 +219,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return;
     case "access":
       done();
-      location.hash = "#/settings/devices";
+      location.hash = "#/machines/devices";
       return;
     case "memory":
       done();

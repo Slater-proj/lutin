@@ -128,7 +128,7 @@
           <p>{t("apic.server_address", access.address)}</p>
           <p class="muted">{t("apic.server_port", access.port)}</p>
           {#if access.public_url}<p class="muted">{t("apic.server_public", access.public_url)}</p>{/if}
-          <p><a href="#/settings/devices">{t("apic.change_in_devices")}</a></p>
+          <p><a href="#/machines/devices">{t("apic.change_in_devices")}</a></p>
         </dd>
       </div>
       <div class="row">
@@ -162,7 +162,7 @@
               {/each}
             </ul>
           {/if}
-          <p><a href="#/settings/devices">{t("apic.change_in_devices")}</a></p>
+          <p><a href="#/machines/devices">{t("apic.change_in_devices")}</a></p>
         </dd>
       </div>
     {/if}
@@ -265,7 +265,7 @@
           <p>{t("apic.health_model", status.model || "-", status.installed_models.length)}</p>
           {#if status.offline}<p class="muted">{t("apic.health_offline")}</p>{/if}
           {#if status.restart.needed}<p class="warn">{t("apic.health_restart")}</p>{/if}
-          <p><a href="#/settings/health">{t("apic.health_more")}</a></p>
+          <p><a href="#/machines/health">{t("apic.health_more")}</a></p>
         </dd>
       </div>
     {/if}

@@ -33,8 +33,8 @@
   }
 </script>
 
-<details class="search">
-  <summary>{t("mtools.search.title")}</summary>
+<section class="search" aria-labelledby="mtools-search">
+  <h2 id="mtools-search">{t("mtools.search.title")}</h2>
   <p class="muted">{t("mtools.search.help")}</p>
   <form class="fields" onsubmit={search}>
     <label for="mtools-words">{t("mtools.s.words")}</label>
@@ -73,16 +73,16 @@
       {/each}
     </ul>
   {/if}
-</details>
+</section>
 
 <style>
   .search {
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
   }
 
-  summary {
-    cursor: pointer;
-    font-weight: 600;
+  h2 {
+    margin: 0;
+    font-size: var(--text-lg);
   }
 
   p {

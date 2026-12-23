@@ -87,7 +87,7 @@ Everything here is written down, with its tests, in [docs/v2/PROGRESS.md](docs/v
 - **More control over models and files**: a different model per function (summaries, search, vision, memory…), an experimental tool grammar
   for llama.cpp (off by default), a capability bench, and a deletion dialog that offers to trash the files a conversation created (only
   unchanged ones, each ticked by you). Followed jobs are re-attached after a crash, but closing Lutin cleanly still stops them all.
-- **An API centre and an OpenAI-compatible endpoint**: Settings > API gathers address, access level and tokens. The endpoint is off by
+- **An API centre and an OpenAI-compatible endpoint**: Machines > API gathers address, access level and tokens. The endpoint is off by
   default, has its own tokens and is a plain door to the models, with no tools, memory, files or thinking.
 - **A paired device only reads** unless its owner gave it the write right.
 
@@ -120,7 +120,7 @@ machine** is there too: lend its engine, give a pairing code, answer the rights 
 
 ## Several computers, one assistant
 
-Lutin on your laptop can use the engine of the desktop that has the graphics card. On the desktop, **Settings › This machine › Lend this machine**
+Lutin on your laptop can use the engine of the desktop that has the graphics card. On the desktop, **Machines › Lend this machine**
 gives a one-time code; on the laptop, **Machines** pairs with it. From then on:
 
 - the Chat offers the models of each machine that answers, under its name; if it goes off, this machine answers instead, without a word lost;

@@ -92,7 +92,7 @@
         </article>
       {/each}
       {#if nodeWaiting > 0}
-        <p class="tray-item"><a href="#/settings/machine" onclick={() => (open = false)}>{t("nav.waiting", nodeWaiting)}</a> · {t("trust.other_machine")}</p>
+        <p class="tray-item"><a href="#/machines/lending" onclick={() => (open = false)}>{t("nav.waiting", nodeWaiting)}</a> · {t("trust.other_machine")}</p>
       {/if}
       {#if count === 0}<p class="tray-none">{t("trust.nothing")}</p>{/if}
     </Popover.Content>

@@ -80,18 +80,17 @@ export function listEntries(lists: Lists, groups: Groups): PaletteEntry[] {
   return [...conversations, ...projects, ...models];
 }
 
-/** One entry per setting, leading to the section that shows it: « Creativity » is found as well as « General ». `sections` is
- * lib/settings SECTIONS (a part named like a group of fields stands for its fields), `fields` lib/settings FIELDS. */
-export function settingEntries(
-  sections: Record<string, readonly string[]>,
-  fields: readonly { name: string; group: string }[],
+/** One entry per setting, leading to the part that shows it: « Creativity » is found as well as « General ». `places` is lib/settings GROUP_PLACES (the
+ * address of each group), `fields` lib/settings FIELDS; `placeLabel` names an address, as « Settings › General ». */
+export function settingEntries<G extends string>(
+  places: Readonly<Record<G, string>>,
+  fields: readonly { name: string; group: G }[],
   label: (field: string) => string,
-  sectionLabel: (section: string) => string,
-  root: string,
+  placeLabel: (address: string) => string,
 ): PaletteEntry[] {
-  return Object.entries(sections).flatMap(([section, parts]) =>
+  return (Object.keys(places) as G[]).flatMap((group) =>
     fields
-      .filter((field) => parts.includes(field.group))
-      .map((field): PaletteEntry => ({ kind: "section", label: label(field.name), group: root + " › " + sectionLabel(section), target: "#/settings/" + section, hidden: field.name })),
+      .filter((field) => field.group === group)
+      .map((field): PaletteEntry => ({ kind: "section", label: label(field.name), group: placeLabel(places[group]), target: places[group], hidden: field.name })),
   );
 }

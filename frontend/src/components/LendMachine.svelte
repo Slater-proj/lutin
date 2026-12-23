@@ -146,7 +146,7 @@
     {/if}
 
     {#if level === "local" && !node.lending}
-      <p class="closed" role="note">{t("lend.local_level")} <a href="#/settings/devices">{t("lend.open_access")}</a></p>
+      <p class="closed" role="note">{t("lend.local_level")} <a href="#/machines/devices">{t("lend.open_access")}</a></p>
     {:else}
       <div class="row switch">
         <label for="lend-on">{t("lend.on")}</label>

@@ -6,28 +6,34 @@
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
   import { AREAS } from "../lib/areas";
-  import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten } from "../lib/menu_groups";
+  import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, type MenuGroup } from "../lib/menu_groups";
   import { applyMotion, MOTIONS } from "../lib/motion";
   import { listEntries, rank, settingEntries, type EntryKind, type Lists, type PaletteEntry } from "../lib/palette";
-  import { FIELDS, SECTIONS } from "../lib/settings";
+  import { FIELDS, GROUP_PLACES } from "../lib/settings";
   import { sweepTheme } from "../lib/theme_sweep";
   import type { Theme } from "../lib/theme";
   import Icon, { type IconName } from "./Icon.svelte";
 
   const THEMES: Theme[] = ["light", "dark", "system"];
+  /** The screens made of parts, with the messages that name them. */
+  const MENUS: [string, readonly MenuGroup[]][] = [
+    ["settings", SETTINGS_GROUPS], ["memory", MEMORY_GROUPS], ["machines", MACHINES_GROUPS], ["agents", AGENTS_GROUPS],
+    ["automations", AUTOMATIONS_GROUPS], ["extensions", EXTENSIONS_GROUPS], ["models", MODELS_GROUPS],
+  ];
+  const PREFIX: Record<string, string> = { settings: "settings.s.", memory: "memory.tab.", machines: "machines.tab.", models: "models.tab_" };
+  const partLabel = (area: string, id: string): string => t(((PREFIX[area] ?? "agents.tab.") + id) as MessageKey);
   const STATIC: PaletteEntry[] = [
     { kind: "action", label: t("palette.new_conversation"), group: t("palette.actions"), target: "new" },
     { kind: "action", label: t("palette.open_queue"), group: t("palette.actions"), target: "queue" },
     ...AREAS.map((area): PaletteEntry => ({ kind: "area", label: t(("nav." + area.id) as MessageKey), group: t("palette.areas"), target: "#/" + area.id })),
-    ...flatten(SETTINGS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("settings.s." + id) as MessageKey), group: t("nav.settings"), target: "#/settings/" + id })),
-    ...flatten(AGENTS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("agents.tab." + id) as MessageKey), group: t("nav.agents"), target: "#/agents/" + id })),
-    ...flatten(AUTOMATIONS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("agents.tab." + id) as MessageKey), group: t("nav.automations"), target: "#/automations/" + id })),
-    ...flatten(EXTENSIONS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("agents.tab." + id) as MessageKey), group: t("nav.extensions"), target: "#/extensions/" + id })),
-    ...flatten(MODELS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("models.tab_" + id) as MessageKey), group: t("nav.models"), target: "#/models/" + id })),
+    ...MENUS.flatMap(([area, groups]) => flatten(groups).map((id): PaletteEntry => ({ kind: "section", label: partLabel(area, id), group: t(("nav." + area) as MessageKey), target: `#/${area}/${id}` }))),
     ...THEMES.map((theme): PaletteEntry => ({ kind: "action", label: t("palette.theme_to", t(("display.theme." + theme) as MessageKey)), group: t("palette.actions"), target: "theme:" + theme })),
     ...MOTIONS.map((motion): PaletteEntry => ({ kind: "action", label: t("palette.motion_to", t(("display.motion." + motion) as MessageKey)), group: t("palette.actions"), target: "motion:" + motion })),
     // last: within one rank a screen or a section comes before a setting of the same name (« Moteurs » is the tab, not a setting)
-    ...settingEntries(SECTIONS, FIELDS, (name) => t(("settings.f." + name) as MessageKey), (id) => t(("settings.s." + id) as MessageKey), t("nav.settings")),
+    ...settingEntries(GROUP_PLACES, FIELDS, (name) => t(("settings.f." + name) as MessageKey), (address) => {
+      const [, area, id] = address.split("/");
+      return t(("nav." + area) as MessageKey) + " › " + partLabel(area, id);
+    }),
   ];
   const ICON: Record<EntryKind, IconName> = { action: "plus", area: "menu", section: "settings", conversation: "chat", project: "projects", model: "models" };
 

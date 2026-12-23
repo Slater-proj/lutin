@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The files exported for evaluation (V2 LEARNING-015), in Settings > Web and memory: where they are, how big, and a way to delete one (after a
+  // The files exported for evaluation (V2 LEARNING-015), in Memory › Learning: where they are, how big, and a way to delete one (after a
   // second click) or all of them. They are anonymised copies of a conversation, kept on this machine only and never sent. Deleting needs the
   // configurator right: a session without it reads the list and is told so. Deleting a conversation deletes its exports too.
   import { onMount } from "svelte";

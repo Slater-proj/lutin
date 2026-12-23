@@ -93,7 +93,7 @@ Tout est écrit, avec ses tests, dans [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md)
   grammaire d'outils expérimentale pour llama.cpp (désactivée par défaut), un banc de capacités, et une fenêtre de suppression qui propose
   de mettre à la corbeille les fichiers créés par une conversation (seulement ceux qui n'ont pas changé, chacun coché par toi). Les tâches
   suivies sont rattachées de nouveau après un plantage, mais fermer Lutin proprement les arrête toutes.
-- **Un centre de l'API et un point d'accès compatible OpenAI** : Réglages > API réunit l'adresse, le niveau d'accès et les jetons. Le point
+- **Un centre de l'API et un point d'accès compatible OpenAI** : Machines > API réunit l'adresse, le niveau d'accès et les jetons. Le point
   d'accès est désactivé par défaut, a ses propres jetons et n'est qu'une porte simple vers les modèles, sans outils, mémoire, fichiers ni réflexion.
 - **Un appareil jumelé ne fait que lire** tant que son propriétaire ne lui a pas donné le droit d'écrire.
 
@@ -126,7 +126,7 @@ Cinq espaces : **Chat**, **Agents**, **Projets**, **Modèles** et **Réglages**,
 
 ## Plusieurs ordinateurs, un seul assistant
 
-Lutin sur ton portable peut utiliser le moteur du fixe qui a la carte graphique. Sur le fixe, **Réglages › Cette machine › Prêter cette machine**
+Lutin sur ton portable peut utiliser le moteur du fixe qui a la carte graphique. Sur le fixe, **Machines › Prêter cette machine**
 donne un code à usage unique ; sur le portable, **Machines** s'appaire avec. Ensuite :
 
 - le Chat propose les modèles de chaque machine qui répond, sous son nom ; si elle s'éteint, cette machine répond à sa place, sans perdre un mot ;

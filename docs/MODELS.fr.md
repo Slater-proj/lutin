@@ -49,7 +49,7 @@ Une carte graphique n'est **pas obligatoire**, dans Docker comme ailleurs : sans
 
 ## Ne pas écraser le PC
 
-Réglages › **Cette machine** (et les garde-fous juste au-dessus) :
+Machines › **Mémoire et limites** (avec les garde-fous) :
 
 | Réglage | Ce qu'il fait |
 |---|---|

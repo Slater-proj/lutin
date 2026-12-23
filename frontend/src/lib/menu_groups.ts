@@ -10,9 +10,18 @@ export type MenuGroup<T extends string = string> = { readonly id: string; readon
 /** Settings: what a person changes every day first, what only an expert touches last. */
 export const SETTINGS_GROUPS = [
   { id: "daily", ids: ["general", "knowledge", "tools"] },
-  { id: "safety", ids: ["safety", "devices"] },
-  { id: "machine", ids: ["machine", "health", "data"] },
-  { id: "expert", ids: ["api", "diagnostics", "advanced"] },
+  { id: "safety", ids: ["safety", "data"] },
+  { id: "expert", ids: ["diagnostics", "advanced"] },
+] as const satisfies readonly MenuGroup[];
+
+/** Memory: what is kept and what waits to be, what is always read, what it is drawn from, and its upkeep. */
+export const MEMORY_GROUPS = [{ id: "all", ids: ["memories", "waiting", "context", "documents", "checkup", "learning"] }] as const satisfies readonly MenuGroup[];
+
+/** Machines: this one, the others, and who may reach it. */
+export const MACHINES_GROUPS = [
+  { id: "here", ids: ["health", "limits"] },
+  { id: "others", ids: ["paired", "lending"] },
+  { id: "reach", ids: ["devices", "api"] },
 ] as const satisfies readonly MenuGroup[];
 
 /** Agents: what is going on, then the work given to Lutin. */
@@ -25,7 +34,7 @@ export const AGENTS_GROUPS = [
 export const AUTOMATIONS_GROUPS = [{ id: "all", ids: ["automation", "tasks"] }] as const satisfies readonly MenuGroup[];
 
 /** Extensions: what gives Lutin new abilities, the store first. */
-export const EXTENSIONS_GROUPS = [{ id: "all", ids: ["store", "addons", "connectors"] }] as const satisfies readonly MenuGroup[];
+export const EXTENSIONS_GROUPS = [{ id: "all", ids: ["store", "skills", "connectors", "addons", "prompts"] }] as const satisfies readonly MenuGroup[];
 
 /** Models: the models themselves, then what they run on. */
 export const MODELS_GROUPS = [
@@ -34,6 +43,8 @@ export const MODELS_GROUPS = [
 ] as const satisfies readonly MenuGroup[];
 
 export type SettingsSection = (typeof SETTINGS_GROUPS)[number]["ids"][number];
+export type MemoryTab = (typeof MEMORY_GROUPS)[number]["ids"][number];
+export type MachinesTab = (typeof MACHINES_GROUPS)[number]["ids"][number];
 export type AgentsTab = (typeof AGENTS_GROUPS)[number]["ids"][number];
 export type AutomationsTab = (typeof AUTOMATIONS_GROUPS)[number]["ids"][number];
 export type ExtensionsTab = (typeof EXTENSIONS_GROUPS)[number]["ids"][number];

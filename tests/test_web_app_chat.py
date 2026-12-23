@@ -42,19 +42,29 @@ CHROME = next(
 AXE = Path(__file__).resolve().parent.parent / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
 WATCH = "window.__violations = []; document.addEventListener('securitypolicyviolation', e => window.__violations.push(e.violatedDirective + ' ' + e.blockedURI));"
 TEXT = "(document.querySelector('.thread') || document.body).innerText"
-# The sections of the Settings screen (frontend/src/lib/settings.ts, SECTIONS) and something each one draws when it is ready.
-SETTINGS_SECTIONS = {
-    "general": "#setting-temperature",
-    "safety": "#rule-command",
-    "devices": ".devices",
-    "api": ".api dl",
-    "machine": "#setting-num_thread",
-    "health": ".health .items",
-    "diagnostics": ".workspaces .figures",
-    "data": ".backup dl",
-    "knowledge": "#web-searxng",
-    "tools": "#tps-query",
-    "advanced": "#setting-top_p",
+# The parts of the screens made of parts (frontend/src/lib/menu_groups.ts) that no other test looks at, and something each one draws when it is ready.
+PARTS = {
+    "settings/general": "#setting-temperature",
+    "settings/knowledge": "#web-searxng",
+    "settings/tools": ".helpers .button",
+    "settings/safety": "#rule-command",
+    "settings/data": ".backup dl",
+    "settings/diagnostics": ".workspaces .figures",
+    "settings/advanced": "#setting-top_p",
+    "memory/memories": "#mcentre-text",
+    "memory/waiting": ".proposals .auto",
+    "memory/context": "#memory-context",
+    "memory/documents": "#documents-search",
+    "memory/checkup": ".doctor ul",
+    "memory/learning": ".centre .figures",
+    "machines/health": ".health .items",
+    "machines/limits": "#setting-num_thread",
+    "machines/paired": ".machines-screen h2",
+    "machines/lending": ".lend",
+    "machines/devices": ".devices",
+    "machines/api": ".api dl",
+    "extensions/skills": "#tps-query",
+    "extensions/prompts": ".content h2",
 }
 
 
@@ -467,7 +477,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_3la_the_navigation_lights_settings_when_the_machine_needs_attention(self):
-        """The health light of the old page (PARITY.md, second audit): a ring on Settings when the health says " warning ", said in words for a screen reader."""
+        """The health light of the old page (PARITY.md, second audit): a ring on Machines when the health says " warning ", said in words for a screen reader."""
         p = self.page
         state = {
             "niveau": "attention",
@@ -485,15 +495,15 @@ class Chat(unittest.TestCase):
         p.evaluer("window.__old = true; location.reload()")
         p.attendre("!window.__old && !!document.querySelector('.rail .health-dot.warning')")
         self.assertIn(
-            "Réglages › Santé",
+            "Machines › État et santé",
             p.evaluer(
-                "document.querySelector('.rail a[href=\"#/settings\"]').innerText + document.querySelector('.rail .health-dot').title"
+                "document.querySelector('.rail a[href=\"#/machines\"]').innerText + document.querySelector('.rail .health-dot').title"
             ),
         )
         self.assertEqual(p.erreurs, [])
 
     def test_3l_the_health_of_the_machine_is_shown_and_checked(self):
-        """docs/modernization/PARITY.md, item 2: the section " Health " of Settings shows the state of the machine and runs the self-test; what reads the
+        """docs/modernization/PARITY.md, item 2: Machines › State and health shows the state of the machine and runs the self-test; what reads the
         computer is replaced (the fictive machine of setUpClass, and a fixed self-test)."""
         p = self.page
         from lutin import loaded_resources
@@ -545,7 +555,7 @@ class Chat(unittest.TestCase):
         ):
             patch.start()
             self.addCleanup(patch.stop)
-        p.evaluer("location.hash = '#/settings/health'")
+        p.evaluer("location.hash = '#/machines/health'")
         p.attendre("!!document.querySelector('.health .items .item')")
         self.assertIn("16 Go libres", p.evaluer("document.querySelector('.health .items').innerText"))
         p.evaluer(
@@ -1875,7 +1885,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3s_the_web_search_is_set_up_and_tested_from_the_settings(self):
-        """PARITY.md item 8: " Web search " in Settings › Knowledge, on /api/v1/web-search. Hermetic: recherche.json is in the temporary data folder,
+        """PARITY.md item 8: " Web search " in Settings › Web search, on /api/v1/web-search. Hermetic: recherche.json is in the temporary data folder,
         and the test of the engines is replaced (nothing reaches the network)."""
         p = self.page
         kept = T.A.DATA / "recherche.json"
@@ -1938,7 +1948,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3t_the_access_level_and_the_remote_administration_are_changed_from_this_machine(self):
-        """PARITY.md item 9: " Access " in Settings › Devices, on /api/v1/access, and " Disconnect every device ". The level is saved for the next
+        """PARITY.md item 9: " Access " in Machines › Devices and access, on /api/v1/access, and " Disconnect every device ". The level is saved for the next
         start, never applied at once: this server keeps running at the level " this machine only ". Hermetic: a temporary configuration file."""
         p = self.page
         from lutin import security as S
@@ -1966,7 +1976,7 @@ class Chat(unittest.TestCase):
         def radio(level):
             return "document.querySelector('.access input[value=%s]')" % level
 
-        p.evaluer("location.hash = '#/settings/devices'")
+        p.evaluer("location.hash = '#/machines/devices'")
         p.attendre("!!%s && !!%s" % (section, radio("local")))
         self.assertTrue(p.evaluer("%s.checked" % radio("local")))
         self.assertIn("Cette machine seulement", p.evaluer("%s.innerText" % section))
@@ -2009,7 +2019,7 @@ class Chat(unittest.TestCase):
         self.addCleanup(network.stop)
         tokens = [spare.appairer(spare.nouveau_pin(), name) for name in ("Phone", "Tablet")]
         p.evaluer("location.hash = '#/chat'")
-        p.evaluer("location.hash = '#/settings/devices'")
+        p.evaluer("location.hash = '#/machines/devices'")
         p.attendre("document.querySelectorAll('.devices .list li').length === 2")
         self.press(
             "[...document.querySelectorAll('.devices .button')].find(b => b.innerText === 'Déconnecter tous les appareils')"
@@ -2812,7 +2822,7 @@ class Chat(unittest.TestCase):
         self.press("[...document.querySelectorAll('.models .sections a')].find(b => b.innerText === 'Mesures')")
         p.attendre("document.querySelector('.per-engine table')?.innerText.includes('41')")
 
-        p.evaluer("location.hash = '#/settings/machine'")
+        p.evaluer("location.hash = '#/machines/limits'")
         p.attendre("document.querySelector('.tuning')?.innerText.includes('Conseillé : 8 cœurs')")
         self.press("[...document.querySelectorAll('.tuning .button')].find(b => b.innerText === 'Utiliser 8 cœurs')")
         self.press("[...document.querySelectorAll('.tuning .button')].find(b => b.innerText === 'Appliquer')")
@@ -2999,7 +3009,7 @@ class Chat(unittest.TestCase):
 
     def test_3zaj_a_conversation_is_exported_for_evaluation_after_a_consent_and_the_export_is_listed_and_deleted(self):
         """LEARNING-015 in the interface: the tools of a conversation have « Exporter pour évaluation », which asks the explicit consent
-        before writing anything, says where the file is, and Settings > Web et mémoire lists the exports and deletes one. Hermetic: the
+        before writing anything, says where the file is, and Memory > Learning lists the exports and deletes one. Hermetic: the
         exports go to the data folder of the test and are removed afterwards."""
         from lutin import trajectory
 
@@ -3043,7 +3053,7 @@ class Chat(unittest.TestCase):
         if AXE.is_file():
             self.axe("on the export for evaluation")
 
-        p.evaluer("location.hash = '#/settings/knowledge'")
+        p.evaluer("location.hash = '#/memory/learning'")
         p.attendre("document.querySelectorAll('.exports li').length === 1", 10)
         self.assertIn(item["name"], p.evaluer("document.querySelector('.exports').innerText"))
         delete = "[...document.querySelectorAll('.exports .button')].find(b => b.innerText.includes(%s))"
@@ -3171,7 +3181,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3zc_documents_are_searched_and_notes_kept_one_by_one(self):
-        """PARITY.md item 14: " Documents and notes " in Settings › Knowledge. Hermetic: MEMOIRE.md is put back as it was; the documents index and the
+        """PARITY.md item 14: " Documents and notes " in Memory. Hermetic: MEMOIRE.md is put back as it was; the documents index and the
         search model are replaced."""
         p = self.page
         from lutin import embeddings, recall
@@ -3210,13 +3220,17 @@ class Chat(unittest.TestCase):
         ):
             patch.start()
             self.addCleanup(patch.stop)
-        p.evaluer("location.hash = '#/memory'")
-        p.attendre("!!document.querySelector('#documents-search') && !!document.querySelector('#mcentre-text')")
+        p.evaluer("location.hash = '#/memory/documents'")
+        p.attendre("!!document.querySelector('#documents-search')")
         p.evaluer(
             "(() => { const box = document.querySelector('#documents-search'); box.value = 'taux de TVA'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         )
         self.press("document.querySelector('#documents-search').closest('form').querySelector('button')")
         p.attendre("document.querySelector('.documents .passages')?.innerText.includes('20 %')")
+        if AXE.is_file():
+            self.axe("on the documents")
+        p.evaluer("location.hash = '#/memory'")
+        p.attendre("!!document.querySelector('#mcentre-text')")
         # after M-4 the notes are the memory centre (P-3): add, change, history, back to a version, forget, delete for real
         self.assertFalse(p.evaluer("!!document.querySelector('#note-text')"), "one list of notes, not two")
         p.evaluer(
@@ -3230,7 +3244,7 @@ class Chat(unittest.TestCase):
             "Le client préfère le tutoiement.", memory.read_text(encoding="utf-8"), "MEMOIRE.md is its export"
         )
         if AXE.is_file():
-            self.axe("on the documents and the memory centre")
+            self.axe("on the memory centre")
         row = "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes(%r))"
         button = row + ".querySelectorAll('button')].find(b => b.innerText === %r)"
         self.press(("[..." + button) % ("tutoiement", "Modifier"))
@@ -3275,7 +3289,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3zc2_what_lutin_learned_is_accepted_changed_refused_and_undone(self):
-        """A-1 (ADR 0024): the proposals at the top of the memory centre. Accept writes the memory, « Modifier » accepts it changed, refuse writes
+        """A-1 (ADR 0024): the proposals, in Memory › To validate. Accept writes the memory, « Modifier » accepts it changed, refuse writes
         nothing, an accepted one is undone, and a kind is switched to « without asking ». Hermetic: the proposals, the notes, MEMOIRE.md and the
         setting are put back."""
         p = self.page
@@ -3303,32 +3317,36 @@ class Chat(unittest.TestCase):
         ):
             proposals.propose("fact", {"scope": "user"}, {"text": text})
         p.evaluer("location.hash = '#/memory'")
+        # the menu says how many wait, before the part is opened
+        p.attendre("document.querySelector('.sections a[href=\"#/memory/waiting\"] .count')?.innerText === '3'")
+        p.evaluer("document.querySelector('.sections a[href=\"#/memory/waiting\"]').click()")
         p.attendre("document.querySelectorAll('.proposals .items > li').length === 3")
-        notes = (
-            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|')"
-        )
+
+        def notes():
+            return "|".join(m["text"] for m in memory_store.listing("user"))
+
         count = "document.querySelectorAll('.proposals .items > li').length"
         row = "[...document.querySelectorAll('.proposals .items > li')].find(li => li.innerText.includes(%r))"
         button = "[..." + row + ".querySelectorAll('button')].find(b => b.innerText === %r)"
         self.press(button % ("une", "Accepter"))
-        p.attendre(notes + ".includes('Proposition une')")
-        self.assertEqual(p.evaluer(count), 2)
+        self.eventually(lambda: "Proposition une" in notes(), "an accepted one is a note")
+        p.attendre(count + " === 2")
+        p.attendre("document.querySelector('.sections a[href=\"#/memory/waiting\"] .count')?.innerText === '2'")
         self.press(button % ("deux", "Modifier"))
         p.attendre("!!document.querySelector('.proposals input[id^=proposal-edit-]')")
         p.evaluer(
             "(() => { const box = document.querySelector('.proposals input[id^=proposal-edit-]'); box.value = 'Proposition deux : le port de développement est 8777'; box.dispatchEvent(new Event('input', {bubbles: true})); box.closest('form').requestSubmit(); })()"
         )
-        p.attendre(notes + ".includes('port de développement')")
+        self.eventually(lambda: "port de développement" in notes(), "it is kept as it was changed")
         self.press(button % ("trois", "Refuser"))
         p.attendre(count + " === 0")
-        self.assertNotIn("à refuser", p.evaluer(notes), "a refusal writes nothing")
+        self.assertNotIn("à refuser", notes(), "a refusal writes nothing")
         if AXE.is_file():
             self.axe("on the proposals")
         self.press("document.querySelector('.proposals .pick input')")  # the accepted ones
         p.attendre(count + " === 2")
         self.press(button % ("une", "Défaire"))
-        p.attendre("!(" + notes + ").includes('Proposition une')")
-        self.assertEqual([m["text"] for m in memory_store.listing("user") if "Proposition une" in m["text"]], [])
+        self.eventually(lambda: "Proposition une" not in notes(), "undone, the note is gone")
         self.press("document.querySelector('.proposals .auto input')")  # « fait » without asking
         p.attendre(
             "document.querySelector('.proposals .auto input').checked && !document.querySelector('.proposals .auto input').disabled"
@@ -3338,7 +3356,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3zc3_the_memory_is_checked_up_exported_imported_and_the_messages_searched(self):
-        """V2 UI-002: under the notes of the memory centre, the check-up (preview, then a second click, a backup, the way back), the export and the
+        """V2 UI-002: in Memory › Check and transfer, the check-up (preview, then a second click, a backup, the way back), the export and the
         import (a dry run first, a conflict shown), and the search of the original messages. Hermetic: the notes, the backups and the conversation
         are removed afterwards."""
         from lutin import memory_store, store
@@ -3360,10 +3378,9 @@ class Chat(unittest.TestCase):
         store.write(conversation)
         self.addCleanup(T.A.conv_delete, conversation["id"])
 
-        p.evaluer("location.hash = '#/memory'")
-        p.attendre("!!document.querySelector('#mcentre-text') && !!document.querySelector('.doctor')")
+        p.evaluer("location.hash = '#/memory/checkup'")
+        p.attendre("!!document.querySelector('.doctor')")
         # the check-up: what it offers is read, the preview changes nothing, the real run asks a second click
-        self.press("document.querySelector('.doctor summary')")
         p.attendre("document.querySelector('.doctor')?.innerText.includes('zéphyr')", 10)
         self.press(
             "[...document.querySelectorAll('.doctor ul[aria-label] li')].find(li => li.innerText.includes('zéphyr')).querySelector('input')"
@@ -3395,7 +3412,6 @@ class Chat(unittest.TestCase):
         self.assertEqual(memory_store.get(copy["id"])["status"], "active", "the way back")
 
         # export: the file is made by the server and the page says how many notes and how many left out
-        self.press("document.querySelector('.transfer summary')")
         self.press("[...document.querySelectorAll('.transfer button')].find(b => b.innerText === 'Exporter')")
         p.attendre("document.querySelector('.transfer [role=status]')?.innerText.includes('exportée')", 10)
         bundle = T.appel("GET", "/memory-export")
@@ -3424,7 +3440,10 @@ class Chat(unittest.TestCase):
         self.assertIn("9090", memory_store.get(copy["id"])["text"], "a conflict is never overwritten")
 
         # the search of the original messages, with its link to the conversation
-        self.press("document.querySelector('.search summary')")
+        if AXE.is_file():
+            self.axe("on the memory tools: the check-up and the import report")
+        p.evaluer("location.hash = '#/memory/documents'")
+        p.attendre("!!document.querySelector('.search')")
         p.evaluer(
             "(() => { const box = document.querySelector('#mtools-words'); box.value = 'trésor boulanger'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         )
@@ -3434,7 +3453,7 @@ class Chat(unittest.TestCase):
             p.evaluer("document.querySelector('.search .hits a').getAttribute('href')"), "#/chat/" + conversation["id"]
         )
         if AXE.is_file():
-            self.axe("on the memory tools: the check-up, the import report and the search results open")
+            self.axe("on the search of the original messages, with results")
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
@@ -3658,7 +3677,7 @@ class Chat(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         p = self.page
-        p.evaluer("location.hash = '#/settings/api'")
+        p.evaluer("location.hash = '#/machines/api'")
         p.attendre("document.querySelector('.api')?.innerText.includes('Désactivé')", 10)
         said = p.evaluer("document.querySelector('.api').innerText")
         access = T.appel("GET", "/access")
@@ -3771,7 +3790,7 @@ class Chat(unittest.TestCase):
         p.evaluer(
             "document.querySelector('#palette-box').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"
         )
-        p.attendre("location.hash === '#/settings/health'")
+        p.attendre("location.hash === '#/machines/health'")
         self.assertFalse(p.evaluer("!!document.querySelector('.palette')"))
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
@@ -4212,10 +4231,10 @@ class Chat(unittest.TestCase):
             p.evaluer(
                 "[...document.querySelectorAll('.models .sections a')].find(b => b.innerText === 'Installés').click()"
             )
-            for section, ready in SETTINGS_SECTIONS.items():  # one section is shown at a time: each one is checked
-                p.evaluer("location.hash = '#/settings/%s'" % section)
+            for part, ready in PARTS.items():  # one part is shown at a time: each one is checked
+                p.evaluer("location.hash = '#/%s'" % part)
                 p.attendre("!!document.querySelector(%s)" % js(ready))
-                self.axe("on the section %s of the Settings screen (%s)" % (section, theme))
+                self.axe("on the part %s (%s)" % (part, theme))
             for address, ready in (
                 ("automations/automation", ".screen.automations h2"),
                 ("automations/tasks", "#task-name"),
@@ -4225,8 +4244,6 @@ class Chat(unittest.TestCase):
                 ("extensions/store", ".skills .cards .card"),
                 ("extensions/addons", ".addons .card"),
                 ("extensions/connectors", "#connector-name"),
-                ("memory", "#memory-context"),
-                ("machines", ".machines-screen h2"),
                 ("map", ".map-screen h1"),
             ):
                 p.evaluer("location.hash = '#/%s'" % address)
@@ -4244,8 +4261,10 @@ class Chat(unittest.TestCase):
                 ("settings", ".settings .sections"),
                 ("projects/add", "#project-path"),
                 ("agents", ".agents .sections"),
-                ("memory", "#memory-context"),
-                ("machines", ".machines-screen h2"),
+                ("memory", ".memory-screen .sections"),
+                ("memory/memories", "#mcentre-text"),
+                ("machines", ".machines-screen .sections"),
+                ("machines/health", ".health .items"),
                 ("extensions", ".extensions .sections"),
                 ("automations", ".automations .sections"),
                 ("map", ".map-screen h1"),
@@ -4461,6 +4480,9 @@ class Chat(unittest.TestCase):
         wanted = not before["web"]
         p.evaluer("document.querySelector('#setting-web').click()")
         self.eventually(lambda: T.A.settings()["web"] == wanted, "a switch is kept as soon as it is clicked")
+        # what the memory follows is set in Memory, by the same group of settings
+        p.evaluer("location.hash = '#/memory/documents'")
+        p.attendre("!!document.querySelector('#setting-progress_sheet_share')")
         p.evaluer(
             change % ("setting-progress_sheet_share", js("15"))
         )  # PARITY.md item 16: settings v1 had without a control
@@ -4512,12 +4534,14 @@ class Chat(unittest.TestCase):
                 "the first section opens",
             )
             self.assertFalse(p.evaluer("!!document.querySelector('#setting-num_thread')"), "one section at a time")
-            p.evaluer("document.querySelector('.sections a[href=\"#/settings/machine\"]').click()")
-            p.attendre("!!document.querySelector('#setting-num_thread')")
-            self.assertEqual(p.evaluer("location.hash"), "#/settings/machine", "the section is kept in the address")
+            p.evaluer("document.querySelector('.sections a[href=\"#/settings/safety\"]').click()")
+            p.attendre("!!document.querySelector('#rule-command')")
+            self.assertEqual(p.evaluer("location.hash"), "#/settings/safety", "the section is kept in the address")
             self.assertFalse(p.evaluer("!!document.querySelector('#setting-temperature')"))
+            p.evaluer("location.hash = '#/settings/machine'")  # the address of 2.2: the machine has its own area
+            p.attendre("location.hash === '#/machines/limits' && !!document.querySelector('#setting-num_thread')")
             self.assertGreater(
-                p.evaluer("document.querySelector('.settings').getBoundingClientRect().width"),
+                p.evaluer("document.querySelector('.machines-screen').getBoundingClientRect().width"),
                 1400,
                 "a wide screen is used",
             )
@@ -4630,6 +4654,8 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/models'")
         p.attendre("!!document.querySelector('.models .sections')")
         p.evaluer("document.querySelector('.rail a[href=\"#/machines\"]').click()")
+        p.attendre("!!document.querySelector('.sections a[href=\"#/machines/paired\"]')")
+        p.evaluer("document.querySelector('.sections a[href=\"#/machines/paired\"]').click()")
         p.attendre("!!document.querySelector('.machines .turn-on')")
         if AXE.is_file():
             self.axe("on the Machines screen, multi-machine mode off")
@@ -4641,6 +4667,8 @@ class Chat(unittest.TestCase):
             lambda: not T.A.settings()["cluster"], "turned on then left with no machine paired: turned off again"
         )
         p.evaluer("document.querySelector('.rail a[href=\"#/machines\"]').click()")
+        p.attendre("!!document.querySelector('.sections a[href=\"#/machines/paired\"]')")
+        p.evaluer("document.querySelector('.sections a[href=\"#/machines/paired\"]').click()")
         p.attendre("!!document.querySelector('.machines .turn-on')")
         p.evaluer("document.querySelector('.machines .turn-on').click()")
         p.attendre("!!document.querySelector('#machine-address')")
@@ -4723,6 +4751,8 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/models'")
         p.attendre("!!document.querySelector('.models .sections')")
         p.evaluer("document.querySelector('.rail a[href=\"#/machines\"]').click()")
+        p.attendre("!!document.querySelector('.sections a[href=\"#/machines/paired\"]')")
+        p.evaluer("document.querySelector('.sections a[href=\"#/machines/paired\"]').click()")
         p.attendre("!!document.querySelector('.machines .machine .unpair')")
         p.evaluer("document.querySelector('.machines .machine details').open = true")
         p.evaluer("document.querySelector('.machines .machine .unpair').click()")
@@ -4834,7 +4864,7 @@ class Chat(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-        p.evaluer("location.hash = '#/settings/machine'")
+        p.evaluer("location.hash = '#/machines/lending'")
         p.attendre("!!document.querySelector('.lend .closed')")
         self.assertFalse(
             p.evaluer("!!document.querySelector('#lend-on')"),
@@ -4843,7 +4873,7 @@ class Chat(unittest.TestCase):
         self.assertIn("que sur cette machine", p.evaluer("document.querySelector('.lend .closed').innerText"))
         self.assertEqual(
             p.evaluer("document.querySelector('.lend .closed a').getAttribute('href')"),
-            "#/settings/devices",
+            "#/machines/devices",
             "it says where the access is opened",
         )
         if AXE.is_file():
@@ -4892,8 +4922,8 @@ class Chat(unittest.TestCase):
         machines.node_request("Bureau", "maj")
         p.attendre("!!document.querySelector('.lend .requests')", 15)
         p.attendre(
-            "document.querySelector('.rail a[href=\"#/settings\"] .count')?.innerText === '1'", 20
-        )  # the badge of Settings
+            "document.querySelector('.rail a[href=\"#/machines\"] .count')?.innerText === '1'", 20
+        )  # the badge of Machines
         if AXE.is_file():
             self.axe("on « Lend this machine », with a request waiting")
         self.press("[...document.querySelectorAll('.lend .requests .button')].find(b => b.innerText === 'Accepter')")
@@ -5312,7 +5342,7 @@ class Chat(unittest.TestCase):
         )  # the test server is at the level " this machine only ": the page reaches it without a session
         patch.start()
         self.addCleanup(patch.stop)
-        p.evaluer("location.hash = '#/settings/devices'")
+        p.evaluer("location.hash = '#/machines/devices'")
         p.attendre("!!document.querySelector('.devices')")
         p.attendre("!!document.querySelector('.devices .note')")
         self.assertIn(
@@ -5328,7 +5358,7 @@ class Chat(unittest.TestCase):
         self.addCleanup(network.stop)
         token = spare.appairer(spare.nouveau_pin(), "Old phone")
         p.evaluer("location.hash = '#/chat'")
-        p.evaluer("location.hash = '#/settings/devices'")
+        p.evaluer("location.hash = '#/machines/devices'")
         p.attendre("[...document.querySelectorAll('.devices .list strong')].some(e => e.innerText === 'Old phone')")
         old_row = "[...document.querySelectorAll('.devices .list li')].find(li => li.innerText.includes('Old phone'))"
         self.assertFalse(p.evaluer(old_row + ".querySelector('.write input').checked"), "paired without the right")
@@ -6361,7 +6391,7 @@ class Chat(unittest.TestCase):
         fill = "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         press = "[...document.querySelectorAll('.tps .button')].find(b => b.innerText === %s).click()"
         pressed = "[...document.querySelectorAll('.tps .button')].some(b => b.innerText === %s)"
-        p.evaluer("location.hash = '#/settings/tools'")
+        p.evaluer("location.hash = '#/extensions/skills'")
         p.attendre("!!document.querySelector('#tps-query')")
         p.evaluer(fill % (js("#tps-query"), js("pdf")))
         p.evaluer("document.querySelector('.tps form.row').requestSubmit()")
@@ -6433,7 +6463,7 @@ class Chat(unittest.TestCase):
             store.connection().execute("DELETE FROM skill_versions WHERE skill LIKE 'skills/cuisine%'")
         saved = {name: T.A.read_memory(name) for name in ("CONTEXTE.md", "MEMOIRE.md")}
         self.addCleanup(lambda: [T.A.write_memory(name, text) for name, text in saved.items()])
-        p.evaluer("location.hash = '#/settings/tools'")
+        p.evaluer("location.hash = '#/extensions/skills'")
         p.attendre("!!document.querySelector('#skill-name')")
         self.assertTrue(p.evaluer("!!document.querySelector('.skills-empty')"), "no skill yet: the page says so")
         set_value = "(id, value) => { const box = document.querySelector(id); box.value = value; box.dispatchEvent(new Event('input', {bubbles: true})); }"
@@ -6483,7 +6513,7 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.skills .confirm .danger').click()")
         p.attendre("!!document.querySelector('.skills-empty')")
         self.assertFalse((folder / "cuisine.md").exists())
-        p.evaluer("location.hash = '#/memory'")  # the memory given to models is an area of its own
+        p.evaluer("location.hash = '#/memory/context'")  # the memory given to models is an area of its own
         p.attendre("!!document.querySelector('#memory-context')")
         p.evaluer(
             "(() => { const set = %s; set('#memory-context', 'Je fais des jeux.'); set('#memory-notes', 'Aime le the.'); document.querySelector('.memory form').requestSubmit(); })()"
@@ -6519,7 +6549,7 @@ class Chat(unittest.TestCase):
 
         clean()
         self.addCleanup(clean)
-        p.evaluer("location.hash = '#/settings/tools'")
+        p.evaluer("location.hash = '#/extensions/skills'")
         p.attendre("!!document.querySelector('.skills .proposals .curator')")
         p.attendre("document.querySelector('.skills .hidden-chars')?.innerText.includes('1 caractère')")  # E-4: said
         self.press("document.querySelector('.skills .proposals .curator')")
@@ -6728,13 +6758,13 @@ class Chat(unittest.TestCase):
 
         p.aller(T.BASE + "/app/")
         p.attendre("!!document.querySelector('#message')")
-        for screen in ("#/chat", "#/projects", "#/map", "#/memory", "#/machines"):
+        for screen in ("#/chat", "#/projects", "#/map"):
             p.evaluer("location.hash = '%s'" % screen)
             check(screen)
         for part in ("instructions", "decisions", "tools", "permissions", "git", "folder", "add"):
             p.evaluer("location.hash = '#/projects/%s'" % part)
             check("#/projects/" + part)
-        for screen in ("#/settings", "#/agents", "#/automations", "#/extensions"):
+        for screen in ("#/settings", "#/agents", "#/automations", "#/extensions", "#/memory", "#/machines"):
             p.evaluer("location.hash = '%s'" % screen)
             p.attendre("document.querySelectorAll('.sections a').length > 1")
             for section in p.evaluer("[...document.querySelectorAll('.sections a')].map(a => a.getAttribute('href'))"):
@@ -7101,11 +7131,17 @@ class Chat(unittest.TestCase):
         p = self.page
         self.set_advanced(True)
         expected = {
-            "settings": ["Au quotidien", "Sécurité et accès", "Cette machine", "Pour aller plus loin"],
+            "settings": ["Au quotidien", "Sécurité et données", "Pour aller plus loin"],
+            "machines": ["Cette machine", "Les autres", "Qui peut y accéder"],
             "agents": ["Vue d'ensemble", "Travail confié à Lutin"],
             "models": ["Modèles", "Matériel et moteurs"],
         }
-        first = {"settings": "#/settings/general", "agents": "#/agents/overview", "models": "#/models/installed"}
+        first = {
+            "settings": "#/settings/general",
+            "machines": "#/machines/health",
+            "agents": "#/agents/overview",
+            "models": "#/models/installed",
+        }
         for screen, headings in expected.items():
             p.evaluer("location.hash = '#/%s'" % screen)
             p.attendre("!!document.querySelector('.sections .group-label')")
@@ -7126,14 +7162,6 @@ class Chat(unittest.TestCase):
             self.assertEqual(len(links), len(set(links)), "no section twice")
             self.assertEqual(links[0], first[screen], "the first section stays the first")
         # What a person changes first comes first in a section, what an expert touches after.
-        p.evaluer("location.hash = '#/settings/machine'")
-        p.attendre("!!document.querySelector('#setting-num_thread')")
-        order = p.evaluer("[...document.querySelectorAll('.content h2')].map(h => h.innerText.trim())")
-        self.assertLess(
-            order.index("Cette machine"),
-            order.index("Prêter cette machine"),
-            "lending the machine comes after the machine",
-        )
         p.evaluer("location.hash = '#/settings'")
         p.attendre("!!document.querySelector('#setting-temperature')")
         order = p.evaluer("[...document.querySelectorAll('.content h2')].map(h => h.innerText.trim())")
@@ -7166,7 +7194,7 @@ class Chat(unittest.TestCase):
         self.addCleanup(T.appel, "PATCH", "/settings", {"advanced": before})
 
     def test_6e_the_experts_group_of_the_settings_shows_only_in_advanced_mode(self):
-        """Interface review 2: API, Diagnostics and Advanced are for experts; the group is out of the menu until « Mode avancé » is on, and a
+        """Interface review 2: Diagnostics and Advanced are for experts; the group is out of the menu until « Mode avancé » is on, and a
         page being read (an address, a link) is never hidden from the person on it."""
         p = self.page
         self.set_advanced(False)
@@ -7174,19 +7202,19 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
         p.evaluer("location.hash = '#/settings'")
         p.attendre("!!document.querySelector('#setting-advanced')")
-        self.assertEqual(p.evaluer(headings), ["AU QUOTIDIEN", "SÉCURITÉ ET ACCÈS", "CETTE MACHINE"])
-        self.assertFalse(p.evaluer("!!document.querySelector('.sections a[href=\"#/settings/api\"]')"))
+        self.assertEqual(p.evaluer(headings), ["AU QUOTIDIEN", "SÉCURITÉ ET DONNÉES"])
+        self.assertFalse(p.evaluer("!!document.querySelector('.sections a[href=\"#/settings/diagnostics\"]')"))
         # An address to an expert's page still opens it, and keeps its group in the menu.
-        p.evaluer("location.hash = '#/settings/api'")
-        p.attendre("!!document.querySelector('.api')")
-        self.assertTrue(p.evaluer("!!document.querySelector('.sections a[href=\"#/settings/api\"]')"))
+        p.evaluer("location.hash = '#/settings/diagnostics'")
+        p.attendre("!!document.querySelector('.workspaces')")
+        self.assertTrue(p.evaluer("!!document.querySelector('.sections a[href=\"#/settings/diagnostics\"]')"))
         # Ticking the mode brings the group in, for good.
         p.evaluer("location.hash = '#/settings/general'")
         p.attendre("!!document.querySelector('#setting-advanced')")
         self.assertFalse(p.evaluer("!!document.querySelector('.sections a[href=\"#/settings/advanced\"]')"))
         self.press("document.querySelector('#setting-advanced')")
         p.attendre("!!document.querySelector('.sections a[href=\"#/settings/advanced\"]')")
-        self.assertEqual(len(p.evaluer(headings)), 4)
+        self.assertEqual(len(p.evaluer(headings)), 3)
         self.eventually(lambda: T.appel("GET", "/settings")["advanced"] is True, "the mode is kept by the server")
         self.axe("on the menu with the experts' group")
         self.assertEqual(p.erreurs, [])

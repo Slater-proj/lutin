@@ -217,7 +217,7 @@ class StorePage(unittest.TestCase):
         self.assertFalse(
             p.evaluer("!!document.querySelector('.connectors .catalog')"), "the catalogue lives in the store only"
         )
-        p.aller(T.BASE + "/app/?again=5#/settings/tools")
+        p.aller(T.BASE + "/app/?again=5#/extensions/skills")
         p.attendre("!!document.querySelector('.tps .banner a')")
         self.assertEqual(
             p.evaluer("document.querySelector('.tps .banner a').getAttribute('href')"), "#/extensions/store"

@@ -1,4 +1,4 @@
-"""The Health screen of the new interface (Settings > Health), in a real Chrome, against a real server and the fake engine of tests/test_engine.py.
+"""The Health screen of the new interface (Machines > State and health), in a real Chrome, against a real server and the fake engine of tests/test_engine.py.
 
 End to end with a demonstration machine (tests/health_demo.py): the overview and the gauges, the turns of the week, the speed curve and the
 tools are drawn in SVG from what the server gives, every chart has its text equivalent, the colours follow the theme, nothing overflows at
@@ -63,7 +63,7 @@ class Browser(unittest.TestCase):
 
     def open(self):
         p = self.page
-        p.evaluer("location.hash = '#/settings/health'")
+        p.evaluer("location.hash = '#/machines/health'")
         p.attendre("!!document.querySelector('.health .items .item')")
         p.attendre("!!document.querySelector('.health .chart')")
 

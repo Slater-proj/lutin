@@ -418,7 +418,7 @@ class Pages2(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_5_the_skills_and_learning_centre_gathers_the_figures_and_leads_to_their_place(self):
-        """UI-003: at the top of Settings > Tools, live figures of the skills, the proposals about skills (new, merge, archive), the archive,
+        """UI-003: in Memory > Learning, live figures of the skills, the proposals about skills (new, merge, archive), the archive,
         the skills from others and the evaluation exports; each one leads to the place that handles it. Nothing is decided there."""
         from lutin import proposals
 
@@ -432,7 +432,7 @@ class Pages2(unittest.TestCase):
             proposals.propose("skill_archive", {"skill": "skills/beta.md"}, {}),
         ]
         self.addCleanup(lambda: [T.appel("POST", "/proposals/%s/refuse" % item["id"], {}) for item in made])
-        self.visit("#/settings/tools", "!!document.querySelector('.centre .figures')")
+        self.visit("#/memory/learning", "!!document.querySelector('.centre .figures')")
         skills = T.appel("GET", "/skills")["skills"]
         kinds = "skill_new,skill_merge,skill_archive"
         waiting = T.appel("GET", "/proposals?kind=" + kinds)["proposals"]
@@ -446,13 +446,18 @@ class Pages2(unittest.TestCase):
         self.assertIn("0 à valider avant usage", figures[3])
         if W.AXE.is_file():
             self.axe("on the skills and learning centre")
-        self.click_text(".centre", "Aller à : Skills")
-        self.assertEqual(p.evaluer("document.activeElement.id"), "skills-title", "the figure leads to its place")
-        self.assertEqual(
-            p.evaluer("document.querySelector('.centre a.button').getAttribute('href')"),
-            "#/settings/knowledge",
-            "the evaluation exports are in the knowledge section",
+        self.assertTrue(
+            p.evaluer("!!document.querySelector('.exports')"), "the exports are on the page of their figure"
         )
+        for place, heading in (
+            ("list", "skills-title"),
+            ("waiting", "proposals-skills-title"),
+            ("archive", "learning-title"),
+            ("others", "tps-title"),
+        ):
+            self.visit("#/memory/learning", "!!document.querySelector('.centre .figures')")
+            p.evaluer("document.querySelector('.centre a[href$=\"/skills/%s\"]').click()" % place)
+            p.attendre("document.activeElement.id === '%s'" % heading)
         self.assertEqual(p.erreurs, [])
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")

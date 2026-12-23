@@ -87,7 +87,7 @@ def gate(f, ctx, text=None):
     if locked(key):
         raise _m.ToolError(
             _t(
-                "La skill {} est verrouillée : l'assistant ne la modifie pas. La personne la déverrouille dans Réglages › Outils et skills si elle veut la changer."
+                "La skill {} est verrouillée : l'assistant ne la modifie pas. La personne la déverrouille dans Extensions › Skills si elle veut la changer."
             ).format(key)
         )
     if refusal := secret_refusal(text):

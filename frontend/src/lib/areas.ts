@@ -43,7 +43,12 @@ const MOVED: Record<string, string> = {
   "agents/store": "extensions/store",
   "agents/addons": "extensions/addons",
   "agents/connectors": "extensions/connectors",
-  "models/machines": "machines",
+  "models/machines": "machines/paired",
+  // 3.0: what rules the machine and who reaches it left Settings for Machines
+  "settings/health": "machines/health",
+  "settings/machine": "machines/limits",
+  "settings/devices": "machines/devices",
+  "settings/api": "machines/api",
 };
 
 /** The present address of a part that moved, or null when the address is already the right one. */
