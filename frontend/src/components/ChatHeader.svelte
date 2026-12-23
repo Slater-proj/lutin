@@ -1,9 +1,7 @@
 <script lang="ts">
-  // The header of the open conversation: its title (renamed in place), pin, tools, and on this machine the model in memory and the model to use.
+  // The header of the open conversation: its title (renamed in place), pin, tools, and on this machine whether the model is in memory (it is chosen under the field).
   import Icon from "./Icon.svelte";
-  import { choiceValue, type Selector } from "../lib/machines";
-  import { byUse } from "../lib/model_card";
-  import { t, type MessageKey } from "../lib/messages";
+  import { t } from "../lib/messages";
   import { share } from "../lib/first_launch";
   import type { Conversation, InMemory } from "../lib/types";
 
@@ -16,17 +14,14 @@
     titleBox = $bindable(),
     toolsOpen = $bindable(),
     hostName,
-    engineStopped,
     readOnly,
     inMemory,
-    choices,
-    localByUse,
+    model,
     onopenlist,
     onstartrename,
     onsaverename,
     ontitlekey,
     ontogglepin,
-    onchoose,
     modelSize = null,
   }: {
     conversation: Conversation | null;
@@ -37,18 +32,15 @@
     titleBox: HTMLInputElement | null;
     toolsOpen: boolean;
     hostName: string; // the name of that machine, when it is another one
-    engineStopped: boolean; // the engine of this machine does not run: its list of models is empty for that reason, not because none is installed
     readOnly: boolean; // a device that only reads: nothing here changes the conversation
     inMemory: InMemory | null;
     modelSize?: number | null; // the size of the model in use, on disk: what a loading model fills, about
-    choices: Selector | null;
-    localByUse: { use: string; names: string[] }[];
+    model: string; // the name of the model in use: a device that only reads has no field, so no list of models
     onopenlist: () => void;
     onstartrename: () => void;
     onsaverename: () => Promise<void>;
     ontitlekey: (event: KeyboardEvent) => void;
     ontogglepin: () => Promise<void>;
-    onchoose: (event: Event) => Promise<void>;
   } = $props();
 </script>
 
@@ -86,41 +78,7 @@
       >{:else}<span class="dot" aria-hidden="true"></span>{/if
       }<span class="memory-text">{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(undefined, { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
   {/if}
-  <label class="model">
-    <span>{t("chat.model")}</span>
-    <select onchange={onchoose} disabled={busy || readOnly || !choices || (choices.local.length === 0 && choices.groups.length === 0)} title={choices?.missing?.off ? t("chat.machine_off_help", choices.missing.name) : undefined}>
-      {#if !choices || (choices.local.length === 0 && choices.groups.length === 0)}
-        <option>{engineStopped ? t("chat.engine_off_model") : t("chat.no_model")}</option>
-      {:else}
-        {#if choices.missing}
-          <option value={choices.current} selected>{choices.missing.off ? t("chat.machine_off", choices.missing.model, choices.missing.name) : t("chat.model_missing", choices.missing.model)}</option>
-        {/if}
-        {#snippet option(machine: string, name: string)}
-          <option value={choiceValue(machine, name)} selected={choiceValue(machine, name) === choices!.current}>{name}</option>
-        {/snippet}
-        {#snippet here()}
-          {#each localByUse.flatMap((group) => group.names) as name (name)}{@render option("", name)}{/each}
-        {/snippet}
-        {#if choices.groups.length}
-          {#if choices.local.length}<optgroup label={t("chat.this_machine")}>{@render here()}</optgroup>{/if}
-          {#each choices.groups as group (group.machine)}
-            <optgroup label={group.name}>
-              {#each byUse(group.models).flatMap((part) => part.names) as name (name)}{@render option(group.machine, name)}{/each}
-            </optgroup>
-          {/each}
-        {:else if localByUse.length > 1}
-          <!-- One machine: the models grouped by what they are for (maintainer, 2026-11-22), conversation first. -->
-          {#each localByUse as group (group.use)}
-            <optgroup label={t(("card.use." + group.use) as MessageKey)}>
-              {#each group.names as name (name)}{@render option("", name)}{/each}
-            </optgroup>
-          {/each}
-        {:else}
-          {@render here()}
-        {/if}
-      {/if}
-    </select>
-  </label>
+  {#if readOnly && model}<p class="model">{t("chat.model")} <strong>{model}</strong></p>{/if}
   {/if}
 </header>
 
@@ -195,9 +153,7 @@
   }
 
   .model {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
+    margin: 0;
     font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
@@ -280,17 +236,6 @@
     font-weight: 600;
   }
 
-  select {
-    min-height: 2.5rem;
-    max-width: 14rem;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-pill);
-    background: var(--color-surface);
-    color: var(--color-text);
-    cursor: pointer;
-  }
-
   @media (max-width: 900px) {
     .open-list {
       display: inline-flex;
@@ -325,21 +270,6 @@
       min-width: 0;
     }
 
-    /* The label of the model list is hidden from the eyes but kept for screen readers (display: none would remove the name of the list). */
-    .model span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-
-    select {
-      flex: 1;
-      min-width: 0;
-      max-width: none;
-    }
   }
 
   @media (max-width: 520px) {

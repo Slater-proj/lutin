@@ -158,7 +158,7 @@ class Stories(unittest.TestCase):
             self.text(".thread-area .banner"),
             "the chat says what is missing, in the person's language",
         )
-        self.assertIn("No model installed", self.text("header select") + self.text(".welcome") + self.text("header"))
+        self.assertIn("No model installed", self.text(".pick-model") + self.text(".welcome") + self.text("header"))
         self.click_text(".thread-area .banner", "Go to Models", tag="a")
         p.attendre("!!document.querySelector('.models .engine') && !!document.querySelector('.models .model-card')")
         shown = self.text(".models")
@@ -179,7 +179,7 @@ class Stories(unittest.TestCase):
         # back in the chat the person writes at once: the model is listed, the notice is gone, the answer comes from it
         self.click_text("nav", "Conversations", tag="a")
         p.attendre("!!document.querySelector('#message')")
-        p.attendre("document.querySelector('header select')?.options[0]?.textContent === 'qwen3:8b'")
+        p.attendre("document.querySelector('.pick-model')?.innerText.trim() === 'qwen3:8b'")
         self.assertFalse(self.has(".thread-area .banner"), "no notice once a model is there")
         self.say("Hello there", "Hello! How can I help?")
         self.assertEqual(T.RECUES[-1]["model"], "qwen3:8b")
@@ -325,8 +325,8 @@ class Stories(unittest.TestCase):
         p = self.page
         self.with_models(["qwen3.8:27b"], "fantome:7b")
         self.open("#/chat")
-        p.attendre("document.querySelector('header select')?.options.length >= 2")
-        selected = p.evaluer("document.querySelector('header select').selectedOptions[0].textContent")
+        p.attendre("!!document.querySelector('.pick-model')?.innerText.includes('fantome:7b')")
+        selected = self.text(".pick-model")
         self.assertIn("fantome:7b", selected)
         self.assertIn("pas installé", selected, "the selector says that the chosen model is not on this machine")
         p.attendre("!!document.querySelector('.thread-area .banner')")
@@ -335,14 +335,10 @@ class Stories(unittest.TestCase):
         self.assertEqual(
             p.evaluer("document.querySelector('.thread-area .banner a')?.getAttribute('href')"), "#/models"
         )
-        p.evaluer(
-            "(() => { const s = document.querySelector('header select'); s.value = '|qwen3.8:27b'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
-        )
+        W.choose_model(p, "|qwen3.8:27b")
         self.eventually(lambda: T.A.settings()["modele"] == "qwen3.8:27b", "the choice was kept")
         p.attendre("!document.querySelector('.thread-area .banner')")
-        self.assertNotIn(
-            "pas installé", p.evaluer("document.querySelector('header select').selectedOptions[0].textContent")
-        )
+        self.assertNotIn("pas installé", self.text(".pick-model"))
         self.say("Bonjour", "Bonjour à toi.")
         self.assertEqual(T.RECUES[-1]["model"], "qwen3.8:27b", "the message went to the model that is installed")
         self.assertEqual(p.erreurs, [])
@@ -373,8 +369,8 @@ class Stories(unittest.TestCase):
         p.attendre(
             "!!document.querySelector('.thread-area .banner') && document.querySelector('.thread-area .banner').innerText.includes('ne tourne pas')"
         )
-        self.assertNotIn("Aucun modèle installé", p.evaluer("document.querySelector('header select').innerText"))
-        self.assertIn("arrêt", p.evaluer("document.querySelector('header select').innerText"))
+        self.assertNotIn("Aucun modèle installé", self.text(".pick-model"))
+        self.assertIn("arrêt", self.text(".pick-model"))
         self.assertEqual(p.erreurs, [])
 
     def test_05_an_answer_is_stopped_asked_again_and_the_message_edited(self):

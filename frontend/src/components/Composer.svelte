@@ -1,10 +1,12 @@
 <script lang="ts">
-  // The field and its button (send, or stop while an answer is written), the files attached, and under it the room taken in the context.
+  // One box: the files attached, the field, then one row (attach, commands, how this conversation answers, what it may do, the model, send or stop), and
+  // under it the room taken in the context.
+  import type { Snippet } from "svelte";
   import AttachmentBar from "./AttachmentBar.svelte";
+  import AttachmentList from "./AttachmentList.svelte";
   import Icon from "./Icon.svelte";
   import { uploading, type Attachment } from "../lib/attachments";
   import { t } from "../lib/messages";
-  
 
   let {
     attachments,
@@ -22,6 +24,8 @@
     onadd,
     onremove,
     onstop,
+    oncommands,
+    controls,
   }: {
     attachments: Attachment[];
     busy: boolean;
@@ -38,18 +42,26 @@
     onadd: (files: File[]) => Promise<void>;
     onremove: (key: string) => void;
     onstop: () => Promise<void>;
+    oncommands: () => void; // shows the list of the « / » commands
+    /** What is chosen for this conversation: its mode, its tools, its model. */
+    controls?: Snippet;
   } = $props();
 </script>
 
 <form class="composer" {onsubmit} ondragover={(event) => event.preventDefault()} {ondrop}>
-  <AttachmentBar {attachments} {onadd} {onremove} disabled={busy} machine={where} />
+  <AttachmentList {attachments} {onremove} machine={where} />
   <label class="visually-hidden" for="message">{t("chat.message")}</label>
   <textarea id="message" rows="1" placeholder={t("chat.placeholder")} aria-describedby="keys" bind:value={draft} bind:this={box} {onkeydown} {onpaste}></textarea>
-  {#if busy}
-    <button type="button" class="round stop" onclick={onstop}><Icon name="stop" /><span class="visually-hidden">{t("chat.stop")}</span></button>
-  {:else}
-    <button type="submit" class="round send" disabled={!draft.trim() || uploading(attachments)}><Icon name="send" /><span class="visually-hidden">{t("chat.send")}</span></button>
-  {/if}
+  <div class="row">
+    <AttachmentBar {onadd} disabled={busy} />
+    <button type="button" class="round commands" title={t("slash.open")} onclick={oncommands}><Icon name="slash" /><span class="visually-hidden">{t("slash.open")}</span></button>
+    {@render controls?.()}
+    {#if busy}
+      <button type="button" class="round stop" onclick={onstop}><Icon name="stop" /><span class="visually-hidden">{t("chat.stop")}</span></button>
+    {:else}
+      <button type="submit" class="round send" disabled={!draft.trim() || uploading(attachments)}><Icon name="send" /><span class="visually-hidden">{t("chat.send")}</span></button>
+    {/if}
+  </div>
 </form>
 <!-- As LM Studio does: the room taken in the context and the speed stay under the field once the answer is written (those of the last answer of this
      conversation), not only while it is written. The keys are said while nothing is known yet. -->
@@ -66,10 +78,10 @@
   /* The field and its button are one rounded box; the box shows the focus of the field. */
   .composer {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--space-2);
+    flex-direction: column;
+    gap: var(--space-1);
     padding: var(--space-2);
+    container-type: inline-size;
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-xl);
     background: var(--color-surface);
@@ -84,16 +96,78 @@
   }
 
   textarea {
-    flex: 1;
-    min-width: 8rem;
+    width: 100%;
     min-height: var(--target);
     max-height: 12rem;
-    padding: 0.6rem 0;
+    padding: 0.6rem var(--space-2);
     border: 0;
     outline: none;
     background: transparent;
     resize: none;
     field-sizing: content;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .commands {
+    background: transparent;
+    color: var(--color-text-muted);
+  }
+
+  .commands:hover {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+
+  /* The model takes what is left, at the end of the row, next to « send »; its name is cut rather than pushed out. */
+  .row > :global(.pick-model) {
+    flex: 0 1 auto;
+    min-width: var(--target);
+    margin-inline-start: auto;
+  }
+
+  .row > :global(.pick-model .pick-text) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Without the choices (a conversation held by another machine), « send » stays at the end. */
+  .row > .round:last-child {
+    margin-inline-start: var(--space-1);
+  }
+
+  .row:not(:has(:global(.pick-model))) > .round:last-child {
+    margin-inline-start: auto;
+  }
+
+  @container (max-width: 34rem) {
+    .row > .commands {
+      display: none; /* « / » typed in the field opens the same list */
+    }
+
+    .row > :global(.pick) {
+      gap: var(--space-1);
+      padding: 0 var(--space-2);
+    }
+
+    .row > :global(.pick > .icon:last-child) {
+      display: none; /* the arrow: on a phone the name of the model needs that room */
+    }
+
+    .row > :global(.pick-mode .pick-text),
+    .row > :global(.pick-tools .pick-text) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 
   .round {

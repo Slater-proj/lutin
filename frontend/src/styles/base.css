@@ -356,3 +356,11 @@ input[type="checkbox"][role="switch"]:disabled {
   border: 0;
   visibility: hidden;
 }
+
+/* A menu or a panel that opens (Menu.svelte, MenuAt.svelte, Pop.svelte). */
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--motion-rise)));
+  }
+}

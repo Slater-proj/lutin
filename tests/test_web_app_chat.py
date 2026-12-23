@@ -62,6 +62,38 @@ def js(value):
     return json.dumps(value)
 
 
+def open_panel(p, kind):
+    """What a button of the composer opens: `mode`, `tools` or `model` (its panel is `.pop-<kind>`)."""
+    p.attendre("!!document.querySelector('.pick-%s:not(:disabled)')" % kind)
+    if not p.evaluer("!!document.querySelector('.pop-%s')" % kind):
+        p.evaluer("document.querySelector('.pick-%s').click()" % kind)
+    p.attendre("!!document.querySelector('.pop-%s')" % kind)
+
+
+def close_panel(p, kind):
+    p.evaluer("document.querySelector('.pop-%s') && document.querySelector('.pick-%s').click()" % (kind, kind))
+    p.attendre("!document.querySelector('.pop')")
+
+
+def option_of(key):
+    """The switch of an option, in the panel of the tools."""
+    return "document.querySelector('.pop-tools input[data-option=%s]')" % key
+
+
+def choose_mode(p, mode):
+    open_panel(p, "mode")
+    p.evaluer("document.querySelector('.pop-mode input[value=%s]').click()" % mode)
+
+
+def choose_model(p, value):
+    """A model of the list under the field: `machine|name`, as the page writes it (no machine: this one)."""
+    open_panel(p, "model")
+    one = "[...document.querySelectorAll('.pop-model .one')].find(b => b.dataset.value === %s)" % js(value)
+    p.attendre("!!" + one)
+    p.evaluer(one + ".click()")
+    p.attendre("!document.querySelector('.pop')")
+
+
 def choose_in_list(p, title, line, within=".list"):
     """The menu of a conversation of the list (its « … » button), and one of its lines."""
     item = "[...document.querySelectorAll('%s li')].find(li => li.innerText.includes(%s) && li.querySelector('.more'))"
@@ -173,14 +205,14 @@ class Chat(unittest.TestCase):
         p.evaluer(
             "(() => { const box = document.querySelector('#message'); box.value = ''; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         )
-        p.attendre(
-            "document.querySelector('header select').options.length > 0 && !document.querySelector('header select').disabled"
-        )
+        open_panel(p, "model")
+        p.attendre("document.querySelectorAll('.pop-model .one').length > 0")
         self.assertIn(
             T.INSTALLES[0],
-            p.evaluer("[...document.querySelector('header select').options].map(o => o.textContent)"),
+            p.evaluer("[...document.querySelectorAll('.pop-model .one')].map(o => o.innerText.trim())"),
             "the installed models are offered (the value also names the machine)",
         )
+        close_panel(p, "model")
         self.assertEqual(
             p.evaluer("window.__violations"), [], "the content security policy blocked something the page needs"
         )
@@ -395,13 +427,11 @@ class Chat(unittest.TestCase):
         self.addCleanup(target.unlink, True)
         p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
         p.attendre("!!document.querySelector('.welcome')")
-        if not p.evaluer("!!document.querySelector('#options-panel')"):
-            p.evaluer("document.querySelector('.bar .toggle').click()")
-        p.attendre("!!document.querySelector('#options-panel')")
-        p.evaluer(
-            "[...document.querySelectorAll('#options-panel label')].find(l => l.innerText.startsWith(\"Plan d'abord\")).querySelector('input').click()"
-        )
-        p.attendre("[...document.querySelectorAll('.bar .auto')].some(s => s.innerText === \"Plan d'abord\")")
+        open_panel(p, "tools")
+        self.assertIn("Plan d'abord", p.evaluer(option_of("plan_first") + ".closest('label').innerText"))
+        p.evaluer(option_of("plan_first") + ".click()")
+        p.attendre("[...document.querySelectorAll('.option-notes .auto')].some(s => s.innerText === \"Plan d'abord\")")
+        close_panel(p, "tools")
         T.SCENARIO[:] = [
             [T.appel_outil("ecrire", chemin="plan-page.txt", contenu="too early")],
             [{"content": "Plan :\n1. Lire le dossier\n2. Écrire plan-page.txt"}],
@@ -1198,21 +1228,27 @@ class Chat(unittest.TestCase):
 
     def test_3d_the_options_of_a_conversation_are_chosen_on_the_page_and_kept_by_the_server(self):
         p = self.page
-        p.evaluer("document.querySelector('.bar .toggle').click()")
-        p.attendre("!!document.querySelector('#options-panel')")
+        open_panel(p, "tools")
         self.assertEqual(
-            p.evaluer("[...document.querySelectorAll('.approvals input')].map(i => i.checked)"),
+            p.evaluer("[...document.querySelectorAll('.pop-tools .approvals input')].map(i => i.checked)"),
             [False, False],
             "the automatic approvals start off",
         )
-        self.assertFalse(p.evaluer("!!document.querySelector('.bar .auto')"))
-        p.evaluer("document.querySelectorAll('.approvals input')[1].click()")
-        p.attendre("!!document.querySelector('.bar .auto')")
+        self.assertFalse(p.evaluer("!!document.querySelector('.option-notes .auto')"))
+        p.evaluer(option_of("auto_approve_commands") + ".click()")
+        close_panel(p, "tools")
+        p.attendre("!!document.querySelector('.option-notes .auto')")
         self.assertIn(
             "commandes",
-            p.evaluer("document.querySelector('.bar .auto').innerText"),
+            p.evaluer("document.querySelector('.option-notes .auto').innerText"),
             "an approval that is on stays visible while the panel is shut",
         )
+        self.assertIn(
+            "Commandes sans demander",
+            p.evaluer("document.querySelector('.pick-tools').getAttribute('aria-label')"),
+            "and the button says it to a screen reader",
+        )
+        self.assertTrue(p.evaluer("!!document.querySelector('.pick-tools .risky .sign-auto_approve_commands')"))
         conversation = p.evaluer("document.querySelector('.list .entry[aria-current=true]') && 'open'")
         self.assertEqual(conversation, "open")
         stored = next(
@@ -1222,37 +1258,43 @@ class Chat(unittest.TestCase):
             lambda: T.A.options_read(stored).get("auto_commandes") is True,
             "auto_commandes stored on the server, for this conversation",
         )
-        p.evaluer(
-            "(() => { const s = document.querySelector('#options-panel select'); s.value = 'mission'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
+        choose_mode(p, "mission")
+        p.attendre("!!document.querySelector('.pop-mode select')")  # the hours of a mission
+        self.assertEqual(
+            p.evaluer("[...document.querySelectorAll('.pop-mode input[type=radio]')].map(i => i.value)"),
+            ["general", "technical", "scenario", "research", "chat", "mission"],
         )
-        p.attendre(
-            "document.querySelectorAll('#options-panel select').length === 3"
-        )  # the mode, the longest answer, and the hours of a mission
         self.eventually(lambda: T.A.options_read(stored).get("mode") == "mission", "mode stored on the server")
+        self.assertIn("Mission", p.evaluer("document.querySelector('.pick-mode').innerText"))
+        self.picture("3d-mode")
+        close_panel(p, "mode")
+        open_panel(p, "model")
         p.evaluer(
-            "(() => { const s = document.querySelectorAll('#options-panel select')[1]; s.value = '2048'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
+            "(() => { const s = document.querySelector('.pop-model select'); s.value = '2048'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
         )
         self.eventually(
             lambda: T.A.options_read(stored).get("num_predict") == 2048,
             "the longest answer of this conversation (PARITY.md item 16)",
         )
+        close_panel(p, "model")
+        choose_mode(p, "general")
+        for kind in ("keyDown", "keyUp"):
+            p.commande("Input.dispatchKeyEvent", type=kind, key="Escape", code="Escape", windowsVirtualKeyCode=27)
+        p.attendre("!document.querySelector('.pop') && !!document.activeElement?.matches('.pick-mode')")
+        open_panel(p, "tools")
         self.picture("3d-options")
-        p.evaluer(
-            "(() => { const s = document.querySelector('#options-panel select'); s.value = 'general'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
-        )
-        p.evaluer("document.querySelectorAll('.approvals input')[1].click()")
-        p.attendre("!document.querySelector('.bar .auto')")
+        p.evaluer(option_of("auto_approve_commands") + ".click()")
+        p.attendre("!document.querySelector('.option-notes .auto')")
+        close_panel(p, "tools")
         self.assertEqual(p.erreurs, [])
 
     def test_3e_options_chosen_before_the_first_message_apply_to_the_conversation_it_creates(self):
         p = self.page
         p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
         p.attendre("!!document.querySelector('.welcome')")
-        p.attendre("!!document.querySelector('.bar .toggle')")
-        if not p.evaluer("!!document.querySelector('#options-panel')"):
-            p.evaluer("document.querySelector('.bar .toggle').click()")
-        p.attendre("!!document.querySelector('#options-panel')")
-        p.evaluer("document.querySelectorAll('.approvals input')[0].click()")
+        open_panel(p, "tools")
+        p.evaluer(option_of("auto_approve_writes") + ".click()")
+        close_panel(p, "tools")
         T.SCENARIO[:] = [[{"content": "Done with the option."}]]
         self.write("Message with an option chosen first")
         p.evaluer("document.querySelector('.composer button[type=submit]').click()")
@@ -1268,9 +1310,11 @@ class Chat(unittest.TestCase):
             "the option chosen before the conversation existed was applied to it",
         )
         # the page shows it once it has read the options again (under load, after the server has them)
-        p.attendre("!!document.querySelector('.bar .auto')?.innerText.includes('fichiers')")
-        p.evaluer("document.querySelectorAll('.approvals input')[0].click()")
-        p.attendre("!document.querySelector('.bar .auto')")
+        p.attendre("!!document.querySelector('.option-notes .auto')?.innerText.includes('fichiers')")
+        open_panel(p, "tools")
+        p.evaluer(option_of("auto_approve_writes") + ".click()")
+        p.attendre("!document.querySelector('.option-notes .auto')")
+        close_panel(p, "tools")
         self.assertEqual(p.erreurs, [])
 
     def choose_files(self, *paths):
@@ -1815,13 +1859,12 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.offline-mark').click()")
         p.attendre("location.hash === '#/settings/safety'")
         p.evaluer("location.hash = '#/chat'")
-        p.attendre("!!document.querySelector('.bar .toggle')")
-        p.evaluer("document.querySelector('.bar .toggle').click()")
-        p.attendre("!!document.querySelector('#options-panel')")
-        web = "[...document.querySelectorAll('#options-panel .switches label')].find(l => l.innerText.startsWith('Autoriser les recherches')).querySelector('input')"
+        open_panel(p, "tools")
+        web = option_of("web")
         p.attendre("%s.disabled" % web)
         self.assertFalse(p.evaluer("%s.checked" % web), "no web search while offline")
-        p.evaluer("document.querySelector('.bar .toggle').click()")
+        self.assertFalse(p.evaluer("!!document.querySelector('.pick-tools .sign-web')"), "nor does the button say so")
+        close_panel(p, "tools")
 
         p.evaluer("location.hash = '#/settings/safety'")
         p.attendre("!!%s" % section)
@@ -4149,11 +4192,10 @@ class Chat(unittest.TestCase):
             p.evaluer("(%s).click()" % renamed)
             p.attendre("!!document.querySelector('.thread')")
             self.axe("on a conversation (%s)" % theme)
-            if not p.evaluer("!!document.querySelector('#options-panel')"):
-                p.evaluer("document.querySelector('.bar .toggle').click()")
-            p.attendre("!!document.querySelector('#options-panel')")
-            self.axe("with the options panel open (%s)" % theme)
-            p.evaluer("document.querySelector('.bar .toggle').click()")
+            for kind in ("mode", "tools", "model"):
+                open_panel(p, kind)
+                self.axe("with the panel « %s » of the composer open (%s)" % (kind, theme))
+                close_panel(p, kind)
             p.evaluer("location.hash = '#/models'")
             p.attendre("!!document.querySelector('.models')")
             self.axe("on the Models screen (%s)" % theme)
@@ -4649,17 +4691,15 @@ class Chat(unittest.TestCase):
             self.wait_for(lambda: machines.remote_models(wait=True)), "the models of the other machine are known"
         )
         p.evaluer("location.hash = '#/chat'")
-        p.attendre("[...document.querySelectorAll('header select optgroup')].some(g => g.label === 'Bureau')")
+        open_panel(p, "model")
+        p.attendre("[...document.querySelectorAll('.pop-model section h3')].some(g => g.innerText === 'Bureau')")
         self.assertEqual(
-            p.evaluer("[...document.querySelectorAll('header select optgroup')].map(g => g.label)"),
+            p.evaluer("[...document.querySelectorAll('.pop-model section h3')].map(g => g.innerText)"),
             ["Cette machine", "Bureau"],
             "the models of each machine under its name",
         )
         choice = identifier + "|" + T.INSTALLES[0]
-        p.evaluer(
-            "(() => { const box = document.querySelector('header select'); box.value = %s; box.dispatchEvent(new Event('change', {bubbles: true})); })()"
-            % js(choice)
-        )
+        choose_model(p, choice)
         self.eventually(
             lambda: (T.A.settings()["machine"], T.A.settings()["modele"]) == (identifier, T.INSTALLES[0]),
             "a model of the other machine makes it answer",
@@ -4672,12 +4712,10 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/models'")
         p.attendre("!!document.querySelector('.models')")
         p.evaluer("location.hash = '#/chat'")
-        p.attendre(
-            "[...document.querySelectorAll('header select option')].some(o => o.selected && o.textContent.includes('Bureau injoignable'))"
-        )
+        p.attendre("!!document.querySelector('.pick-model')?.innerText.includes('Bureau injoignable')")
         self.assertIn(
             "ne répond pas",
-            p.evaluer("document.querySelector('header select').title"),
+            p.evaluer("document.querySelector('.pick-model').title"),
             "the whole sentence is there for who looks for it",
         )
         self.picture("5h3-machine-off")
@@ -4943,8 +4981,8 @@ class Chat(unittest.TestCase):
             p.evaluer("document.querySelector('header .on-host').innerText"),
             "the machine that answers is said",
         )
-        self.assertFalse(p.evaluer("!!document.querySelector('header select')"), "its own model answers: no selector")
-        self.assertFalse(p.evaluer("!!document.querySelector('.bar .toggle')"), "its options are its own")
+        self.assertFalse(p.evaluer("!!document.querySelector('.pick-model')"), "its own model answers: no selector")
+        self.assertFalse(p.evaluer("!!document.querySelector('.pick-tools, .pick-mode')"), "its options are its own")
         if AXE.is_file():
             self.axe("on a conversation held by another machine")
 
@@ -7035,7 +7073,13 @@ class Chat(unittest.TestCase):
                 True,
                 "nothing of the header goes out of the screen",
             )
-            p.attendre("!!document.querySelector('header select') && !document.querySelector('header select').disabled")
+            p.attendre("!!document.querySelector('.pick-model:not(:disabled)')")
+            self.assertTrue(
+                p.evaluer(
+                    "[...document.querySelectorAll('.composer .row > *')].filter(e => e.getClientRects().length).every(e => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= 360; })"
+                ),
+                "every button of the composer is on the screen",
+            )
             self.assertLessEqual(p.evaluer("document.documentElement.scrollWidth"), 360)
             self.picture("6b-phone-conversation")
             p.evaluer("document.querySelector('.open-list').click()")

@@ -51,11 +51,4 @@
     outline: none;
     animation: menu-in var(--motion-fast) var(--ease-standard) both;
   }
-
-  @keyframes -global-menu-in {
-    from {
-      opacity: 0;
-      transform: translateY(calc(-1 * var(--motion-rise)));
-    }
-  }
 </style>

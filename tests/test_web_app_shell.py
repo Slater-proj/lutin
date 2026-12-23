@@ -17,6 +17,7 @@ from lutin import mcp, store  # noqa: E402
 from lutin.server import pages  # noqa: E402  (after the harness: it prepares the data folder)
 
 T, js, choose_in_list = W.T, W.js, W.choose_in_list
+open_panel, close_panel = W.open_panel, W.close_panel
 TRAY = "document.querySelector('.approval-tray')"
 WAITING = "document.querySelector('.trust .segment.waiting')"
 
@@ -399,6 +400,15 @@ class Shell(unittest.TestCase):
         p.attendre("(%s).innerText.includes('Annexe · ')" % (entry % js("Devis de janvier")))
         self.assertEqual(store.read("0000b002")["travail"], projects["Annexe"])
         self.assertFalse(T.appel("GET", "/conversations/0000b002/options")["auto_approve_writes"])
+        p.evaluer("(%s).click()" % (entry % js("Devis de janvier")))
+        p.attendre("document.querySelector('header h1')?.innerText === 'Devis de janvier'")
+        open_panel(p, "tools")
+        self.assertEqual(
+            p.evaluer("[...document.querySelectorAll('.pop-tools .pop-links a')].map(a => a.getAttribute('href'))"),
+            ["#/projects/%s/%s" % (part, projects["Annexe"]) for part in ("tools", "permissions")],
+            "what belongs to its project is one click away",
+        )
+        close_panel(p, "tools")
 
         p.evaluer(
             "window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push(this.download); };"

@@ -16,7 +16,10 @@
   import FormCard from "../components/FormCard.svelte";
   import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
-  import Options from "../components/Options.svelte";
+  import ModeChoice from "../components/ModeChoice.svelte";
+  import ModelChoice from "../components/ModelChoice.svelte";
+  import OptionNotes from "../components/OptionNotes.svelte";
+  import ToolsChoice from "../components/ToolsChoice.svelte";
   import { api, forget, streamTurn } from "../lib/api";
   import { may } from "../lib/rights.svelte";
   import { fromStored, turnFields, uploading } from "../lib/attachments";
@@ -529,8 +532,8 @@
     });
   }
 
-  async function chooseModel(event: Event): Promise<void> {
-    const { machine, model } = parseChoice((event.currentTarget as HTMLSelectElement).value); // a model of another machine: that machine answers (as on the old page)
+  async function chooseModel(value: string): Promise<void> {
+    const { machine, model } = parseChoice(value); // a model of another machine: that machine answers (as on the old page)
     await guarded(async () => {
       await api("PATCH", "/settings", { model, machine });
       await modelList.loadModels();
@@ -541,6 +544,12 @@
   function suggest(text: string): void {
     draft = text;
     box?.focus();
+  }
+
+  /** The « / » button: the list as if « / » had been typed; over a message being written, the help, so that nothing written is lost. */
+  function showCommands(): void {
+    if (draft.trim() && !draft.trimStart().startsWith("/")) showHelp = !showHelp;
+    else suggest("/");
   }
 
   async function startEngine(): Promise<void> {
@@ -700,7 +709,7 @@
     {projects} onrename={(entry, title) => void change(entry.id, { title })} onpin={(entry) => void change(entry.id, { pinned: !entry.pinned })} onduplicate={(entry) => void duplicate(entry.id)} onmove={(entry, project) => void move(entry.id, project)} onexport={(entry, format) => void exportAs(entry.id, format)} />
 
   <section class="main">
-    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} engineStopped={!!status && !status.engine.running} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
+    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} model={modelList.models?.current ?? ""} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} />
     {#if temporary}
       <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
     {/if}
@@ -731,9 +740,17 @@
           {/key}
         {/if}
         {#if celebrating}<FirstAnswer onclose={() => (celebrating = false)} />{/if}
-        {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
+        {#if options}<OptionNotes {options} />{/if}
         <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
+        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands}>
+          {#snippet controls()}
+            {#if options}
+              <ModeChoice {options} onchange={changeOptions} />
+              <ToolsChoice {options} offline={!!status?.offline} project={listing.conversations.find((entry) => entry.id === conversation?.id)?.project || projects?.current || ""} onchange={changeOptions} />
+            {/if}
+            {#if !where}<ModelChoice choices={modelList.choices} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} onchoose={chooseModel} onchange={changeOptions} />{/if}
+          {/snippet}
+        </Composer>
       {/if}
     </div>
     {#if source && conversation}

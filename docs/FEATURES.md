@@ -439,9 +439,9 @@ The **catalogue** under the list brings well-known servers (Files, Web pages, Gi
 
 ## Conversation options and model
 
-The options of the conversation (beside the chat) are **specific to the open conversation**: mode, reasoning, **Auto files**, **Auto commands**, dry run, web, max length. Switching conversation brings back its settings; a new conversation starts with **Auto files** and **Auto commands unticked** (they are never a general setting). A box ticked or unticked during an answer counts from the next tool. The names: *Auto files* accepts file writes by itself; *Auto commands* accepts the commands that are run and image generation (simple reads never asked anything). A web read in the current request suspends automatic approval until the end of that request. In the page's command line: `/fichiers on|off`, `/commandes on|off`.
+Everything is chosen in the box of the message: **Attach**, **“/”** (commands and saved prompts), the **mode**, the **tools** (web, reasoning, plan first, dry run, and what Lutin does **without asking**: files, commands) and the **model**, with the longest answer. The button of the tools shows in small drawings what is on; what is done without asking is also written over the field. These options are **specific to the open conversation**. Switching conversation brings back its settings; a new conversation starts with **Auto files** and **Auto commands unticked** (they are never a general setting). A box ticked or unticked during an answer counts from the next tool. The names: *Auto files* (“Change files”) accepts file writes by itself; *Auto commands* (“Run commands”) accepts the commands that are run and image generation (simple reads never asked anything). A web read in the current request suspends automatic approval until the end of that request. In the page's command line: `/fichiers on|off`, `/commandes on|off`.
 
-The **model** is a choice shared by all conversations: it is set at the very top left, next to the Lutin name.
+The **model** is a choice shared by all conversations: it is set under the message field, beside the send button. Its dot is full when the model is in memory.
 
 ## Modes
 

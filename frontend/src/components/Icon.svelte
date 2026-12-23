@@ -51,6 +51,14 @@
   import Target from "@lucide/svelte/icons/target";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import X from "@lucide/svelte/icons/x";
+  import Code from "@lucide/svelte/icons/code";
+  import Eye from "@lucide/svelte/icons/eye";
+  import Feather from "@lucide/svelte/icons/feather";
+  import Flag from "@lucide/svelte/icons/flag";
+  import Globe from "@lucide/svelte/icons/globe";
+  import Sparkles from "@lucide/svelte/icons/sparkles";
+  import SquareSlash from "@lucide/svelte/icons/square-slash";
+  import Terminal from "@lucide/svelte/icons/terminal";
 
   const ICONS = {
     chat: MessageSquare,
@@ -102,6 +110,14 @@
     redo: RefreshCw,
     focus: Target,
     undo: Undo2,
+    code: Code,
+    eye: Eye,
+    write: Feather,
+    flag: Flag,
+    web: Globe,
+    spark: Sparkles,
+    slash: SquareSlash,
+    terminal: Terminal,
   } as const;
 
   export type IconName = keyof typeof ICONS;
