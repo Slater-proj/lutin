@@ -22,6 +22,7 @@ import collections.abc
 import dataclasses
 import functools
 import os
+import tempfile
 import sys
 import threading
 import time
@@ -54,6 +55,9 @@ class Settings:
     def from_env(cls, environ=None, cwd=None, home=None):
         """Reads the settings from `environ` (default: the process environment), with the defaults of each setting."""
         env = os.environ if environ is None else environ
+        if environ is None and home is None and env.get("LUTIN_TESTS") and not env.get("LUTIN_DONNEES"):
+            # A test that names no folder must not write in the person's own.
+            home = tempfile.mkdtemp(prefix="lutin-tests-home-")
         data = Path(env.get("LUTIN_DONNEES") or Path(home or Path.home()) / ".lutin" / "donnees")
         return cls(
             root=Path(env.get("LUTIN_RACINE") or cwd or Path.cwd()).resolve(),
