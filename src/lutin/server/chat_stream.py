@@ -166,6 +166,8 @@ class ChatStreamMixin:
             # Another engine for this message alone (« ask it online »): the setting does not change.
             if data.get("moteur") and _engines.valid(str(data["moteur"])):
                 r["moteur"], r["machine"] = str(data["moteur"]), ""
+            if data.get("brief"):
+                r["_brief"] = str(data["brief"])  # sent instead of the conversation (lutin.agent.brief)
             if not _modes.is_valid(r["mode"]):
                 abandon()
                 if ticket is not None:

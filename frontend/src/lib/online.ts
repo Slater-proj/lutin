@@ -61,8 +61,8 @@ export interface Preview {
   estimate: number | null;
 }
 
-/** An online model a conversation uses, or that answers one message. */
-export type OnlineChoice = { engine: string; name: string; model: string };
+/** An online model a conversation uses, or that answers one message; `brief`: the text sent to it instead of the conversation (components/BriefCard.svelte). */
+export type OnlineChoice = { engine: string; name: string; model: string; brief?: string };
 
 /** What a refusal of the outbound gate says, with what was asked: enough to draw the card that lets the person decide. */
 export type Refusal = { message: string; rule: string; place: string; host: string; project: string; preview: string; asked: OnlineChoice | null };

@@ -59,4 +59,12 @@ The card and the filter sit in front of the gate; turning hybrid mode off return
   put back in the answer, the reflection and the arguments of the tools. **Names of people are not recognised**: the
   drawer says so. The replacements are listed in the drawer; undoing one alone is not built (a project may turn the filter
   off).
-- Not built yet: the proposal by the router (D.2) and the brief (D.5).
+- The proposal by the router is a line under the answer of this machine (D.2, `online_advice`).
+- **The brief** (D.5, `agent/brief.py`): « Prepare the request », from that line or from « Redo online », has a model of this
+  machine write Goal / Context / Constraints / Expected result from the conversation and its files. The person edits it and
+  picks the model. **That text leaves alone**: no history, memory, file nor tool, behind a system message that is the same
+  every time. The filter, the card and the budget still apply. When no local model answers, a template holds what was said.
+  The answer is kept in the conversation as it came, where the local model reads it; it is not rewritten.
+- **When one side fails** (D.7), the page offers the other: a model of this machine after a provider's error, an online one
+  after an error here. Nothing is sent without a click; only the fallback chain the person wrote acts by itself, and never
+  farther than the engine that was chosen. A request to a provider is not sent again after an error, since it may be billed.

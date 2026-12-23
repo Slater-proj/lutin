@@ -366,6 +366,10 @@
   "test_blank_install": [
    "end to end"
   ],
+  "test_brief": [
+   "security",
+   "API"
+  ],
   "test_calibration": [
    "integration"
   ],

@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import urllib.error
 
+from ..agent import brief
 from .. import claude_project
 from .. import conversation_import
 from .. import derived_files
@@ -796,6 +797,20 @@ def conversation_handover(request):
         return {"text": _m.handover_document(conversation, settings), "model": settings["modele"]}
     except (OSError, urllib.error.URLError) as failed:
         raise ApiError(503, "engine_unreachable", str(failed)) from None
+
+
+@route("POST", "/conversations/{id}/brief", SESSION)
+def conversation_brief(request):
+    """The last request turned into a text that stands alone, for an online model that will see nothing else: `{brief,
+    model}`, written by the model of this machine (`model` "": none could, the parts hold what was said). Nothing leaves;
+    a turn sends it (`brief`). It may take a minute. 409 `turn_running` during an answer of this conversation."""
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    _not_running(identifier)
+    try:
+        return brief.write(conversation, _m.apply_options(_m.settings(), identifier))
+    except ValueError as empty:
+        raise ApiError(400, "invalid_request", str(empty)) from None
 
 
 @route("GET", "/conversations/{id}/folders", CONFIGURATOR)

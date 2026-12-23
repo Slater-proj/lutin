@@ -265,6 +265,11 @@
   "right": "session"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/brief",
+  "right": "session"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/conversations/{id}/changes",
   "right": "session"

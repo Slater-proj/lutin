@@ -5,13 +5,20 @@
   import { dollars, type Advice } from "../lib/online";
   import Icon from "./Icon.svelte";
 
-  let { advice, onadvice }: { advice: Advice; onadvice: (taken: boolean) => void } = $props();
+  // `local`: the other way round, a model of this machine for a request the provider did not answer (roadmap D.7).
+  let { advice = null, local = "", onadvice, onprepare }: { advice?: Advice | null; local?: string; onadvice: (taken: boolean) => void; onprepare?: (() => void) | undefined } = $props();
 </script>
 
 <div class="advice" role="note">
-  <Icon name="cloud" size={16} />
-  <p>{t("online.advice", advice.reason)}</p>
-  <button type="button" class="button quiet" onclick={() => onadvice(true)}>{t("online.advice_do", advice.model)} <span class="cost">{t("online.advice_cost", dollars(advice.cost, language()))}</span></button>
+  <Icon name={advice ? "cloud" : "models"} size={16} />
+  {#if advice}
+    <p>{t("online.advice", advice.reason)}</p>
+    <button type="button" class="button quiet" onclick={() => onadvice(true)}>{t("online.advice_do", advice.model)} <span class="cost">{t("online.advice_cost", dollars(advice.cost, language()))}</span></button>
+    {#if onprepare}<button type="button" class="button quiet" title={t("brief.prepare_help")} onclick={onprepare}>{t("brief.prepare")}</button>{/if}
+  {:else}
+    <p>{t("online.fallback")}</p>
+    <button type="button" class="button quiet" onclick={() => onadvice(true)}>{t("online.fallback_do", local)}</button>
+  {/if}
   <button type="button" class="close" onclick={() => onadvice(false)}><Icon name="close" size={16} /><span class="visually-hidden">{t("online.advice_close")}</span></button>
 </div>
 

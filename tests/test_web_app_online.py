@@ -287,6 +287,69 @@ class Online(unittest.TestCase):
         self.page.attendre("!!document.querySelector('.thread .redo')")
         self.assertFalse(self.js("!!document.querySelector('.advice')"))
 
+    def test_a_request_is_prepared_here_read_then_sent_alone(self):
+        self.with_claude()
+        self.addCleanup(T.SCENARIO.clear)
+        T.regler({"modele": "qwen3.8:27b"})
+        self.open("/chat", ".pick-model")
+        T.SCENARIO[:] = [[{"content": "Le premier brouillon, avec un secret de famille."}]]
+        self.say("Compare deux bases de données")
+        self.answer("brouillon")
+        T.SCENARIO[:] = [[{"content": "## But\nComparer deux bases de données pour une petite application."}]] * 3
+        self.js("document.querySelector('.thread .redo').focus()")
+        for kind in ("keyDown", "keyUp"):
+            self.page.commande(
+                "Input.dispatchKeyEvent", type=kind, key="Enter", code="Enter", windowsVirtualKeyCode=13, text="\r"
+            )
+        line = "[...document.querySelectorAll('[role=menuitem]')].find(e => e.innerText.includes('Préparer'))"
+        self.click(line)
+        self.page.attendre("!!document.querySelector('.brief textarea')")
+        self.assertIn("## But", self.js("document.querySelector('.brief textarea').value"))
+        self.assertEqual(Provider.received, [], "nothing left while it was written")
+        self.clean("brief")
+        self.fill(".brief textarea", "Compare SQLite et PostgreSQL.")
+        self.click(self.button("Envoyer ce texte", "document.querySelector('.brief')"))
+        # the project keeps everything here: the consent card still comes, and what it lets leave is that text
+        self.page.attendre("!!%s && !document.querySelector('.brief')" % CARD)
+        self.assertEqual(Provider.received, [])
+        self.click(self.button("cette fois", CARD))
+        self.answer("venue de loin")
+        ((_path, body, _headers),) = Provider.received
+        self.assertEqual(len(body["messages"]), 1)
+        self.assertIn("Compare SQLite et PostgreSQL.", json.dumps(body, ensure_ascii=False))
+        self.assertNotIn("famille", json.dumps(body, ensure_ascii=False))
+        self.assertEqual(self.js("document.querySelectorAll('.thread .mine').length"), 1)
+
+    def test_a_failure_offers_the_other_side_and_says_so(self):
+        self.with_claude()
+        T.regler({"modele": "qwen3.8:27b", "conseil_en_ligne": "balanced"})
+        outbound_policy.put("", local_network=False, internet=True)
+        self.addCleanup(T.SCENARIO.clear)
+        self.open("/chat", ".pick-model")
+        self.choose_claude()
+        Provider.code = 500
+        self.say("Bonjour")
+        self.page.attendre("!!document.querySelector('.dock .advice')")
+        self.assertEqual(len(Provider.received), 1, "a paid request is not sent again by itself")
+        self.assertIn("a répondu une erreur : refused", self.js("document.querySelector('.dock .problem').innerText"))
+        self.clean("fallback-local")
+        T.SCENARIO[:] = [[{"content": "Réponse de cette machine."}]]
+        self.click(self.button("Demander à qwen3.8:27b", "document.querySelector('.dock .advice')"))
+        self.answer("de cette machine")
+        self.assertFalse(self.js("!!document.querySelector('.dock .advice') || !!document.querySelector('.problem')"))
+        self.assertEqual(len(Provider.received), 1)
+        # the other way: the engine of this machine fails, an online model is offered, nothing leaves before the click
+        Provider.code = 200
+        self.click("document.querySelector('.pick-model')")
+        self.click("[...%s.querySelectorAll('.one')].find(e => e.innerText.includes('qwen3.8:27b'))" % MENU)
+        T.SCENARIO[:] = [[{"error": "model requires more system memory"}]] * 3
+        self.say("Et maintenant ?")
+        self.page.attendre("!!document.querySelector('.dock .advice')")
+        self.assertIn(MODEL, self.js("document.querySelector('.dock .advice').innerText"))
+        self.assertEqual(len(Provider.received), 1)
+        self.click("document.querySelector('.dock .advice .button')")
+        self.answer("venue de loin")
+
     def test_without_a_budget_the_card_leads_to_it(self):
         self.with_claude(month=None)
         outbound_policy.put("", local_network=False, internet=True)

@@ -132,9 +132,9 @@ chosen.
 | D.2 | **First part built** (2026-12-23, `online_advice`): after the local answer, one line offers to redo it online, by preset; « Redo online » under any answer; the filing of requests measured on 48 frozen ones (precision 0.94, recall 0.77). Left: the measured score (needs E.5; the size of the model stands in for it), the self-check, Minions. **Router** (ADR 0049, ADR 0057): hard rules, then local classification, then the local model's measured score per class on this machine, then the speed; presets Economy / Balanced / Quality; AutoMix self-check and "Redo in the cloud"; Minions pattern for long documents | routing precision on a frozen request set, measured; scenario 1 with a fake provider |
 | D.3 | **Built** (2026-12-23), « always » being per project and not per provider. **Consent card and preview drawer** (ADR 0057): inline card, "always allow <provider> for this project", files and secrets ask again | browser tests |
 | D.4 | **Built** (2026-12-23), names of people not recognised. **Privacy filter**: secrets blocked (gitleaks rules in Python), personal data pseudonymised and restored, map never written to disk | unit tests on a frozen corpus; a round-trip test |
-| D.5 | **Brief**: written by the local model from Goal / Context / Constraints / Expected output, editable; stable prefix for caching; answer merged back | tests with a fake local and cloud model |
+| D.5 | **Built** (2026-12-23, `agent/brief.py`), the answer kept as it came. **Brief**: written by the local model from Goal / Context / Constraints / Expected output, editable; stable prefix for caching; answer merged back | tests with a fake local and cloud model |
 | D.6 | **Built** (2026-12-23), per-task limits left. **Money budgets** (ADR 0050): no send without a month budget; 80 % alert; stop at 100 %; per-task limits; costs from a price table | a budget reached blocks for real (test) |
-| D.7 | **Fallback**: another model proposed, never a cloud model in strict mode, always told | tests |
+| D.7 | **Built** (2026-12-23): the other side is offered after a failure, in one line. **Fallback**: another model proposed, never a cloud model in strict mode, always told | tests |
 
 ### E. Engines and models — "big models on modest machines"
 

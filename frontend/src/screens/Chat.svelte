@@ -5,6 +5,8 @@
   import Composer from "../components/Composer.svelte";
   import ComposerPanels from "../components/ComposerPanels.svelte";
   import DockCards from "../components/DockCards.svelte";
+  import OnlineAdvice from "../components/OnlineAdvice.svelte";
+  import BriefCard from "../components/BriefCard.svelte";
   import SourcePanel from "../components/SourcePanel.svelte";
   import type { SourceRef } from "../lib/sources";
   import ChatHeader from "../components/ChatHeader.svelte";
@@ -112,6 +114,8 @@
   let online = $state<OnlineChoice | null>(null); // the online model this conversation uses: the setting of Lutin stays on this machine
   let refusal = $state<Refusal | null>(null); // what the gate did not let leave, until the person decides
   let advice = $state<Advice | null>(null); // an online model may do the last answer better
+  let preparing = $state<OnlineChoice | null>(null); // the request being written for an online model, and which one
+  let unanswered = $state<"" | "here" | "online">(""); // the last request failed, on this machine or at a provider: the offer is by the field, there is no answer to put it under
   const tabStorage = (() => {
     try {
       return sessionStorage;
@@ -274,6 +278,8 @@
       where = machine;
       refusal = null;
       advice = null;
+      unanswered = "";
+      preparing = null;
       online = machine ? null : keptChoice(tabStorage, id, modelList.online?.providers ?? []);
       // What the screen held for the conversation left is cleared as this one is shown, not after its options are read: a rename, an edit
       // or a file attached once the conversation is on screen is not undone by the end of the opening (CI on Linux, Python 3.10: the
@@ -326,6 +332,8 @@
     online = null;
     refusal = null;
     advice = null;
+    unanswered = "";
+    preparing = null;
     toolsOpen = false;
     mission = null;
     showAddress(null);
@@ -482,6 +490,8 @@
     if (!message || busy || (own && uploading(attached.list))) return;
     refusal = null;
     advice = null;
+    unanswered = "";
+    preparing = null;
     await guarded(async () => {
       let fresh = false; // this message makes the conversation: once answered, it is named from what it says
       if (conversation === null) {
@@ -515,7 +525,7 @@
         if (live) live = events.reduce(applyEvent, live);
       });
       try {
-        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent), ...(by && at === "" ? { engine: by.engine, model: by.model } : {}) }, (event) => {
+        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent), ...(by && at === "" ? { engine: by.engine, model: by.model, ...(by.brief ? { brief: by.brief } : {}) } : {}) }, (event) => {
           if (event.type === "start") dispatchEvent(new Event("lutin-status")); // the server runs it now: the shell reads what runs, so that its mark outlives this screen
           frames.push(event);
         });
@@ -551,7 +561,8 @@
           else problem = failure;
         }
         if (by) void modelList.readOnline(); // what it cost
-        else if (!failed && at === "") void askAdvice(id, again);
+        else if (at === "" && !failed?.refused) void askAdvice(id, again);
+        if (failed && !failed.refused && at === "" && conversation?.id === id) unanswered = by ? "online" : "here";
         passMood(failure ? "angry" : "happy"); // the logo is glad for a moment, or cross when the engine failed
         changesTick += 1;
         void modelList.readLoaded(); // a turn loads the model: the answer to « is it in memory » has changed
@@ -601,8 +612,21 @@
 
   function takeAdvice(taken: boolean): void {
     const by = advice;
+    const local = unanswered === "online";
     advice = null;
+    unanswered = "";
+    if (taken && local) return regenerate(null); // this request only: the conversation keeps its online model
     if (taken && by) regenerate({ engine: by.engine, name: by.name, model: by.model });
+  }
+
+  /** A model of this machine writes the last request again so that it stands alone; the person sends it, or not. */
+  function prepare(): void {
+    const provider = offered(modelList.online)[0];
+    const model = provider?.chosen[0];
+    const by = advice ?? online ?? (provider && model ? { engine: provider.id, name: provider.name, model } : null);
+    advice = null;
+    unanswered = "";
+    if (by) preparing = { engine: by.engine, name: by.name, model: by.model };
   }
 
   /** The next messages of this conversation go to this online model; null: this machine again. */
@@ -612,12 +636,15 @@
     if (conversation && !where) keepChoice(tabStorage, conversation.id, choice);
   }
 
-  const redoOnline = $derived<MenuLine[]>(
-    offered(modelList.online).flatMap((provider) => [
+  const localModel = $derived(modelList.choices && modelList.choices.local.length + modelList.choices.groups.length > 0 ? (modelList.models?.current ?? "") : "");
+
+  const redoOnline = $derived.by<MenuLine[]>(() => {
+    const lines = offered(modelList.online).flatMap((provider): MenuLine[] => [
       { heading: provider.name },
       ...provider.chosen.map((model): MenuLine => ({ label: model, icon: "cloud", onselect: () => regenerate({ engine: provider.id, name: provider.name, model }) })),
-    ]),
-  );
+    ]);
+    return lines.length ? [...lines, { separator: true }, { label: t("brief.prepare_first"), icon: "pencil", hint: t("brief.prepare_hint"), onselect: prepare }] : lines;
+  });
 
   async function chooseModel(value: string): Promise<void> {
     const far = parseOnline(value, modelList.online?.providers ?? []);
@@ -827,10 +854,18 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} {advice} onadvice={takeAdvice} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      {#if unanswered && !busy && !where && !status?.access.read_only}
+        {#if unanswered === "here" ? advice : localModel}<OnlineAdvice {advice} local={localModel} onadvice={takeAdvice} onprepare={prepare} />{/if}
+      {/if}
+      {#if preparing && conversation && !busy && !where}
+        {#key conversation.id}
+          <BriefCard conversation={conversation.id} providers={offered(modelList.online)} first={preparing} onsend={(choice) => ((preparing = null), regenerate(choice))} onclose={() => (preparing = null)} />
+        {/key}
+      {/if}
       {#if refusal}
         {#key refusal}
           <ConsentCard {refusal} canStay={!!refusal.asked && !!modelList.choices && modelList.choices.local.length + modelList.choices.groups.length > 0} onresend={() => regenerate(refusal?.asked ?? null)} onstay={() => (chooseOnline(null), regenerate(null))} onclose={() => (refusal = null)} />

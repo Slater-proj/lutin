@@ -36,6 +36,7 @@ from .context import (
 from .summaries import rephrase_search
 from .turn import timestamp
 from .model_call import _call_model, stamped
+from . import brief
 
 
 def _last_request(conv):
@@ -405,6 +406,9 @@ def agent_loop(conv, r, emit, ctx, stop):
     Its parts: `_prepare_loop` (the turn's context), then at each step `_step_messages`, `_prepare_request`,
     `_call_model` and `_run_calls`; what remains here is the decision: continue, retry, conclude, keep the answer.
     """
+    if r.get("_brief"):
+        brief.answer(conv, r, emit, ctx, stop)  # that text alone leaves: no history, no tool (ADR 0057)
+        return
     _choose_model(conv, r, emit, _last_request(conv))
     p = _prepare_loop(conv, r, emit, ctx)
     max_rounds, tools, last_request, guard, force_end = (

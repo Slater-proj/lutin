@@ -339,6 +339,8 @@ spent, waiting, state, providers, projects, months}`, `state` one of `missing`, 
 `{month, providers?}`. A turn takes `engine` with `model`: that provider answers this message alone, the settings do not change.
 `GET /conversations/{id}/online-advice` (session, `?again=1` when the answer was asked for again): `{advice}`, the online model to offer under the last answer
 `{engine, name, model, kind, reason, cost}`, or null; the setting `online_advice` is `off`, `economy`, `balanced` or `quality`.
+`POST /conversations/{id}/brief` (session): `{brief, model}`, the last request written again by a model of this machine so that it stands alone (`model` "": none
+could, the parts hold what was said). A turn sends it with `brief` beside `engine` and `model`: that text leaves alone, without the conversation nor any tool.
 
 ## Web search
 

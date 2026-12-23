@@ -6,6 +6,7 @@ from __future__ import annotations
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .routing import ApiError, SESSION, Streamed, route
+from ..agent import brief
 from .chat import _read
 from .events import event
 
@@ -21,6 +22,7 @@ TURN_FIELDS = {
     "workspace": "travail",
     "machine": "machine",
     "engine": "moteur",
+    "brief": "brief",
     "queue": "file",
 }
 
@@ -29,7 +31,8 @@ TURN_FIELDS = {
 def create_turn(request):
     """Sends a message in a conversation and streams the answer: {"message": "..."} and, optionally, `model`,
     `thinking`, `replace_from` (the index of the user message to rewrite from), `images` and `attachments` (identifiers
-    of uploaded files), `workspace`, `engine` (another engine for this message alone, with its `model`). A refusal comes before the stream, as an ordinary error: 400 `invalid_request`, 409
+    of uploaded files), `workspace`, `engine` (another engine for this message alone, with its `model`), `brief` (with `engine`: the text sent
+    instead of the conversation, without tools; see `POST …/brief`). A refusal comes before the stream, as an ordinary error: 400 `invalid_request`, 409
     `turn_running` or `workspace_conflict`, 429 `too_many_turns`. With `"queue": true` a conversation that is answering
     does not refuse: the stream starts with `queued` events (`position`, 1 for the next) and the turn runs when the
     answer in progress ends (V2 F-9); 409 `turn_running` only when the queue is full; « Stop » empties it (a `notice`,
@@ -39,6 +42,13 @@ def create_turn(request):
     identifier, body = request.params["id"], request.body
     if set(body) - set(TURN_FIELDS) or not isinstance(body.get("message"), str):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(TURN_FIELDS)))
+    text = body.get("brief")
+    if text is not None and not (body.get("engine") and isinstance(text, str) and 0 < len(text.strip()) <= brief.LIMIT):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("« brief » : un texte de {} caractères au plus, avec « engine ».").format(brief.LIMIT),
+        )
     _read(identifier)
     handler = request.handler
     handler._flux_v1 = True

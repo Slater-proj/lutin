@@ -17,6 +17,7 @@ Submodules:
 - `summaries`: removing old messages, handover document, titles, rephrased searches;
 - `turn`: one conversation turn;
 - `model_call`: one request to the model inside the loop;
+- `brief`: the text that stands alone for an online model, and the turn that sends it;
 - `loop`: the agent loop.
 """
 
