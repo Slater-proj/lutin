@@ -259,6 +259,16 @@ class StorePage(unittest.TestCase):
         finally:
             p.commande("Page.removeScriptToEvaluateOnNewDocument", identifier=added)
 
+    def test_5b_a_search_asked_before_the_store_was_read_is_carried_out(self):
+        """The first reading of the store held the screen: on a slow machine, a search asked meanwhile did nothing and said nothing."""
+        slow = (
+            "const real = window.fetch; window.fetch = async (url, init) => {"
+            " if (String(url).endsWith('/third-party-skills')) await new Promise((resolve) => setTimeout(resolve, 2500));"
+            " return real(url, init); };"
+        )
+        self.with_browser_translator(slow, lambda: self.search_pdf("slow"))
+        self.assertEqual(self.page.erreurs, [])
+
     def test_6_a_description_is_translated_on_the_device_when_the_browser_can_and_nothing_is_sent(self):
         p = self.page
         asked = []

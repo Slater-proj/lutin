@@ -172,9 +172,8 @@
   const initial = (name: string): string => (name.trim()[0] ?? "?").toUpperCase();
 
   onMount(() => {
-    void act(async () => {
-      page = await api<Page>("GET", "/third-party-skills");
-    });
+    // not one of the actions that wait for each other: a search asked before this answer would be dropped without a word
+    void api<Page>("GET", "/third-party-skills").then((answer) => (page = answer), (cause) => (problem = explain(cause)));
   });
 </script>
 
