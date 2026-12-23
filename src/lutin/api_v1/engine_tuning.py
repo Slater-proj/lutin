@@ -440,6 +440,7 @@ def calibration_start(request):
 
 @route("DELETE", "/calibration", CONFIGURATOR)
 def calibration_cancel(request):
+    """Stops the calibration in progress and answers its state."""
     from .. import calibration as _calibration
 
     _calibration.cancel()

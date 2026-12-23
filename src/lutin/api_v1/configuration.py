@@ -248,6 +248,7 @@ def set_language(request):
 
 @route("GET", "/settings", SESSION)
 def settings(request):
+    """The current settings, as PATCH /settings takes them."""
     return _settings(_m.settings())
 
 

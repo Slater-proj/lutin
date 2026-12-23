@@ -211,6 +211,7 @@ def fork_conversation(request):
 
 @route("GET", "/conversations/{id}", SESSION)
 def conversation(request):
+    """One conversation with its messages. 404 when it does not exist."""
     return _conversation(_read(request.params["id"]))
 
 
@@ -277,6 +278,7 @@ def _options_view(identifier):
 
 @route("GET", "/conversations/{id}/options", SESSION)
 def conversation_options(request):
+    """The options of one conversation: its mode, its automatic approvals."""
     identifier = request.params["id"]
     _read(identifier)
     return _options_view(identifier)

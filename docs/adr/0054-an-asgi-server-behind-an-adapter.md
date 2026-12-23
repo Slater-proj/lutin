@@ -73,6 +73,9 @@ when a package is missing. Its removal (« Way back ») waits for the maintainer
 - **The routes of `api_v1` are not rewritten as Starlette endpoints.** They already take a request and return data, and know
   neither the socket nor the framework; writing them against Starlette would tie them to the package this ADR wants to be
   able to replace.
+- **OpenAPI**: `GET /api/v1/openapi`, made from the route table; `tests/test_openapi.py` fails if it misses a route or says
+  another right. It describes addresses, rights and bodies; it does not invent schemas the table does not hold.
+- **Not built yet**: the single event stream (`/api/v1/events`).
 - **Measured** on one Windows machine, old then new: a small request 1.6 then 3.1 ms on a new connection, 1.8 ms on one
   that is kept; twenty callers at once, 740 then 440 requests per second; a line of a stream 0.03 then 0.2 ms; an upload of
   100 MiB 0.1 then 0.26 s. Slower per call, far under what a person or a model notices.

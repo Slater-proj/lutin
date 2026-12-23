@@ -209,6 +209,7 @@ def health_activity(request):
 
 @route("DELETE", "/health/activity", CONFIGURATOR)
 def clear_health_activity(request):
+    """Erases the recorded activity of the models."""
     from .. import observatory
 
     observatory.clear()
@@ -237,6 +238,7 @@ def health_outbound(request):
 
 @route("DELETE", "/health/outbound", CONFIGURATOR)
 def clear_health_outbound(request):
+    """Erases the recorded outbound connections."""
     from .. import outbound
 
     outbound.clear()

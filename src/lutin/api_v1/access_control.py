@@ -248,6 +248,7 @@ def add_approval_rule(request):
 
 @route("DELETE", "/approval-rules/{id}", CONFIGURATOR)
 def remove_approval_rule(request):
+    """Removes one approval rule and answers those that remain. 404 when it does not exist."""
     if not rule_store.remove(request.params["id"]):
         raise ApiError(404, "not_found", _t("Règle inconnue."))
     return _rules_view()

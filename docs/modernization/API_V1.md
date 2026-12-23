@@ -575,6 +575,11 @@ needs `"understood": true`, else 400 `confirmation_required`); `GET /openai-endp
 `POST /openai-endpoint/tokens` `{name, days?}` (1 to 365, 30 by default) answers 201 with the token and its `secret`, shown this once (only a fingerprint is kept), 409
 `conflict` at 20 tokens; `DELETE /openai-endpoint/tokens/{id}` revokes at once (404 `not_found`).
 
+## The description for programs
+
+`GET /api/v1/openapi` (session): every route in OpenAPI 3.1, made from the route table at each call: its right (`x-lutin-right`), its parameters, the size
+of the body it takes (`x-lutin-max-bytes`) and the words of its handler. The fields of a body or an answer are in the words, not in a schema.
+
 ## What v1 keeps
 
 - The security model, unchanged: Host and Origin checks, page token on every `/api/` request, session by PIN pairing, approvals.

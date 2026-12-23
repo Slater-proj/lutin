@@ -825,6 +825,9 @@
   "test_openai_engine": [
    "integration"
   ],
+  "test_openapi": [
+   "API"
+  ],
   "test_otlp_export": [
    "security",
    "offline"
