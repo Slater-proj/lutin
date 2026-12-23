@@ -8,6 +8,20 @@
       "licence": "MIT",
       "adr": "0002",
       "admitted": "2026-12-23"
+    },
+    "@fontsource-variable/inter": {
+      "need": "The text font of the interface, served by Lutin itself.",
+      "backing": "Inter Project (font); Fontsource, community organisation (package)",
+      "licence": "OFL-1.1",
+      "adr": "0058",
+      "admitted": "2026-12-23"
+    },
+    "@fontsource-variable/geist-mono": {
+      "need": "The font of code and figures, served by Lutin itself.",
+      "backing": "Vercel (font); Fontsource, community organisation (package)",
+      "licence": "OFL-1.1",
+      "adr": "0058",
+      "admitted": "2026-12-23"
     }
   },
   "vendored": {

@@ -2,6 +2,7 @@ import { mount } from "svelte";
 import App from "./App.svelte";
 import { applyMotion, readMotion, watchMotion } from "./lib/motion";
 import { applyTheme, readTheme } from "./lib/theme";
+import "./styles/fonts.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 

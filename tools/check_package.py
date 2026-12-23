@@ -17,6 +17,7 @@ DANS_LA_ROUE = (
     "lutin/core.py",
     "lutin/web/app/index.html",
     "lutin/web/app/build.json",
+    "lutin/web/app/licences.txt",
     "lutin/web/logo.svg",
     "lutin/web/lib/mermaid.min.js",
     "lutin/web/diagram_frame.js",
