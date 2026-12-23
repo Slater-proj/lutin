@@ -669,6 +669,9 @@
    "integration",
    "recovery"
   ],
+  "test_machine_probe": [
+   "integration"
+  ],
   "test_machine_sharing": [
    "integration"
   ],
