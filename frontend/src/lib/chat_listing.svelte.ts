@@ -18,6 +18,7 @@ export function createListing(openId: () => string | null = () => null) {
   let waitingNow = $state<string[]>([]);
 
   let asked = 0; // each reading has its number: an answer that comes after that of a later one is dropped, it would bring an old title back
+  let shown = 0; // the reading on screen: one that is only on its way (it may fail) drops nothing
 
   async function loadList(): Promise<void> {
     const turn = ++asked;
@@ -25,7 +26,8 @@ export function createListing(openId: () => string | null = () => null) {
       api<{ conversations: ConversationSummary[] }>("GET", "/conversations"),
       api<{ conversations: { machine: string; machine_name: string; id: string; title: string }[] }>("GET", "/machines/conversations").catch(() => ({ conversations: [] })),
     ]);
-    if (turn !== asked) return;
+    if (turn < shown) return;
+    shown = turn;
     conversations = here.conversations;
     // The conversation open on this page is being read: what changed in it (its title proposed after the first answer, a rename, a pin) was seen
     // by the person, so leaving it must not leave a « new » mark behind.
