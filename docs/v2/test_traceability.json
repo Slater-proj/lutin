@@ -950,6 +950,10 @@
    "integration",
    "recovery"
   ],
+  "test_rewind": [
+   "execution",
+   "recovery"
+  ],
   "test_robustness": [
    "security",
    "stress"

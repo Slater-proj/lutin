@@ -541,6 +541,45 @@ class Stories(unittest.TestCase):
         """What the engine received as the instructions of the last request."""
         return chr(10).join(str(m.get("content")) for m in T.RECUES[-1]["messages"] if m.get("role") == "system")
 
+    def test_06b_the_conversation_goes_back_to_before_a_request_and_the_file_with_it(self):
+        """Lutin changes a file. « Go back to here » under the request says which file comes back, puts it back, takes the request out of the
+        conversation and leaves it in the field; the conversation as it was stays in the list."""
+        p = self.page
+        folder = Path(tempfile.mkdtemp(prefix="lutin-story-rewind-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        notes = folder / "notes.txt"
+        notes.write_text("version 1\n", encoding="utf-8")
+        root = T.A.ROOT
+        self.addCleanup(lambda: T.A.set_root(root))
+        self.configuration.write_text(json.dumps({"emplacements": {"travail": str(folder)}}), encoding="utf-8")
+        T.A.set_root(folder)
+        self.new_conversation()
+        self.say("Bonjour", "Salut.")
+        change = T.appel_outil("modifier", chemin="notes.txt", ancien="version 1", nouveau="version 2")
+        T.SCENARIO[:] = [[change], [{"content": "Fait."}]]
+        self.say("Passe la note en version 2")
+        p.attendre("!!document.querySelector('.card .button.primary')")
+        p.evaluer("document.querySelector('.card .button.primary').click()")
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Fait.')")
+        self.finished_turn()
+        self.assertEqual(notes.read_text(encoding="utf-8"), "version 2\n")
+        p.attendre("document.querySelectorAll('.thread .rewind').length === 2")
+        p.evaluer("[...document.querySelectorAll('.thread .rewind')].at(-1).click()")
+        p.attendre("!!document.querySelector('.ask .with-files')")
+        self.assertIn("notes.txt", self.text(".ask"), "the dialog names the file")
+        W.Chat.picture(self, "rewind")
+        self.assertEqual(notes.read_text(encoding="utf-8"), "version 2\n", "nothing moves before the confirmation")
+        if W.AXE.is_file():
+            self.axe("on the dialog that goes back")
+        self.click_text(".ask", "Revenir ici")
+        p.attendre("!document.querySelector('.ask')")
+        p.attendre("!(document.querySelector('.thread')?.innerText ?? '').includes('Fait.')")
+        self.assertIn("Salut.", self.text(".thread"), "what came before stays")
+        self.assertEqual(notes.read_text(encoding="utf-8"), "version 1\n", "the file came back with it")
+        p.attendre("document.querySelector('#message').value === 'Passe la note en version 2'")
+        self.assertEqual(len(T.A.conv_list()), 2, "the conversation as it was is kept")
+        self.assertEqual(p.erreurs, [])
+
     def test_07_a_fact_is_remembered_shown_corrected_used_in_the_next_conversation_and_forgotten(self):
         """The model keeps a note about the person. It is listed in the Settings (knowledge), the person corrects its words, the next conversation
         sends the corrected note to the model, and forgetting it takes it out of what the model is given. The person never typed it in a form."""

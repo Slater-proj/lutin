@@ -17,6 +17,7 @@ from .. import mission
 from .. import operations
 from .. import plan_step as _plan_step
 from .. import prompt_library
+from .. import rewind as _rewind
 from .. import produced_files
 from .. import storage
 from ..i18n import t as _t
@@ -461,6 +462,34 @@ def undo_conversation_changes(request):
         "not_undone": done["non_annulees"],
         **_changes(identifier),
     }
+
+
+@route("GET", "/conversations/{id}/rewind", SESSION)
+def rewind_plan(request):
+    """What going back to before the request `?index=` would do: `{messages, files: [{path, changed_since}], commands,
+    lost}` (the messages that leave, the files put back, the commands that stay done, the requests too old to put their
+    files back). Changes nothing."""
+    index = request.query.get("index", "")
+    try:
+        return _rewind.plan(_read(request.params["id"]), int(index) if index.isdigit() else None)
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
+
+
+@route("POST", "/conversations/{id}/rewind", SESSION)
+def rewind_conversation(request):
+    """`{"index": n, "files": true}`: the conversation goes back to before the request `n`, and the files with it (`files`
+    false: the messages only). The conversation as it was is kept (`copy`, its id). Answers `{copy, restored, skipped,
+    not_undone}`. 409 `turn_running` during an answer."""
+    identifier, body = request.params["id"], request.body
+    if set(body) - {"index", "files"} or not isinstance(body.get("files", True), bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("index, files"))
+    _read(identifier)
+    _not_running(identifier)
+    try:
+        return _rewind.rewind(identifier, body.get("index"), body.get("files", True))
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
 
 
 # ----------------------------------------------------------------------------------------------------------- the plan

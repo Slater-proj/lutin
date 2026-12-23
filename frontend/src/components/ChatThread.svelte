@@ -33,6 +33,7 @@
     advice = null,
     onadvice,
     onprepare,
+    onrewind,
     online = false,
     onpin,
     onverify,
@@ -63,6 +64,7 @@
     advice?: ComponentProps<typeof Thread>["advice"];
     onadvice?: ComponentProps<typeof Thread>["onadvice"];
     onprepare?: ComponentProps<typeof Thread>["onprepare"];
+    onrewind?: ComponentProps<typeof Thread>["onrewind"];
     online?: boolean; // an online model answers this conversation: the engine of this machine may be stopped
     onpin: ComponentProps<typeof Thread>["onpin"];
     onverify: ComponentProps<typeof Thread>["onverify"];
@@ -85,7 +87,7 @@
   {#if items.length === 0 && !shownPending && !shownLive}
     <ChatWelcome {onpick} />
   {:else}
-    <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate} redo={busy || where || status?.access.read_only ? [] : redo} {advice} onadvice={busy || where || status?.access.read_only ? undefined : onadvice} {onprepare}
+    <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate} redo={busy || where || status?.access.read_only ? [] : redo} {advice} onadvice={busy || where || status?.access.read_only ? undefined : onadvice} {onprepare} onrewind={busy || where || status?.access.read_only ? undefined : onrewind}
       onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline || status?.access.read_only ? undefined : onverify} onsource={where ? undefined : onsource} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
       canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} {waiting} {verifying} />
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}

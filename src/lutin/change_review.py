@@ -77,7 +77,7 @@ def _turn_time(ident):
         return 0
 
 
-def _set_turns(conv, turns):
+def set_turns(conv, turns):
     """Writes the list back, and `annulable` (the last one) as 1.x reads it."""
     if turns:
         conv["annulables"] = turns
@@ -96,8 +96,25 @@ def keep_turn(conv, tour, settings):
         "commandes": list(tour.get("commandes") or []),
         "date": int(time.time()),
     }
+    from . import rewind
+
+    rewind.mark(conv, entry["id"])
     turns = [*undoable_turns(conv), entry]
-    _set_turns(conv, turns[-max(1, int(settings.get("annulation_tours", 10))) :])
+    set_turns(conv, turns[-max(1, int(settings.get("annulation_tours", 10))) :])
+
+
+def manifest_of(turn_id):
+    """What a turn kept of the files it changed (`fichiers`, `annule`), or None when its backups are gone."""
+    manifest = _m.read_json(_m.DATA / "sauvegardes" / str(turn_id) / "_tour.json", None)
+    return manifest if isinstance(manifest, dict) and isinstance(manifest.get("fichiers"), dict) else None
+
+
+def changed_since(path, state):
+    """Was this file changed after the turn that kept `state` of it?"""
+    try:
+        return bool(state.get("apres")) and _m.file_sha(_m.safe_path(path)) != state["apres"]
+    except _m.ToolError:
+        return True
 
 
 def _find_turn(conv, turn):
@@ -196,7 +213,7 @@ def undo_turn(ident, only=None, turn=None, force=False):
     for kept in turns:
         if kept["id"] == entry["id"]:
             kept["fichiers"] = sorted(remaining)
-    _set_turns(conv, [kept for kept in turns if kept["id"] != entry["id"] or remaining])
+    set_turns(conv, [kept for kept in turns if kept["id"] != entry["id"] or remaining])
     commands = entry["commandes"]
     conv["messages"].append(
         {

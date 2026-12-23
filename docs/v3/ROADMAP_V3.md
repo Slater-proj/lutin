@@ -159,7 +159,7 @@ chosen.
 | F.1 | **Supervisor** (ADR 0051, D-9): the gate harness of ADR 0028 first; profiles, bounded sub-agents, parallel workers, pause / resume / cancel / validate, dependency graph, resume after restart; the eight loops merged into one scheduler; editable plan before running | scenario 2 (sample repository, local and cloud); scenario 10 (hard stop simulated) |
 | F.2 | **Memory**: one chunk index (M-11) for memory and project files, words and vectors fused (numpy), citations everywhere; provenance tiers | scenario 3 with a recall measure |
 | F.3 | **External coding agents** (D-5): Aider, OpenHands, Claude Code (API key only) and Codex through their official CLI, in an isolated copy, changes reviewed | a fake CLI in tests; a real trial per agent by the maintainer |
-| F.4 | **Rewind and fork** of a run, aligned between conversation and files | tests |
+| F.4 | **Built** (2026-12-23). **Rewind and fork** of a run, aligned between conversation and files | tests |
 
 ### G. Data, packaging, release
 

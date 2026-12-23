@@ -388,6 +388,8 @@ def adjust_context(msgs, num_ctx, factor=1.0, tools=None, report=None):
         m.pop("alerte_secret", None)
         # Where an answer was produced: for the person.
         m.pop("sent_to", None)
+        # The turn that changed files after this request (lutin.rewind).
+        m.pop("tour", None)
         m.pop(ADDED, None)
         # What is written at the end of a message (the task list) is written here, once the room is settled: a cut
         # result does not take it away.

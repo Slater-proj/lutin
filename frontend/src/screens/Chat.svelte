@@ -7,6 +7,7 @@
   import DockCards from "../components/DockCards.svelte";
   import OnlineAdvice from "../components/OnlineAdvice.svelte";
   import BriefCard from "../components/BriefCard.svelte";
+  import RewindConversation, { type Rewound } from "../components/RewindConversation.svelte";
   import SourcePanel from "../components/SourcePanel.svelte";
   import type { SourceRef } from "../lib/sources";
   import ChatHeader from "../components/ChatHeader.svelte";
@@ -444,6 +445,27 @@
     });
   }
 
+  let rewinding = $state<Extract<Item, { role: "user" }> | null>(null); // the request to go back before, its dialog open
+
+  function askRewind(index: number): void {
+    rewinding = items.find((item): item is Extract<Item, { role: "user" }> => item.role === "user" && item.index === index) ?? null;
+  }
+
+  /** The conversation went back: it is read again, and the request comes back in the field, to be said another way. */
+  async function rewound(done: Rewound): Promise<void> {
+    const text = rewinding?.text ?? "";
+    rewinding = null;
+    advice = null;
+    unanswered = "";
+    refusal = null;
+    await reloadConversation();
+    await listing.loadList().catch(() => undefined);
+    changesTick += 1;
+    if (!draft.trim()) draft = text;
+    problem = done.skipped.length ? t("rewind.skipped", done.skipped.join(", ")) : "";
+    box?.focus();
+  }
+
   function cancelEdit(): void {
     if (editing !== null) {
       draft = "";
@@ -854,7 +876,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -908,6 +930,7 @@
   </section>
 </div>
 
+{#if rewinding && conversation}<RewindConversation conversation={conversation.id} index={rewinding.index} ondone={rewound} oncancel={() => (rewinding = null)} />{/if}
 {#if deleting}
   <DeleteConversation entry={deleting} oncancel={() => (deleting = null)} onconfirm={(trash) => erase(deleting!, "", trash)} />
 {/if}

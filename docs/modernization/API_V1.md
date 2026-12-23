@@ -582,6 +582,12 @@ added, removed, changed_since, too_big}]}`, `turns` newest first (the last `undo
 /conversations/{id}/changes/undo` with `{turn?, path?, force?}` puts the files back: a file changed since is skipped unless `path` names it
 with `"force": true`; a file over `undo_file_max_mb` has no copy (`too_big`) and stays. The answer adds `restored`, `skipped` and
 `not_undone` (the commands of that request: never undone) to the changes of the last request. 409 `turn_running`, `nothing_to_undo`.
+
+Going back to before a request (roadmap F.4). `GET /conversations/{id}/rewind?index=n` (session) says what it would do and changes nothing:
+`{messages, files: [{path, changed_since}], commands, lost}` (`index`: the place of one of the person's requests; `lost`: the requests too old
+to put their files back). `POST /conversations/{id}/rewind` `{index, files?}` does it: the messages from that request on leave, their files are
+put back unless `files` is false, and the conversation as it was is kept as a copy. Answer: `{copy, restored, skipped, not_undone}`; a file
+changed since is in `skipped`. 409 `turn_running`.
 Before M-2 it answers `stored: false` with a notice and no event.
 
 The OpenAI-compatible endpoint (API-006, ADR 0035). Off by default, outside `/api/v1`: `POST /v1/chat/completions` and `GET /v1/models`, answered by

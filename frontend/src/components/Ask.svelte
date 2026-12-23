@@ -1,9 +1,10 @@
 <script lang="ts">
   // One question before something is done, or one text to write: a dialog (bits-ui, ADR 0058: the focus stays inside, Escape cancels, the focus goes back).
   import { AlertDialog } from "bits-ui";
+  import type { Snippet } from "svelte";
   import { t } from "../lib/messages";
 
-  let { title, text = "", field = "", value = "", long = false, ok, danger = false, problem = "", busy = false, onok, oncancel }: {
+  let { title, text = "", field = "", value = "", long = false, ok, danger = false, problem = "", busy = false, onok, oncancel, children }: {
     title: string;
     text?: string;
     /** The name of the field; none: the dialog only asks for a yes. */
@@ -18,6 +19,8 @@
     busy?: boolean;
     onok: (value: string) => void;
     oncancel: () => void;
+    /** What the question is about, under its text. */
+    children?: Snippet;
   } = $props();
 
   // svelte-ignore state_referenced_locally (the text to start from: what is typed is the person's)
@@ -42,6 +45,7 @@
             {#if long}<textarea data-first rows="5" bind:value={typed}></textarea>{:else}<input data-first type="text" autocomplete="off" bind:value={typed} />{/if}
           </label>
         {/if}
+        {@render children?.()}
         {#if problem}<p class="ask-problem" role="alert">{problem}</p>{/if}
         <div class="ask-actions">
           <button type="button" class="button" data-first={field ? undefined : true} onclick={oncancel}>{t("chat.cancel")}</button>

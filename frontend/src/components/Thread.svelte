@@ -27,7 +27,7 @@
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
   // `onsource`: a chip of a cited source was chosen: the exact passage opens beside the conversation (components/SourcePanel.svelte).
-  let { items, pending, live, onedit, onregenerate, redo = [], advice = null, onadvice, onprepare, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
+  let { items, pending, live, onedit, onregenerate, redo = [], advice = null, onadvice, onprepare, onrewind, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -36,6 +36,7 @@
     onregenerate?: () => void;
     advice?: Advice | null; // an online model may do the last answer better: said in one line under it
     onadvice?: (taken: boolean) => void;
+    onrewind?: ((index: number) => void) | undefined; // back to before this request, files included
     onprepare?: (() => void) | undefined; // write the request first, for an online model that will see nothing else
     redo?: readonly MenuLine[]; // the online models that can answer the last request again; none: nothing is offered
     onpin?: (index: number, pinned: boolean) => void; // a request pinned: always in front of the model
@@ -161,6 +162,7 @@
           <p class="meta">
             {#if item.at}<time datetime={item.at}>{when(item.at)}</time>{/if}
             {#if onpin}<button type="button" class="quiet-action pin" aria-pressed={!!item.pinned} onclick={() => onpin(item.index, !item.pinned)}>{item.pinned ? t("thread.unpin") : t("thread.pin")}</button>{:else if item.pinned}<span>{t("thread.pinned")}</span>{/if}
+            {#if onrewind && !pending && !live}<button type="button" class="quiet-action rewind" title={t("rewind.help")} onclick={() => onrewind(item.index)}>{t("rewind.here")}</button>{/if}
           </p>
         </div>
       </li>
