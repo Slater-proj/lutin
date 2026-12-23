@@ -17,7 +17,7 @@ import threading
 import urllib.parse
 
 from . import app_context
-from . import storage
+from . import secret_files, storage
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t
 
@@ -78,7 +78,7 @@ def _path():
 
 def config():
     """The stored search configuration, with every key as a string (secrets included: internal use only)."""
-    conf = storage.read_json(_path(), {})
+    conf = secret_files.opened(secret_files.WEB_SEARCH, storage.read_json(_path(), {}), _path().parent)
     out = {"searxng": str(conf.get("searxng") or ""), "brave_cle": str(conf.get("brave_cle") or "")}
     for name in KEYED_PROVIDERS:
         out[name + "_cle"] = str(conf.get(name + "_cle") or "")
@@ -138,6 +138,7 @@ def save(searxng=None, brave_cle=None, tavily_cle=None, exa_cle=None, perplexity
                     )
                 conf[name + "_cle"] = key
         path = _path()
+        conf = secret_files.sealed(secret_files.WEB_SEARCH, conf, path.parent)  # the file keeps names only (ADR 0061)
         storage.write_atomic(path, json.dumps(conf, ensure_ascii=False, indent=1))
         try:
             # the key is readable by its owner only (where the system allows it)

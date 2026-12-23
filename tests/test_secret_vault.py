@@ -1,7 +1,6 @@
-"""The store of secrets (ADR 0046, decided by the maintainer on 2026-12-18).
+"""The secrets of the projects (ADR 0046, decided by the maintainer on 2026-12-18), kept in the encrypted store (ADR 0061).
 
-What is fixed here: a value is sealed with DPAPI on Windows (never in clear in the file) and kept in a file only its
-owner reads elsewhere; a value is never given back, only its name, date and last four characters; a name must be an
+What is fixed here: a value is never in clear in a file of the data folder, on any system; a value is never given back, only its name, date and last four characters; a name must be an
 environment variable that neither the system nor Lutin reads; a command run in a conversation of a project gets the
 secrets that project lists, as variables, and the model reads their name in place of their value (a command waited
 for, a followed job, a Docker workspace, where the value is never on the command line); the model is told the names,
@@ -21,7 +20,7 @@ from unittest import mock
 import test_projects
 from test_projects import Base
 
-from lutin import backup, docker_workspace, followed_jobs, project_transfer, projects, secret_vault, tools  # noqa: E402
+from lutin import backup, docker_workspace, followed_jobs, project_transfer, projects, sealed_store, secret_vault, tools  # noqa: E402
 
 A = test_projects.A
 # drawn when the test runs: no key-like text in the repository (gitleaks reads it)
@@ -30,7 +29,7 @@ SHOW = "import os; print('token=' + os.environ.get('HUGO_TOKEN', 'absent'))"
 
 
 class Store(Base):
-    def test_a_value_is_never_given_back_and_never_in_clear_on_windows(self):
+    def test_a_value_is_never_given_back_and_never_in_clear(self):
         secret_vault.put("HUGO_TOKEN", "  " + VALUE + "\n")
         listed = secret_vault.listing()
         self.assertEqual([item["name"] for item in listed], ["HUGO_TOKEN"])
@@ -38,14 +37,11 @@ class Store(Base):
         self.assertEqual(secret_vault.listing(ends=True)[0]["end"], VALUE[-4:])
         self.assertNotIn(VALUE, repr(secret_vault.listing(ends=True)))
         self.assertEqual(secret_vault.values(["HUGO_TOKEN"]), {"HUGO_TOKEN": VALUE}, "kept without the spaces around")
-        raw = secret_vault.path().read_bytes()
-        if os.name == "nt":
-            self.assertEqual(secret_vault.protection(), "dpapi")
-            self.assertNotIn(VALUE.encode(), raw, "sealed for this Windows account")
-            self.assertTrue(listed[0]["readable"])
-        else:
-            self.assertEqual(secret_vault.protection(), "plain")
-            self.assertEqual(secret_vault.path().stat().st_mode & 0o777, 0o600, "readable by its owner only")
+        store = sealed_store.Store(secret_vault.path().parent)
+        self.assertNotIn(VALUE.encode(), store.path.read_bytes())
+        self.assertTrue(listed[0]["readable"])
+        self.assertEqual(secret_vault.protection(), "dpapi" if os.name == "nt" else "file")
+        self.assertFalse(secret_vault.path().exists(), "the file of 2.2 is no longer written")
         self.assertEqual(list(secret_vault.path().parent.glob("*.tmp")), [], "no file left half written")
         secret_vault.put("HUGO_TOKEN", "other-" + VALUE)
         self.assertEqual(secret_vault.values(["HUGO_TOKEN"])["HUGO_TOKEN"], "other-" + VALUE, "replaced")
@@ -53,10 +49,10 @@ class Store(Base):
         self.assertFalse(secret_vault.delete("HUGO_TOKEN"))
         self.assertEqual(secret_vault.listing(), [])
 
-    @unittest.skipUnless(os.name == "nt", "DPAPI is Windows' own")
     def test_a_value_sealed_for_another_account_is_said_unreadable(self):
         secret_vault.put("HUGO_TOKEN", VALUE)
-        with mock.patch.object(secret_vault, "_dpapi", side_effect=OSError(13, "DPAPI")):
+        self.addCleanup(sealed_store.Store(".").lock)
+        with mock.patch.object(sealed_store.Store, "_key", return_value=None):
             listed = secret_vault.listing(ends=True)
             self.assertEqual((listed[0]["readable"], listed[0]["end"]), (False, ""))
             self.assertEqual(secret_vault.values(["HUGO_TOKEN"]), {}, "a value it cannot open is not given")
@@ -78,7 +74,7 @@ class Store(Base):
         for value in ("abc", "x" * (secret_vault.MAX_VALUE + 1), "two\nlines", "nul\x00inside", 1234):
             with self.subTest(value=str(value)[:10]), self.assertRaises(ValueError):
                 secret_vault.put("HUGO_TOKEN", value)
-        self.assertFalse(secret_vault.path().exists(), "nothing written for a refusal")
+        self.assertEqual(secret_vault.names(), [], "nothing kept for a refusal")
 
     def test_the_mask_shows_the_name_in_place_of_the_value(self):
         given = {"SHORT": VALUE[:8], "LONG": VALUE}
@@ -171,7 +167,9 @@ class InAProject(Base):
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             self.assertFalse(any(VALUE.encode() in archive.read(name) for name in archive.namelist()))
         self.assertEqual(secret_vault.missing(), [{"name": "GONE_TOKEN", "projects": ["Site"]}])
-        secret_vault.path().unlink()  # restored on another machine: the store is not in the backup
+        sealed_store.Store(
+            secret_vault.path().parent
+        ).path.unlink()  # restored on another machine: the store is not in the backup
         self.assertEqual([item["name"] for item in secret_vault.missing()], ["GONE_TOKEN", "HUGO_TOKEN"])
 
 

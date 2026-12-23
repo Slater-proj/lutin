@@ -5773,7 +5773,7 @@ class Chat(unittest.TestCase):
         p.attendre("!!document.querySelector('.vault #vault-name')")
         p.evaluer(fill % (js("#vault-name"), js("DEPLOY_TOKEN")))
         p.evaluer(fill % (js("#vault-value"), js(value)))
-        p.evaluer("document.querySelector('.vault form button[type=submit]').click()")
+        p.evaluer("document.querySelector('.vault > form button[type=submit]').click()")
         p.attendre("document.querySelector('.vault [role=status]')?.innerText.includes('DEPLOY_TOKEN enregistré')")
         self.assertEqual(secret_vault.values(["DEPLOY_TOKEN"]), {"DEPLOY_TOKEN": value})
         shown = p.evaluer("document.querySelector('.vault').innerText")

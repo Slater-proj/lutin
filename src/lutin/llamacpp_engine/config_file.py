@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from .. import engines
+from .. import engines, sealed_store, secret_files
 from ..i18n import t as _t
 from .common import EngineError
 
@@ -51,7 +51,7 @@ def read_config():
         except (OSError, ValueError):
             data = {}
             break
-    return data if isinstance(data, dict) else {}
+    return secret_files.opened(secret_files.ENGINES, data, path.parent) if path and isinstance(data, dict) else {}
 
 
 def write_config(config):
@@ -60,13 +60,17 @@ def write_config(config):
     if path is None:
         raise EngineError(_t("Dossier de données inconnu."))
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        config = secret_files.sealed(secret_files.ENGINES, config, path.parent)  # the file keeps names only (ADR 0061)
+    except sealed_store.SealedError as error:
+        raise EngineError(str(error)) from None
     # Two writes at once used to share moteurs.json.tmp.
     with CONFIG_LOCK:
         tmp = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
         try:
             tmp.write_text(json.dumps(config, ensure_ascii=False, indent=1), encoding="utf-8")
             try:
-                # It may contain an access key.
+                # It may contain an access key (a 2.2 installation before its migration).
                 os.chmod(tmp, 0o600)
             except OSError:
                 pass

@@ -18,7 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import storage
+from . import secret_files, storage
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -68,14 +68,15 @@ def path_of():
 
 def _read():
     """Return the valid channels stored in the file."""
-    raw = storage.read_json(path_of(), {})
-    channels = raw.get("canaux") if isinstance(raw, dict) else []
+    raw = secret_files.opened(secret_files.NOTIFICATIONS, storage.read_json(path_of(), {}), path_of().parent)
+    channels = raw.get("canaux")
     return [c for c in (channels or []) if isinstance(c, dict) and c.get("id") and c.get("type") in TYPES]
 
 
 def _write(channels):
     """Store the channels in their file, atomically."""
-    storage.write_atomic(path_of(), json.dumps({"canaux": channels}, ensure_ascii=False, indent=1))
+    kept = secret_files.sealed(secret_files.NOTIFICATIONS, {"canaux": channels}, path_of().parent)
+    storage.write_atomic(path_of(), json.dumps(kept, ensure_ascii=False, indent=1))
 
 
 def channel_types():

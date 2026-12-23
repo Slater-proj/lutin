@@ -137,6 +137,8 @@ done once (the outcome says « déjà fait » and names the first action); a com
 
 ## Secrets
 
+Every secret Lutin keeps (projects, connectors, add-ons, engines, web search, notifications, paired machines, GitHub) is in **one encrypted store**, `sealed_secrets.json`: AES-256-GCM, with a key held by Windows for your account, by the macOS keychain, by the keyring of your Linux session, or by a password you choose. Where there is none of these (a server, a container), the key is in a file beside the store, and the page says so: set a password there. An installation that comes from 2.2 keeps its files as they were until you encrypt them in Settings > Safety or with `lutin secrets migrate`; `lutin secrets undo` goes back. A program that runs under your account while Lutin does can still reach the secrets.
+
 A key, a token or a password is kept in Settings > Safety > Store of secrets (or the add-on settings), never anywhere the model or a log writes:
 
 - **memory**, **skills** and **recipes** refuse a text that holds one (the shape of a provider key, a private key, a JSON Web Token, a password in an address or a connection string, an `Authorization` header, a value given to a name such as `password` or `api_key`); they may **name** a secret, never contain it;

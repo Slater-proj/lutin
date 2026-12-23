@@ -32,6 +32,7 @@ from pathlib import Path
 from . import offline as _hl
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard as _net_guard
+from . import sealed_store, secret_files
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -202,11 +203,17 @@ def write_state(etat):
 
 
 def secrets_read():
-    return _m.read_json(folder_data() / "secrets.json", {})
+    return secret_files.opened(secret_files.ADDONS, _m.read_json(folder_data() / "secrets.json", {}), _m.DATA)
 
 
 def secrets_write(secrets):
     f = folder_data() / "secrets.json"
+    try:
+        secrets = secret_files.sealed(
+            secret_files.ADDONS, secrets, _m.DATA
+        )  # le fichier ne garde que des noms (ADR 0061)
+    except sealed_store.SealedError as erreur:
+        raise AddonError(str(erreur)) from None
     _m.write_atomic(f, json.dumps(secrets, ensure_ascii=False, indent=1))
     try:
         os.chmod(

@@ -1226,6 +1226,10 @@
   "test_web_app_placement": [
    "end to end"
   ],
+  "test_web_app_secrets": [
+   "end to end",
+   "security"
+  ],
   "test_web_app_scenarios": [
    "end to end"
   ],
@@ -1307,6 +1311,18 @@
    "security"
   ],
   "test_secret_vault": [
+   "integration",
+   "security"
+  ],
+  "test_sealed_store": [
+   "unit",
+   "security"
+  ],
+  "test_secret_migration": [
+   "integration",
+   "security"
+  ],
+  "test_cli_secrets": [
    "integration",
    "security"
   ],

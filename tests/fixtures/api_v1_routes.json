@@ -1615,6 +1615,26 @@
   "right": "configurator"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/secret-store/migrate",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/secret-store/password",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/secret-store/reset",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/secret-store/unlock",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/secrets",
   "right": "session"

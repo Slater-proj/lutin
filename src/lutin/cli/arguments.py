@@ -357,6 +357,10 @@ def parser():
     sa.add_argument(
         "fichier", nargs="?", metavar="file", help=_t("fichier de destination (défaut : lutin-sauvegarde-<date>.zip)")
     )
+    sx = command("secrets", help=_t("coffre chiffré des secrets : état, migration, retour arrière"))
+    sx.add_argument("action", nargs="?", choices=("status", "migrate", "password", "undo", "restore"), default="status")
+    sx.add_argument("fichier", nargs="?", metavar="file", help=_t("sauvegarde à remettre (restore)"))
+    sx.add_argument("--yes", "--oui", dest="oui", action="store_true", help=_t("ne pas demander confirmation"))
     re_ = command("restore", help=_t("remettre une sauvegarde"))
     re_.add_argument("fichier", metavar="file")
     re_.add_argument("--yes", "--oui", dest="oui", action="store_true", help=_t("ne pas demander de confirmation"))

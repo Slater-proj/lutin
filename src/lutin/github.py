@@ -5,7 +5,7 @@ Without an account, GitHub only allows an anonymous program 60 requests per hour
 the search of third-party skills. The token:
 - gives Lutin NO special right: a token without any permission is enough (it only identifies), and it is only sent to
   api.github.com, never anywhere else;
-- is kept in a file reserved to the user (like the Brave key), never sent back to the page (only its last 4 characters
+- is kept in the encrypted store (ADR 0061), never sent back to the page (only its last 4 characters
   are), and forbidden to the assistant (Lutin's data folder);
 - can also come from the GITHUB_TOKEN environment variable (CI, Docker): it then takes precedence.
 """
@@ -16,6 +16,7 @@ import re
 import urllib.parse
 from datetime import datetime
 
+from . import secret_files
 from .i18n import t as _t
 
 API_HOST = "api.github.com"
@@ -37,7 +38,9 @@ def _read():
         data = json.loads(_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
-    return str(data.get("jeton") or "") if isinstance(data, dict) else ""
+    if not isinstance(data, dict):
+        return ""
+    return str(secret_files.opened(secret_files.GITHUB, data, _path().parent).get("jeton") or "")
 
 
 def github_token():
@@ -59,7 +62,8 @@ def save(value):
 
     path = _path()
     if value:
-        _m.write_atomic(path, json.dumps({"jeton": value}))
+        kept = secret_files.sealed(secret_files.GITHUB, {"jeton": value}, path.parent)
+        _m.write_atomic(path, json.dumps(kept))
         try:
             # readable by its owner only, where the system allows it
             os.chmod(path, 0o600)
@@ -70,6 +74,7 @@ def save(value):
             path.unlink()
         except OSError:
             pass
+        secret_files.forget(secret_files.GITHUB, path.parent)
     return view()
 
 

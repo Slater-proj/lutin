@@ -13,7 +13,7 @@
   A data folder on a network share is not migrated.
 - **Settings and side files in JSON** in the data folder: `reglages.json` and the configuration, `moteurs.json` (engines,
   with the key of the generic `openai` engine in clear), `mcp.json`, `github.json`, `recherche.json`,
-  `addons_data/secrets.json`, `secret_vault.json` (DPAPI on Windows, plain 0600 elsewhere), `noeud.json`, `prompts/`,
+  `addons/secrets.json`, `secret_vault.json` (DPAPI on Windows, plain 0600 elsewhere), `noeud.json`, `prompts/`,
   `observatoire.jsonl`, `journal-actions.jsonl`, `sorties.jsonl` (audit E7, E14).
 
 ## 2. What 3.0 changes
@@ -24,7 +24,7 @@
 | M-9 | Answer stamp: provider, model, place, on each new message (columns on `messages`, empty for older rows) | additive | 2.2 ignores the columns |
 | M-10 | Map nodes for files and decisions, and the stored layout the paginated map route reads (D-22) | additive in `map_*` | the map of 2.2 keeps working on its own rows |
 | M-11 | One chunk table with words, trigrams and vectors for memory and project files (audit E7) | additive; old indexes kept until the new one is complete, then left unused (never dropped by a migration) | rebuilt in the background, the old path answering meanwhile |
-| S-1 | **Secrets into one encrypted store** (D-6): the values of `secret_vault.json`, `addons_data/secrets.json`, `mcp.json` (environment values and headers), `github.json`, `recherche.json` and the key in `moteurs.json` move into the new store; each file keeps the secret's **name** where the value was | **not additive**: it rewrites JSON files | its own backup and rollback, below |
+| S-1 | **Secrets into one encrypted store** (D-6): the values of `secret_vault.json`, `addons/secrets.json`, `mcp.json` (environment values and headers), `github.json`, `recherche.json`, `moteurs.json` (its keys), `notifications.json` and `machines.json` (both missed by the audit) move into the new store; each file keeps the secret's **name** where the value was | **not additive**: it rewrites JSON files | its own backup and rollback, below |
 | M-12 | Hybrid and engine records (2026-12-22 answers): `consent_grants` (project, provider, granted at, revoked at), `machine_measures` (machine, model, quant, engine and version, pp / tg / TTFT cold and warm, cache hit rate, VRAM and RAM peaks), `model_settings` (trust per model, ADR 0059; saved context), each with `owner` | additive, in `lutin.db` | 2.2 ignores them |
 | S-2 | Settings for providers, router, budgets, the default mode, **the memory reserve** chosen at first launch and the hybrid preset | additive keys in the settings JSON, with defaults equal to 2.2's behaviour (local only, router off, no hybrid proposal until a provider exists) | none |
 | S-3 | **Outbound log**: an append-only JSONL file per month in the data folder, and the redacted payloads beside it, purgeable from the Outbound screen (ADR 0057) | new files | none; 2.2 ignores them |
@@ -36,8 +36,8 @@ their tests on data written by 2.2.0 (the pattern of `tests/test_migration_m4.py
 
 S-1 is the only step that is not additive, and the one where a mistake loses access to an account. It runs:
 
-1. **Only with the person's agreement**, on the page (Settings › Security), never at start without a screen unless
-   `migration_auto` is set, like the database migrations.
+1. **Only with the person's agreement**, on the page (Settings › Security) or with `lutin secrets migrate`, never at
+   start, even when `migration_auto` is set (ADR 0061).
 2. **After a backup of the files it will touch**, in a zip of its own, encrypted with the new store's key (the backup
    must not become the new place where secrets sit in clear).
 3. **Value by value, checked**: each value is written in the store, read back and compared before its file is changed;
@@ -48,7 +48,9 @@ S-1 is the only step that is not additive, and the one where a mistake loses acc
 
 **Rollback to 2.2**: 2.2 cannot read the encrypted store. The maintainer chose (2026-12-19,
 [ROADMAP_V3.md](ROADMAP_V3.md) §5, answer 1) to **rewrite the files at once**: no secret stays in clear; a return to 2.2
-asks the person to type the keys again, and the screen of S-1 says so before it runs.
+asks the person to type the keys again, and the screen of S-1 says so before it runs. `lutin secrets
+undo` was added in B.3: it writes the values back in the files as 2.2 kept them, so that the trial can be reversed; the
+encrypted zip gives the files back as they were (`lutin secrets restore`).
 
 ## 4. Backup, rollback, diagnosis
 

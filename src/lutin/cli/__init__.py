@@ -20,6 +20,7 @@ from .doctor import command_doctor, diagnostic, diagnostic_base, diagnostic_work
 from .installation import context, ready_client  # noqa: F401
 from .observability import command_metrics, command_replay
 from .models import command_bench, command_bench_engines, command_colibri, command_models, command_trial_engine
+from .secret_store import command_secrets
 from .serve import (  # noqa: F401
     NORMAL_EXITS,
     RESTART_CODE,
@@ -93,6 +94,7 @@ def main(argv=None):
         "bench": command_bench,
         "sauvegarde": command_backup,
         "restaurer": command_restore,
+        "secrets": command_secrets,
         "doctor": command_doctor,
         "replay": command_replay,
         "metrics": command_metrics,

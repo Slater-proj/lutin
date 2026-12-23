@@ -34,6 +34,9 @@ from .config_file import normalize_address, read_config, write_config
 from .install import LlamaCppInstallMixin, find_server_in
 from .model_files import LlamaCppModelFilesMixin
 
+# the keys of the servers started here, for as long as Lutin runs: engine id -> key
+SERVER_KEYS = {}
+
 
 class _CountedStream:
     """The stream of an answer, which says when it is finished (closed): while an answer is running, the server is not restarted."""
@@ -135,15 +138,15 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
     def _server_key(self):
         """Return the access key of the server Lutin starts.
 
-        It is generated once and kept in moteurs.json, readable by the user alone: nobody else on the machine or the
-        local network can talk to the server.
+        It is generated once and kept (ADR 0061): nobody else on the machine or the local network can talk to the
+        server. While it cannot be kept (a locked store), the same one serves until Lutin stops.
         """
         config = read_config()
         section_data = config.setdefault(self.id, {})
         if not section_data.get("cle_serveur"):
             import secrets
 
-            section_data["cle_serveur"] = secrets.token_urlsafe(24)
+            section_data["cle_serveur"] = SERVER_KEYS.setdefault(self.id, secrets.token_urlsafe(24))
             try:
                 write_config(config)
             except (OSError, EngineError):

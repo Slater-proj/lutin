@@ -139,6 +139,8 @@ sautée ainsi. Jamais le contenu des fichiers ni la sortie des commandes. Visibl
 
 ## Secrets
 
+Tous les secrets que Lutin garde (projets, connecteurs, addons, moteurs, recherche web, notifications, machines appairées, GitHub) sont dans **un seul coffre chiffré**, `sealed_secrets.json` : AES-256-GCM, avec une clé tenue par Windows pour ton compte, par le trousseau de macOS, par celui de ta session Linux, ou par un mot de passe que tu choisis. Là où rien de cela n'existe (un serveur, un conteneur), la clé est dans un fichier à côté du coffre, et la page le dit : mets-y un mot de passe. Une installation qui vient de la 2.2 garde ses fichiers tels quels jusqu'à ce que tu les chiffres dans Réglages > Sécurité ou avec `lutin secrets migrate` ; `lutin secrets undo` revient en arrière. Un programme qui tourne sous ton compte en même temps que Lutin peut toujours atteindre les secrets.
+
 Une clé, un jeton ou un mot de passe se range dans Réglages > Sécurité > Coffre à secrets (ou les réglages de l'addon), jamais là où le modèle ou un journal écrit :
 
 - la **mémoire**, les **skills** et les **recettes** refusent un texte qui en contient un (la forme d'une clé de fournisseur, une clé privée, un JSON Web Token, un mot de passe dans une adresse ou une chaîne de connexion, un en-tête `Authorization`, une valeur donnée à un nom comme `password` ou `api_key`) ; elles peuvent **nommer** un secret, jamais le contenir ;

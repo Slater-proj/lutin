@@ -27,7 +27,7 @@ import urllib.error
 import urllib.request
 
 from . import app_context as _context
-from . import child_env, command_safety, failures
+from . import child_env, command_safety, failures, secret_files
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -67,11 +67,13 @@ def read():
     """Return the connectors as {"serveurs": {identifier: settings}}; an unreadable file gives none."""
     d = _m.read_json(config_path(), {})
     servers = d.get("serveurs") if isinstance(d, dict) else None
-    return {"serveurs": servers if isinstance(servers, dict) else {}}
+    kept = {"serveurs": servers if isinstance(servers, dict) else {}}
+    return secret_files.opened(secret_files.MCP, kept, config_path().parent)
 
 
 def write(cfg):
-    """Store the connectors, atomically, readable by the owner only (the file may hold an access token)."""
+    """Store the connectors, atomically, readable by the owner only. Their access keys go into the encrypted store."""
+    cfg = secret_files.sealed(secret_files.MCP, cfg, config_path().parent)
     _m.write_atomic(config_path(), json.dumps(cfg, ensure_ascii=False, indent=1))
     try:
         os.chmod(config_path(), 0o600)

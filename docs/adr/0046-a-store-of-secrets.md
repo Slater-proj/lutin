@@ -1,5 +1,8 @@
 # ADR 0046: a store of secrets
 
+> **How a value is kept is replaced by [ADR 0061](0061-one-encrypted-store-of-secrets.md) (3.0): one encrypted store for every
+> secret of Lutin. The names, the rights, the use and the masking below stand.**
+
 Status: **accepted** by the maintainer on 2026-12-18 (2.2), who chose, after multiple-choice questions: build the store
 now rather than keep the project's secret names unused; the value reaches a command as an environment variable; only the
 configurator adds, replaces or deletes a secret, and a value is never shown again; a backup or a project export never

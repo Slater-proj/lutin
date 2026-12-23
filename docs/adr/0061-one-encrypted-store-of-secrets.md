@@ -13,7 +13,7 @@ use and masking stand.
 | File | What it holds |
 |---|---|
 | `secret_vault.json` | the secrets the projects use |
-| `addons_data/secrets.json` | the tokens of the add-ons |
+| `addons/secrets.json` | the tokens of the add-ons |
 | `mcp.json` | the environment values and the headers of the connectors |
 | `github.json` | the GitHub token |
 | `recherche.json` | the keys of the search providers |

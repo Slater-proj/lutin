@@ -212,6 +212,8 @@ BY_CLASS = {
     "lutin.qr.TooLong": VALIDATION,
     "lutin.recipes.RecipeError": VALIDATION,
     "lutin.schema_migrations.Refused": PERSISTENCE,
+    "lutin.sealed_store.Locked": PERMISSION,
+    "lutin.sealed_store.SealedError": PERSISTENCE,
     "lutin.workflows.WorkflowError": VALIDATION,  # by its code: `invalid_workflow`, `not_found`, `not_ready`
     "lutin.task_board.BoardError": VALIDATION,  # by its code: `claimed`, `not_ready`, `lost_claim`, `not_independent`
     "lutin.task_tree.TreeError": VALIDATION,  # by its code: see `ERROR_CODES` (`tasks_not_migrated` is persistence)
@@ -274,6 +276,9 @@ ERROR_CODES = {
     "invalid_workflow": VALIDATION,
     "invalid_permission": VALIDATION,  # a project permission naming a pattern, a chain or a hardline command
     "invalid_secret": VALIDATION,  # a secret name or value refused (ADR 0046)
+    "invalid_password": VALIDATION,  # the password of the encrypted store (ADR 0061)
+    "store_open": VALIDATION,
+    "migrate_first": VALIDATION,
     "invalid_batch": VALIDATION,  # a batch for scripts whose inputs, output or rhythm are refused
     "claimed": VALIDATION,  # a card of the task board that another worker holds
     "not_ready": VALIDATION,
@@ -306,6 +311,8 @@ ERROR_CODES = {
     "page_token": SECURITY,
     "configurator": PERMISSION,
     "no_session": PERMISSION,
+    "wrong_password": PERMISSION,
+    "store_closed": PERMISSION,
     "unreachable": TRANSPORT,
     "engine_unreachable": TRANSPORT,
     "engine_failed": PROVIDER,
@@ -326,6 +333,7 @@ ERROR_CODES = {
     "not_chosen": VALIDATION,
     "not_lending": PERMISSION,
     "migration_refused": PERSISTENCE,
+    "not_written": PERSISTENCE,
     "backup_failed": PERSISTENCE,
     "confirmation_needed": VALIDATION,
     "nothing_to_undo": VALIDATION,

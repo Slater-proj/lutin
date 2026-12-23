@@ -644,9 +644,9 @@ The same design, with `urllib.request.urlopen`, `http.client.HTTP(S)Connection`,
 
 ### Five stores of secrets
 
-`secret_vault.json` (DPAPI on Windows), `addons_data/secrets.json` (`addons.py`), `mcp.json` (environment values and
+`secret_vault.json` (DPAPI on Windows), `addons/secrets.json` (`addons.py`), `mcp.json` (environment values and
 headers), `github.json`, `recherche.json` (search-provider keys), plus the key of the `openai` engine in `moteurs.json`
-(E4). Only the first is encrypted, and only on Windows; `chmod 0o600` does nothing on Windows, so the others are plain
+(E4). **Added on 2026-12-23** (B.3): `notifications.json` and `machines.json` hold tokens too, so eight files in all. Only the first is encrypted, and only on Windows; `chmod 0o600` does nothing on Windows, so the others are plain
 readable files there.
 
 ### D-6: where a pasted secret is already detected

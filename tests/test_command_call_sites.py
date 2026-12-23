@@ -117,6 +117,10 @@ LISTED = {
         "the installed browser, headless; the model picks the page, after approval, and address() makes it an "
         "http(s) or file: URI, so no browser option can be passed",
     ),
+    ("sealed_store.py", "_ask"): (
+        1,
+        "default argument: the system's keyring programs (security on macOS, secret-tool on Linux) with fixed arguments",
+    ),
     ("power.py", "_ping"): (1, "default argument: ping (Linux; Windows calls the IP Helper API)"),
     ("power.py", "neighbor"): (1, "default argument: ip neigh (Linux; Windows calls the IP Helper API)"),
     ("power.py", "network_adapters"): (1, "default argument: ip / getmac"),
