@@ -7,6 +7,13 @@
       "licence": "Apache-2.0 OR BSD-3-Clause",
       "adr": "0061",
       "admitted": "2026-12-23"
+    },
+    "starlette": {
+      "need": "The HTTP application: middleware applied before every route, requests and streamed answers (ADR 0054).",
+      "backing": "One maintainer does most of the work and is the only owner on PyPI (formerly Encode), with many outside contributors: short of rule 2. Lutin still runs without it (the server of 2.x) until the maintainer has judged this again, see ADR 0054",
+      "licence": "BSD-3-Clause",
+      "adr": "0054",
+      "admitted": "2026-12-23"
     }
   },
   "npm": {
@@ -62,7 +69,9 @@
       "sha256": "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8"
     }
   },
-  "install_scripts_never_run": ["fsevents"],
+  "install_scripts_never_run": [
+    "fsevents"
+  ],
   "licences_read_by_hand": {
     "svelte-toolbelt": "MIT"
   },

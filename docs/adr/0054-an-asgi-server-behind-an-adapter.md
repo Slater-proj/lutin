@@ -28,6 +28,23 @@ downloads, map, outbound sends) and reliable cancellation.
 - **OpenAPI** is generated from the route table (answer 7 of 2026-12-19) and kept by a test.
 - Exposure stays loopback by default; the network address is still an explicit, protected choice.
 
+## The dependencies (2026-12-23)
+
+Read on PyPI, GitHub and OSV on the day of admission; the locked versions are older than the 14-day cooldown.
+
+| Package | Version | Licence | What it brings |
+|---|---|---|---|
+| `starlette` | 1.10.0 (2026-10-24) | BSD-3-Clause | `anyio` 4.16.0 (MIT), itself with `idna` 3.21 (BSD-3-Clause) and, before Python 3.15, `typing-extensions` 4.16.0 (PSF-2.0) |
+
+Pure Python, one wheel for every system, no known vulnerability, no start-up hook. Starlette's extras (`jinja2`,
+`python-multipart`, `httpx`…) are not installed.
+
+**Rule 2 of ADR 0053 is not met, and this is written here rather than hidden.** The research said « Encode »; the project
+has since moved to the personal account of one maintainer, who is its only owner on PyPI and wrote 61 of the last 100
+commits, the next person two. Rule 2 admits such a project only for something Lutin runs without. So Lutin does run without
+it: the server of 2.x stays in the code and is what starts when the package is missing. Its removal (« Way back ») waits
+for the maintainer to judge this point again.
+
 ## Consequences
 
 - Two packages in the core (and their own small dependency tree: `anyio`, `h11`, `click` for uvicorn).

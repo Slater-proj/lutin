@@ -179,7 +179,7 @@ lazily; an adapter around each dependency; a yearly review.
 
 | Verdict | Packages |
 |---|---|
-| Python core (maintainer: minimal) | `cryptography` (PyCA), `starlette` + `uvicorn` (Encode), `numpy` (NumFOCUS), `pypdf` |
+| Python core (maintainer: minimal) | `cryptography` (PyCA), `starlette` + `uvicorn` (formerly Encode, one maintainer since: ADR 0054), `numpy` (NumFOCUS), `pypdf` |
 | Python optional | `[ocr]` RapidOCR + onnxruntime, `[docs-pro]` Docling, `[vector]` sqlite-vec / LanceDB, `[pii]` Presidio, `[browser]` Playwright, `[mcp]` official SDK, `[cloud-<provider>]` SDKs, `[sys]` psutil + nvidia-ml-py, `[otel]` |
 | Front end (maintainer: broad) | Motion, Lucide, TanStack Virtual, micromark (+ sanitiser), Shiki, KaTeX, bits-ui; on demand cosmos.gl / Sigma.js, CodeMirror 6, Mermaid (sandboxed) |
 | Avoid | litellm, PyMuPDF (AGPL), llama-cpp-python, Chroma, APScheduler 4, granian, GSAP, Workbox, paneforge, Electron, Monaco |
