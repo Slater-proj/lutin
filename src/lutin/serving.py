@@ -5,6 +5,7 @@ Re-exported by `core` under the same names. Every shared name (port, security, f
 at call time: the launcher and the tests set or patch them there.
 """
 
+import importlib.util
 import json
 import os
 import socket
@@ -35,8 +36,8 @@ def local_ip():
 LOCAL_ADDRESSES = ("127.0.0.1", "localhost", "::1")
 
 
-class LutinServer(ThreadingHTTPServer):
-    """The Lutin server.
+class Listening:
+    """How Lutin takes its port, whatever server answers behind it.
 
     On Windows, the "reuse address" option (on by default in Python) allows TWO servers on the same port: a second
     Lutin started without error and connections went to one or the other. It is useless there (Windows does not block
@@ -44,10 +45,42 @@ class LutinServer(ThreadingHTTPServer):
     """
 
     allow_reuse_address = os.name != "nt"
-    # The page opens one connection per request (HTTP/1.0) and its first load asks for a dozen files and calls at once. Python's queue of
-    # 5 made Windows refuse the rest whenever the server was slow to accept (a small or busy machine): the page then missed a style sheet
-    # or a screen. Waiting connections are cheap; refused ones break the page.
+    # The first load of the page asks for a dozen files and calls at once. Python's queue of 5 made Windows refuse the rest
+    # whenever the server was slow to accept (a small or busy machine): the page then missed a style sheet or a screen.
+    # Waiting connections are cheap; refused ones break the page.
     request_queue_size = 128
+
+
+class OldServer(Listening, ThreadingHTTPServer):
+    """The server of 2.x: the way back while the ASGI server settles (ADR 0054, which says when it goes)."""
+
+
+ASGI_PACKAGES = ("starlette", "uvicorn", "anyio", "h11", "click")
+
+
+def server_class():
+    """The server that answers: Starlette and uvicorn (`lutin.asgi`), or the one of 2.x.
+
+    The old one when `LUTIN_OLD_SERVER=1` asks for it, and when a package of the new one is missing: Lutin then starts all
+    the same, and says so (`main`). Both apply the same rights (`lutin.server.admission`).
+    """
+    if os.environ.get("LUTIN_OLD_SERVER", "").strip() == "1":
+        return OldServer
+    if any(importlib.util.find_spec(name) is None for name in ASGI_PACKAGES):
+        return OldServer
+    try:
+        from .asgi.server import AsgiServer
+    except ImportError as error:
+        _m.log_event(f"Serveur ASGI inutilisable ({error!r}).")
+        return OldServer
+    return AsgiServer
+
+
+class LutinServer(Listening):
+    """The Lutin server, listening on `address`: an instance of what `server_class` chooses."""
+
+    def __new__(cls, address, handler):
+        return server_class()(address, handler)
 
 
 def bind_port(host, essais=6, pause=0.5, sleeper=time.sleep):
@@ -163,6 +196,8 @@ def main():
 
     addons.start_active()
     _m.log_event(f"Démarrage de Lutin (version {_m.VERSION}, dossier de travail {_context.root()}).")
+    if isinstance(server, OldServer):
+        _m.log_event("Serveur de la version 2 (LUTIN_OLD_SERVER, ou un paquet du nouveau serveur qui manque).")
     local_loop = also_listen_locally(host)
     is_local = local_loop is not None or host in LOCAL_ADDRESSES
     # The console of this machine (lutin pin, lutin chat, the icon) always goes through 127.0.0.1.

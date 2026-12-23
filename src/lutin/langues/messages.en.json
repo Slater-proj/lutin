@@ -346,6 +346,7 @@
 "Réservé à qui peut configurer Lutin (cette machine, ou l'administration à distance si elle est ouverte).": "Reserved to whoever may configure Lutin (this machine, or remote administration if it is open).",
 "Possible seulement depuis cette machine.": "Only possible from this machine.",
 "Requête trop volumineuse.": "Request too large.",
+"Requête HTTP invalide.": "Invalid HTTP request.",
 "Le corps de la requête doit être un objet JSON.": "The request body must be a JSON object.",
 "Méthode non permise pour cette route.": "Method not allowed for this route.",
 "Route inconnue.": "Unknown route.",

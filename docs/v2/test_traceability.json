@@ -344,6 +344,11 @@
   "test_arguments": [
    "unit"
   ],
+  "test_asgi_server": [
+   "integration",
+   "security",
+   "API"
+  ],
   "test_auxiliary_models": [
    "integration",
    "offline"

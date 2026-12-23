@@ -48,10 +48,39 @@ commits, the next person two; for `uvicorn`, 70 of the last 100, the next person
 for something Lutin runs without. So Lutin does run without it: the server of 2.x stays in the code and is what starts
 when a package is missing. Its removal (« Way back ») waits for the maintainer to judge this point again.
 
+## As built (3.0, B.5)
+
+- **One door.** `lutin.server.admission.decide` looks at the headers alone: host name, origin, then the right the address
+  declares, in the table of `api_v1` or in `ADDRESSES` for the others. The ASGI application applies it as a middleware, the
+  server of 2.x calls it first in every verb, and no handler checks an access again. An address that declares nothing
+  never reaches a handler. This changes one answer: an unknown address asked with a body that is not JSON is a 404, no
+  longer a 400.
+- **The adapter** (`lutin.asgi.adapter`) gives a handler the connection it expects. Each request runs in its own daemon
+  thread, as before, not in a pool: an answer may stream for hours, and a pool of forty threads would stop answering at
+  the forty-first. An idle connection holds no thread any more.
+- **The body** is read before the handler runs, up to what its address takes; anything else is thrown away before the
+  answer, up to 64 MiB, beyond which the connection is closed after it. A body sent in chunks, ignored by 2.x, is read
+  within the same limits.
+- **A caller that leaves** the OpenAI-compatible endpoint, or a paired machine that hangs up, stops the engine at once,
+  even while the model loads or a whole answer is awaited: the connection to the engine is shut down (`lutin.cut_calls`).
+  **A page that leaves does not stop its conversation**: since 2.0 a reloaded page finds its answer again
+  (`events?since=`), and « Stop » is what ends a turn. The decision above said « a disconnect » without this distinction;
+  the prudent reading keeps what people rely on.
+- **uvicorn** listens where Lutin listened, on this machine by default. It believes no `X-Forwarded-For`
+  (`lutin.security` alone decides which proxy is believed), handles no signal, and has no WebSocket. Two lacks are filled
+  in `lutin.asgi.server`: a connection that sends no request is closed after 60 seconds, and a listening port that asyncio
+  closes on Windows before Python 3.14 is opened again.
+- **The routes of `api_v1` are not rewritten as Starlette endpoints.** They already take a request and return data, and know
+  neither the socket nor the framework; writing them against Starlette would tie them to the package this ADR wants to be
+  able to replace.
+- **Measured** on one Windows machine, old then new: a small request 1.6 then 3.1 ms on a new connection, 1.8 ms on one
+  that is kept; twenty callers at once, 740 then 440 requests per second; a line of a stream 0.03 then 0.2 ms; an upload of
+  100 MiB 0.1 then 0.26 s. Slower per call, far under what a person or a model notices.
+
 ## Consequences
 
 - Two packages in the core (and their own small dependency tree: `anyio`, `h11`, `click` for uvicorn).
-- Synchronous handlers run in a thread pool at first; the long-running ones (generation, downloads, agents) become
+- Synchronous handlers run in a thread each at first; the long-running ones (generation, downloads, agents) become
   asynchronous where it pays.
 - WebSocket becomes available without another server decision, but is not used unless a feature needs it.
 
@@ -63,5 +92,8 @@ when a package is missing. Its removal (« Way back ») waits for the maintainer
 
 ## Way back
 
-While routes move by group, the old server remains; after the move, the adapter keeps handlers framework-agnostic, so
-another ASGI server (Hypercorn) can replace uvicorn without touching them.
+`LUTIN_OLD_SERVER=1` starts the server of 2.x (`serving.OldServer`): same handlers, same door. It also starts by itself
+when a package of the new one is missing. It is removed in the version after 3.0, once 3.0 has been published without a
+defect that needed it, and once the maintainer has judged the point on rule 2 above; without that judgement it stays.
+
+The handlers do not know Starlette: another ASGI server (Hypercorn) can replace uvicorn by rewriting `lutin.asgi.server`.

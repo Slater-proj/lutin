@@ -101,6 +101,7 @@ To put the models on another disk, replace `lutin-models:/models` with a path (`
 | `LUTIN_WORKSPACES` | – | other workspace folders (commas). |
 | `LUTIN_HORS_LIGNE` | – | `1`: strict offline mode (no connection to the Internet; the models must have been downloaded beforehand). |
 | `LUTIN_GPU` | – | card declared by hand if it is not detected: `24` or `NVIDIA RTX 4090=24` (memory in GB). |
+| `LUTIN_OLD_SERVER` | – | `1` starts the web server of version 2 instead of the new one (3.0): the way back if a page or an answer misbehaves. |
 | `LUTIN_PORT` | `8777` | port inside the container. |
 | `LUTIN_SECRETS_PASSWORD_FILE`, `LUTIN_SECRETS_PASSWORD` | – | password of the encrypted store of secrets: the file of a Docker secret (better), or the password itself. Without one, the key lies in the `/data` volume beside the store. |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` (the one Lutin installs in the container) · `http://ollama:11434` (another container) | where Ollama is. For an Ollama on the host machine (slim image): `http://host.docker.internal:11434` (add `extra_hosts: ["host.docker.internal:host-gateway"]` on Linux). |
