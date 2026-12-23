@@ -73,6 +73,15 @@
 | 4 | Conversations | Every 2.2 conversation and project option is reintegrated cleanly: allow commands, web search, tools, agents, the model and its settings, attachments, memory, the options of the current conversation… nothing lost, all easier to reach |
 | 5 | Every feature | All of Lutin is kept and modernised in the new theme, easier to find one's way: a real UI/UX work over every screen, not only the scenario of the mock-ups |
 | 6 | Logo | The **lutin** stays (the app's name and its character): the logo may be modernised, never replaced |
+| 7 | Composer (review of Atelier v2) | The controls under the prompt are kept but must not take the whole width: a compact row of essential controls, the rest grouped; each control readable and explained |
+| 8 | Vocabulary | The AI world's usual words are kept, even in French: **Skills, Connecteurs, MCP, Agents, Prompts, Instructions, Outils** |
+| 9 | Scope and ownership | Every screen says what it acts on: a selected project's header above what belongs to it, global things apart. **Carte** = the visual view of one project's elements and links; **Mémoire** = what Lutin remembers, with a scope "Moi (tous les projets) / Projet"; both cross-linked. On the map, the chat panel is closed by default and opens on demand |
+| 10 | Plain menus | Clear, explicit menus for a person who is not an expert: plain labels, a one-line explanation under each section, jargon only with a tooltip, the same name everywhere |
+| 11 | Models shown | The real catalogue of 2.2 plus the new 3.0 models (Qwen4-35B-A3B first where it fits); the VRAM / RAM / SSD visual and the simple install flow are kept as they are |
+| 12 | Quantisation | **Always offered**: every model shows its available quantisations (Q4, Q5, Q6, Q8, UD / IQ variants) with size, quality hint and fit on this machine; Lutin preselects the best that fits and says why |
+| 13 | Everything 2.2 does | Every store, catalogue, library and option of 2.2 (skills store, MCP catalogue, extensions, recipes, prompt library, engines…) keeps a visible, well-named place, reviewed with a critical eye |
+| 14 | Quality bar | Clean, simple, a wow effect everywhere, easy to use; models run at the top of their capacity with every modern tool they can use |
+| 15 | Pace | The maintainer no longer reviews further mock-ups: Atelier v2 as corrected is the reference, and the code starts |
 
 ## 3. Phase 0 — audit and design (done)
 
