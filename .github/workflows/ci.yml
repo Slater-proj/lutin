@@ -133,7 +133,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Coverage tool (development only, QUALITY-005)
         if: ${{ matrix.coverage }}
-        run: python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt
       - name: Tests (un processus par fichier)
         run: python tests/run_tests.py
         if: ${{ !matrix.coverage }}
@@ -166,7 +167,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt
+      - run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt
       - run: python -m build
       - name: Contenu conforme (rien d'inutile, rien d'oublié)
         run: python tools/check_package.py dist
