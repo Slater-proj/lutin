@@ -233,13 +233,15 @@ def plan(
     expert_cache=True,
     limit=0,
     calibration=1.0,
+    calibration_spread=None,
     insist=False,
 ):
     """The placement of the model `facts` on `machine`, `reserve` left to the other programs.
 
     `context`: the length of conversation wanted. `download`: the bytes still to download. `projector`: the size of the
     image encoder beside the model. `experts_in_ram`, `from_disk`, `expert_cache`: what the engine can do. `limit`: the
-    most a model may take, set by the person. `calibration`: measured speed over predicted speed on this machine.
+    most a model may take, set by the person. `calibration`: measured speed over predicted speed on this machine;
+    `calibration_spread`: the same for a model that is not whole on the card (none: the same figure).
     `insist`: the person asked to try although the model is predicted too slow.
 
     Gives {"level", "context", "wanted_context", "vram", "ram", "disk", "room", "speed", "estimated", "notes"}. A note
@@ -259,6 +261,8 @@ def plan(
         room["ram"] = min(room["ram"], max(0, limit - room["vram"]) + MEMORY_OVERHEAD + facts["input_bytes"])
     tries = [_place(facts, room, length, cache_type, projector) for length in _contexts(facts, context)]
     chosen = _choose(tries, facts, experts_in_ram)
+    if not chosen["whole"] and calibration_spread is not None:
+        calibration = calibration_spread
     speed = _speed(facts, chosen, machine, card_speed, expert_cache, calibration)
     wanted = tries[0]["context"]
     notes = _notes(facts, chosen, machine, reserve, room, free, download, experts_in_ram, from_disk)

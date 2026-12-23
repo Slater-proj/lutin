@@ -19,6 +19,7 @@
     revised = 0,
     ondownload,
     onreserve,
+    onmeasured,
     onclose,
   }: {
     engine: string;
@@ -28,6 +29,7 @@
     revised?: number; // changes when what the PC keeps changed: the plan is asked again
     ondownload: (ref: string, revision: string) => void;
     onreserve?: () => void; // shows where to keep less for the rest of the PC
+    onmeasured?: () => void; // the lists show the new figures too
     onclose?: () => void;
   } = $props();
 
@@ -148,6 +150,28 @@
     }, 200);
   }
 
+  let measuring = $state(false);
+
+  /** A short answer of this model, timed: the plan then shows what this PC gives, and predicts the other models better. */
+  async function measure(): Promise<void> {
+    measuring = true;
+    problem = "";
+    try {
+      await api("POST", `/engines/${encodeURIComponent(engine)}/measure`, { model: shown.id, mode: "quick" });
+      let state = { running: true, error: "" };
+      while (alive && state.running) {
+        await new Promise((done) => setTimeout(done, 1000));
+        state = await api<{ running: boolean; error: string }>("GET", "/engines/measures");
+      }
+      await ask();
+      onmeasured?.();
+      if (state.error) problem = state.error;
+    } catch (cause) {
+      if (alive) problem = explain(cause);
+    }
+    measuring = false;
+  }
+
   const count = (value: number): string => new Intl.NumberFormat(lang).format(value);
 </script>
 
@@ -187,7 +211,7 @@
   {#if plan && answer}
     <div class="drawing" class:stale={waiting}>
       <Reservoirs {plan} />
-      <SpeedGauge speed={plan.speed} estimated={plan.estimated} />
+      <SpeedGauge speed={plan.speed} estimated={plan.estimated} measured={plan.measured} />
     </div>
     <!-- blocked: the first note says the same, in red -->
     <p class={blocked ? "visually-hidden" : "summary"} role="status">{plan.summary}</p>
@@ -218,7 +242,12 @@
 
     <div class="actions last">
       {#if shown.installed}
-        <span class="muted">{t("placement.installed")}</span>
+        {#if measuring}
+          <span class="muted" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> {t("placement.measuring")}</span>
+        {:else}
+          <span class="muted">{t("placement.installed")}</span>
+          {#if canConfigure && !blocked}<button type="button" class="button" title={t("placement.measure_help")} onclick={measure}>{t(plan.measured ? "placement.measure_again" : "placement.measure")}</button>{/if}
+        {/if}
       {:else if asking && possible}
         <span class="confirm" role="group" aria-label={downloadLabel(shown.id, shown.revision)}>
           <span>{t("variants.confirm", downloadLabel(shown.id, shown.revision), gb(shown.size_gb))}</span>

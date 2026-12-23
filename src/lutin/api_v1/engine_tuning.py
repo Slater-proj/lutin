@@ -304,6 +304,7 @@ def engine_measure(request):
     stopped or lacks the model."""
     from .. import engine_bench as _engine_bench
     from .. import engine_metrics as _metrics
+    from .. import measured_speed as _measured_speed
 
     _refused_during_tuning()
     engine = _known_engine(request.params["id"])
@@ -313,7 +314,14 @@ def engine_measure(request):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("model, mode"))
     if _m.ACTIVE_TURNS or _metrics.STATE["en_cours"]:
         raise ApiError(409, "busy", _t("Une réponse ou une autre mesure est en cours : attends sa fin."))
-    _metrics.launch(_m.DATA, engine, model, mode, memoire=lambda: _engine_bench.memory_of_engine(engine.id, model))
+    _metrics.launch(
+        _m.DATA,
+        engine,
+        model,
+        mode,
+        memoire=lambda: _engine_bench.memory_of_engine(engine.id, model),
+        prevision=lambda context: _measured_speed.predict(engine, model, context),
+    )
     return 202, {"started": True}
 
 

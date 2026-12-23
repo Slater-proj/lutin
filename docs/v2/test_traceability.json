@@ -726,6 +726,9 @@
   "test_mcp_catalogue_entries": [
    "security"
   ],
+  "test_measured_speed": [
+   "integration"
+  ],
   "test_memory_bench": [
    "memory",
    "stress"

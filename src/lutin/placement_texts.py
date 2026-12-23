@@ -165,6 +165,10 @@ def _summary(plan):
         place = _t("Réparti entre la carte graphique et la mémoire vive")
     else:
         place = _t("Tient sur la carte graphique")
+    if plan.get("measured"):
+        return _t("{} : {} jetons par seconde mesurés ici, conversation de {} jetons.").format(
+            place, _speed(plan["measured"]["speed"]), _count(plan["context"])
+        )
     low, high = (_speed(value) for value in plan["speed"])
     if low == high:
         return _t("{} : environ {} jetons par seconde, conversation de {} jetons.").format(

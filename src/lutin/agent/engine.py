@@ -308,11 +308,11 @@ def engine_name(r):
 
 
 def routing_context():
-    """(models installed for chatting, those too big for the machine, models of the paired machines).
+    """(models installed for chatting, those too big or measured too slow here, models of the paired machines).
 
     What the router needs. Never waits for the network (the machines are read from the cache).
     """
-    from .. import embeddings, machines
+    from .. import embeddings, machines, measured_speed
 
     installed = [n for n in agent.engine_state().get("installes", []) if not embeddings.is_search_model(n)]
     try:
@@ -321,6 +321,10 @@ def routing_context():
     except Exception:  # noqa: BLE001  (a failing measure must not prevent answering)
         budget = 0
     too_big = {n for n in installed if budget and (model_router.size_gb(n, _m.MODELS) or 0) > budget * 0.95}
+    try:
+        too_big |= measured_speed.too_slow(_m.current_engine().id) & set(installed)  # measured here: no need to guess
+    except Exception:  # noqa: BLE001
+        pass
     try:
         remote = machines.remote_models()
     except Exception:  # noqa: BLE001

@@ -18,7 +18,7 @@
     <span class="bar" aria-hidden="true">{#each parts as [place, bytes] (place)}<i class={place} style:flex-grow={bytes}></i>{/each}</span>
     <span class="words">
       {#each parts as [place, bytes] (place)}<span><i class={place} aria-hidden="true"></i>{t(LABELS[place])} {t("placement.gb", memoryText(bytes, lang))}</span>{/each}
-      <span class="pace">{speedText(placement.speed, lang)} {t("placement.tokens_short")}</span>
+      <span class="pace">{speedText(placement.measured ? [placement.measured, placement.measured] : placement.speed, lang)} {t("placement.tokens_short")}{placement.measured ? ", " + t("placement.measured_here") : ""}</span>
     </span>
   </div>
 {/if}

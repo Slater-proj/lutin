@@ -24,6 +24,7 @@ from . import (
     engines,
     gguf_model,
     machine_probe,
+    measured_speed,
     model_fit,
     offline,
     placement,
@@ -269,7 +270,8 @@ def _settled(facts):
 
 def _plan(engine, facts, on, profile, **options):
     options.setdefault("context", int(_m.settings().get("num_ctx") or placement.WANTED_CONTEXT))
-    return placement.plan(facts, on, reserve(on), limit=_limit(profile), **{**_options(engine), **options})
+    known = {**_options(engine), **measured_speed.correction(engine.id)}
+    return placement.plan(facts, on, reserve(on), limit=_limit(profile), **{**known, **options})
 
 
 def compact(plan):
@@ -283,6 +285,7 @@ def compact(plan):
         "speed": None if plan["speed"] is None else [round(value, 1) for value in plan["speed"]],
         "context": plan["context"],
         "whole": plan["whole_on_card"],
+        "measured": (plan.get("measured") or {}).get("speed"),
         # Blocked by its speed alone: the person may try anyway.
         "insist": [note["code"] for note in plan["notes"] if note["blocks"]] == ["speed"],
     }
@@ -298,6 +301,8 @@ def verdict(engine, size, entry=None, name="", download=True, profile=None, **ca
         return None
     facts = from_catalogue(round(size), entry, name)
     plan = _plan(engine, facts, _settled(on), profile, download=round(size) if download else 0, **can)
+    if not download:
+        plan["measured"] = measured_speed.of_model(engine.id, name or (entry or {}).get("id", ""))
     return {"niveau": LEVELS[plan["level"]], "texte": placement_texts.summary(plan), "placement": compact(plan)}
 
 
@@ -366,6 +371,7 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
         options["context"] = context
     busy = engine_loaded(engine)
     plan = _plan(engine, facts, _settled(on) if busy else on, profile, **options)
+    plan["measured"] = measured_speed.of_model(engine.id, ref) if installed else None
     return {
         "model": {
             "ref": ref,
@@ -389,6 +395,25 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
         },
         "use": use(),
     }
+
+
+def plan_of_installed(engine, name, context):
+    """The plan of a model that is here as its bytes alone predict it, without what was measured; None when it cannot be
+    made. It is what a measure is compared with."""
+    profile = model_fit.ready_profile()
+    on = machine(profile, models_folder(engine)) if profile is not None else None
+    if on is None:
+        return None
+    path = file_of(engine, name)
+    facts = of_file(path) if path else {}
+    if not facts:
+        entry = _catalogue_entry(name)
+        size = (engine.models().get("tailles") or {}).get(name) or (entry["go"] * GB if entry else 0)
+        if not size:
+            return None
+        facts = from_catalogue(size, entry, name)
+    uncorrected = {"calibration": 1.0, "calibration_spread": 1.0}
+    return _plan(engine, facts, _settled(on), profile, context=context, insist=True, **uncorrected)
 
 
 def engine_loaded(engine):

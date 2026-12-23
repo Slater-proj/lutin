@@ -297,7 +297,7 @@
 
 {#snippet placementRow(entry: Entry, key: string)}
   {#if openedKey === key}
-    <li class="placement-row"><PlacementPanel {engine} {entry} {canConfigure} {busy} {revised} ondownload={(ref, revision) => void download(ref, revision)} onreserve={showReserve} onclose={() => (opened = "")} /></li>
+    <li class="placement-row"><PlacementPanel {engine} {entry} {canConfigure} {busy} {revised} ondownload={(ref, revision) => void download(ref, revision)} onreserve={showReserve} onmeasured={() => (void loadInstalled(), void loadRecommended())} onclose={() => (opened = "")} /></li>
   {/if}
 {/snippet}
 

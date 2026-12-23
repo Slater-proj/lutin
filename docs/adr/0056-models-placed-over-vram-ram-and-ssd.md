@@ -35,6 +35,9 @@ offloads a dense model partially, and blocks a model as "too big" from a binary 
 - The probe needs Windows calls (WMI for memory and disks) through `ctypes` or PowerShell; Linux reads `/proc` and
   `/sys`.
 - Measures are stored per machine and model; they never leave the machine.
+- **Built** (2026-12-23, `measured_speed.py`): each measure keeps the uncorrected prediction of the same model; the median of measured over
+  predicted, held between 0.2 and 2.5, corrects the other models of the engine, apart for those whole on the card and for those spread over
+  several memories. The measure is made with a short conversation, so it is set against the top of the range.
 
 ## Alternatives rejected
 

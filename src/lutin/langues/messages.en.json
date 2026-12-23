@@ -3527,6 +3527,7 @@
 "Réparti entre la carte graphique, la mémoire vive et le SSD": "Spread over the graphics card, the RAM and the SSD",
 "Réparti entre la carte graphique et la mémoire vive": "Spread over the graphics card and the RAM",
 "Tient sur la carte graphique": "Fits on the graphics card",
+"{} : {} jetons par seconde mesurés ici, conversation de {} jetons.": "{}: {} tokens per second measured here, a conversation of {} tokens.",
 "{} : {} à {} jetons par seconde, conversation de {} jetons.": "{}: {} to {} tokens per second, a conversation of {} tokens.",
 "{} : environ {} jetons par seconde, conversation de {} jetons.": "{}: about {} tokens per second, a conversation of {} tokens.",
 "vérifier un modèle avant de le télécharger": "check a model before downloading it",

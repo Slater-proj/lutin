@@ -1,12 +1,18 @@
 <script lang="ts">
-  // The speed predicted for a model, on a dial: red under 2 tokens a second, amber up to a comfortable pace, green beyond. The needle points at the
+  // The speed predicted for a model, or the one measured here once there is one, on a dial: red under 2 tokens a second, amber up to a comfortable pace, green beyond. The needle points at the
   // middle of the range, which is written under it with what it feels like to a person who reads.
   import { language, t, type MessageKey } from "../lib/messages";
-  import { dial, middle, pace, speedText, type Speed } from "../lib/placement";
+  import { dial, middle, pace, speedText, type Measured, type Speed } from "../lib/placement";
 
-  let { speed, estimated = false }: { speed: Speed | null; estimated?: boolean } = $props();
+  let { speed: predicted, estimated = false, measured = null }: { speed: Speed | null; estimated?: boolean; measured?: Measured | null } = $props();
+
+  const speed = $derived<Speed | null>(measured && predicted ? [measured.speed, measured.speed] : predicted);
 
   const lang = language();
+  const day = (when: string): string => {
+    const date = new Date(when.replace(" ", "T"));
+    return Number.isNaN(date.getTime()) ? when : new Intl.DateTimeFormat(lang, { dateStyle: "medium" }).format(date);
+  };
   const turn = $derived(speed ? dial(middle(speed)) * 180 - 90 : -90);
   const point = (share: number): string => {
     const angle = Math.PI * (1 - share);
@@ -24,7 +30,8 @@
   </svg>
   {#if speed}
     <p class="value"><b>{speedText(speed, lang)}</b> {t("placement.tokens_per_second")}</p>
-    <p class="muted">{t(("placement.pace." + pace(speed)) as MessageKey)}{estimated ? " " + t("placement.estimated") : ""}</p>
+    <p class="muted">{t(("placement.pace." + pace(speed)) as MessageKey)}{estimated && !measured ? " " + t("placement.estimated") : ""}</p>
+    {#if measured && predicted}<p class="muted measured">{t("placement.measured", day(measured.when))}{predicted[0] < measured.speed ? " " + t("placement.measured_long", speedText([predicted[0], predicted[0]], lang)) : ""}</p>{/if}
   {:else}
     <p class="muted">{t("placement.no_speed")}</p>
   {/if}

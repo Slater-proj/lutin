@@ -12,12 +12,13 @@ import shutil
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
 
 import cdp  # noqa: E402
-from lutin import agent, hardware, model_fit, model_variants, offline, web_app  # noqa: E402
+from lutin import agent, engine_metrics, engines, hardware, model_fit, model_variants, offline, web_app  # noqa: E402
 from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
 
 SHARES = (("q2_K", 0.55), ("q4_K_M", 1.0), ("q6_K", 1.35), ("q8_0", 1.75), ("fp16", 6.0))
@@ -151,6 +152,38 @@ class Placement(unittest.TestCase):
         self.page.attendre("%s?.dataset.model === %s" % (PANEL, json.dumps(second)))
         self.click("document.querySelector('.placement-panel .close')")
         self.page.attendre("!%s" % PANEL)
+
+    def test_a_model_that_is_here_is_measured_and_its_own_figure_is_shown(self):
+        kept = T.A.DATA / engine_metrics.FILE
+        kept.unlink(missing_ok=True)
+        self.addCleanup(lambda: kept.unlink(missing_ok=True))
+        engine = engines.ENGINES["ollama"]
+        here = {"actif": True, "installes": T.INSTALLES, "tailles": dict.fromkeys(T.INSTALLES, 5_200_000_000)}
+        patch = mock.patch.object(type(engine), "models", lambda _engine: here)  # the fake engine tells no size
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.page.aller(T.BASE + "/app/?again=%s#/models/installed" % time.time())
+        self.click(
+            "[...document.querySelectorAll('.model-card button')].find(b => b.innerText.startsWith('Où il se place'))"
+        )
+        self.page.attendre("!!%s?.querySelector('.tanks')" % PANEL)
+        self.assertFalse(self.js("!!%s.querySelector('.speed .measured')" % PANEL), "only a prediction so far")
+        self.click(self.button("Mesurer sa vitesse ici"))
+        self.page.attendre("!!%s.querySelector('.speed .measured')" % PANEL, 30)
+        measure = engine_metrics.load(T.A.DATA)[-1]
+        self.assertGreater(measure["prevu"]["tok_s"], 0, "what was predicted is kept beside it")
+        self.assertIn("Mesuré ici le", self.js(PANEL + ".querySelector('.speed .measured').innerText"))
+        self.assertIn("mesurés ici", self.js(PANEL + ".querySelector('.summary').innerText"))
+        self.assertTrue(self.js("!!(%s)" % self.button("Mesurer de nouveau")))
+        self.page.attendre("document.querySelector('.model-card .fit-bar .pace').innerText.includes('mesuré ici')")
+        if os.environ.get("LUTIN_SCREENSHOTS"):
+            import base64
+
+            self.js(PANEL + ".querySelector('.speed').scrollIntoView({block: 'center'})")
+
+            data = self.page.commande("Page.captureScreenshot", format="png")["data"]
+            Path(os.environ["LUTIN_SCREENSHOTS"], "measured.png").write_bytes(base64.b64decode(data))
+        self.assertEqual(self.page.erreurs, [])
 
     def test_the_panel_passes_the_accessibility_checks(self):
         if not AXE.is_file():

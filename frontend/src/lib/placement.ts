@@ -16,6 +16,14 @@ export interface Compact {
   context: number;
   whole: boolean;
   insist: boolean;
+  measured?: number | null; // tokens per second measured here with this engine
+}
+
+/** What this machine really gave with this model: a short answer, already loaded. */
+export interface Measured {
+  speed: number;
+  first_token_s: number | null;
+  when: string;
 }
 
 export interface Note {
@@ -37,6 +45,7 @@ export interface Plan {
   speed: Speed | null;
   estimated: boolean;
   whole_on_card: boolean;
+  measured?: Measured | null;
   notes: Note[];
   summary: string;
 }
