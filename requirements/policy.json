@@ -29,6 +29,20 @@
       "licence": "ISC",
       "adr": "0058",
       "admitted": "2026-12-23"
+    },
+    "bits-ui": {
+      "need": "Accessible menus, popovers and dialogs of the shell, without a style of their own.",
+      "backing": "Svelte community (huntabyte and contributors), sponsored",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-23"
+    },
+    "@internationalized/date": {
+      "need": "Required by bits-ui beside it (its peer dependency); the date fields will use it.",
+      "backing": "Adobe (React Spectrum)",
+      "licence": "Apache-2.0",
+      "adr": "0058",
+      "admitted": "2026-12-23"
     }
   },
   "vendored": {
@@ -41,6 +55,8 @@
     }
   },
   "install_scripts_never_run": ["fsevents"],
-  "licences_read_by_hand": {},
+  "licences_read_by_hand": {
+    "svelte-toolbelt": "MIT"
+  },
   "cooldown_exceptions": {}
 }
