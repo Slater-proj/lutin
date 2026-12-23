@@ -58,16 +58,29 @@ def alive(pid):
             return code.value == 259  # STILL_ACTIVE
         finally:
             kernel.CloseHandle(handle)
+    return alive_posix(pid)
+
+
+def alive_posix(pid):
+    if not signalled(pid):
+        return False
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as stat:
+            return stat.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        # no /proc here (macOS), or a zombie its parent waited for since the line above: only the system can tell which
+        return signalled(pid)
+
+
+def signalled(pid):
+    """True when the process can be sent a signal: it exists, a zombie included."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
         return True
-    try:
-        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-    except (OSError, IndexError):
-        return True
+    return True
 
 
 def wait_until(condition, timeout=20):
@@ -121,6 +134,41 @@ class Tree(unittest.TestCase):
     def assertGone(self, pids):
         wait_until(lambda: not any(alive(pid) for pid in pids), 15)
         self.assertEqual([pid for pid in pids if alive(pid)], [], "a process of the tree is left behind")
+
+
+class Alive(unittest.TestCase):
+    """The check itself: a zombie its new parent (init) waits for while it is being looked at has ended. It was said to be
+    alive, and the test failed on a process that was not there any more."""
+
+    def test_a_process_waited_for_between_the_two_looks_is_gone(self):
+        with (
+            mock.patch.object(os, "kill", side_effect=[None, ProcessLookupError]),
+            mock.patch("builtins.open", side_effect=FileNotFoundError),
+        ):
+            self.assertFalse(alive_posix(12345))
+
+    def test_a_process_is_still_seen_where_there_is_no_proc(self):
+        with (
+            mock.patch.object(os, "kill", return_value=None),
+            mock.patch("builtins.open", side_effect=FileNotFoundError),
+        ):
+            self.assertTrue(alive_posix(12345))
+
+    @unittest.skipUnless(os.path.isdir("/proc/self"), "the state of a process is read in /proc")
+    def test_a_real_zombie_waited_for_while_it_is_looked_at_is_gone(self):
+        child = subprocess.Popen([PY, "-c", ""])
+        self.addCleanup(child.wait)
+        os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)  # it has ended, nobody has waited for it: a zombie
+        self.assertFalse(alive_posix(child.pid), "a zombie counts as ended")
+        self.assertTrue(signalled(child.pid), "and it is still there")
+        real_open = open
+
+        def waited_for_first(*args, **kwargs):
+            child.wait()
+            return real_open(*args, **kwargs)
+
+        with mock.patch("builtins.open", waited_for_first):
+            self.assertFalse(alive_posix(child.pid))
 
 
 class ProcessLevel(Tree):
