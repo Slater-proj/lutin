@@ -895,6 +895,9 @@ def conv_delete(ident):
 
     archive.remove(ident)  # and the beginning archived by the summary
     embeddings.remove(ident)  # and its meaning-search vectors
+    from . import map_jobs
+
+    map_jobs.forget_conversation(ident)  # and what the map of its project says of it
     from . import trajectory
 
     trajectory.delete_for_conversation(ident)  # and the files exported for evaluation (LEARNING-015)

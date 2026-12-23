@@ -21,7 +21,7 @@ from unittest import mock
 
 import test_engine as T  # the fake engine's module, its temporary folders (imported as a module: its tests do not run here)
 
-from lutin import map_jobs, map_tree, prompt_injection, store  # noqa: E402
+from lutin import map_jobs, map_tree, prompt_injection, storage, store  # noqa: E402
 
 A = T.A
 PROJECT = "principal"
@@ -274,6 +274,42 @@ class Jobs(Base):
             ["part:c1:0", "conv:c1", "topic:%s:pompe" % PROJECT, "project:" + PROJECT],
             "the part keeps its keywords until it is written again: c1 stays in its topic",
         )
+
+    def test_a_conversation_deleted_leaves_nothing_in_the_map_even_when_it_is_off(self):
+        self.conversation("0000abc1", exchange(1, "pompe"))
+        self.conversation("0000abc2", exchange(1, "pompe"))
+        self.conversation("0000abc3", exchange(1, "moteur"))
+        self.run_all()
+        map_jobs.set_state(PROJECT, map_jobs.OFF)
+        storage.conv_delete("0000abc1")
+        storage.conv_delete("0000abc3")
+        nodes = self.nodes()
+        self.assertEqual(
+            sorted(nodes),
+            sorted(["conv:0000abc2", "part:0000abc2:0", "project:" + PROJECT, "topic:%s:pompe" % PROJECT]),
+        )
+        for above in ("project:" + PROJECT, "topic:%s:pompe" % PROJECT):
+            self.assertEqual(nodes[above]["summary"], "", "what was written from it is written again")
+        self.assertNotEqual(nodes["conv:0000abc2"]["summary"], "", "the others are untouched")
+        map_jobs.set_state(PROJECT, map_jobs.ON)
+        self.assertEqual([job.level for job in self.run_all()], ["topic", "project"], "only what was emptied")
+
+    def test_a_conversation_deleted_while_it_is_summarised_is_not_written(self):
+        self.conversation("0000abc1", exchange(1, "pompe"))
+
+        def chat(messages):
+            storage.conv_delete("0000abc1")
+            return "Résumé.\nMots-clés : pompe"
+
+        self.assertIsNotNone(map_jobs.run_one(PROJECT, chat))
+        self.assertEqual(self.nodes(), {})
+
+    def test_a_conversation_renamed_is_shown_under_its_new_title(self):
+        self.conversation("0000abc1", exchange(1, "pompe"))
+        self.run_all()
+        storage.conv_rename("0000abc1", "Pompe neuve")
+        self.assertEqual(self.nodes()["conv:0000abc1"]["title"], "Pompe neuve")
+        self.assertEqual(self.run_all(), [], "no summary is written again for a name")
 
     def test_clear_removes_the_nodes_and_keeps_the_conversations(self):
         self.conversation("c1", exchange(1, "pompe"))
