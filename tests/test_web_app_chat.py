@@ -4093,6 +4093,10 @@ class Chat(unittest.TestCase):
         p = self.page
         if not p.evaluer("typeof axe === 'object'"):
             p.evaluer(AXE.read_text(encoding="utf-8"))
+        # What fades in is measured once it is there: half-way, its colours are neither those of the page nor those of the design.
+        p.attendre(
+            "document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity)"
+        )
         return json.loads(
             p.evaluer(
                 "axe.run(document, {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}).then(r => JSON.stringify(r.violations.map(v => ({id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 4).map(n => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split(String.fromCharCode(10)).slice(0, 3).join(' | '))}))))"
