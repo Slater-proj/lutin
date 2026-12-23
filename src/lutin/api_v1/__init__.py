@@ -61,6 +61,7 @@ from .snapshots import *  # noqa: F403
 from .secret_vault import *  # noqa: F403
 from .openai_endpoint import *  # noqa: F403
 from .outbound import *  # noqa: F403
+from .online import *  # noqa: F403
 from .team import *  # noqa: F403
 from .board import *  # noqa: F403
 from .workflows import *  # noqa: F403

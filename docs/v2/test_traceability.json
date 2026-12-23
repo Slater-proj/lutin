@@ -817,6 +817,10 @@
   "test_ollama_sharing": [
    "integration"
   ],
+  "test_online_providers": [
+   "security",
+   "integration"
+  ],
   "test_openai_endpoint": [
    "integration",
    "security",

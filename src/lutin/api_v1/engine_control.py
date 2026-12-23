@@ -329,7 +329,7 @@ def engines(request):
         bool(_m.read_config().get("verifier_maj", True)) and not _offline.is_active()
     )  # once a day at most, never waited for
     updates = _engine_updates.state()
-    listed = _engines.entries()
+    listed = [engine for engine in _engines.entries() if not engine.online]  # those have `/online/providers`
     unknown = ({"installe": False, "actif": False, "version": "", "detail": ""}, {"installes": []}, {})
     # Three questions per engine, each of which waits 2 s when the engine does not answer: all asked at the same time,
     # so the whole list costs one wait and not three per engine.

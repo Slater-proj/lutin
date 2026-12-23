@@ -20,6 +20,7 @@ TURN_FIELDS = {
     "attachments": "pieces",
     "workspace": "travail",
     "machine": "machine",
+    "engine": "moteur",
     "queue": "file",
 }
 
@@ -28,7 +29,7 @@ TURN_FIELDS = {
 def create_turn(request):
     """Sends a message in a conversation and streams the answer: {"message": "..."} and, optionally, `model`,
     `thinking`, `replace_from` (the index of the user message to rewrite from), `images` and `attachments` (identifiers
-    of uploaded files), `workspace`. A refusal comes before the stream, as an ordinary error: 400 `invalid_request`, 409
+    of uploaded files), `workspace`, `engine` (another engine for this message alone, with its `model`). A refusal comes before the stream, as an ordinary error: 400 `invalid_request`, 409
     `turn_running` or `workspace_conflict`, 429 `too_many_turns`. With `"queue": true` a conversation that is answering
     does not refuse: the stream starts with `queued` events (`position`, 1 for the next) and the turn runs when the
     answer in progress ends (V2 F-9); 409 `turn_running` only when the queue is full; « Stop » empties it (a `notice`,

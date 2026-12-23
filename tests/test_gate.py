@@ -21,6 +21,7 @@ from lutin import engines, gate, locality, machines, offline, outbound_log, outb
 from lutin.agent.ollama import OllamaEngine  # noqa: E402
 from lutin.machines import probing, routing  # noqa: E402
 from lutin.openai_engine import OpenAIEngine  # noqa: E402
+from lutin.providers import budget
 
 KEY = "sk-ant-" + "a1B2" * 8  # made up, in the shape of a key
 FAR, LAN = locality.INTERNET, locality.LOCAL_NETWORK
@@ -71,12 +72,16 @@ class Provider(BaseHTTPRequestHandler):
 
 class Remote(OpenAIEngine):
     id, name = "gate-remote", "Remote"
+    bills = True
 
     def __init__(self, port):
         self.port = port
 
     def address(self):
         return f"http://127.0.0.1:{self.port}/v1"
+
+    def price(self, model):
+        return {"input": 1.0, "output": 2.0, "cached": 0.1, "tiers": [], "source": "person", "date": ""}
 
 
 def origin(project="open", **more):
@@ -97,6 +102,7 @@ class Base(unittest.TestCase):
         self.engine = Remote(self.port)
         self.place = FAR
         self.offline = False
+        budget.put(10.0)
         real = locality.of
         for patch in (
             mock.patch.object(

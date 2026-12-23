@@ -6,7 +6,14 @@ paired machine that borrows this one. The gate says where the engine is (`locali
 - an engine on this machine is called as it is: nothing is checked, copied or written, so it costs nothing;
 - elsewhere, the request leaves. In order: the strict offline mode, then what the project lets leave
   (`outbound_policy`), or `Refused`; what looks like a secret is masked; the send is written in the log
-  (`outbound_log`) before the first byte leaves; `on_send` tells the caller, who stamps the answer; the end is written.
+  (`outbound_log`) before the first byte leaves; `on_send` tells the caller, who stamps the answer; the end is written;
+- on the Internet, three more things: the personal data is replaced by stand-ins and put back in the answer
+  (`privacy_filter`, unless the project says otherwise); the model must have a price; and the most the request can cost
+  must fit in the month's budget (`providers.budget`), which counts what it really cost when it ends. The last two are
+  for an engine that may bill (`engines.Engine.bills`), not for a program of the person's on a machine of theirs.
+
+A conversation refused by its project's policy keeps the exact request in memory (`outbound_preview`): the person reads
+what would leave and what it would cost, then allows it once, for the project, or not at all.
 
 A paired machine counts as this one (the person paired it), so no project has to allow it and its request keeps its
 secrets, which its tools may need; the send is written in the log all the same. The routing to a paired machine
@@ -22,12 +29,23 @@ connection, fails it.
 from __future__ import annotations
 
 import time
+import urllib.error
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 
-from . import engines, locality, offline, outbound_log, outbound_policy, secret_detector
+from . import (
+    engines,
+    locality,
+    offline,
+    outbound_log,
+    outbound_policy,
+    outbound_preview,
+    privacy_filter,
+    secret_detector,
+)
 from .i18n import t as _t
+from .providers import budget, prices
 
 # What a request is for, as written in the log. The small tasks use the names of `auxiliary_models`.
 CONVERSATION, BACKGROUND, BATCH = "conversation", "background", "batch"
@@ -35,12 +53,18 @@ COMMIT_MESSAGE, TONE, ADDON = "commit_message", "tone", "addon"
 CHECK, MEASURE, MEANING = "check", "measure", "meaning"
 PAIRED_REQUEST, API_REQUEST = "paired_request", "api_request"
 
-OFFLINE, POLICY, LOG = "offline", "policy", "log"  # the rule that refused
+# The rule that refused.
+OFFLINE, POLICY, LOG, PRICE, BUDGET = "offline", "policy", "log", "price", "budget"
+CHARACTERS_PER_TOKEN = 3  # on the low side, so that an estimate is rather too high
+PICTURE_TOKENS = 1_600
+LONGEST_ANSWER = 16_000  # tokens, for an engine on the Internet that is not one of `providers`
 
 
 class Refused(offline.OfflineError):
     """The gate did not let a request leave. `rule` says which rule, `place` and `host` where it was going, `project` what
-    the person can change."""
+    the person can change, `preview` the id of the request kept for them to read (`outbound_preview`), or ''."""
+
+    preview = ""
 
     def __init__(self, message, rule, place, host, project):
         super().__init__(message)
@@ -50,12 +74,13 @@ class Refused(offline.OfflineError):
 @dataclass(frozen=True)
 class Origin:
     """Who asks: the project the text comes from (`None`: unknown, nothing leaves), the conversation, what for, and what to
-    call when the request leaves the machine."""
+    call when the request leaves the machine. `once`: the person has just read this request and lets it go this time."""
 
     project: str | None
     purpose: str
     conversation: str = ""
     on_send: object = None
+    once: bool = False
 
 
 # The origin of the request being routed: read by `machines.routing`, in the thread of the call.
@@ -68,11 +93,11 @@ def of_settings(settings, purpose):
     return Origin(settings.get("_project"), purpose, str(settings.get("_conversation") or ""))
 
 
-def of_conversation(conv, purpose, on_send=None):
+def of_conversation(conv, purpose, on_send=None, once=False):
     """The origin of a request about a conversation: its project is the work folder it keeps, even one taken out of the
     list since (it then lets nothing leave)."""
     folder = conv.get("travail")
-    return Origin(folder if isinstance(folder, str) else "", purpose, str(conv.get("id") or ""), on_send)
+    return Origin(folder if isinstance(folder, str) else "", purpose, str(conv.get("id") or ""), on_send, once)
 
 
 def of_folder(path, purpose):
@@ -184,12 +209,102 @@ def without_secrets(body):
     return clean, counter[0]
 
 
-class _Send:
-    """One request that leaves: its lines in the log."""
+@dataclass
+class _Ready:
+    """A request ready to leave. `body` is what the engine gets, `wire` what it will send, `names` the stand-ins to put
+    back (None: none was used), `estimate` the most it can cost and `price` how it is counted (None: it costs nothing)."""
 
-    def __init__(self, origin, place, address, name, model, wire, masked):
+    body: dict
+    wire: dict
+    masked: int = 0
+    hidden: list = field(default_factory=list)
+    names: object = None
+    price: dict | None = None
+    read: int = 0
+    estimate: float = 0.0
+
+
+def _size(value):
+    """(characters, pictures) of a request."""
+    if isinstance(value, dict):
+        if value.get("type") in ("image", "image_url"):
+            return 0, 1
+        pictures = value.get("images") if isinstance(value.get("images"), list) else []
+        parts = [_size(inner) for key, inner in value.items() if key != "images" or not pictures]
+        return sum(part[0] for part in parts), len(pictures) + sum(part[1] for part in parts)
+    if isinstance(value, list):
+        parts = [_size(item) for item in value]
+        return sum(part[0] for part in parts), sum(part[1] for part in parts)
+    return len(value) if isinstance(value, str) else 4, 0
+
+
+def _written(event):
+    """The characters an answer, or a piece of it, holds."""
+    message = event.get("message") if isinstance(event.get("message"), dict) else {}
+    return _size({key: inner for key, inner in message.items() if key != "role"})[0]
+
+
+def _ready(engine, origin, place, method, body):
+    """What would leave: secrets masked, personal data replaced, cost estimated."""
+    clean, masked = without_secrets(body)
+    ready = _Ready(clean, clean, masked)
+    if place == locality.INTERNET:
+        if outbound_policy.get(origin.project)["hide_personal"]:
+            names, found = privacy_filter.table(origin.conversation), set()
+            texts = {key: inner for key, inner in clean.items() if key not in ("model", "options")}
+            clean = {**clean, **names.hide(texts, found)}
+            ready.names, ready.hidden = (names if found else None), sorted(found)
+        written = 0
+        if method != "embeddings":
+            longest = getattr(engine, "longest_answer", None)
+            options = clean.get("options") or {}
+            written = longest(clean) if callable(longest) else int(options.get("num_predict") or 0)
+            if written <= 0:  # without a limit of its own, the answer gets the one the budget counts with
+                written = LONGEST_ANSWER
+                clean = dict(clean, options=dict(options, num_predict=written))
+        characters, pictures = _size({key: inner for key, inner in clean.items() if key != "options"})
+        ready.read = characters // CHARACTERS_PER_TOKEN + pictures * PICTURE_TOKENS
+        ready.price = _price(engine, str(body.get("model") or ""))
+        if ready.price:
+            ready.estimate = prices.cost(ready.price, ready.read, written)
+        ready.body = clean
+    wire = getattr(engine, "wire", None)
+    ready.wire = wire(method, ready.body) if callable(wire) else ready.body
+    return ready
+
+
+def _bills(engine):
+    return getattr(engine, "bills", False) is True
+
+
+def _price(engine, model):
+    price = getattr(engine, "price", None) if _bills(engine) else None
+    found = price(model) if callable(price) else None
+    return found if isinstance(found, dict) else None
+
+
+def _affordable(engine, ready, place, origin, model):
+    """Raise `Refused` when a request to the Internet has no price, or does not fit in the budget."""
+    host, name = locality.host_of(address_of(engine)), getattr(engine, "name", "") or ""
+    if ready.price is None:
+        text = _t(
+            "Le prix de « {} » chez {} n'est pas connu : rien n'est envoyé. Indique-le dans Modèles › En ligne, ou choisis un autre modèle."
+        )
+        raise Refused(text.format(model, name or host), PRICE, place, host, origin.project)
+    try:
+        budget.check(engine.id, ready.estimate)
+    except (budget.Exceeded, OSError) as error:
+        raise Refused(str(error), BUDGET, place, host, origin.project) from None
+
+
+class _Send:
+    """One request that leaves: its lines in the log, and what it costs."""
+
+    def __init__(self, origin, place, address, name, model, ready, provider=""):
         self.start = time.monotonic()
         self.ended = False
+        self.ready, self.project, self.received = ready, origin.project, 0
+        self.provider = provider if ready.price else ""
         host = locality.host_of(address)
         fields = {
             "project": origin.project or "",
@@ -199,11 +314,17 @@ class _Send:
             "model": str(model or ""),
             "place": place,
             "host": host,
-            "consent": "paired" if place == locality.PAIRED_MACHINE else "project",
-            "masked": masked,
+            "consent": "paired" if place == locality.PAIRED_MACHINE else "once" if origin.once else "project",
+            "masked": ready.masked,
+            **({"hidden": len(ready.hidden)} if ready.hidden else {}),
         }
         try:
-            self.id = outbound_log.begin(fields, wire)
+            self.id = outbound_log.begin(fields, ready.wire)
+            if self.provider:
+                budget.reserve(self.id, self.provider, ready.estimate)
+        except budget.Exceeded as error:  # another request took what was left since the check
+            outbound_log.end(self.id, outbound_log.FAILED, 0)
+            raise Refused(str(error), BUDGET, place, host, origin.project) from None
         except OSError as error:
             raise Refused(
                 _t("Le journal des envois ne peut pas être écrit ({}) : rien n'est envoyé.").format(error),
@@ -215,14 +336,24 @@ class _Send:
         if origin.on_send is not None:
             origin.on_send({"id": self.id, "place": place, "service": name, "model": fields["model"], "host": host})
 
-    def end(self, status, event=None):
-        """Write how it ended, once."""
+    def end(self, status, event=None, answered=True):
+        """Write how it ended, once. `answered` False: the service took nothing in, so it cost nothing."""
         if self.ended:
             return
         self.ended = True
         event = event if isinstance(event, dict) else {}
         read, written = (_number(event.get(key)) for key in ("prompt_eval_count", "eval_count"))
-        outbound_log.end(self.id, status, time.monotonic() - self.start, read, written)
+        cost = None
+        if self.provider:
+            if answered and not read and not written:  # the service did not say: counted from what went and came
+                read, written = self.ready.read, self.received // CHARACTERS_PER_TOKEN
+            cached = _number(event.get("prompt_cached_count"))
+            cost = prices.cost(self.ready.price, read, written, cached)
+            try:
+                budget.settle(self.id, self.provider, self.project, cost, read, written)
+            except OSError:
+                pass  # the reservation stays: the month counts the estimate
+        outbound_log.end(self.id, status, time.monotonic() - self.start, read, written, cost)
 
 
 def _number(value):
@@ -234,6 +365,7 @@ class _LoggedStream:
 
     def __init__(self, stream, send):
         self.stream, self.send = stream, send
+        self.restorer = privacy_filter.Restorer(send.ready.names) if send.ready.names else None
 
     @property
     def reponse(self):
@@ -254,39 +386,63 @@ class _LoggedStream:
         try:
             for event in self.stream:
                 if isinstance(event, dict):
+                    self.send.received += _written(event)
                     if event.get("error"):
-                        self.send.end(outbound_log.FAILED)
+                        self.send.end(outbound_log.FAILED, event)
                     elif event.get("done"):
                         self.send.end(outbound_log.DONE, event)
+                    if self.restorer:
+                        if event.get("done") or event.get("error") or (event.get("message") or {}).get("tool_calls"):
+                            rest = self.restorer.rest()
+                            if rest:
+                                yield rest
+                        event = self.restorer.event(event)
+                        if event is None:
+                            continue
                 yield event
         except (OSError, ValueError):
             self.send.end(outbound_log.FAILED)
             raise
 
 
-def _leaves(engine, origin):
-    """The place of an engine that is elsewhere, or None when it is here. Raises `Refused`."""
+def _leaves(engine, origin, method, body):
+    """(the place of an engine that is elsewhere, the request ready to leave), or (None, None) when it is here. Raises
+    `Refused`."""
     place = place_of(engine)
     if place == locality.THIS_MACHINE:
-        return None
+        return None, None
+    model = str(body.get("model") or "")
     no = refused(engine, origin.project)
-    if no is not None:
+    asks = no is not None and no.rule == POLICY and place == locality.INTERNET and origin.project is not None
+    if no is not None and not (asks and origin.once):
+        if asks and origin.purpose == CONVERSATION and method == "chat_stream":
+            ready = _ready(engine, origin, place, method, body)
+            no.preview = outbound_preview.keep(
+                conversation=origin.conversation,
+                service=getattr(engine, "name", "") or "",
+                host=no.host,
+                model=model,
+                wire=ready.wire,
+                masked=ready.masked,
+                hidden=ready.hidden,
+                estimate=ready.estimate if ready.price else None,
+            )
         raise no
-    return place
+    ready = _ready(engine, origin, place, method, body)
+    if place == locality.INTERNET and _bills(engine):
+        _affordable(engine, ready, place, origin, model)
+    return place, ready
 
 
-def _wire(engine, method, body):
-    """The JSON body the engine will send, when it can say; else the request in Lutin's own format."""
-    wire = getattr(engine, "wire", None)
-    return wire(method, body) if callable(wire) else body
-
-
-def _open(engine, origin, place, method, body):
-    """(the request without its secrets, the send opened in the log)."""
-    clean, masked = without_secrets(body)
+def _open(engine, origin, place, ready, model):
+    """The send opened in the log and in the budget."""
     name = getattr(engine, "name", "") or getattr(engine, "id", "") or ""
-    wire = _wire(engine, method, clean)
-    return clean, _Send(origin, place, address_of(engine), name, body.get("model"), wire, masked)
+    return _Send(origin, place, address_of(engine), name, model, ready, str(getattr(engine, "id", "") or ""))
+
+
+def _nothing_taken(error):
+    """Did the service refuse the request before doing anything? Then it bills nothing."""
+    return isinstance(error, urllib.error.URLError) and not isinstance(getattr(error, "reason", None), TimeoutError)
 
 
 def _through(engine, origin, method, body, timeout):
@@ -305,31 +461,32 @@ def chat(engine, body, timeout, origin):
     """A whole answer of this engine (`engines.Engine.chat`), if the request may go there."""
     if getattr(type(engine), "routes", False) is True:
         return _through(engine, origin, "chat", body, timeout)
-    place = _leaves(engine, origin)
+    place, ready = _leaves(engine, origin, "chat", body)
     if place is None:
         return engine.chat(body, timeout)
-    body, send = _open(engine, origin, place, "chat", body)
+    send = _open(engine, origin, place, ready, body.get("model"))
     try:
-        reply = engine.chat(body, timeout)
-    except BaseException:
-        send.end(outbound_log.FAILED)
+        reply = engine.chat(ready.body, timeout)
+    except BaseException as error:
+        send.end(outbound_log.FAILED, answered=not _nothing_taken(error))
         raise
+    send.received = _written(reply)
     send.end(outbound_log.DONE, reply)
-    return reply
+    return dict(reply, message=ready.names.restore(reply.get("message"))) if ready.names else reply
 
 
 def chat_stream(engine, body, timeout, origin):
     """The events of a streamed answer of this engine (`engines.Engine.chat_stream`), if the request may go there."""
     if getattr(type(engine), "routes", False) is True:
         return _through(engine, origin, "chat_stream", body, timeout)
-    place = _leaves(engine, origin)
+    place, ready = _leaves(engine, origin, "chat_stream", body)
     if place is None:
         return engine.chat_stream(body, timeout)
-    body, send = _open(engine, origin, place, "chat_stream", body)
+    send = _open(engine, origin, place, ready, body.get("model"))
     try:
-        return _LoggedStream(engine.chat_stream(body, timeout), send)
-    except BaseException:
-        send.end(outbound_log.FAILED)
+        return _LoggedStream(engine.chat_stream(ready.body, timeout), send)
+    except BaseException as error:
+        send.end(outbound_log.FAILED, answered=not _nothing_taken(error))
         raise
 
 
@@ -338,14 +495,14 @@ def embeddings(engine, model, texts, timeout, origin):
     of the settings: a paired machine lends its models to talk, not to search."""
     if getattr(type(engine), "routes", False) is True:
         engine = engine.local
-    place = _leaves(engine, origin)
+    place, ready = _leaves(engine, origin, "embeddings", {"model": model, "input": list(texts)})
     if place is None:
         return engine.embeddings(model, texts, timeout)
-    body, send = _open(engine, origin, place, "embeddings", {"model": model, "input": list(texts)})
+    send = _open(engine, origin, place, ready, model)
     try:
-        found = engine.embeddings(model, body["input"], timeout)
-    except BaseException:
-        send.end(outbound_log.FAILED)
+        found = engine.embeddings(model, ready.body["input"], timeout)
+    except BaseException as error:
+        send.end(outbound_log.FAILED, answered=not _nothing_taken(error))
         raise
     send.end(outbound_log.DONE)
     return found
@@ -358,7 +515,7 @@ def paired(machine, body, call):
     no = refusal(locality.PAIRED_MACHINE, address, origin.project, name)
     if no is not None:
         raise no
-    send = _Send(origin, locality.PAIRED_MACHINE, address, name, body.get("model"), body, 0)
+    send = _Send(origin, locality.PAIRED_MACHINE, address, name, body.get("model"), _Ready(body, body))
     try:
         return call(), send
     except BaseException:

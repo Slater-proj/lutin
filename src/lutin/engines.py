@@ -114,6 +114,10 @@ class Engine:
     strengths = ()
     weaknesses = ()
     editable_address = False  # true: the engine address is set in the page (external engine)
+    online = False  # true: a provider on the Internet that wants a key and bills each request (providers/)
+    # true: on the Internet, each request may be billed: it needs a price and room in the month's budget. A program the
+    # person runs on a machine of their own (Ollama, llama.cpp) bills nothing, wherever it is.
+    bills = False
 
     # -- what Lutin asks to chat
     def is_active(self):
@@ -167,6 +171,13 @@ class Engine:
     def wire(self, method, body):
         """The JSON body this engine sends for `method` ("chat", "chat_stream", "embeddings"): what the outbound log keeps."""
         return body
+
+    def price(self, model):
+        """What this model costs when the engine is on the Internet (`providers.prices.of`), or None when nobody gave it: the
+        gate then sends it nothing."""
+        from .providers import prices
+
+        return prices.of(self.id, model)
 
     def chat(self, body, timeout=60):
         """A complete answer (no stream): returns the answer dictionary, in Ollama's format."""

@@ -1366,6 +1366,51 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/online/budget",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/online/budget",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/online/prices",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/online/prices/refresh",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/online/providers",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/online/providers/{id}/key",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/online/providers/{id}/key",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/online/providers/{id}/models",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/online/providers/{id}/models",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/openai-endpoint",
   "right": "session"
  },
@@ -1417,6 +1462,16 @@
  {
   "method": "PUT",
   "path": "/api/v1/outbound/policies/{project}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/outbound/previews/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/outbound/previews/{id}/allow",
   "right": "configurator"
  },
  {

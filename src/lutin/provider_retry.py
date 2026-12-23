@@ -134,9 +134,10 @@ def _parse(entry):
 
 
 def configured(engine_id):
-    """The engine when it is registered and, if it is reached at an address, has one; else None."""
+    """The engine when it is registered and, if it is reached at an address, has one (and a key when it is an online
+    provider); else None."""
     engine = engines.ENGINES.get(engine_id) if engines.valid(engine_id) else None
-    if engine is None:
+    if engine is None or (getattr(engine, "online", False) is True and not engine.api_key()):
         return None
     address = getattr(engine, "address", None)
     if callable(address) and not str(address() or "").strip():

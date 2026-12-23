@@ -46,12 +46,12 @@ def outbound_policies(request):
 @route("PUT", "/outbound/policies/{project}", CONFIGURATOR)
 def set_outbound_policy(request):
     """`{"local_network": true | false, "internet": true | false}` replaces what the project (`-`: no project) lets
-    leave. A paired machine counts as this one and is always allowed. Answers the policy; 404 for an unknown project."""
+    leave; `hide_personal` (optional) says whether what goes to the Internet has its personal data replaced. A paired machine counts as this one and is always allowed. Answers the policy; 404 for an unknown project."""
     wanted = request.params["project"]
     names = {NO_PROJECT: "", **_names()}
     if wanted not in names:
         raise ApiError(404, "not_found", _t("Projet inconnu."))
-    if set(request.body) != {"local_network", "internet"}:
+    if set(request.body) - {"hide_personal"} != {"local_network", "internet"}:
         raise ApiError(400, "invalid_request", _t("Champs attendus : local_network, internet (vrai ou faux)."))
     project = outbound_policy.NO_PROJECT if wanted == NO_PROJECT else wanted
     try:

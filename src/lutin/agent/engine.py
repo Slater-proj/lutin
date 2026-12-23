@@ -10,6 +10,7 @@ from .. import gate
 from .. import offline
 from .. import auxiliary_models
 from .. import provider_retry
+from .. import providers
 from ..i18n import t as _t
 import os
 import re
@@ -218,6 +219,8 @@ for _engine_class in (
 ):
     engines.save(_engine_class())
 engines.save(llamacpp_engine.ExternalEngine())
+for _online_class in providers.ONLINE:
+    engines.save(_online_class())
 
 
 def capabilities(model):

@@ -41,8 +41,9 @@ def image_type(base64_texte):
     return "image/png"
 
 
-def to_openai(body, gabarit=False):
-    """The body of a chat request in Ollama's format -> the body of `/v1/chat/completions`."""
+def to_openai(body, gabarit=False, extras=False):
+    """The body of a chat request in Ollama's format -> the body of `/v1/chat/completions`. `extras`: give back with each
+    tool call the `extra_content` it came with (Gemini signs its calls; another server would refuse the field)."""
     messages, pending, counter = [], [], 0
     for message in body.get("messages") or []:
         role = message.get("role")
@@ -64,6 +65,7 @@ def to_openai(body, gabarit=False):
                             if isinstance(arguments, str)
                             else json.dumps(arguments or {}, ensure_ascii=False),
                         },
+                        **({"extra_content": call["extra_content"]} if extras and call.get("extra_content") else {}),
                     }
                 )
             messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": calls})
@@ -235,7 +237,8 @@ def from_openai_full(rep):
                 "function": {
                     "name": _text(_dict(call.get("function")).get("name")),
                     "arguments": arguments_json(_dict(call.get("function")).get("arguments")),
-                }
+                },
+                **({"extra_content": call["extra_content"]} if isinstance(call.get("extra_content"), dict) else {}),
             }
             for call in source_calls
             if isinstance(call, dict)
@@ -305,6 +308,8 @@ class OpenAIStream:
                         index = len(calls)
                     cumulated = calls.setdefault(index, {"name": "", "arguments": []})
                     cumulated["name"] = _text(function.get("name")) or cumulated["name"]
+                    if isinstance(call.get("extra_content"), dict):
+                        cumulated["extra"] = {"extra_content": call["extra_content"]}
                     # The pieces are joined once at the end: a text grown by `+=` for each of 100,000 deltas is quadratic.
                     if _text(function.get("arguments")):
                         cumulated["arguments"].append(function["arguments"])
@@ -314,7 +319,10 @@ class OpenAIStream:
                 "message": {
                     "role": "assistant",
                     "tool_calls": [
-                        {"function": {"name": call["name"], "arguments": arguments_json("".join(call["arguments"]))}}
+                        {
+                            "function": {"name": call["name"], "arguments": arguments_json("".join(call["arguments"]))},
+                            **call.get("extra", {}),
+                        }
                         for _, call in sorted(calls.items())
                     ],
                 },
@@ -347,15 +355,19 @@ class OpenAIEngine(engines.Engine):
             raise urllib.error.URLError(_t("aucune adresse pour ce moteur"))
         if engines.CONTEXT["hors_ligne"]() and not engines.is_local(base):
             raise urllib.error.URLError(_t("mode hors ligne : ce moteur distant n'est pas joint"))
-        headers = {"Content-Type": "application/json"}
-        if self.api_key():
-            headers["Authorization"] = "Bearer " + self.api_key()
         request = urllib.request.Request(
             base + path,
             data=None if body is None else json.dumps(body).encode("utf-8"),
-            headers=headers,
+            headers={"Content-Type": "application/json", **self._identity()},
             method="GET" if body is None else "POST",
         )
+        return self._open(request, timeout)
+
+    def _identity(self):
+        """The headers that say who asks."""
+        return {"Authorization": "Bearer " + self.api_key()} if self.api_key() else {}
+
+    def _open(self, request, timeout):
         return urllib.request.urlopen(request, timeout=timeout)
 
     def _listening(self):

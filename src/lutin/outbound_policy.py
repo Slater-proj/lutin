@@ -23,7 +23,7 @@ from .i18n import t as _t
 FILE = "outbound_policy.json"
 NO_PROJECT = ""  # the key of what belongs to no project
 _LOCK = threading.Lock()
-NOTHING_LEAVES = {"local_network": False, "internet": False, "changed": 0}
+NOTHING_LEAVES = {"local_network": False, "internet": False, "hide_personal": True, "changed": 0}
 
 
 def _path() -> Path:
@@ -42,21 +42,30 @@ def _clean(entry) -> dict:
     return {
         "local_network": entry.get("local_network") is True,
         "internet": entry.get("internet") is True,
+        "hide_personal": entry.get("hide_personal") is not False,
         "changed": changed if isinstance(changed, int) and not isinstance(changed, bool) else 0,
     }
 
 
 def get(project: str | None) -> dict:
-    """`{local_network, internet, changed}` for a project id, or for NO_PROJECT. `None` (the caller cannot say which
+    """`{local_network, internet, hide_personal, changed}` for a project id, or for NO_PROJECT. `None` (the caller cannot say which
     project the text comes from) opens nothing."""
     return dict(NOTHING_LEAVES) if project is None else _clean(_stored().get(project))
 
 
-def put(project: str, *, local_network: bool, internet: bool) -> dict:
-    """Replace what a project lets leave. ValueError for a value that is not true or false."""
-    if not isinstance(local_network, bool) or not isinstance(internet, bool):
+def put(project: str, *, local_network: bool, internet: bool, hide_personal: bool | None = None) -> dict:
+    """Replace what a project lets leave. `hide_personal`: what goes to the Internet carries stand-ins for the personal
+    data (`privacy_filter`); None keeps what was chosen. ValueError for a value that is not true or false."""
+    if hide_personal is None:
+        hide_personal = get(project)["hide_personal"]
+    if not all(isinstance(value, bool) for value in (local_network, internet, hide_personal)):
         raise ValueError(_t("Champs attendus : local_network, internet (vrai ou faux)."))
-    entry = {"local_network": local_network, "internet": internet, "changed": int(time.time())}
+    entry = {
+        "local_network": local_network,
+        "internet": internet,
+        "hide_personal": hide_personal,
+        "changed": int(time.time()),
+    }
     with _LOCK:
         stored = _stored()
         stored[project] = entry

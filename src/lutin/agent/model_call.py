@@ -62,6 +62,8 @@ RE_CONTEXT = re.compile(
 # On a stored answer, and in the turn's context until it is stored: where it was produced when it was not on this machine
 # ({id: its line in the outbound log, place, service, model, host}).
 SENT_TO = "sent_to"
+# In the turn's context: the person read this request and lets it leave this time (outbound_preview.py).
+ALLOWED_ONCE = "allowed_once"
 
 
 def stamped(message, ctx):
@@ -243,7 +245,7 @@ def _read_stream_once(call, current):
         call.ctx[SENT_TO] = send
         call.emit(dict(send, type="envoi"))
 
-    origin = gate.of_conversation(call.conv, gate.CONVERSATION, left)
+    origin = gate.of_conversation(call.conv, gate.CONVERSATION, left, once=bool(call.ctx.get(ALLOWED_ONCE)))
     # The chosen engine (engines.py); Stop cuts even a model that is loading or frozen. The values are bound
     # as defaults so the lambda cannot see a later attempt's.
     with engines.InterruptibleStream(
@@ -492,7 +494,13 @@ def _handle_error(call, attempt, error):
                 "type": "erreur",
                 "texte": _t("Rien n'a été envoyé. {}").format(error),
                 "category": failures.SECURITY,
-                "refus": {"rule": error.rule, "place": error.place, "host": error.host, "project": error.project or ""},
+                "refus": {
+                    "rule": error.rule,
+                    "place": error.place,
+                    "host": error.host,
+                    "project": error.project or "",
+                    "preview": error.preview,
+                },
             }
         )
         return False

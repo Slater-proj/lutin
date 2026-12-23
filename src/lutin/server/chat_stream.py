@@ -8,6 +8,7 @@ import threading
 
 from .. import api_v1 as _api_v1
 from .. import attachments, background_jobs, failures
+from .. import engines as _engines
 from .. import events as _events
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import images as _images
@@ -162,6 +163,9 @@ class ChatStreamMixin:
                 # Not `conversation_id`: abandon() reads it to know whether the conversation was created for this turn.
                 machine = str(data.get("machine") or "")
                 r["machine"] = machine if machine and _machines.find(machine) else ""
+            # Another engine for this message alone (« ask it online »): the setting does not change.
+            if data.get("moteur") and _engines.valid(str(data["moteur"])):
+                r["moteur"], r["machine"] = str(data["moteur"]), ""
             if not _modes.is_valid(r["mode"]):
                 abandon()
                 if ticket is not None:

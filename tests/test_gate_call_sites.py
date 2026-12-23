@@ -21,6 +21,7 @@ CALLERS = {
     ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.chat"): "the engine's own parent method",
     ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.chat_stream"): "the engine's own parent method",
     ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.embeddings"): "the engine's own parent method",
+    ("providers/anthropic.py", "AnthropicEngine.embeddings"): "the engine's own parent method: it has none",
     ("map_jobs.py", "Runner.tick"): "its own function, `_PersonChat`, which goes through side_chat",
     ("llamacpp_tuning.py", "_speed"): "the llama-server Lutin has just started here, with a fixed text",
 }
@@ -107,7 +108,12 @@ LISTED = {
     ("ollama_client.py", "install_windows"): (1, "the engine's signed installer"),
     ("openai_engine.py", "OpenAIEngine._get_json"): (1, "what the server says of itself"),
     ("openai_engine.py", "OpenAIEngine._listening"): (1, "is the port open? nothing is sent"),
-    ("openai_engine.py", "OpenAIEngine._request"): (1, "model: an engine, called by the gate"),
+    ("openai_engine.py", "OpenAIEngine._open"): (1, "model: an engine, called by the gate"),
+    ("providers/base.py", "OnlineEngine"): (1, "model: an engine, called by the gate; its other paths list its models"),
+    ("providers/prices.py", "refresh"): (
+        1,
+        "the public list of prices, asked as a whole: it says nothing of the person",
+    ),
     ("otlp_export.py", "_post"): (1, "traces to the collector the person set, never on the Internet, redacted"),
     ("power.py", "_tcp"): (1, "does a machine answer? nothing is sent"),
     ("power.py", "local_addresses"): (1, "a datagram socket that sends nothing: which address is mine"),

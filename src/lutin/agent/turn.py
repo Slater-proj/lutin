@@ -6,6 +6,7 @@ from .. import attachments as attachments_store
 from .. import text_extraction
 from .. import failures
 from .. import loop_detection
+from .. import outbound_preview
 from .. import forms
 from .. import plan_step
 from .. import progress_sheet
@@ -211,6 +212,7 @@ def _make_context(state, identity):
         "conv": conv,
         "emit": state.emit,
         "web": bool(r.get("web", True)),
+        "allowed_once": outbound_preview.take_permission(conv["id"]),
         "limite_ram": int(r.get("limite_ram_commande_go", 0) * _m.GB),
         "tour": {
             "id": datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2),

@@ -57,17 +57,17 @@ def _new_id() -> str:
     return time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(4)
 
 
-def _without_pictures(value):
+def without_pictures(value):
     """The same request with each picture replaced by its size and its fingerprint."""
     if isinstance(value, dict):
         return {
             key: [_picture(item) for item in inner]
             if key == "images" and isinstance(inner, list)
-            else _without_pictures(inner)
+            else without_pictures(inner)
             for key, inner in value.items()
         }
     if isinstance(value, list):
-        return [_without_pictures(item) for item in value]
+        return [without_pictures(item) for item in value]
     return _picture(value) if isinstance(value, str) and _DATA_URL.match(value) else value
 
 
@@ -82,7 +82,7 @@ def begin(fields: dict, wire: dict) -> str:
     ident = _new_id()
     data = json.dumps(wire).encode("utf-8")  # as the engines encode it: the fingerprint is the one of the bytes sent
     _payloads().mkdir(parents=True, exist_ok=True)
-    kept = json.dumps(_without_pictures(wire), ensure_ascii=False, indent=1).encode("utf-8")
+    kept = json.dumps(without_pictures(wire), ensure_ascii=False, indent=1).encode("utf-8")
     (_payloads() / (ident + ".json.gz")).write_bytes(gzip.compress(kept))
     _append(
         {
@@ -98,8 +98,8 @@ def begin(fields: dict, wire: dict) -> str:
     return ident
 
 
-def end(ident: str, status: str, seconds: float, tokens_in: int = 0, tokens_out: int = 0) -> None:
-    """Write how a send ended. Never raises: the answer is already there."""
+def end(ident: str, status: str, seconds: float, tokens_in: int = 0, tokens_out: int = 0, cost=None) -> None:
+    """Write how a send ended, and what it cost in dollars when it was billed. Never raises: the answer is already there."""
     try:
         _append(
             {
@@ -108,6 +108,7 @@ def end(ident: str, status: str, seconds: float, tokens_in: int = 0, tokens_out:
                 "seconds": round(seconds, 2),
                 "tokens_in": tokens_in,
                 "tokens_out": tokens_out,
+                **({} if cost is None else {"cost": round(cost, 6)}),
             }
         )
     except (OSError, ValueError):
