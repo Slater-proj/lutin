@@ -425,11 +425,11 @@ def machine(request):
         "budget_set_gb": float(_m.settings().get("budget_go") or 0) or None,
         "class": MACHINE_CLASSES.get(profile.classe(), profile.classe()),
         "summary": profile.resume(),
-        "placement": _placement_facts(profile, bool(request.handler._configurator())),
+        "placement": _placement_facts(profile),
     }
 
 
-def _placement_facts(profile, configurator):
+def _placement_facts(profile):
     engine = _m.current_engine()
     facts = _fit_assistant.machine(profile, _fit_assistant.models_folder(engine))
     cards = [card for card in facts["cards"] if not card["integrated"]]
@@ -437,10 +437,8 @@ def _placement_facts(profile, configurator):
         "vram": sum(card["vram_total"] for card in cards),
         "ram": facts["memory"]["total"],
         "ram_speed": facts["memory"]["speed"],
-        "disk": {
-            "path": facts["disk"]["path"] if configurator else "",  # it often holds the name of the person
-            **{key: facts["disk"][key] for key in ("kind", "total", "free", "read_speed")},
-        },
+        # Without its path: no screen shows it, and it often holds the name of the person.
+        "disk": {key: facts["disk"][key] for key in ("kind", "total", "free", "read_speed")},
         "unified": facts["unified"],
         "use": _fit_assistant.use(),
         "uses": list(_machine_probe.USES),

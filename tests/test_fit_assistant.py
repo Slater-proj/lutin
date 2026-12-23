@@ -293,9 +293,9 @@ class Routes(Known):
         facts = V.call("GET", "/api/v1/machine", V.OWNER)[1]["placement"]
         self.assertEqual((facts["use"], facts["reserve"]["ram"], facts["chosen"]), ("games", 6 * GIB, ["ram"]))
 
-    def test_the_folder_of_the_models_is_for_the_one_who_sets_lutin_up(self):
-        self.assertTrue(V.call("GET", "/api/v1/machine", V.OWNER)[1]["placement"]["disk"]["path"])
-        self.assertEqual(V.call("GET", "/api/v1/machine", V.DEVICE)[1]["placement"]["disk"]["path"], "")
+    def test_the_folder_of_the_models_is_not_sent(self):
+        for who in (V.OWNER, V.DEVICE):
+            self.assertNotIn("path", V.call("GET", "/api/v1/machine", who)[1]["placement"]["disk"])
 
     def test_the_disk_is_measured_on_demand_by_the_one_who_sets_lutin_up(self):
         with mock.patch.object(machine_probe, "measure_disk", return_value=2_000_000_000) as measured:

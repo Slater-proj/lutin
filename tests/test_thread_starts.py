@@ -86,6 +86,7 @@ STARTS = {
     "core.py::start_bench_series::run_series": WORK,
     "core.py::stop_conversation::_hand_back": WORK,
     "engine_bench.py::launch::work": WORK,
+    "fit_assistant.py::machine::_probe": WORK,  # the facts of the machine (3.0, E.3), one reading at a time
     "followed_jobs.py::start::_watch": WORK,
     "followed_jobs.py::recover::_watch_adopted": WORK,  # a job re-attached after a restart: one watcher each, ends with the process
     "engine_catalog.py::in_background::work": WORK,
@@ -96,6 +97,7 @@ STARTS = {
     "exllamav3.py::download_model::_follow_size": WORK,
     "health.py::folder_size::redo": WORK,
     "locations.py::copy_models::work": WORK,
+    "machine_probe.py::measure_read::work": WORK,  # the readers of the disk measure, waited for before it answers
     "machines/node.py::node_enable::cached_cards": WORK,
     "machines/node.py::node_info::work": WORK,
     "machines/probing.py::watch::work": WORK,
