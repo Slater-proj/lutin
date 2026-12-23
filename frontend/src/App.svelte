@@ -162,7 +162,7 @@
 <Palette />
 <div class="shell">
   <nav class="rail" aria-label={t("nav.label")}>
-    <p class="brand"><LutinFace {mood} size={30} /><span>Lutin</span></p>
+    <p class="brand"><LutinFace {mood} size={32} tile /><span>Lutin</span></p>
     <ul>
       {#each AREAS as name (name)}
         <li>

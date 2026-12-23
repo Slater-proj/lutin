@@ -7,57 +7,110 @@
   export type Mood = "idle" | "thinking" | "happy" | "worried" | "sad" | "angry" | "sleep";
   export const MOODS: readonly Mood[] = ["idle", "thinking", "happy", "worried", "sad", "angry", "sleep"];
   let made = 0;
+  const EYE_Y = 118.2;
+  const EYES: readonly (readonly ["left" | "right", number])[] = [["left", 61.4], ["right", 86.9]];
 </script>
 
 <script lang="ts">
-  let { mood = "idle", size = 30, label = "" }: { mood?: Mood; size?: number; label?: string } = $props();
+  let { mood = "idle", size = 30, label = "", tile = false }: { mood?: Mood; size?: number; label?: string; tile?: boolean } = $props(); // `tile`: on its rounded square (the navigation)
   const id = "lutin-face-" + ++made; // each face has its own clipping of the eyes
 </script>
 
-<svg class={"lutin-face " + mood} viewBox="20 16 100 102" width={size} height={size} role={label ? "img" : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : "true"} data-mood={mood}>
+<!-- The drawing is the logo's, 2.317 times larger so that the eyes keep the size their movements were tuned for (radius 9.5). -->
+<svg class={"lutin-face " + mood} viewBox={tile ? "0 0 148.3 148.3" : "16.2 8.1 125.1 129.8"} width={size} height={size} role={label ? "img" : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : "true"} data-mood={mood}>
   <defs>
-    <linearGradient id={id + "-hat"} x1="0.1" y1="0" x2="0.9" y2="1">
-      <stop offset="0" stop-color="#7cf0b4" />
-      <stop offset="0.55" stop-color="#2fc08f" />
-      <stop offset="1" stop-color="#157a66" />
+    <linearGradient id={id + "-hat"} x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" class="hat-light" />
+      <stop offset="0.55" class="hat" />
+      <stop offset="1" class="hat-dark" />
     </linearGradient>
     <linearGradient id={id + "-brim"} x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#1a9477" />
-      <stop offset="0.5" stop-color="#5ee0a6" />
-      <stop offset="1" stop-color="#1a9477" />
+      <stop offset="0" class="hat-dark" />
+      <stop offset="0.5" class="hat-light" />
+      <stop offset="1" class="hat-dark" />
     </linearGradient>
-    <clipPath id={id + "-left"}><circle cx="49" cy="108" r="9.5" /></clipPath>
-    <clipPath id={id + "-right"}><circle cx="79" cy="108" r="9.5" /></clipPath>
+    {#if tile}
+      <linearGradient id={id + "-tile"} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" class="tile-top" />
+        <stop offset="1" class="tile-bottom" />
+      </linearGradient>
+      <radialGradient id={id + "-glow"}>
+        <stop offset="0" stop-color="#ffd98a" stop-opacity="0.95" />
+        <stop offset="0.5" stop-color="#ffb347" stop-opacity="0.3" />
+        <stop offset="1" stop-color="#ffb347" stop-opacity="0" />
+      </radialGradient>
+    {/if}
+    <clipPath id={id + "-left"}><circle cx={EYES[0][1]} cy={EYE_Y} r="9.5" /></clipPath>
+    <clipPath id={id + "-right"}><circle cx={EYES[1][1]} cy={EYE_Y} r="9.5" /></clipPath>
   </defs>
+  {#if tile}
+    <rect width="148.3" height="148.3" rx="37" fill={"url(#" + id + "-tile)"} />
+    <circle cx="117" cy="29" r="27.8" fill={"url(#" + id + "-glow)"} opacity="0.6" />
+  {/if}
   <g class="body">
-    <path d="M28 92 C32 62 46 38 70 30 C84 25 94 28 100 34 C88 36 82 46 84 62 C85 74 90 84 98 92 Z" fill={"url(#" + id + "-hat)"} />
-    <path d="M84 62 C85 74 90 84 98 92 L74 92 C80 82 82 72 84 62 Z" fill="#0b3d36" opacity="0.28" />
-    <path d="M33 80 C52 86 78 86 94 80 L97 90 C78 97 48 97 30 90 Z" fill="#0e1722" opacity="0.55" />
-    <ellipse cx="64" cy="96" rx="44" ry="10" fill={"url(#" + id + "-brim)"} />
-    <ellipse cx="64" cy="94.6" rx="40" ry="7" fill="#0b0f14" opacity="0.22" />
+    <g transform="scale(2.317)">
+      <path d="M16.5 43H47.5C47.5 52.5 40.5 58.5 32 58.5S16.5 52.5 16.5 43Z" fill="#0f1b24" />
+      <path d="M14 43C15.5 30 22 18.5 33.5 14C40.5 11.4 46.5 12.2 50.5 15.6C44.8 16.4 41.6 21 42 28.4C42.3 34.4 44.4 39.2 48.6 43Z" fill={"url(#" + id + "-hat)"} />
+      <path d="M42 28.4C42.3 34.4 44.4 39.2 48.6 43H37.5C40.6 38.5 41.8 33.8 42 28.4Z" fill="#062c26" opacity="0.28" />
+      <path d="M15.3 35.6C24 38.4 36 38.4 43.7 35.6C44.4 37.3 45.2 38.8 46.2 40.4C37.5 43.2 24.5 43.2 14.4 40.4Z" fill="#0b1720" opacity="0.5" />
+      <path d="M12.8 40.5H51.2A3.3 3.3 0 0 1 51.2 47.1H12.8A3.3 3.3 0 0 1 12.8 40.5Z" fill={"url(#" + id + "-brim)"} />
+    </g>
   </g>
-  {#each [["left", 49], ["right", 79]] as [side, x] (side)}
+  {#each EYES as [side, x] (side)}
     <g class={"eye " + side} clip-path={"url(#" + id + "-" + side + ")"}>
-      <circle cx={x} cy="108" r="9.5" fill="#f4fff9" />
+      <circle cx={x} cy={EYE_Y} r="9.5" fill="#f4fff9" />
       <g class="pupil">
-        <circle cx={Number(x) + 2.5} cy="109.5" r="4.8" fill="#0b0f14" />
-        <circle cx={Number(x) + 4.4} cy="107.4" r="1.7" fill="#ffffff" />
+        <circle cx={x + 2.5} cy={EYE_Y + 1.8} r="4.9" fill="#0b0f14" />
+        <circle cx={x + 4.4} cy={EYE_Y - 0.2} r="1.7" fill="#ffffff" />
       </g>
-      <rect class="lid top" x={Number(x) - 12} y="86" width="24" height="12.5" rx="2" fill="#1a9477" style={"transform-origin: " + x + "px 108px"} />
-      <ellipse class="lid bottom" cx={x} cy="124" rx="13" ry="7" fill="#1a9477" style={"transform-origin: " + x + "px 108px"} />
+      <rect class="lid top" x={x - 12} y={EYE_Y - 22} width="24" height="12.5" rx="2" style={"transform-origin: " + x + "px " + EYE_Y + "px"} />
+      <ellipse class="lid bottom" cx={x} cy={EYE_Y + 16} rx="13" ry="7" style={"transform-origin: " + x + "px " + EYE_Y + "px"} />
     </g>
   {/each}
   <g class="sparkle">
-    <path d="M100 18 L103 28 L113 31 L103 34 L100 44 L97 34 L87 31 L97 28 Z" fill="#fff1c9" />
-    <circle cx="100" cy="31" r="4" fill="#ffd98a" />
+    <path d="M117 10.4L120.7 25.3L135.5 29L120.7 32.7L117 47.5L113.3 32.7L98.5 29L113.3 25.3Z" class="spark-fill" />
+    <circle cx="117" cy="29" r="3.9" fill="#fff6dc" />
   </g>
-  {#if mood === "sleep"}<text class="zzz" x="104" y="60" font-size="14" font-weight="700" fill="#7cf0b4">z</text>{/if}
+  {#if mood === "sleep"}<text class="zzz" x="118" y="72" font-size="16" font-weight="700">z</text>{/if}
 </svg>
 
 <style>
   .lutin-face {
     flex: none;
     overflow: visible;
+  }
+
+  /* The drawing in the colours of the theme (tokens): classes, since the policy of the page refuses a style written in the markup. */
+  .hat-light {
+    stop-color: var(--logo-hat-light);
+  }
+
+  .hat {
+    stop-color: var(--logo-hat);
+  }
+
+  .hat-dark {
+    stop-color: var(--logo-hat-dark);
+  }
+
+  .tile-top {
+    stop-color: var(--logo-tile-top);
+  }
+
+  .tile-bottom {
+    stop-color: var(--logo-tile-bottom);
+  }
+
+  .spark-fill {
+    fill: var(--logo-spark);
+  }
+
+  .lid {
+    fill: var(--logo-hat-dark);
+  }
+
+  .zzz {
+    fill: var(--logo-hat);
   }
 
   .pupil,
@@ -70,11 +123,11 @@
   }
 
   .sparkle {
-    transform-origin: 100px 31px;
+    transform-origin: 117px 29px;
   }
 
   .body {
-    transform-origin: 64px 100px;
+    transform-origin: 74px 104px;
   }
 
   /* idle: two blinks and one look around when Lutin turns idle, then still */

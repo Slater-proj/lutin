@@ -33,6 +33,28 @@
   --color-syntax-number: light-dark(#8f4300, #ffb86b);
   --color-syntax-keyword: light-dark(#7a2a8c, #d7b0ff);
 
+  /* What each kind of thing is, the same colour on the map, in the tray and in the lists. Never alone: an icon or a word says it too. */
+  --color-conversation: light-dark(#127a63, #5fd4b1);
+  --color-file: light-dark(#2d5fd3, #7aa7ff);
+  --color-decision: light-dark(#6a4bd1, #b59cff);
+  --color-memory: light-dark(#b0386f, #f08fc0);
+  --color-agent: light-dark(#3b7f1c, #8ee06b);
+  --color-automation: light-dark(#11809a, #6fd0e6);
+  --color-waiting: light-dark(#2d55b8, #8fb4ff); /* something waits for the person: neither a success nor an alarm */
+  --color-waiting-soft: light-dark(#e6ecfa, #1b2538);
+  /* Where a model lives: the memory of the graphics card, the memory of the machine, the disk. */
+  --color-vram: light-dark(#2d5fd3, #7aa7ff);
+  --color-ram: light-dark(#6a4bd1, #b59cff);
+  --color-ssd: light-dark(#b0386f, #f08fc0);
+
+  /* The logo (assets/logo.svg): the hat, its square and the spark. */
+  --logo-hat-light: light-dark(#3fcf97, #86f2bf);
+  --logo-hat: light-dark(#1b9a73, #2fc08f);
+  --logo-hat-dark: light-dark(#0f5e50, #137262);
+  --logo-tile-top: light-dark(#e3f4ea, #18242f);
+  --logo-tile-bottom: light-dark(#cfe9dc, #0b1015);
+  --logo-spark: light-dark(#f0a92c, #ffe3a1);
+
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
   --text-xs: 0.75rem;
