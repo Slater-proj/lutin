@@ -493,13 +493,14 @@ class Stream(unittest.TestCase):
                 consume(self, [delta_line({"tool_calls": calls})])
 
     def test_arguments_in_many_small_deltas(self):
-        # 100,000 pieces of 10 characters, one tool call: joined once, not grown by `+=` (that took 2.9 s).
+        # 100,000 pieces of 10 characters, one tool call: joined once, not grown by `+=` (that took 2.9 s). The time of this process: what else runs on the
+        # machine does not count.
         lines = [delta_line({"tool_calls": [{"index": 0, "function": {"name": "a", "arguments": '{"k": "'}}]})]
         lines += [delta_line({"tool_calls": [{"index": 0, "function": {"arguments": "0123456789"}}]})] * 100_000
         lines.append(delta_line({"tool_calls": [{"index": 0, "function": {"arguments": '"}'}}]}))
-        started = time.perf_counter()
+        started = time.process_time()
         events = list(openai_engine.OpenAIStream(iter(lines)))
-        self.assertLess(time.perf_counter() - started, 1.0)
+        self.assertLess(time.process_time() - started, 1.0)
         arguments = events[0]["message"]["tool_calls"][0]["function"]["arguments"]
         self.assertEqual(arguments, {"k": "0123456789" * 100_000})
 
