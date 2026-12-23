@@ -11,6 +11,7 @@ only as a backstop with a large margin. Skipped where the system has no such fac
 does not enforce RLIMIT_AS), the process case without /proc.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -33,7 +34,7 @@ for key, value in {
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import core as _m  # noqa: E402
-from lutin import failures, followed_jobs, process_limits  # noqa: E402
+from lutin import failures, followed_jobs, hardware, process_limits  # noqa: E402
 from lutin.tools import commands, process  # noqa: E402
 
 PY = sys.executable
@@ -353,6 +354,75 @@ class JobLimits(unittest.TestCase):
         state = followed_jobs.start([PY, "-c", "print('hi')"], False, None)
         state = self.wait(state["id"])
         self.assertEqual((state["exit"], state["reason"]), (0, None))
+
+
+# a program that never answers, as PowerShell when WMI is blocked, and the program it started: both write their pid
+BLOCKED = (
+    "import os, subprocess, sys, time\n"
+    "with open(sys.argv[1], 'a') as f:\n"
+    "    f.write(f'{os.getpid()}\\n')\n"
+    "if len(sys.argv) > 2:\n"
+    "    subprocess.Popen([sys.executable, sys.argv[2], sys.argv[1]])\n"
+    "time.sleep(40)\n"
+)
+# Lutin asking for the graphics card in a thread that does not hold its exit, until the test tells it to end
+ASKING = (
+    "import json, os, sys, threading, time\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "from lutin import hardware\n"
+    "threading.Thread(target=hardware.launch, args=(json.loads(sys.argv[2]), 60), daemon=True).start()\n"
+    "while not os.path.exists(sys.argv[3]):\n"
+    "    time.sleep(0.05)\n"
+)
+
+
+class HardwareProbe(unittest.TestCase):
+    """`hardware.launch`, which runs the PowerShell that reads the graphics card: a blocked probe never stays behind."""
+
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp(prefix="probe-", dir=_TEMP))
+        self.pids, script = folder / "pids.txt", folder / "blocked.py"
+        script.write_text(BLOCKED, encoding="utf-8")
+        # the real interpreter: the one of a virtual environment on Windows is a launcher that starts it
+        self.command = [getattr(sys, "_base_executable", PY) or PY, str(script), str(self.pids), str(script)]
+        self.addCleanup(lambda: [process.kill_tree(pid) for pid in self.started() if alive(pid)])
+
+    def started(self):
+        return [int(pid) for pid in self.pids.read_text().split()] if self.pids.exists() else []
+
+    def test_a_probe_past_its_time_limit_is_stopped_with_what_it_started(self):
+        start = time.monotonic()
+        self.assertEqual(hardware.launch(self.command, 6), "")
+        self.assertLess(time.monotonic() - start, 25, "the wait ends at the time limit, not with the program")
+        self.assertEqual(len(self.started()), 2, "the probe and the program it started ran")
+        self.assertEqual(wait_dead(self.started()), [])
+
+    @unittest.skipUnless(os.name == "nt", "only a Windows job ties a program to the life of Lutin")
+    def test_a_blocked_probe_dies_with_lutin(self):
+        for ending in ("exit", "killed"):
+            with self.subTest(ending=ending):
+                self.pids.unlink(missing_ok=True)
+                source = str(Path(hardware.__file__).resolve().parent.parent)
+                end = self.pids.with_name(ending + ".txt")
+                asking = [self.command[0], "-c", ASKING, source, json.dumps(self.command), str(end)]
+                with subprocess.Popen(asking) as lutin:
+                    self.addCleanup(lambda lutin=lutin: lutin.poll() is None and lutin.kill())
+                    deadline = time.time() + 20
+                    while time.time() < deadline and len(self.started()) < 2:
+                        time.sleep(0.05)
+                    started = self.started()
+                    self.assertEqual([alive(pid) for pid in started], [True, True], "the probe is blocked")
+                    if ending == "killed":
+                        lutin.kill()
+                    else:
+                        end.touch()
+                        lutin.wait(20)
+                self.assertEqual(wait_dead(started), [], "the probe is left behind")
+
+    def test_a_probe_that_answers_gives_its_text_and_a_failing_or_absent_one_nothing(self):
+        self.assertEqual(hardware.launch([PY, "-c", "print('card')"], 20).strip(), "card")
+        self.assertEqual(hardware.launch([PY, "-c", "print('card'); raise SystemExit(3)"], 20), "")
+        self.assertEqual(hardware.launch([str(_TEMP / "absent")]), "")
 
 
 if __name__ == "__main__":

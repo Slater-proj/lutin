@@ -87,7 +87,7 @@ LISTED = {
     ("external_programs.py", "version"): (1, "default argument: --version of a known program"),
     ("external_programs.py", "state"): (1, "default argument: --version of known programs"),
     ("external_programs.py", "create_venv"): (1, "default argument: python -m venv / uv"),
-    ("hardware.py", "launch"): (1, "the hardware probes (nvidia-smi, wmic, setx), fixed by their callers"),
+    ("hardware.py", "launch"): (1, "the hardware probes (PowerShell, nvidia-smi, setx), fixed by their callers"),
     ("health.py", "video_memory"): (1, "nvidia-smi"),
     ("llamacpp_engine/command_line.py", "server_help"): (1, "the engine binary with --help"),
     ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.start"): (1, "llama-server with options Lutin built"),
