@@ -6,16 +6,17 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 
-from lutin import mcp  # noqa: E402
+from lutin import mcp, store  # noqa: E402
 from lutin.server import pages  # noqa: E402  (after the harness: it prepares the data folder)
 
-T, js = W.T, W.js
+T, js, choose_in_list = W.T, W.js, W.choose_in_list
 TRAY = "document.querySelector('.approval-tray')"
 WAITING = "document.querySelector('.trust .segment.waiting')"
 
@@ -320,6 +321,105 @@ class Shell(unittest.TestCase):
         finally:
             p.commande("Emulation.clearDeviceMetricsOverride")
         self.clean()
+
+    def test_9_the_conversations_are_grouped_and_each_has_its_menu(self):
+        """By when they were last active, of every project or of the one in use; the menu of one, with the mouse and the keyboard: rename, pin,
+        duplicate, move to a project, export, delete."""
+        p = self.page
+        settings, folder = (Path(tempfile.mkdtemp(prefix="lutin-list-")) for _ in range(2))
+        for made in (settings, folder):
+            self.addCleanup(shutil.rmtree, made, True)
+        (settings / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(T.A.ROOT)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(settings / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        T.A.add_work(str(folder), "Annexe")
+        projects = {entry["name"]: entry["id"] for entry in T.appel("GET", "/projects")["projects"]}
+        self.addCleanup(T.A.remove_work, projects["Annexe"], False)
+        main = T.appel("GET", "/projects")["current"]
+        for ident, title, day, project in (
+            ("0000b001", "Devis récent", time.strftime("%Y-%m-%dT%H:%M:%S"), main),
+            ("0000b002", "Vieux devis", "2026-01-05T10:00:00", main),
+            ("0000b003", "Plan de l'annexe", "2026-01-04T10:00:00", projects["Annexe"]),
+        ):
+            store.write(
+                {
+                    "id": ident,
+                    "titre": title,
+                    "maj": day,
+                    "travail": project,
+                    "messages": [{"role": "user", "content": title}, {"role": "assistant", "content": "Bien reçu."}],
+                }
+            )
+            self.addCleanup(store.delete, ident)
+        self.addCleanup(p.evaluer, "localStorage.removeItem('lutin.chat.scope'); true")
+        p.aller(T.BASE + "/app/#/chat")
+        p.evaluer("window.__old = true; location.reload()")
+        group = "[...document.querySelectorAll('.list ul[aria-labelledby=period-%s] .title')].map(t => t.innerText)"
+        p.attendre(
+            "!window.__old && %s.includes('Devis récent') && !!document.querySelector('.scope')" % (group % "today")
+        )
+        self.assertEqual(p.evaluer(group % "older"), ["Vieux devis", "Plan de l'annexe"])
+        entry = "[...document.querySelectorAll('.list .entry')].find(e => e.innerText.includes(%s))"
+        self.assertIn("Annexe · ", p.evaluer((entry % js("Plan de l'annexe")) + ".innerText"), "its project is said")
+        self.axe("on the grouped list of conversations")
+        p.evaluer("document.querySelector('.scope input[value=project]').click()")
+        p.attendre("!(%s)" % (entry % js("Plan de l'annexe")))
+        self.assertTrue(p.evaluer("!!(%s)" % (entry % js("Vieux devis"))))
+        p.evaluer("document.querySelector('.scope input[value=all]').click()")
+
+        menu = "document.querySelector('.menu-box')"
+        old = entry % js("Vieux devis")
+        p.evaluer("(%s).focus()" % old)
+        p.commande(
+            "Input.dispatchKeyEvent", type="keyDown", key="F10", code="F10", windowsVirtualKeyCode=121, modifiers=8
+        )
+        p.attendre("!!" + menu)
+        self.axe("with the menu of a conversation")
+        for kind in ("keyDown", "keyUp"):
+            p.commande("Input.dispatchKeyEvent", type=kind, key="Escape", code="Escape", windowsVirtualKeyCode=27)
+        p.attendre("!%s && document.activeElement === %s" % (menu, old))
+
+        choose_in_list(p, "Vieux devis", "Renommer…")
+        p.attendre("document.activeElement?.matches('.ask input')")
+        p.evaluer(
+            "(() => { const i = document.activeElement; i.value = 'Devis de janvier'; i.dispatchEvent(new Event('input', {bubbles: true})); i.form.requestSubmit(); })()"
+        )
+        p.attendre("%s.includes('Devis de janvier')" % (group % "today"))  # a change is an activity
+        choose_in_list(p, "Devis de janvier", "Épingler")
+        p.attendre("%s.includes('Devis de janvier')" % (group % "pinned"))
+
+        T.appel("PATCH", "/conversations/0000b002/options", {"auto_approve_writes": True})
+        choose_in_list(p, "Devis de janvier", "Déplacer vers un projet…")
+        target = "[...document.querySelectorAll('.menu-box .menu-line')].find(l => l.innerText.startsWith('Annexe'))"
+        p.attendre("!!" + target)
+        p.evaluer(target + ".click()")
+        p.attendre("(%s).innerText.includes('Annexe · ')" % (entry % js("Devis de janvier")))
+        self.assertEqual(store.read("0000b002")["travail"], projects["Annexe"])
+        self.assertFalse(T.appel("GET", "/conversations/0000b002/options")["auto_approve_writes"])
+
+        p.evaluer(
+            "window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push(this.download); };"
+        )
+        self.addCleanup(lambda: p.evaluer("delete HTMLAnchorElement.prototype.click"))
+        choose_in_list(p, "Devis récent", "Exporter en Markdown")
+        p.attendre("window.__saved.length === 1")
+        self.assertRegex(p.evaluer("window.__saved[0]"), r"^conversation-devis-recent-.*\.md$")
+
+        choose_in_list(p, "Devis récent", "Dupliquer")
+        p.attendre("document.querySelector('header h1')?.innerText === 'Devis récent (copie)'")
+        copied = next(
+            c["id"] for c in T.appel("GET", "/conversations")["conversations"] if c["title"].endswith("(copie)")
+        )
+        self.addCleanup(store.delete, copied)
+        choose_in_list(p, "Devis récent (copie)", "Supprimer…")
+        p.attendre("!!document.querySelector('.delete-conversation')")
+        p.evaluer("document.querySelector('.delete-conversation .confirm-delete').click()")
+        p.attendre("!(%s)" % (entry % js("(copie)")))
+        self.assertIsNone(store.read(copied))
+        self.assertEqual(p.erreurs, [])
 
 
 if __name__ == "__main__":

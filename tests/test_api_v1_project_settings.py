@@ -13,7 +13,7 @@ from unittest import mock
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
-from lutin import mcp, storage  # noqa: E402
+from lutin import map_jobs, mcp, storage, store  # noqa: E402
 from lutin.agent import prompts, tool_calls  # noqa: E402
 
 A = V.A
@@ -116,6 +116,38 @@ class Settings(unittest.TestCase):
             self.assertEqual(call("PUT", url, body)[0], 400, body)
         self.assertEqual(call("GET", "/api/v1/projects/nowhere/tools")[0], 404)
         self.assertEqual(call("PUT", url, {"skills_off": []}, who=V.DEVICE)[0], 403, "a paired device does not choose")
+
+    def test_a_conversation_moves_to_another_project_without_what_was_accepted_for_the_first(self):
+        conversation = call("POST", "/api/v1/conversations", {})[1]["id"]
+        self.addCleanup(storage.conv_delete, conversation)
+        path = "/api/v1/conversations/" + conversation
+        store.write(dict(storage.conv_read(conversation), messages=[{"role": "user", "content": "Bonjour"}]))
+        call(
+            "PATCH",
+            path + "/options",
+            {"auto_approve_writes": True, "auto_approve_commands": True, "mode": "technical"},
+        )
+
+        def listed():
+            found = call("GET", "/api/v1/conversations")[1]["conversations"]
+            return next(entry["project"] for entry in found if entry["id"] == conversation)
+
+        self.assertEqual(listed(), "", "no project before its first answer")
+        with mock.patch.object(map_jobs, "forget_conversation") as forgotten:
+            self.assertEqual(call("PATCH", path, {"project": self.ident})[0], 200)
+        forgotten.assert_called_once_with(conversation)
+        self.assertEqual(listed(), self.ident)
+        self.assertEqual(storage.work_folder_of(storage.conv_read(conversation)).resolve(), Path(self.path).resolve())
+        options = call("GET", path + "/options")[1]
+        self.assertEqual(
+            (options["auto_approve_writes"], options["auto_approve_commands"], options["mode"]),
+            (False, False, "technical"),
+            "accepted for the folder it left, not for this one",
+        )
+        self.assertEqual(call("PATCH", path, {"project": "nowhere"})[0], 404)
+        for wrong in ("", 3, None):
+            self.assertEqual(call("PATCH", path, {"project": wrong})[0], 400, wrong)
+        self.assertEqual(listed(), self.ident)
 
     def test_before_m4_the_settings_wait(self):
         with mock.patch.object(storage, "_memory_in_store", lambda: False):

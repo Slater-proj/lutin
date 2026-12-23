@@ -64,7 +64,9 @@ class Store(unittest.TestCase):
         self.assertEqual(
             [entry["id"] for entry in listed], ["0000000b", "0000000a"], "pinned first, then the most recent, as in 0.x"
         )
-        self.assertEqual(sorted(listed[1]), ["epingle", "id", "maj", "memoire", "messages", "origine", "titre"])
+        self.assertEqual(
+            sorted(listed[1]), ["epingle", "id", "maj", "memoire", "messages", "origine", "project", "titre"]
+        )
         self.assertEqual(listed[1]["messages"], 2)
         self.assertEqual([m["content"] for m in A.conv_read("0000000a")["messages"]], ["Bonjour", "Salut"])
         self.assertEqual(A.options_read("0000000a"), {"web": True})

@@ -451,7 +451,9 @@ class Conversations(unittest.TestCase):
         status, listed = call("GET", "/api/v1/conversations", OWNER)
         self.assertEqual(status, 200)
         entry = next(c for c in listed["conversations"] if c["id"] == identifier)
-        self.assertEqual(sorted(entry), ["id", "message_count", "origin_machine", "pinned", "title", "updated_at"])
+        self.assertEqual(
+            sorted(entry), ["id", "message_count", "origin_machine", "pinned", "project", "title", "updated_at"]
+        )
         self.assertEqual((entry["message_count"], entry["pinned"]), (0, False))
 
         status, updated = call(

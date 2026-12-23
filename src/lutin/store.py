@@ -430,8 +430,12 @@ def listing() -> list[dict]:
     conversations."""
     con = ready()
     with LOCK:
+        # the project of each, known after M-4 (the column came with the table of the projects)
+        known = con.execute("SELECT 1 FROM sqlite_master WHERE name = 'projects'").fetchone()
         rows = con.execute(
-            "SELECT id, titre, maj, nb_messages, epingle, memoire, origine FROM conversations ORDER BY epingle DESC, maj DESC"
+            "SELECT id, titre, maj, nb_messages, epingle, memoire, origine, "
+            + ("project" if known else "'' AS project")
+            + " FROM conversations ORDER BY epingle DESC, maj DESC"
         ).fetchall()
     return [
         {
@@ -442,6 +446,7 @@ def listing() -> list[dict]:
             "epingle": bool(r["epingle"]),
             "memoire": r["memoire"],
             "origine": r["origine"],
+            "project": r["project"] or "",
         }
         for r in rows
     ]

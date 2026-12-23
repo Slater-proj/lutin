@@ -37,13 +37,16 @@
   import { createListing } from "../lib/chat_listing.svelte";
   import { parseChoice } from "../lib/machines";
   import { approvalPath, byMachine, conversationPath } from "../lib/place";
-  import { t } from "../lib/messages";
+  import { exportName, toMarkdown } from "../lib/export";
+  import { exportHtmlName, toHtml } from "../lib/export_html";
+  import { language, t } from "../lib/messages";
+  import { saveText } from "../lib/save_file";
   import { batched } from "../lib/frame_batch";
     import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
   import { parse, suggest as suggestCommands } from "../lib/slash";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
-  import type { Conversation, ConversationOptions, SourceCheck, Status, TurnEvent } from "../lib/types";
+  import type { Conversation, ConversationOptions, Projects, SourceCheck, Status, TurnEvent } from "../lib/types";
   import { celebrated, firstAnswer } from "../lib/first_launch";
   import FirstAnswer from "../components/FirstAnswer.svelte";
 
@@ -314,6 +317,45 @@
       await listing.loadList();
     });
   }
+
+  // What the menu of the list does with a conversation, open or not (this machine's own).
+  async function change(id: string, body: { title: string } | { pinned: boolean }): Promise<void> {
+    await guarded(async () => {
+      const changed = await api<Conversation>("PATCH", `/conversations/${encodeURIComponent(id)}`, body);
+      if (conversation?.id === id && !where) conversation = changed;
+      await listing.loadList();
+    });
+  }
+
+  async function duplicate(id: string): Promise<void> {
+    await guarded(async () => {
+      const made = await api<{ id: string }>("POST", `/conversations/${encodeURIComponent(id)}/fork`, {});
+      await listing.loadList();
+      await open(made.id);
+    });
+  }
+
+  /** In another project, the next answers work in that folder: its automatic approvals are off again, so the options shown are read again. */
+  async function move(id: string, project: string): Promise<void> {
+    await guarded(async () => {
+      await api("PATCH", `/conversations/${encodeURIComponent(id)}`, { project });
+      await listing.loadList();
+      if (conversation?.id === id && !where) options = await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`);
+    });
+  }
+
+  async function exportAs(id: string, format: "md" | "html"): Promise<void> {
+    await guarded(async () => {
+      const read = await api<Conversation>("GET", `/conversations/${encodeURIComponent(id)}`);
+      const title = read.title || t("chat.untitled");
+      const names = { you: t("tools.you"), lutin: "Lutin", tool: t("tools.tool") };
+      if (format === "md") saveText(exportName(title, new Date()), toMarkdown(title, read.messages, names));
+      else saveText(exportHtmlName(title, new Date()), toHtml(title, read.messages, { ...names, images: t("tools.html_images", "{}") }, language()), "text/html");
+    });
+  }
+
+  let projects = $state<Projects | null>(null);
+  const loadProjects = (): void => void api<Projects>("GET", "/projects").then((answer) => (projects = answer), () => undefined);
 
   function startEdit(item: Extract<Item, { role: "user" }>): void {
     const stored = conversation?.messages[item.index];
@@ -618,6 +660,8 @@
   onMount(() => {
     const onNew = (): void => startNew(); // « New conversation » of the Ctrl+K palette while the Chat is open
     addEventListener("lutin-new-conversation", onNew);
+    addEventListener("lutin-projects", loadProjects);
+    loadProjects();
     const onModels = (): void => void modelList.loadModels(); // a model chosen from the Ctrl+K palette
     addEventListener("lutin-models-changed", onModels);
     addEventListener("pagehide", discardTemporary); // the tab is closed or reloaded: a temporary chat goes with it
@@ -638,6 +682,7 @@
     return () => {
       gone = true;
       removeEventListener("lutin-new-conversation", onNew);
+      removeEventListener("lutin-projects", loadProjects);
       removeEventListener("lutin-models-changed", onModels);
       removeEventListener("pagehide", discardTemporary);
       discardTemporary(); // another screen: the chat is closed
@@ -651,7 +696,8 @@
 
 
 <div class="chat" class:list-open={listOpen}>
-  <ConversationList conversations={listing.conversations} found={listing.found} searchFailed={listing.searchFailed} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
+  <ConversationList conversations={listing.conversations} found={listing.found} searchFailed={listing.searchFailed} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove}
+    {projects} onrename={(entry, title) => void change(entry.id, { title })} onpin={(entry) => void change(entry.id, { pinned: !entry.pinned })} onduplicate={(entry) => void duplicate(entry.id)} onmove={(entry, project) => void move(entry.id, project)} onexport={(entry, format) => void exportAs(entry.id, format)} />
 
   <section class="main">
     <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} engineStopped={!!status && !status.engine.running} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />

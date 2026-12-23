@@ -269,7 +269,11 @@ class Stories(unittest.TestCase):
         p.attendre("location.hash === '#/chat/%s'" % second)
         time.sleep(1)
         self.assertEqual(
-            p.evaluer("document.querySelector('.list .entry .tag') !== null"), True, "the pin shows in the list"
+            p.evaluer(
+                "[...document.querySelectorAll('.list ul[aria-labelledby=period-pinned] .title')].map(t => t.innerText)"
+            ),
+            ["Voyage à Lisbonne"],
+            "the pin shows in the list: the pinned ones have their own group",
         )
         self.assertEqual(
             p.evaluer("document.querySelectorAll('.list .mark').length"), 0, "what the person did is not new to them"
@@ -289,9 +293,7 @@ class Stories(unittest.TestCase):
             self.assertIn(said, markdown, "the export holds what was said")
         # delete the open one
         self.click_text("body", "Fermer") if False else None
-        p.evaluer(
-            "[...document.querySelectorAll('.list li')].find(li => li.innerText.includes('Voyage')).querySelector('.remove').click()"
-        )
+        W.choose_in_list(p, "Voyage", "Supprimer…")
         p.attendre("!!document.querySelector('.delete-conversation')")
         self.press("document.querySelector('.delete-conversation .confirm-delete')")
         self.eventually(lambda: second not in [c["id"] for c in T.A.conv_list()], "deleted")

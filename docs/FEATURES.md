@@ -109,6 +109,10 @@ in the conversation and is noted in the action log. A deletion and a skill still
 the project's `.lutin/approvals.json` still win; web content read during a request suspends these permissions until the
 next request; a command in a Docker workspace is asked as before.
 
+## The list of conversations
+
+Conversations are grouped by when they were **last active** (pinned, today, yesterday, the last seven days, older); each says its project. **All projects / This project** above the list chooses which are shown. A **right-click** on one, its **⋯** button or **Shift+F10** opens its menu: open, rename, pin, duplicate, move to another project, export (Markdown or web page), delete; **↑ ↓** go from one to the next. A conversation moved works in the folder of its new project from its next answer on: its automatic approvals are switched off, and the map of the project it leaves forgets it.
+
 ## Deleting a conversation: its files
 
 The deletion dialog lists the files the conversation created and offers to send them to the **trash**, but only those that have not changed since, each one ticked by you (none is ticked by default). Sending files to the trash needs the right to configure Lutin; deleting alone never touches a file. Not done: another machine's conversations, and files written by commands.

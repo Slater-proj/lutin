@@ -62,6 +62,16 @@ def js(value):
     return json.dumps(value)
 
 
+def choose_in_list(p, title, line, within=".list"):
+    """The menu of a conversation of the list (its « … » button), and one of its lines."""
+    item = "[...document.querySelectorAll('%s li')].find(li => li.innerText.includes(%s) && li.querySelector('.more'))"
+    p.attendre("!!" + item % (within, js(title)))
+    p.evaluer(item % (within, js(title)) + ".querySelector('.more').click()")
+    wanted = "[...document.querySelectorAll('.menu-box .menu-line')].find(l => l.innerText.startsWith(%s))" % js(line)
+    p.attendre("!!%s && !%s.hasAttribute('data-disabled')" % (wanted, wanted))
+    p.evaluer(wanted + ".click()")
+
+
 class Chat(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1084,8 +1094,9 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.pin-button').click()")
         p.attendre("document.querySelector('.pin-button').getAttribute('aria-pressed') === 'true'")
         p.attendre(
-            "!!document.querySelector('.list .entry .tag')", 10
-        )  # the pin shows in the list: the button is pressed with the answer of the server, the list is read again after it
+            "[...document.querySelectorAll('.list ul[aria-labelledby=period-pinned] .title')].some(t => t.innerText === 'Renamed on the page')",
+            10,
+        )  # it is among the pinned ones of the list: the button is pressed with the answer of the server, the list is read again after it
         stored = [c for c in T.appel("GET", "/conversations")["conversations"] if c["title"] == "Renamed on the page"]
         self.assertEqual(
             [c.get("pinned") for c in stored], [True], "renamed and pinned on the server, not only on the page"
@@ -4975,9 +4986,7 @@ class Chat(unittest.TestCase):
         self.eventually(lambda: T.A.conv_read(held)["titre"] == "Notes du bureau", "renamed on the host")
         p.evaluer("window.confirm = () => true")
         machines.CONVERSATIONS.update(t=0.0)  # the list of the host is read again
-        p.evaluer(
-            "[...document.querySelectorAll('.list .remote li')].find(li => li.innerText.includes('bureau')).querySelector('.remove').click()"
-        )
+        choose_in_list(p, "bureau", "Supprimer…", ".list .remote")
         self.eventually(lambda: held not in [entry["id"] for entry in T.A.conv_list()], "deleted on the host")
         p.attendre("!document.querySelector('header .on-host')")
         self.assertEqual(p.erreurs, [])
@@ -6870,8 +6879,7 @@ class Chat(unittest.TestCase):
         p.attendre(
             "!window.__old && [...document.querySelectorAll('.list .entry')].some(e => e.innerText.includes('Atelier un'))"
         )
-        remove = "[...document.querySelectorAll('.list li')].find(li => li.innerText.includes(%s) && li.querySelector('.remove')).querySelector('.remove')"
-        self.press(remove % js("Atelier un"))
+        choose_in_list(p, "Atelier un", "Supprimer…")
         p.attendre("document.querySelectorAll('.delete-conversation .derived li').length === 2")
         self.assertEqual(p.evaluer("document.querySelectorAll('.delete-conversation input[type=checkbox]').length"), 1)
         self.assertEqual(
@@ -6895,7 +6903,7 @@ class Chat(unittest.TestCase):
         p.attendre("!document.querySelector('.delete-conversation')")
         self.assertIn(first, [entry["id"] for entry in T.A.conv_list()], "cancelling deletes nothing")
         # Delete with no tick: the conversation goes, every file stays
-        self.press(remove % js("Atelier un"))
+        choose_in_list(p, "Atelier un", "Supprimer…")
         p.attendre("document.querySelectorAll('.delete-conversation .derived li').length === 2")
         self.press("document.querySelector('.delete-conversation .confirm-delete')")
         self.eventually(lambda: first not in [entry["id"] for entry in T.A.conv_list()], "deleted")
@@ -6907,7 +6915,7 @@ class Chat(unittest.TestCase):
         p.attendre(
             "!window.__old && [...document.querySelectorAll('.list .entry')].some(e => e.innerText.includes('Atelier deux'))"
         )
-        self.press(remove % js("Atelier deux"))
+        choose_in_list(p, "Atelier deux", "Supprimer…")
         p.attendre("document.querySelectorAll('.delete-conversation input[type=checkbox]').length === 2")
         p.evaluer(
             "[...document.querySelectorAll('.delete-conversation label')].find(l => l.innerText.includes('trashed.txt')).querySelector('input').click()"
@@ -7166,7 +7174,7 @@ class Chat(unittest.TestCase):
             "(t => { const e = [...document.querySelectorAll('.list .entry .title')].find(e => e.innerText.startsWith(t));"
             " const entry = e.closest('.entry'), s = getComputedStyle(entry);"
             " const room = entry.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);"
-            " return [e.scrollWidth, e.clientWidth, e.title, getComputedStyle(e.closest('li').querySelector('.remove')).position,"
+            " return [e.scrollWidth, e.clientWidth, e.title, getComputedStyle(e.closest('li').querySelector('.more')).position,"
             " room, e.closest('li').clientWidth - entry.offsetWidth]; })(%s)"
         )
         short = p.evaluer(measure % js("Idée de nom"))
@@ -7178,15 +7186,15 @@ class Chat(unittest.TestCase):
         # checks its own layout (the CI runs both)
         if p.evaluer("matchMedia('(hover: hover)').matches"):
             # a mouse: the button lies over the end of the line when pointed at, and takes no room from the title
-            self.assertEqual(short[3], "absolute", "the delete button takes no room from the title")
+            self.assertEqual(short[3], "absolute", "the menu button takes no room from the title")
             self.assertLessEqual(
-                short[5], 1, "the line of the conversation spans the list: the delete button keeps no room"
+                short[5], 1, "the line of the conversation spans the list: the menu button keeps no room"
             )
         else:
             # a touch screen: no pointing, so the button is always there and keeps its room, on purpose
-            self.assertNotEqual(short[3], "absolute", "on a touch screen the delete button is in the line")
+            self.assertNotEqual(short[3], "absolute", "on a touch screen the menu button is in the line")
             self.assertEqual(
-                p.evaluer("getComputedStyle(document.querySelector('.list li .remove')).opacity"),
+                p.evaluer("getComputedStyle(document.querySelector('.list li .more')).opacity"),
                 "1",
                 "and always shown",
             )

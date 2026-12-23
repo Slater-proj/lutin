@@ -692,10 +692,7 @@ class Pages2(unittest.TestCase):
             "!window.__old && [...document.querySelectorAll('.list .entry')].some(e => e.innerText.includes(%s))"
             % js(title)
         )
-        self.press(
-            "[...document.querySelectorAll('.list li')].find(li => li.innerText.includes(%s) && li.querySelector('.remove')).querySelector('.remove')"
-            % js(title)
-        )
+        W.choose_in_list(p, title, "Supprimer…")
         p.attendre("!!document.querySelector('.delete-conversation')")
 
     def test_9a_the_deletion_box_of_a_conversation_has_room_few_lines_and_its_buttons_on_one_row(self):

@@ -115,6 +115,10 @@ et une skill demandent toujours ; tes règles `deny` et `ask` et le fichier `.lu
 toujours ; du contenu web lu pendant une demande suspend ces permissions jusqu'à la suivante ; une commande dans un
 espace Docker est demandée comme avant.
 
+## La liste des conversations
+
+Les conversations sont rangées selon leur **dernière activité** (épinglées, aujourd'hui, hier, les sept derniers jours, plus anciennes) ; chacune dit son projet. **Tous les projets / Ce projet**, au-dessus de la liste, choisit celles qui sont montrées. Un **clic droit** sur l'une d'elles, son bouton **⋯** ou **Maj+F10** ouvre son menu : ouvrir, renommer, épingler, dupliquer, déplacer vers un autre projet, exporter (Markdown ou page web), supprimer ; **↑ ↓** passent de l'une à l'autre. Une conversation déplacée travaille dans le dossier de son nouveau projet dès sa prochaine réponse : ses accords automatiques sont coupés, et la carte du projet qu'elle quitte l'oublie.
+
 ## Supprimer une conversation : ses fichiers
 
 La fenêtre de suppression liste les fichiers créés par la conversation et propose de les mettre à la **corbeille**, mais seulement ceux qui n'ont pas changé depuis, chacun coché par toi (aucun ne l'est par défaut). Mettre des fichiers à la corbeille demande le droit de configurer Lutin ; supprimer seule ne touche jamais un fichier. Pas fait : les conversations d'une autre machine, et les fichiers écrits par des commandes.

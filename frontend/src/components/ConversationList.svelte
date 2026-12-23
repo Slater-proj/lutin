@@ -1,10 +1,16 @@
 <script lang="ts">
-  // The list of conversations: the search, those of this machine, then those of the paired machines that grant « lead ».
+  // The list of conversations: the search, those of this machine by when they were last active, then those of the paired machines that grant « lead ».
+  // What one does with a conversation is in its menu (3.0): a right click, a long press, Shift+F10, or its « … » button. The arrow keys go from one to the next.
+  import Ask from "./Ask.svelte";
   import Icon from "./Icon.svelte";
+  import type { MenuLine } from "./Menu.svelte";
+  import MenuAt from "./MenuAt.svelte";
+  import { groupsOf, inScope, keepScope, readScope, whenOf, type Scope } from "../lib/conversation_groups";
   import { markOf } from "../lib/marks";
-  import { t } from "../lib/messages";
+  import { asksMenu, placeAt, placeBeside, type MenuPlace } from "../lib/menu_place";
+  import { language, t } from "../lib/messages";
   import type { Listed } from "../lib/place";
-  import type { ConversationSummary } from "../lib/types";
+  import type { ConversationSummary, Projects } from "../lib/types";
 
   type Found = ConversationSummary & { extract: string };
   type Host = { machine: string; name: string; conversations: Listed[] };
@@ -28,6 +34,12 @@
     onsearch,
     onopen,
     onremove,
+    projects,
+    onrename,
+    onpin,
+    onduplicate,
+    onmove,
+    onexport,
   }: {
     conversations: ConversationSummary[];
     found: Found[] | null;
@@ -47,8 +59,87 @@
     onsearch: () => void;
     onopen: (id: string, machine?: string) => void;
     onremove: (entry: { id: string; title: string }, machine?: string) => void;
+    projects: Projects | null; // null before they are read: neither their names nor the choice show
+    onrename: (entry: ConversationSummary, title: string) => void;
+    onpin: (entry: ConversationSummary) => void;
+    onduplicate: (entry: ConversationSummary) => void;
+    onmove: (entry: ConversationSummary, project: string) => void;
+    onexport: (entry: ConversationSummary, format: "md" | "html") => void;
   } = $props();
+
+  let scope = $state<Scope>(readScope());
+  const several = $derived((projects?.projects.length ?? 0) > 1);
+  const listed = $derived(inScope(conversations, several ? scope : "all", projects?.current ?? ""));
+  let now = $state(new Date());
+  $effect(() => {
+    void conversations; // read again: what was « today » may be yesterday
+    now = new Date();
+  });
+  const groups = $derived(groupsOf(listed, now));
+  const projectName = (id: string | undefined): string => (several && id ? (projects?.projects.find((project) => project.id === id)?.name ?? "") : "");
+
+  type Of = { entry: ConversationSummary; machine: string };
+  let menu = $state<(Of & { place: MenuPlace; moving: boolean }) | null>(null);
+  let renaming = $state<ConversationSummary | null>(null);
+
+  const named = (entry: { title: string }): string => entry.title || t("chat.untitled");
+  /** An answer is being written in it: the server refuses to change it until the end. */
+  const working = (of: Of): boolean => (of.machine === where && of.entry.id === conversationId && busy) || (of.machine === "" && activeNow.includes(of.entry.id));
+
+  function linesOf(of: Of, place: MenuPlace): MenuLine[] {
+    const { entry, machine } = of;
+    const lines: MenuLine[] = [{ label: t("list.open"), icon: "chat", onselect: () => onopen(entry.id, machine || undefined) }];
+    if (readOnly) return machine ? lines : [...lines, ...exports(entry)];
+    const disabled = working(of);
+    if (!machine) {
+      lines.push(
+        { label: t("list.rename"), icon: "pencil", disabled, onselect: () => (renaming = entry) },
+        { label: t(entry.pinned ? "list.unpin" : "list.pin"), icon: "pin", disabled, onselect: () => onpin(entry) },
+        { label: t("list.duplicate"), icon: "copy", disabled, onselect: () => onduplicate(entry) },
+      );
+      if (several) lines.push({ label: t("list.move"), icon: "projects", disabled, onselect: () => (menu = { ...of, place, moving: true }) });
+      lines.push({ separator: true }, ...exports(entry));
+    }
+    lines.push({ separator: true }, { label: t("list.delete"), icon: "trash", danger: true, disabled, hint: disabled ? t("list.working") : undefined, onselect: () => onremove(entry, machine || undefined) });
+    return lines;
+  }
+
+  const exports = (entry: ConversationSummary): MenuLine[] => [
+    { label: t("list.export_md"), icon: "file", onselect: () => onexport(entry, "md") },
+    { label: t("list.export_html"), icon: "file", onselect: () => onexport(entry, "html") },
+  ];
+
+  const projectLines = (entry: ConversationSummary): MenuLine[] => [
+    { heading: t("list.move_to") },
+    ...(projects?.projects ?? []).map((project): MenuLine => ({ label: project.name, icon: "projects", checked: project.id === entry.project, disabled: !project.usable || project.id === entry.project, onselect: () => onmove(entry, project.id) })),
+  ];
+
+  function onkeydown(event: KeyboardEvent, of: Of): void {
+    const button = event.currentTarget as HTMLElement;
+    if (asksMenu(event)) {
+      event.preventDefault();
+      menu = { ...of, place: placeBeside(button), moving: false };
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const all = [...(button.closest(".list")?.querySelectorAll<HTMLElement>(".entry") ?? [])];
+    const next = all[all.indexOf(button) + (event.key === "ArrowDown" ? 1 : -1)];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  }
+
+  function onmenu(event: MouseEvent, of: Of): void {
+    event.preventDefault();
+    menu = { ...of, place: placeAt(event, (event.currentTarget as HTMLElement).querySelector<HTMLElement>(".entry")), moving: false };
+  }
 </script>
+
+{#snippet more(of: Of)}
+  <button type="button" class="icon more" aria-haspopup="menu" onclick={(event) => (menu = { ...of, place: placeBeside(event.currentTarget), moving: false })}>
+    <Icon name="more" size={18} /><span class="visually-hidden">{t("list.actions")} : {named(of.entry)}</span>
+  </button>
+{/snippet}
 
 <aside class="list" aria-label={t("chat.conversations")}>
   <div class="list-head">
@@ -66,11 +157,12 @@
     {#if found && found.length}
       <ul class="found" aria-label={t("chat.search_results")}>
         {#each found as entry (entry.id)}
-          <li>
-            <button type="button" class="entry" onclick={() => onopen(entry.id)}>
-              <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
+          <li oncontextmenu={(event) => onmenu(event, { entry, machine: "" })}>
+            <button type="button" class="entry" onclick={() => onopen(entry.id)} onkeydown={(event) => onkeydown(event, { entry, machine: "" })}>
+              <span class="title" title={entry.title || undefined}>{named(entry)}</span>
               {#if entry.extract}<span class="extract">{entry.extract}</span>{/if}
             </button>
+            {@render more({ entry, machine: "" })}
           </li>
         {/each}
       </ul>
@@ -78,38 +170,57 @@
   {:else if conversations.length === 0}
     <p class="empty">{t("chat.empty_list")}</p>
   {:else}
-    <ul>
-      {#each conversations as entry (entry.id)}
-        {@const mark = markOf(entry.id, entry.updated_at, activeNow, waitingNow, seen, where === "" ? conversationId : null)}
-        <li>
-          <button type="button" class="entry" aria-current={conversationId === entry.id && where === "" ? "true" : undefined} onclick={() => onopen(entry.id)}>
-            <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
-            {#if mark}<span class={"mark " + mark}>{t(("chat.mark." + mark) as "chat.mark.working")}</span>{/if}
-            {#if entry.pinned}<span class="tag"><Icon name="pin" size={14} /><span class="visually-hidden">{t("chat.pinned")}</span></span>{/if}
-          </button>
-          {#if !readOnly}<button type="button" class="icon remove" onclick={() => onremove(entry)} disabled={busy && conversationId === entry.id && where === ""}>
-            <Icon name="trash" size={16} /><span class="visually-hidden">{t("chat.delete")} : {entry.title || t("chat.untitled")}</span>
-          </button>{/if}
-        </li>
-      {/each}
-    </ul>
+    {#if several}
+      <fieldset class="scope">
+        <legend class="visually-hidden">{t("list.scope")}</legend>
+        {#each ["all", "project"] as const as value (value)}
+          <label><input type="radio" name="conversation-scope" {value} checked={scope === value} onchange={() => { scope = value; keepScope(value); }} />{t(value === "all" ? "list.scope_all" : "list.scope_project")}</label>
+        {/each}
+      </fieldset>
+    {/if}
+    {#if !listed.length}<p class="empty">{t("list.none_here")}</p>{/if}
+    {#each groups as group (group.period)}
+      <h2 class="period" id={"period-" + group.period}>{t(("list.period_" + group.period) as "list.period_today")}</h2>
+      <ul aria-labelledby={"period-" + group.period}>
+        {#each group.entries as entry (entry.id)}
+          {@const mark = markOf(entry.id, entry.updated_at, activeNow, waitingNow, seen, where === "" ? conversationId : null)}
+          {@const project = scope === "all" ? projectName(entry.project) : ""}
+          <li oncontextmenu={(event) => onmenu(event, { entry, machine: "" })}>
+            <button type="button" class="entry" aria-current={conversationId === entry.id && where === "" ? "true" : undefined} onclick={() => onopen(entry.id)} onkeydown={(event) => onkeydown(event, { entry, machine: "" })}>
+              <span class="title" title={entry.title || undefined}>{named(entry)}</span>
+              <span class="about"><span class="where">{project ? project + " · " : ""}{whenOf(entry, language(), now)}</span>{#if mark}<span class={"mark " + mark}>{t(("chat.mark." + mark) as "chat.mark.working")}</span>{/if}</span>
+            </button>
+            {@render more({ entry, machine: "" })}
+          </li>
+        {/each}
+      </ul>
+    {/each}
   {/if}
   {#each hosts as host (host.machine)}
     <p class="host" id={"host-" + host.machine}><Icon name="models" size={16} /><span>{host.name}</span></p>
     <ul class="remote" aria-labelledby={"host-" + host.machine}>
       {#each host.conversations as entry (entry.id)}
-        <li>
-          <button type="button" class="entry" aria-current={conversationId === entry.id && where === host.machine ? "true" : undefined} onclick={() => onopen(entry.id, host.machine)}>
-            <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
+        {@const of = { entry: { ...entry, updated_at: "", message_count: 0, origin_machine: host.machine }, machine: host.machine }}
+        <li oncontextmenu={(event) => onmenu(event, of)}>
+          <button type="button" class="entry" aria-current={conversationId === entry.id && where === host.machine ? "true" : undefined} onclick={() => onopen(entry.id, host.machine)} onkeydown={(event) => onkeydown(event, of)}>
+            <span class="title" title={entry.title || undefined}>{named(entry)}</span>
           </button>
-          {#if !readOnly}<button type="button" class="icon remove" onclick={() => onremove(entry, host.machine)} disabled={busy && conversationId === entry.id && where === host.machine}>
-            <Icon name="trash" size={16} /><span class="visually-hidden">{t("chat.delete")} : {entry.title || t("chat.untitled")}</span>
-          </button>{/if}
+          {@render more(of)}
         </li>
       {/each}
     </ul>
   {/each}
 </aside>
+
+{#if menu}
+  {@const shown = menu}
+  {#key shown}<MenuAt place={shown.place} label={named(shown.entry)} lines={shown.moving ? projectLines(shown.entry) : linesOf(shown, shown.place)} onclose={() => { if (menu === shown) menu = null; }} />{/key}
+{/if}
+
+{#if renaming}
+  {@const entry = renaming}
+  <Ask title={t("list.ask_rename")} field={t("chat.title")} value={entry.title} ok={t("list.ok_rename")} onok={(title) => { if (title !== entry.title) onrename(entry, title); renaming = null; /* last: `entry` follows it */ }} oncancel={() => (renaming = null)} />
+{/if}
 
 <style>
   .list {
@@ -205,11 +316,11 @@
   .entry {
     display: flex;
     flex: 1;
-    align-items: center;
-    gap: var(--space-2);
+    flex-direction: column;
+    justify-content: center;
     min-width: 0;
     min-height: var(--target);
-    padding: 0 var(--space-3);
+    padding: var(--space-1) var(--space-3);
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
@@ -228,17 +339,71 @@
     white-space: nowrap;
   }
 
-  .tag {
-    display: inline-flex;
-    flex: none;
-    color: var(--color-accent-text);
+  .about {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
   }
 
-  .entry .title {
+  .where {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .period {
+    margin: var(--space-2) 0 calc(-1 * var(--space-2));
+    padding: 0 var(--space-3);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+  }
+
+  .scope {
+    display: flex;
+    gap: var(--space-1);
+    margin: 0;
+    padding: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .scope label {
+    position: relative;
+    display: flex;
     flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    cursor: pointer;
   }
 
-  /* With a mouse, the delete button appears when the line is pointed at or reached with the keyboard; on a touch screen it is always there. */
+  .scope input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .scope label:has(input:checked) {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+    font-weight: var(--weight-strong);
+  }
+
+  .scope label:has(input:focus-visible) {
+    outline: 2px solid var(--color-focus);
+  }
+
+  /* With a mouse, the menu button appears when the line is pointed at or reached with the keyboard; on a touch screen it is always there. */
   /* Narrow screens: the list covers the screen when asked (Chat.svelte hides it otherwise); the button to close it shows. */
   @media (max-width: 900px) {
     .close {
@@ -247,28 +412,23 @@
   }
 
   @media (hover: hover) {
-    /* The delete button does not take room from the title: it lies over the end of the line when the line is pointed at, so a title is cut
+    /* The menu button does not take room from the title: it lies over the end of the line when the line is pointed at, so a title is cut
        only at the real edge of the list (before, the 44 px of the hidden button cut every title about six letters early). */
     .list li {
       position: relative;
     }
 
-    .remove {
+    .more {
       position: absolute;
       right: 0;
       background: inherit;
       opacity: 0;
     }
 
-    .list li:hover .remove,
-    .list li:focus-within .remove {
+    .list li:hover .more,
+    .list li:focus-within .more {
       opacity: 1;
     }
-  }
-
-  .remove:hover:not(:disabled) {
-    background: transparent;
-    color: var(--color-danger);
   }
 
   .search {
@@ -283,11 +443,6 @@
     font: inherit;
   }
 
-  .found .entry {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
   .extract {
     color: var(--color-text-muted);
     font-size: var(--text-xs);
@@ -296,6 +451,7 @@
 
   .mark {
     flex: none;
+    margin-left: auto;
     padding: 0 var(--space-2);
     border-radius: var(--radius-pill);
     font-size: var(--text-xs);

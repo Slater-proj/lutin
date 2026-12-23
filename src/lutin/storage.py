@@ -910,6 +910,27 @@ def conv_rename(ident, title):
     return c
 
 
+def conv_move(ident, project):
+    """The conversation goes to another project: its next answers work in that folder. What was accepted for the folder it leaves is not carried
+    over: its automatic approvals are off again. The map of the project it leaves forgets it; its decisions already kept stay there."""
+    from . import map_jobs, workspaces
+
+    entry = workspaces.by_id(_m.read_config(), project)
+    if entry is None:
+        raise LookupError(_t("Projet inconnu."))
+    reason = workspaces.diagnostic(Path(entry["chemin"]))
+    if reason:
+        raise ValueError(reason)
+    c = conv_read(ident)
+    if c.get("travail") == entry["id"]:
+        return c
+    options_write(ident, {"auto_ecriture": False, "auto_commandes": False})
+    map_jobs.forget_conversation(ident)
+    c["travail"] = entry["id"]
+    conv_write(c)
+    return c
+
+
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
 _context.register(__name__, CUTS)
 _context.register(__name__, TEMPORARY)

@@ -32,6 +32,7 @@ def _summary(entry):
         "message_count": int(entry.get("messages") or 0),
         "pinned": bool(entry.get("epingle")),
         "origin_machine": entry.get("origine", ""),
+        "project": entry.get("project", ""),  # its id, "" when it has none yet (or before the data update M-4)
     }
 
 
@@ -215,14 +216,24 @@ def conversation(request):
 
 @route("PATCH", "/conversations/{id}", SESSION)
 def update_conversation(request):
-    """Changes the title and/or the pin: {"title": "...", "pinned": true}. Refused while the conversation is answering
-    (the end of the turn would write over it)."""
+    """Changes the title, the pin and/or the project: {"title": "...", "pinned": true, "project": "<id>"}. Refused while the
+    conversation is answering (the end of the turn would write over it). In another project, its next answers work in that
+    folder, and its automatic approvals are off again: they were given for the folder it leaves. 404 for an unknown project."""
     identifier, body = request.params["id"], request.body
-    unknown = sorted(set(body) - {"title", "pinned"})
+    unknown = sorted(set(body) - {"title", "pinned", "project"})
     if unknown or not body:
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("title, pinned"))
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("title, pinned, project"))
     _read(identifier)
     _not_running(identifier)
+    if "project" in body:
+        if not isinstance(body["project"], str) or not body["project"]:
+            raise ApiError(400, "invalid_request", _t("Projet inconnu."))
+        try:
+            storage.conv_move(identifier, body["project"])
+        except LookupError as missing:
+            raise ApiError(404, "not_found", str(missing)) from missing
+        except ValueError as refused:
+            raise ApiError(400, "invalid_request", str(refused)) from refused
     if "title" in body:
         if not isinstance(body["title"], str) or not body["title"].strip():
             raise ApiError(400, "invalid_request", _t("Le titre doit être un texte non vide."))

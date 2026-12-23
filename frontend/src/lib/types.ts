@@ -40,6 +40,7 @@ export interface ConversationSummary {
   message_count: number;
   pinned: boolean;
   origin_machine: string;
+  project?: string; // the id of its project; "" before its first answer
 }
 
 /** A stored message keeps the chat format of the engines. */
