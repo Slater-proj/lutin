@@ -156,7 +156,7 @@ class SameAnswers(Level):
 
     def test_bodies(self):
         for path in ("/api/v1/conversations", "/api/appairer", "/api/noeud/appairer", "/api/none"):
-            for body in (b"{not json", b"[1]", b'{"pin": "000000"}', b"a" * 2_100_000):
+            for body in (b"{not json", b"[1]", b'{"pin": "000000"}', b"a" * 2_100_000):  # 413, unknown address or not
                 with self.subTest(path=path, body=body[:20]):
                     self.both("POST", path, self.owner, body)
 

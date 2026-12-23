@@ -168,6 +168,7 @@ BY_CLASS = {
     "lutin.core.ToolError": TOOL,  # or the `category` given where it is raised
     "lutin.core.TurnStopped": CANCEL,
     "lutin.engines.TaskCancelled": CANCEL,
+    "lutin.cut_calls.Cut": CANCEL,  # whoever asked an engine has hung up (ADR 0054)
     "lutin.engine_catalog.CatalogueError": SECURITY,  # malformed or badly signed: refused
     "lutin.engine_replace.ReplacementError": PERSISTENCE,
     "lutin.machines.routing.MachineLost": TRANSPORT,  # a paired machine did not answer and nothing replaced it (team mode)

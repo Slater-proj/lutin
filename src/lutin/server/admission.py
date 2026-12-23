@@ -105,6 +105,8 @@ def _undeclared(handler, method):
             return Answer(401, NO_SESSION)
         if not handler._token_is_valid():
             return Answer(403, {"erreur": "jeton invalide : recharge la page"})
+        if method == "POST" and handler._body_size() > _api_v1.BODY_MAX:
+            return Answer(413, {"erreur": "message trop gros"})
     return Answer(404, NOT_FOUND)
 
 
