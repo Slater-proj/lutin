@@ -142,6 +142,7 @@
   {
    "content": "Create hello.txt with the text Hello.",
    "role": "user",
+   "tour": "<ID>",
    "ts": "<TIME>"
   },
   {

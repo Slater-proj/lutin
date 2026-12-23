@@ -185,6 +185,7 @@
   {
    "content": "Create notes.md with the word ok.",
    "role": "user",
+   "tour": "<ID>",
    "ts": "<TIME>"
   },
   {

@@ -332,6 +332,7 @@
   {
    "content": "MISSION « Jeu »\n\nCahier des charges :\nWrite the file jeu.txt, then finish.\n\nCommence par le plan dans la fiche de suivi, puis exécute la première étape.\n\nTermine ce tour par un court point d'avancement dans ta réponse (1 à 3 phrases : ce qui est fait, ce qui reste) : l'utilisateur te suit dans cette conversation.",
    "role": "user",
+   "tour": "<ID>",
    "ts": "<TIME>"
   },
   {
