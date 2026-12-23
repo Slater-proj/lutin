@@ -41,19 +41,21 @@ def run_file(f):
                 r.stderr,
             )
             print(f"::warning title={f.name} instable::{annotation(first, first_took)}", flush=True)
+        else:  # the end of the output says the last failure; the one that led to the others is the first of each try
+            took = time.time() - start - first_took
+            print(f"::error title={f.name} (essai 1)::{annotation(first, first_took, 'a échoué')}", flush=True)
+            print(f"::error title={f.name} (essai 2)::{annotation(r, took, 'a échoué encore')}", flush=True)
     return f, r, time.time() - start
 
 
-def annotation(first, took):
-    """What a first failure says in the annotation of continuous integration (readable without the logs): how long it took, the tests that failed, and
+def annotation(first, took, verdict="a échoué une fois puis réussi"):
+    """What a failure says in the annotation of continuous integration (readable without the logs): how long it took, the tests that failed, and
     the end of what the first of them says. One line: the line breaks are written as GitHub wants them."""
     said = (first.stdout or "") + "\n" + (first.stderr or "")
     blocks = re.split(r"\n={20,}\n", said)[1:]
     failed = [block.splitlines()[0] for block in blocks if block.strip()]
     detail = blocks[0].split("\n" + "-" * 70)[-2 if blocks[0].count("\n" + "-" * 70) > 1 else -1] if blocks else said
-    text = "a échoué une fois ({:.0f} s) puis réussi\n{}\n{}".format(
-        took, "\n".join(failed[:12]), detail.strip()[-1200:]
-    )
+    text = "{} ({:.0f} s)\n{}\n{}".format(verdict, took, "\n".join(failed[:12]), detail.strip()[-1200:])
     return text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
 
 
