@@ -14,6 +14,7 @@ keywords = ["llm", "local-ai", "ai-assistant", "ollama", "llama.cpp", "mcp", "ag
 dependencies = [                        # each one admitted in requirements/policy.json, pinned in src/lutin/data/requirements.txt (ADR 0053)
     "cryptography>=51,<52",
     "starlette>=1.10,<2",
+    "uvicorn>=0.56,<1",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",

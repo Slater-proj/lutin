@@ -14,6 +14,13 @@
       "licence": "BSD-3-Clause",
       "adr": "0054",
       "admitted": "2026-12-23"
+    },
+    "uvicorn": {
+      "need": "The HTTP server under the application: disconnections seen at once, backpressure, HTTP/1.1 (ADR 0054). Without its [standard] extra.",
+      "backing": "One maintainer does most of the work and is the only owner on PyPI (formerly Encode), with many outside contributors: short of rule 2. Lutin still runs without it (the server of 2.x) until the maintainer has judged this again, see ADR 0054",
+      "licence": "BSD-3-Clause",
+      "adr": "0054",
+      "admitted": "2026-12-23"
     }
   },
   "npm": {

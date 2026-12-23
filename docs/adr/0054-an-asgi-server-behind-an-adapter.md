@@ -35,15 +35,18 @@ Read on PyPI, GitHub and OSV on the day of admission; the locked versions are ol
 | Package | Version | Licence | What it brings |
 |---|---|---|---|
 | `starlette` | 1.10.0 (2026-10-24) | BSD-3-Clause | `anyio` 4.16.0 (MIT), itself with `idna` 3.21 (BSD-3-Clause) and, before Python 3.15, `typing-extensions` 4.16.0 (PSF-2.0) |
+| `uvicorn` | 0.56.0 (2026-12-07) | BSD-3-Clause | `h11` 0.16.0 (MIT) and `click` 8.5.1 (BSD-3-Clause, Pallets) |
 
 Pure Python, one wheel for every system, no known vulnerability, no start-up hook. Starlette's extras (`jinja2`,
-`python-multipart`, `httpx`…) are not installed.
+`python-multipart`, `httpx`…) and uvicorn's `[standard]` (`uvloop`, `httptools`, `websockets`…: compiled parts, for a load a
+personal server never sees) are not installed. `h11` has had no release since April 2025, over the 12 months of rule 3: it
+parses HTTP/1.1, which no longer changes, and that release was a security fix; it is kept under watch by `pip-audit`.
 
 **Rule 2 of ADR 0053 is not met, and this is written here rather than hidden.** The research said « Encode »; the project
 has since moved to the personal account of one maintainer, who is its only owner on PyPI and wrote 61 of the last 100
-commits, the next person two. Rule 2 admits such a project only for something Lutin runs without. So Lutin does run without
-it: the server of 2.x stays in the code and is what starts when the package is missing. Its removal (« Way back ») waits
-for the maintainer to judge this point again.
+commits, the next person two; for `uvicorn`, 70 of the last 100, the next person one. Rule 2 admits such a project only
+for something Lutin runs without. So Lutin does run without it: the server of 2.x stays in the code and is what starts
+when a package is missing. Its removal (« Way back ») waits for the maintainer to judge this point again.
 
 ## Consequences
 
