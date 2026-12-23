@@ -1,0 +1,154 @@
+"""Where a model goes on this machine (3.0, E.3), in a real Chrome against a real server: the machine and what it keeps
+for the rest of the PC, the plan of the first recommended model beside the list, its precisions with the one to take,
+the three tanks, the speed, the length of the conversation, a blocked precision with its ways out, and the download.
+
+Hermetic: a fictitious machine (`hardware.demo_profile`: a card of 12 GB, 32 GB of memory), precisions given here, no
+download. The figures themselves are tested in tests/test_placement.py and tests/test_fit_assistant.py.
+Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
+
+import json
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
+
+import cdp  # noqa: E402
+from lutin import agent, hardware, model_fit, model_variants, offline, web_app  # noqa: E402
+from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
+
+SHARES = (("q2_K", 0.55), ("q4_K_M", 1.0), ("q6_K", 1.35), ("q8_0", 1.75), ("fp16", 6.0))
+PANEL = "document.querySelector('.placement-panel')"
+CHOICES = "[...document.querySelectorAll('.placement-panel .choices label')]"
+
+
+def variants(ref, *_args):
+    size = next(model["go"] for model in T.A._CATALOGUE["modeles"] if model["id"] == ref)
+    rows = [
+        {"id": f"{ref}-{name}", "precision": name, "go": round(size * share, 1), "defaut": name == "q4_K_M"}
+        for name, share in SHARES
+    ]
+    return {"modele": ref, "defaut": None, "variantes": rows}
+
+
+class Placement(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not web_app.built():
+            raise unittest.SkipTest("no build of the interface in this copy (frontend/: npm ci, npm run build)")
+        if not CHROME:
+            raise unittest.SkipTest("no browser found (variable CHROME to name one)")
+        profile = tempfile.mkdtemp(prefix="lutin-chrome-")
+        cls.addClassCleanup(shutil.rmtree, profile, True)
+        cls.page = cdp.Page(CHROME, profile, "1366,1000")
+        cls.addClassCleanup(cls.page.fermer)
+        cls.page.commande("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
+
+    def setUp(self):
+        self.asked = []
+        known = {"profil": hardware.demo_profile(), "quand": time.time() + 3600, "en_cours": False}
+        for patch in (
+            mock.patch.dict(os.environ, {"LUTIN_TESTS": "1"}),  # the machine is the fictitious one, nothing is probed
+            mock.patch.dict(model_fit._state, known),
+            mock.patch.object(offline, "is_active", lambda *a: False),
+            mock.patch.object(model_variants, "list_variants", variants),
+            mock.patch.object(agent, "install_model", lambda name: self.asked.append(name) or {"etat": "en cours"}),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        settings = T.A.DATA / "reglages.json"
+        before = settings.read_text(encoding="utf-8") if settings.exists() else None
+        self.addCleanup(
+            lambda: settings.unlink(missing_ok=True) if before is None else settings.write_text(before, "utf-8")
+        )
+        self.page.aller(T.BASE + "/app/?again=%s#/models/recommended" % time.time())
+        self.page.attendre("!!document.querySelector('.placement-panel .tanks')")
+
+    def js(self, expression):
+        return self.page.evaluer(expression)
+
+    def click(self, expression):
+        self.page.attendre("!!(%s)" % expression)
+        self.js("(%s).click()" % expression)
+
+    def button(self, words):
+        return "[...%s.querySelectorAll('button')].find(b => b.innerText.includes(%s))" % (PANEL, json.dumps(words))
+
+    def test_the_first_recommended_model_shows_where_it_goes_and_can_be_installed(self):
+        first = self.js("document.querySelector('.model-card').dataset.model")
+        self.assertEqual(self.js(PANEL + ".dataset.model"), first)
+        beside = self.js(
+            "document.querySelector('.model-card').getBoundingClientRect().right < %s.getBoundingClientRect().left"
+            % PANEL
+        )
+        self.assertTrue(beside, "beside the list on a wide screen")
+        self.assertEqual(self.js("document.querySelectorAll('.placement-panel .tanks > li').length"), 3)
+        self.assertEqual(self.js("%s.length" % CHOICES), len(SHARES))
+        advised = self.js(
+            CHOICES + ".filter(l => l.querySelector('.advised')).map(l => l.querySelector('b').innerText)"
+        )
+        self.assertEqual(len(advised), 1, "one precision is the one to take")
+        self.assertEqual(
+            self.js(CHOICES + ".find(l => l.querySelector('input').checked).querySelector('b').innerText"), advised[0]
+        )
+        self.assertTrue(self.js("!!document.querySelector('.placement-panel .why')"), "and it says why")
+        self.click(self.button("Installer ("))
+        self.assertEqual(self.asked, [], "nothing before the second click")
+        self.click(self.button("Télécharger"))
+        self.page.attendre("document.querySelector('.engine-models .notice')?.innerText.length > 0")
+        self.assertEqual(self.asked, [f"{first}-{advised[0]}"])
+
+    def test_a_blocked_precision_says_why_and_how_to_get_out(self):
+        self.click(CHOICES + ".at(-1)")
+        self.page.attendre("!!document.querySelector('.placement-panel .notes li.blocks')")
+        self.assertFalse(self.js("!!(%s)" % self.button("Installer (")), "a blocked model is not offered")
+        self.assertRegex(self.js("document.querySelector('.placement-panel .notes li.blocks').innerText"), r"\d")
+        self.click(self.button("Prendre "))
+        self.page.attendre("!document.querySelector('.placement-panel .notes li.blocks')")
+        self.assertTrue(self.js("!!(%s)" % self.button("Installer (")))
+
+    def test_what_the_pc_keeps_changes_the_plan(self):
+        kept = "document.querySelector('.placement-panel .tanks .vram .figures').innerText"
+        self.page.attendre("!!document.querySelector('.pc-reserve.unanswered')")
+        before = self.js(kept)
+        self.click("document.querySelector('.pc-reserve input[value=games]')")
+        self.page.attendre("!document.querySelector('.pc-reserve.unanswered')")
+        self.page.attendre("%s !== %s" % (kept, json.dumps(before)))
+        self.assertEqual(T.A.settings()["usage_pc"], "games")
+
+    def test_the_length_of_the_conversation_is_planned(self):
+        slider = PANEL + ".querySelector('.context input')"
+        said = PANEL + ".querySelector('.tanks .vram .visually-hidden').innerText"
+        before = self.js(said)
+        self.js("(s => { s.value = '0'; s.dispatchEvent(new Event('input', {bubbles: true})); })(%s)" % slider)
+        self.page.attendre("%s !== %s" % (said, json.dumps(before)))
+        self.assertIn("4", self.js(PANEL + ".querySelector('.context output').innerText"))
+
+    def test_another_model_opens_from_its_card_and_the_panel_closes(self):
+        self.click("document.querySelectorAll('.model-card')[1].querySelector('[aria-expanded]')")
+        second = self.js("document.querySelectorAll('.model-card')[1].dataset.model")
+        self.page.attendre("%s?.dataset.model === %s" % (PANEL, json.dumps(second)))
+        self.click("document.querySelector('.placement-panel .close')")
+        self.page.attendre("!%s" % PANEL)
+
+    def test_the_panel_passes_the_accessibility_checks(self):
+        if not AXE.is_file():
+            self.skipTest("axe-core is not installed (frontend/: npm ci)")
+        self.js(AXE.read_text(encoding="utf-8"))
+        for theme in ("light", "dark"):
+            self.js("document.documentElement.dataset.theme = '%s'" % theme)
+            time.sleep(0.4)  # the colours fade from one theme to the other
+            found = self.js(
+                "axe.run(document.querySelector('.engine-models'), {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}})"
+                ".then(r => JSON.stringify(r.violations.map(v => [v.id, v.nodes.slice(0, 3).map(n => n.target.join(' '))])))"
+            )
+            self.assertEqual(json.loads(found), [], theme)
+        self.assertEqual(self.js("window.__violations"), [], "the content policy")
+        self.assertEqual(self.page.erreurs, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

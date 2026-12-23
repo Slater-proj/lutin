@@ -1,6 +1,8 @@
 """The sentences of a placement (`placement.plan`): for each note, what stands in the way with its figures, and the ways
 out, in the language of the interface. The plan itself holds no text."""
 
+import re
+
 from . import i18n as _i18n
 from .i18n import t as _t
 
@@ -26,10 +28,11 @@ WAYS = {
 }
 
 
-def _size(value):
-    """A size for a sentence: one decimal under ten, with the decimal comma in French."""
+def _size(value, exact=False):
+    """A size for a sentence: one decimal under ten, or always when two close sizes are compared (`exact`), with the
+    decimal comma in French."""
     amount = value / GIB
-    text = f"{amount:.1f}" if amount < 9.95 else f"{amount:.0f}"
+    text = f"{amount:.1f}" if exact or amount < 9.95 else f"{amount:.0f}"
     return text.replace(".", ",") if _i18n.language() == "fr" else text
 
 
@@ -51,8 +54,19 @@ def _disk_name(kind):
     }.get(kind, _t("ce disque"))
 
 
+def _whole(text):
+    """French puts a space before « : » and « % », and one before a unit: never the end of a line."""
+    if _i18n.language() != "fr":
+        return text
+    return re.sub(r" (?=[:%?!;]|Go\b)", "\u00a0", text)
+
+
 def sentence(note):
     """What the note says, in one or two sentences."""
+    return _whole(_sentence(note))
+
+
+def _sentence(note):
     code = note["code"]
     if code == "disk":
         return _t("Pas assez de place sur le disque : il faut {} Go, il en reste {}.").format(
@@ -98,18 +112,18 @@ def sentence(note):
         if note["silent"]:
             return _t(
                 "La carte graphique n'a que {} Go de libres et il en faut {} : ferme les programmes qui l'utilisent, sinon Windows déborde en mémoire vive sans le dire et tout ralentit."
-            ).format(_size(note["free"]), _size(note["needed"]))
+            ).format(_size(note["free"], True), _size(note["needed"], True))
         return _t(
             "La carte graphique n'a que {} Go de libres et il en faut {} : ferme les programmes qui l'utilisent."
-        ).format(_size(note["free"]), _size(note["needed"]))
+        ).format(_size(note["free"], True), _size(note["needed"], True))
     if code == "memory_busy":
         return _t("La mémoire vive n'a que {} Go de libres et il en faut {} : ferme quelques programmes.").format(
-            _size(note["free"]), _size(note["needed"])
+            _size(note["free"], True), _size(note["needed"], True)
         )
     if code == "commit":
         return _t(
             "Le système ne peut plus réserver que {} Go et le modèle en demande {} : ferme quelques programmes ou agrandis le fichier d'échange."
-        ).format(_size(note["free"]), _size(note["needed"]))
+        ).format(_size(note["free"], True), _size(note["needed"], True))
     if code == "speed":
         return _t("Il répondrait à environ {} jetons par seconde : trop lent pour discuter.").format(
             _speed(note["speed"])
@@ -133,6 +147,10 @@ def told(plan):
 
 def summary(plan):
     """One sentence for a list: where the model goes and how it answers."""
+    return _whole(_summary(plan))
+
+
+def _summary(plan):
     blocking = next((note for note in plan["notes"] if note["blocks"]), None)
     if blocking:
         return sentence(blocking)

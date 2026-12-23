@@ -149,6 +149,12 @@ def from_catalogue(size, entry=None, name=""):
     )
 
 
+def _catalogue_entry(ref):
+    """What the catalogue says of this model, or of the model of which it is one precision (« qwen3:8b-q8_0 »)."""
+    known = [model for model in _m._CATALOGUE["modeles"] if ref == model["id"] or ref.startswith(model["id"] + "-")]
+    return max(known, key=lambda model: len(model["id"]), default=None)
+
+
 def of_file(path):
     """The facts read in the header of this file, {} when it is not a GGUF; read again only when the file changes."""
     try:
@@ -295,10 +301,16 @@ def verdict(engine, size, entry=None, name="", download=True, profile=None, **ca
     return {"niveau": LEVELS[plan["level"]], "texte": placement_texts.summary(plan), "placement": compact(plan)}
 
 
+# Tokens per second beyond which a faster answer changes nothing for the reader: precision is worth more.
+FAST_ENOUGH = 30.0
+
+
 def recommend(plans, sizes):
     """(index, why) of the quantisation to take among `plans` (see `compact`), whose files are of these `sizes`.
 
-    `whole`: the most faithful one that is whole on the card without costing more than a quarter of the speed.
+    `whole`: the most faithful one that is whole on the card and still fast: at least `FAST_ENOUGH`, or within a quarter
+    of the fastest. Compared with the fastest alone, a tiny file no one should take would rule out the good ones; and
+    one that is tight (a shortened conversation) comes after those that are not.
     `spread`: none is, the most faithful that is at ease. `lightest`: tight in every size, the lightest answers best.
     `none`: every one is blocked."""
     order = sorted(range(len(plans)), key=lambda index: sizes[index])
@@ -310,8 +322,9 @@ def recommend(plans, sizes):
     open_ones = [index for index in order if plans[index]["level"] != "blocked"]
     whole = [index for index in open_ones if plans[index]["whole"]]
     if whole:
-        fastest = max(middle(index) for index in whole)
-        return [index for index in whole if middle(index) >= 0.75 * fastest][-1], "whole"
+        whole = [index for index in whole if plans[index]["level"] != "tight"] or whole
+        enough = min(FAST_ENOUGH, 0.75 * max(middle(index) for index in whole))
+        return [index for index in whole if middle(index) >= enough][-1], "whole"
     at_ease = [index for index in open_ones if plans[index]["level"] in ("great", "good")]
     if at_ease:
         return at_ease[-1], "spread"
@@ -342,7 +355,7 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
     if not facts and exact and not installed:
         facts = of_remote(engine, ref, revision)
     read = bool(facts)
-    entry = next((model for model in _m._CATALOGUE["modeles"] if model["id"] == ref), None)
+    entry = _catalogue_entry(ref)
     if not facts:
         if not size:
             raise ValueError(_t("La taille de ce modèle n'est pas connue : je ne peux pas dire où il irait."))

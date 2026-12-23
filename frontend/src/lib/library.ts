@@ -1,8 +1,10 @@
 // The models of an engine as the Models screen asks for them, the same way for every engine (ADR 0020): `/engines/{id}/models*`. Pure functions
 // (tested in library.test.ts).
 
+import type { Compact } from "./placement";
+
 export type FitLevel = "comfortable" | "good" | "tight" | "too_big";
-export type Fit = { level: FitLevel | string; text: string } | null;
+export type Fit = { level: FitLevel | string; text: string; placement?: Compact } | null;
 
 /** One model, whatever the engine and the list (lutin.model_sources.entry). */
 export interface Entry {
@@ -15,10 +17,11 @@ export interface Entry {
   installed: boolean;
   in_use: boolean;
   summary: string;
-  download: { possible: boolean; reason: string };
+  download: { possible: boolean; reason: string; insist?: boolean }; // `insist`: refused for its speed alone, the person may try anyway
   has_variants: boolean;
   incomplete: boolean;
   removable: boolean;
+  advised?: string; // among the precisions of a model: why this one is the one to take (whole, spread, lightest), "" for the others
   strengths?: string[]; // the roles it is good at, when the source rates them (the catalogue of Lutin)
 }
 
@@ -88,7 +91,10 @@ export const entryKey = (entry: Pick<Entry, "id" | "revision">): string => entry
  *  (a multi-token prediction head, an adapter), not the model. */
 const LEAST_GB_PER_BILLION = 0.12;
 
-export function bestVariant<T extends Pick<Entry, "size_gb" | "fit" | "download" | "installed">>(variants: readonly T[], paramsB: number | null = null): T | null {
+export function bestVariant<T extends Pick<Entry, "size_gb" | "fit" | "download" | "installed" | "advised">>(variants: readonly T[], paramsB: number | null = null): T | null {
+  // The server planned every precision on this machine: it chose, with its reasons (lutin.fit_assistant.recommend).
+  const chosen = variants.find((variant) => variant.advised);
+  if (chosen) return chosen.download.possible && !chosen.installed ? chosen : null;
   const whole = (variant: T): boolean => paramsB === null || variant.size_gb === null || variant.size_gb === undefined || variant.size_gb >= paramsB * LEAST_GB_PER_BILLION;
   const fitting = variants.filter((variant) => (variant.fit?.level === "comfortable" || variant.fit?.level === "good") && variant.download.possible && !variant.installed && whole(variant));
   return fitting.reduce<T | null>((best, variant) => (best === null || (variant.size_gb ?? 0) > (best.size_gb ?? 0) ? variant : best), null);

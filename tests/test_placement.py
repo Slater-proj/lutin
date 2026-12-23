@@ -333,7 +333,8 @@ class Sentences(unittest.TestCase):
         plan = planned(MODELS["dense 8B"], machine(24, 64, free=8), download=round(4.7 * GIB))
         with mock.patch.dict("os.environ", {"LUTIN_LANGUE": "fr"}):
             self.assertEqual(
-                placement_texts.summary(plan), "Pas assez de place sur le disque : il faut 10 Go, il en reste 8,0."
+                placement_texts.summary(plan),
+                "Pas assez de place sur le disque\u00a0: il faut 10\u00a0Go, il en reste 8,0.",
             )
         with mock.patch.dict("os.environ", {"LUTIN_LANGUE": "en"}):
             self.assertEqual(

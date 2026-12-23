@@ -137,6 +137,15 @@ class Quantisations(unittest.TestCase):
         plans = [shown("great", True, (40, 80)), shown("good", True, (20, 40))]
         self.assertEqual(fit_assistant.recommend(plans, [4, 8]), (0, "whole"))
 
+    def test_a_tiny_file_does_not_rule_out_those_that_are_fast_enough(self):
+        plans = [shown("great", True, speed) for speed in ((60, 110), (45, 83), (33, 60), (25, 46), (19, 35))]
+        self.assertEqual(fit_assistant.recommend(plans, [2.8, 3.8, 5, 6.8, 8.8]), (3, "whole"))
+
+    def test_a_shortened_conversation_comes_after_the_others(self):
+        plans = [shown("good", True, (40, 80)), shown("tight", True, (36, 70))]
+        self.assertEqual(fit_assistant.recommend(plans, [8, 10]), (0, "whole"))
+        self.assertEqual(fit_assistant.recommend(plans[1:], [10]), (0, "whole"))
+
     def test_the_order_of_the_list_does_not_matter(self):
         plans = [shown("good", False), shown("blocked"), shown("good", False)]
         self.assertEqual(fit_assistant.recommend(plans, [9, 40, 6]), (0, "spread"))
@@ -264,6 +273,13 @@ class Routes(Known):
         self.assertFalse(answer["model"]["read"], "worked out from its size")
         self.assertEqual(set(answer["plan"]) & {"vram", "ram", "disk", "level"}, {"vram", "ram", "disk", "level"})
         self.assertNotIn("path", answer["machine"]["disk"])
+
+    def test_a_precision_of_a_mixture_is_a_mixture_too(self):
+        """« qwen3.6:35b-q6_K » is not in the catalogue, « qwen3.6:35b » is: planned as a dense model, it was 20 times too slow."""
+        path = "/api/v1/engines/ollama/models/plan?size=26000000000&ref=qwen3.6:35b"
+        whole, precision = (V.call("GET", path + end, V.OWNER)[1] for end in ("", "-q6_K"))
+        self.assertTrue(precision["model"]["mixture"])
+        self.assertEqual(precision["plan"], whole["plan"])
 
     def test_a_plan_follows_the_length_of_the_conversation(self):
         def held(context):

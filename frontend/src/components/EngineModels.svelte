@@ -15,6 +15,7 @@
   import ModelCard from "./ModelCard.svelte";
   import ModelHelp from "./ModelHelp.svelte";
   import ModelVariants from "./ModelVariants.svelte";
+  import PlacementPanel from "./PlacementPanel.svelte";
 
   type Part = "recommended" | "search" | "installed";
   let {
@@ -70,6 +71,22 @@
   let busy = $state(false);
   let notice = $state("");
   let problem = $state("");
+  // The model whose placement is open: the first of the recommended ones on a wide screen, then the one the person asks for.
+  let opened = $state<string | null>(null);
+  let reserveOpen = $state(false);
+  let revised = $state(0); // bumped when what the PC keeps changes: the open plan is asked again
+  const beside = matchMedia("(min-width: 1100px)").matches;
+  const openedKey = $derived(opened ?? (part === "recommended" && beside && recommended?.length ? "recommended:" + entryKey(recommended[0]) : ""));
+
+  /** The figures kept for the rest of the PC are with the machine, at the top of the recommended models. */
+  function showReserve(): void {
+    if (part !== "recommended") {
+      location.hash = "#/models/recommended";
+      return;
+    }
+    reserveOpen = true;
+    requestAnimationFrame(() => document.querySelector(".pc-reserve")?.scrollIntoView({ block: "nearest" }));
+  }
 
   const shown = $derived(found ? sizesShown(found, fitsHere) : []);
   const hidden = $derived((found?.length ?? 0) - shown.length);
@@ -255,6 +272,18 @@
   {/if}
 {/snippet}
 
+{#snippet placementButton(entry: Entry, key: string)}
+  {#if entry.fit?.placement || (engine !== "exllamav3" && !entry.installed && !direct(entry))}<!-- a repository: its precisions, then their plans -->
+    <button type="button" class="button quiet" aria-expanded={openedKey === key} onclick={() => (opened = openedKey === key ? "" : key)}>{t("placement.open")}<span class="visually-hidden"> {entry.name}</span></button>
+  {/if}
+{/snippet}
+
+{#snippet placementRow(entry: Entry, key: string)}
+  {#if openedKey === key}
+    <li class="placement-row"><PlacementPanel {engine} {entry} {canConfigure} {busy} {revised} ondownload={(ref, revision) => void download(ref, revision)} onreserve={showReserve} onclose={() => (opened = "")} /></li>
+  {/if}
+{/snippet}
+
 {#snippet offered(entry: Entry, prefix: string)}
   <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} approximate={entry.approximate} fit={entry.fit} installed={entry.installed}
     inUse={entry.in_use} {engine} summary={entry.summary} strengths={entry.strengths ?? []}>
@@ -262,8 +291,10 @@
       {#if !entry.installed && direct(entry)}{@render offer(prefix + entryKey(entry), entry)}{/if}
       {#if entry.has_variants && !entry.installed && !direct(entry) && !canDownload(entry)}<span class="reason">{entry.download.reason}</span>
       {:else if entry.has_variants}{@render precisionsOf(entry, prefix + entryKey(entry) + ">", !direct(entry) && !entry.installed)}{/if}
+      {@render placementButton(entry, prefix + entryKey(entry))}
     {/snippet}
   </ModelCard>
+  {@render placementRow(entry, prefix + entryKey(entry))}
 {/snippet}
 
 <section class="engine-models" data-part={part} data-engine={engine} aria-labelledby="engine-models-title">
@@ -273,7 +304,7 @@
       <p class="muted">{t("models.cat.unmanaged")}</p>
     {:else}
       <p class="muted">{t("emodels.recommended_help")}</p>
-      <MachineSummary onchanged={() => void loadRecommended()} />
+      <MachineSummary bind:reserveOpen onchanged={() => ((revised += 1), void loadRecommended())} />
       {#if detecting}
         <p class="muted" role="status">{t("emodels.detecting")}</p>
       {:else if recommended === null}
@@ -283,7 +314,7 @@
       {:else if recommended.length === 0}
         <p class="muted">{t("emodels.recommended_none")}</p>
       {:else}
-        <ul class="cards">
+        <ul class="cards" class:beside={openedKey.startsWith("recommended:")} style:--count={recommended.length}>
           {#each recommended as entry (entryKey(entry))}{@render offered(entry, "recommended:")}{/each}
         </ul>
       {/if}
@@ -389,9 +420,11 @@
                   <button type="button" class="button quiet danger" disabled={busy} onclick={() => (asking = "delete:" + entry.name)}>{t("models.delete")}<span class="visually-hidden"> {entry.name}</span></button>
                 {/if}
               {/if}
+              {@render placementButton(entry, "installed:" + entryKey(entry))}
               {#if precisions === entry.name}<div class="variants"><ModelVariants model={entry.name} {onstarted} /></div>{/if}
             {/snippet}
           </ModelCard>
+          {@render placementRow(entry, "installed:" + entryKey(entry))}
       {/snippet}
       {#each installedByUse as group (group.use)}
         {#if installedByUse.length > 1}<h3 class="use-title">{t(("card.use." + group.use) as MessageKey)}</h3>{/if}
@@ -490,6 +523,40 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  /* the plan of a model under its card, on the whole row; the cards after it fill the hole it leaves */
+  .cards {
+    grid-auto-flow: dense;
+  }
+
+  .placement-row {
+    grid-column: 1 / -1;
+    min-width: 0;
+    list-style: none;
+  }
+
+  /* recommended, on a wide screen: the list on the left, the plan of the chosen model beside it, always in view */
+  @media (min-width: 1100px) {
+    .cards.beside {
+      grid-template-columns: minmax(20rem, 5fr) minmax(0, 8fr);
+      grid-template-rows: repeat(var(--count), auto) 1fr;
+    }
+
+    .cards.beside > :global(.model-card) {
+      grid-column: 1;
+    }
+
+    .cards.beside > .placement-row {
+      position: sticky;
+      top: var(--space-3);
+      grid-row: 1 / span calc(var(--count) + 1);
+      grid-column: 2;
+      max-height: calc(100dvh - 6rem); /* the bar at the top, and a margin: its download stays in view (sticky in the panel) */
+      overflow-y: auto;
+      scrollbar-width: thin;
+      border-radius: var(--radius-lg);
+    }
   }
 
   .precisions {

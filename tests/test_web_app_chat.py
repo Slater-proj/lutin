@@ -2081,7 +2081,7 @@ class Chat(unittest.TestCase):
                     "nom": "gemma3",
                     "description": "A model that sees.",
                     "capacites": ["vision"],
-                    "tailles": ["4b", "27b"],
+                    "tailles": ["4b", "180b"],
                     "maj": "",
                     "telechargements": 1200,
                 }
@@ -2147,10 +2147,10 @@ class Chat(unittest.TestCase):
             " document.querySelector('.engine-models form.search').requestSubmit(); })()"
         )
         sizes = "document.querySelectorAll('.engine-models .results .model-card[data-model^=gemma3]')"
-        # " Suited to my machine " is ticked by default: the 27b, too big for the fictive machine, is hidden; untick it and both sizes show.
+        # " Suited to my machine " is ticked by default: the 180b, which the fictive machine cannot hold, is hidden (a 27b goes partly in its memory since 3.0); untick it and both sizes show.
         p.attendre("%s.length === 1" % sizes)
         self.assertFalse(
-            p.evaluer("[...%s].some(card => card.innerText.includes('27b'))" % sizes),
+            p.evaluer("[...%s].some(card => card.innerText.includes('180b'))" % sizes),
             "too big for this machine: hidden",
         )
         p.evaluer(
@@ -6351,7 +6351,7 @@ class Chat(unittest.TestCase):
             p.evaluer("!!%s.querySelector('.fit') && !%s.querySelector('.fit.too_big')" % (small, small)),
             "the small file suits this machine",
         )
-        self.assertIn("trop gros", p.evaluer(huge + ".innerText").lower())
+        self.assertIn("ne passe pas ici", p.evaluer(huge + ".innerText").lower())
         self.assertFalse(
             p.evaluer("[...%s.querySelectorAll('.button')].some(b => b.innerText.startsWith('Télécharger'))" % huge),
             "a file the machine cannot hold is not offered",

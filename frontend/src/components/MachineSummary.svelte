@@ -5,14 +5,21 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import type { Machine } from "../lib/guide";
-  import { t } from "../lib/messages";
+  import { formatBytes } from "../lib/format";
+  import { language, t, type MessageKey } from "../lib/messages";
+  import { memoryText } from "../lib/placement";
+  import { may } from "../lib/rights.svelte";
+  import Icon from "./Icon.svelte";
+  import PcReserve from "./PcReserve.svelte";
 
   let {
     machine = $bindable(null),
+    reserveOpen = $bindable(false),
     ondetected,
     onchanged,
   }: {
     machine?: Machine | null;
+    reserveOpen?: boolean; // the exact figures kept for the rest of the PC are shown
     ondetected?: () => void; // the machine is known: what depends on it can be asked
     onchanged?: () => void; // the memory given to models changed: the verdicts are to be asked again
   } = $props();
@@ -22,6 +29,33 @@
   let busy = $state(false);
   let problem = $state("");
   let alive = true;
+  let measuring = $state(false);
+  const lang = language();
+  const placement = $derived(machine?.placement ?? null);
+  const cards = $derived(machine?.gpus?.filter((gpu) => !gpu.integrated) ?? []);
+
+  async function readAgain(): Promise<void> {
+    try {
+      machine = await api<Machine>("GET", "/machine");
+    } catch (cause) {
+      problem = explain(cause);
+    }
+    onchanged?.();
+  }
+
+  /** The read speed of the disk that holds the models, measured on one of them (a few seconds). */
+  async function measure(): Promise<void> {
+    measuring = true;
+    problem = "";
+    try {
+      const { read_speed } = await api<{ read_speed: number | null }>("POST", "/machine/disk-speed", {});
+      if (read_speed === null) problem = t("machine.disk_unmeasured");
+      else await readAgain();
+    } catch (cause) {
+      problem = explain(cause);
+    }
+    measuring = false;
+  }
 
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -74,6 +108,17 @@
   {#if machine?.detected}
     <p class="muted">{t("guide.machine")}</p>
     <p class="summary">{machine.summary}</p>
+    {#if placement}
+      <ul class="parts" aria-label={t("machine.parts")}>
+        {#each cards as card, index (index)}<li><Icon name="spark" size={16} />{card.name} · {t("placement.gb", memoryText(card.memory_gb * 2 ** 30, lang))}</li>{/each}
+        <li><Icon name="list" size={16} />{t("placement.tank.ram")} {t("placement.gb", memoryText(placement.ram, lang))}{placement.ram_speed ? " · " + t("machine.per_second", formatBytes(placement.ram_speed, lang)) : ""}</li>
+        <li>
+          <Icon name="projects" size={16} />{t(("machine.disk." + placement.disk.kind) as MessageKey)}{placement.disk.free === null ? "" : " · " + t("machine.free", memoryText(placement.disk.free, lang))}{placement.disk.read_speed ? " · " + t("machine.per_second", formatBytes(placement.disk.read_speed, lang)) : ""}
+          {#if may()}<button type="button" class="button quiet" disabled={measuring} onclick={measure}>{t(measuring ? "machine.disk_measuring" : "machine.disk_measure")}</button>{/if}
+        </li>
+      </ul>
+      <PcReserve machine={placement} canConfigure={may()} bind:open={reserveOpen} onchanged={() => void readAgain()} />
+    {/if}
     <details class="correct">
       <summary>{t("guide.correct")}</summary>
       <form onsubmit={save}>
@@ -108,6 +153,29 @@
 
   .summary {
     font-weight: 600;
+  }
+
+  .parts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+
+  .parts li {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 2rem;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
   }
 
   .muted {

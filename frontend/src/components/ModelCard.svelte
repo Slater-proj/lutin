@@ -7,7 +7,10 @@
   import { language, t, type MessageKey } from "../lib/messages";
   import { detailsLink, readName, type Use } from "../lib/model_card";
 
-  type Fit = { level: string; text: string } | null;
+  import type { Compact } from "../lib/placement";
+  import FitBar from "./FitBar.svelte";
+
+  type Fit = { level: string; text: string; placement?: Compact } | null;
   let {
     name,
     reference,
@@ -76,6 +79,7 @@
   </ul>
   <p class="summary">{describe()}</p>
   {#if strengths.length}<p class="plus">{t("models.cat.strong", strengths.map((role) => t(("guide.role." + role) as MessageKey)).join(", "))}</p>{/if}
+  {#if fit?.placement}<FitBar placement={fit.placement} />{/if}
   {#if fit?.text}<p class="muted">{fit.text}</p>{/if}
   {#if incomplete}<p class="problem">{t("managed.incomplete")}</p>{/if}
   <div class="actions">
@@ -214,6 +218,11 @@
     white-space: normal;
     justify-content: center;
     text-align: center;
+  }
+
+  /* an odd last button takes the whole row it is alone on */
+  .actions > :global(.button:last-child:nth-child(odd)) {
+    max-width: 100%;
   }
 
   /* What a screen puts there besides its buttons (the list of precisions to download, a reason, a confirmation): a row of its own, read

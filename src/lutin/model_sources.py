@@ -324,6 +324,31 @@ class CatalogueSource(ModelSource):
 
         agent.delete_model(name)
 
+    def _tag_variants(self, ref):
+        """The precisions of a model of ollama.com (« qwen3:8b »), which llama.cpp downloads too without Ollama."""
+        from . import fit_assistant, model_variants
+
+        found = model_variants.list_variants(ref)
+        judge, installed = _judge(self.engine), set(self.engine.models().get("installes", []))
+        base = next((model for model in _m._CATALOGUE["modeles"] if model["id"] == ref), None)
+        found_entries = [
+            dict(
+                entry(
+                    v["id"],
+                    v["id"],
+                    revision=v["precision"],
+                    size_gb=v["go"],
+                    fit=judge(v["go"], entry=base, name=ref, download=v["id"] not in installed),
+                    installed=v["id"] in installed,
+                    summary=model_variants.describe(v["precision"]),
+                    can=self.engine.downloadable(),
+                ),
+                default=bool(v.get("defaut")),
+            )
+            for v in found["variantes"]
+        ]
+        return fit_assistant.advise(found_entries)
+
 
 class OllamaSource(CatalogueSource):
     """Ollama: its tags, with the precision variants read from ollama.com."""
@@ -358,28 +383,7 @@ class OllamaSource(CatalogueSource):
         return {"models": out, "more": bool(found["suite"])}
 
     def variants(self, ref):
-        from . import fit_assistant, model_variants
-
-        found = model_variants.list_variants(ref)
-        judge, installed = _judge(self.engine), set(self.engine.models().get("installes", []))
-        base = next((model for model in _m._CATALOGUE["modeles"] if model["id"] == ref), None)
-        found_entries = [
-            dict(
-                entry(
-                    v["id"],
-                    v["id"],
-                    revision=v["precision"],
-                    size_gb=v["go"],
-                    fit=judge(v["go"], entry=base, name=ref, download=v["id"] not in installed),
-                    installed=v["id"] in installed,
-                    summary=model_variants.describe(v["precision"]),
-                    can=self.engine.downloadable(),
-                ),
-                default=bool(v.get("defaut")),
-            )
-            for v in found["variantes"]
-        ]
-        return fit_assistant.advise(found_entries)
+        return self._tag_variants(ref)
 
     def download(self, ref, revision=""):
         self._require_in_use()
@@ -414,6 +418,8 @@ class LlamaCppSource(CatalogueSource):
     def variants(self, ref):
         from . import fit_assistant
 
+        if "/" not in ref:
+            return self._tag_variants(ref)  # a model of the catalogue
         judge = _judge(self.engine)
         found = [
             entry(
@@ -431,7 +437,7 @@ class LlamaCppSource(CatalogueSource):
     def download(self, ref, revision=""):
         self._require_in_use()
         # An Ollama tag of the catalogue, or a repository whose file must be chosen.
-        if not revision:
+        if not revision or "/" not in ref:
             from . import agent
 
             if "/" in ref and ":" not in ref:
