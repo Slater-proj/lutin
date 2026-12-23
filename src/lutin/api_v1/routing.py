@@ -2,9 +2,9 @@
 dispatcher.
 
 Three rules are applied here, once, for every route: the right a route asks is declared with `route(...)` and checked by
-`dispatch` before the handler runs; an error always carries a code and a message ({"error": {"code", "message"}}); a
-status code means one thing. A body is always read (or thrown away, bounded) before answering, even a refusal: answering
-with it unread resets the caller's connection.
+`admit` before the handler runs and before the body is read; an error always carries a code and a message ({"error":
+{"code", "message"}}); a status code means one thing. A body is always read (or thrown away, bounded) before answering,
+even a refusal: answering with it unread resets the caller's connection.
 """
 
 from __future__ import annotations
@@ -108,8 +108,7 @@ def error(code, message):
 
 
 def refuse(handler, status, code, message):
-    """A refusal decided before the dispatcher (host name, origin: lutin.server), in the shape of this API and with the
-    body read."""
+    """A refusal decided before the route runs, in the shape of this API and with the body read."""
     discard_body(handler)
     return handler._send(status, error(code, message))
 
@@ -195,48 +194,65 @@ def _read_raw(handler, limit):
     return handler.rfile.read(size) if size > 0 else b""
 
 
-def dispatch(handler, method):
-    """Answers a request whose path starts with /api/v1/. The caller has already checked Host and Origin."""
+@dataclass(frozen=True)
+class Admission:
+    """A request the table let through: its route and what its address says."""
+
+    route: Route
+    params: dict
+    query: dict
+    path: str
+
+    @property
+    def limit(self):
+        """The largest body the route takes."""
+        return self.route.limit if self.route.raw else BODY_MAX
+
+
+def admit(handler, method):
+    """The `Admission` of a request whose path starts with /api/v1/, or `ApiError`. Decided on the headers alone, before
+    the body is parsed or kept: a caller without the right gets the 401 or 403, never a 400 or 413, and an upload of up
+    to 1 GiB is kept in memory only for a caller who has the right. The caller has already checked Host and Origin."""
     parts = urllib.parse.urlsplit(handler.path)
     path = parts.path[len(PREFIX) :] or "/"
-    streamed = binary = None
+    matching = [(r, m) for r in ROUTES for m in [r.pattern.match(path)] if m]
+    found = next(((r, m) for r, m in matching if r.method == method), None)
+    # an unknown address asks for a session: it tells nothing to a caller without one
+    _check_right(handler, found[0].right if found is not None else SESSION)
+    if found is None:
+        if matching:
+            raise ApiError(405, "method_not_allowed", _t("Méthode non permise pour cette route."))
+        raise ApiError(404, "not_found", _t("Route inconnue."))
+    entry, match = found
+    query = {k: v[-1] for k, v in urllib.parse.parse_qs(parts.query).items()}
+    admission = Admission(entry, {k: urllib.parse.unquote(v) for k, v in match.groupdict().items()}, query, path)
+    if method in WITH_BODY and handler._body_size() > admission.limit:
+        raise ApiError(413, "too_large", _t("Requête trop volumineuse."))
+    return admission
+
+
+def dispatch(handler, method):
+    """`admit` then `answer`, for a caller that does not make the two steps itself."""
     try:
-        matching = [(r, m) for r in ROUTES for m in [r.pattern.match(path)] if m]
-        found = next(((r, m) for r, m in matching if r.method == method), None)
-        raw = b""
-        if found is not None and found[0].raw:
-            body = {}
-            try:
-                _check_right(
-                    handler, found[0].right
-                )  # an upload may weigh up to 1 GiB: kept in memory only for a caller who has the right (headers only)
-            except ApiError:
-                discard_body(handler)  # drained in bounded chunks, so the refusal still reaches the caller
-                raise
-            raw = _read_raw(handler, found[0].limit)
+        admission = admit(handler, method)
+    except ApiError as refused:
+        return refuse(handler, refused.status, refused.code, refused.message)
+    return answer(handler, admission)
+
+
+def answer(handler, admission):
+    """Reads the body of an admitted request, runs its route and answers. No right is checked here."""
+    entry, path, method = admission.route, admission.path, admission.route.method
+    streamed = binary = None
+    body, raw = {}, b""
+    try:
+        if entry.raw:
+            raw = _read_raw(handler, entry.limit)
         elif method in WITH_BODY:
-            # The right is checked on the headers alone before the body is parsed or bounded: a caller without it gets
-            # the 401 or 403, never a 400 or 413 (an unknown route asks for a session, like below).
-            try:
-                _check_right(handler, found[0].right if found is not None else SESSION)
-            except ApiError:
-                discard_body(handler)
-                raise
             body = _read_body(handler)
         else:
-            body = {}
             discard_body(handler)  # a GET or a DELETE sent with a body: not used, but read
-        if found is None:
-            _check_right(handler, SESSION)  # an unknown address tells nothing to a caller without a session
-            if matching:
-                raise ApiError(405, "method_not_allowed", _t("Méthode non permise pour cette route."))
-            raise ApiError(404, "not_found", _t("Route inconnue."))
-        entry, match = found
-        _check_right(handler, entry.right)
-        query = {k: v[-1] for k, v in urllib.parse.parse_qs(parts.query).items()}
-        result = entry.handler(
-            Request(handler, {k: urllib.parse.unquote(v) for k, v in match.groupdict().items()}, query, body, raw)
-        )
+        result = entry.handler(Request(handler, admission.params, admission.query, body, raw))
         if isinstance(result, Streamed):
             streamed = result
         elif isinstance(result, Binary):

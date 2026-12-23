@@ -6,7 +6,6 @@ Part of `lutin.server.Handler`; state and business functions stay in `core` (rea
 import os
 
 from .. import access
-from .. import api_v1 as _api_v1
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import security as _sec
 
@@ -136,32 +135,18 @@ class GuardsMixin:
             return True
         return _m.SECURITY.niveau == _sec.RESEAU and self._on_this_machine()
 
-    def _control(self, ecriture):
+    def _foreign(self, writing):
         """Check the host name (against DNS rebinding) and the origin (against requests from other sites).
 
-        Answers by itself when it refuses.
+        (code, message) of the refusal, None when the request comes through one of Lutin's own names.
         """
         if not _sec.allowed_host(_m.SECURITY, self.headers.get("Host"), _m.IP_LAN):
-            code, message = "host_not_allowed", "nom d'hôte non autorisé"
-        elif ecriture and not _sec.allowed_origin(
+            return "host_not_allowed", "nom d'hôte non autorisé"
+        if writing and not _sec.allowed_origin(
             _m.SECURITY, self.headers.get("Origin"), self.headers.get("Host"), _m.IP_LAN
         ):
-            code, message = "origin_not_allowed", "origine non autorisée"
-        else:
-            return True
-        # The versioned API refuses in ITS form (a code, a message) and reads the body before answering.
-        if self.path.split("?")[0].startswith("/api/v1/"):
-            _api_v1.refuse(self, 403, code, message)
-        elif self.path.split("?")[0].startswith("/v1/"):
-            # The OpenAI-compatible endpoint: its shape, and the body read first (see lutin.server.openai_api).
-            _api_v1.discard_body(self)
-            self._openai_send(
-                403,
-                {"error": {"message": message, "type": "invalid_request_error", "param": None, "code": code}},
-            )
-        else:
-            self._send(403, {"erreur": message})
-        return False
+            return "origin_not_allowed", "origine non autorisée"
+        return None
 
     def _pair(self, data):
         if _m.SECURITY.niveau == _sec.LOCAL:

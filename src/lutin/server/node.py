@@ -14,10 +14,10 @@ from .. import machines as _machines
 
 
 class NodeMixin:
+    # The paired machine that calls, set by `admission.decide` once its token is checked.
+    _machine = ""
+
     def _node_state(self):
-        name = _machines.node_token_valid(self.headers.get("X-Noeud"))
-        if not name:
-            return self._send(401, {"erreur": "machine non autorisée"})
         engine = engines.by_id(_m.settings().get("moteur") or engines.OLLAMA)
         return self._send(
             200,
@@ -26,7 +26,7 @@ class NodeMixin:
                 engine.models(),
                 self.request.getsockname()[0],
                 _machines.node_load(bool(_m.ACTIVE_TURNS), self.NOEUD_ACTIFS["n"]),
-                name,
+                self._machine,
             ),
         )
 
@@ -41,21 +41,16 @@ class NodeMixin:
             return self._send(403, {"erreur": str(error)})
 
     def _node_shutdown(self, data):
-        name = _machines.node_token_valid(self.headers.get("X-Noeud"))
-        if not name:
-            return self._send(401, {"erreur": "machine non autorisée"})
         if not _machines.node().get("extinction"):
             return self._send(403, {"erreur": "l'extinction à distance n'est pas autorisée sur cette machine"})
         if data.get("annuler"):
             return self._send(200, {"annulee": power.cancel_shutdown(_machines.log_event)})
         try:
-            return self._send(200, {"dans_s": power.schedule_shutdown(name, journaliser=_machines.log_event)})
+            return self._send(200, {"dans_s": power.schedule_shutdown(self._machine, journaliser=_machines.log_event)})
         except ValueError as error:
             return self._send(400, {"erreur": str(error)})
 
     def _node_update(self):
-        if not _machines.node_token_valid(self.headers.get("X-Noeud")):
-            return self._send(401, {"erreur": "machine non autorisée"})
         if not _machines.node().get("maj"):
             return self._send(403, {"erreur": "la mise à jour à distance n'est pas autorisée sur cette machine"})
         try:
@@ -63,16 +58,6 @@ class NodeMixin:
             return self._send(200, {"ok": True, "maj": access.update()})
         except ValueError as error:
             return self._send(400, {"erreur": str(error)})
-
-    # The machine routes reached with a node token (everything under /api/noeud/ except pairing and the relay).
-    NOEUD_JETON_REQUIS = (
-        "/api/noeud/chat",
-        "/api/noeud/partage",
-        "/api/noeud/capacites",
-        "/api/noeud/eteindre",
-        "/api/noeud/maj",
-        "/api/noeud/demande",
-    )
 
     # At most two machine requests at a time: a single graphics card.
     NOEUD_PLACES = threading.BoundedSemaphore(2)
@@ -87,12 +72,10 @@ class NodeMixin:
         """The engine is shared: if someone uses Lutin on this machine, the other machine's request waits for the end
         of their turn (at most ATTENTE_LOCAL_S), then goes. The owner of the graphics card goes first."""
         deadline = time.monotonic() + self.ATTENTE_LOCAL_S
-        while _m.ACTIVE_TURNS and time.monotonic() < deadline:
+        while _m.ACTIVE_TURNS and time.monotonic() < deadline and not self._caller_left():
             time.sleep(0.5)
 
     def _node_chat(self, data):
-        if not _machines.node_token_valid(self.headers.get("X-Noeud")):
-            return self._send(401, {"erreur": "machine non autorisée"})
         try:
             corps = _machines.allowed_body(data.get("corps"))
         except ValueError as error:

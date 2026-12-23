@@ -1,7 +1,7 @@
 """The request handler of Lutin: HTTP verbs and dispatch to the route families.
 
 The families live in the mixins of this package (transport, guards, pages, node, relay, chat stream); the verbs below
-only decide which family answers.
+only decide which family answers, once `admission` has let the request in.
 """
 
 import json
@@ -20,6 +20,7 @@ from .. import machines as _machines
 from .. import mission as _mission
 from .. import web_app as _web_app
 from ..i18n import t as _t
+from . import admission
 from .chat_stream import ChatStreamMixin
 from .guards import GuardsMixin
 from .node import NodeMixin
@@ -38,13 +39,46 @@ class Handler(
     # their own, shorter).
     timeout = 60
 
+    # ---- the verbs, as the server of 2.x calls them: the door first (`lutin.server.admission`), the handler behind it.
+    # The ASGI application makes the same two steps, the first one in a middleware (`lutin.asgi.app`).
+    def _serve(self, method):
+        decision = admission.decide(self, method)
+        if isinstance(decision, admission.Answer):
+            # A refusal without reading the body resets the connection on the caller's side, even for two bytes.
+            _api_v1.discard_body(self)
+            return decision.send(self)
+        return self._answer(method, decision)
+
     def do_GET(self):
-        chemin = self.path.split("?")[0]
-        if not self._control(False):
-            return None
+        return self._serve("GET")
+
+    def do_POST(self):
+        return self._serve("POST")
+
+    # PATCH and DELETE only exist for the versioned API. PUT exists for no route, and nothing answers a preflight request
+    # (no other site may call Lutin): both get the 401 or 405 of the versioned API instead of the library's HTML 501.
+    def do_PATCH(self):
+        return self._serve("PATCH")
+
+    def do_PUT(self):
+        return self._serve("PUT")
+
+    def do_DELETE(self):
+        return self._serve("DELETE")
+
+    def do_OPTIONS(self):
+        return self._serve("OPTIONS")
+
+    # ---- behind the door
+    def _answer(self, method, admitted):
+        """Answer a request that `admission.decide` let through: no access is checked from here on."""
         # The versioned API, in English (lutin.api_v1): rights declared in its table, errors with a code.
-        if chemin.startswith("/api/v1/"):
-            return _api_v1.dispatch(self, "GET")
+        if admitted.api is not None:
+            return _api_v1.answer(self, admitted.api)
+        return self._answer_get() if method == "GET" else self._answer_post()
+
+    def _answer_get(self):
+        chemin = self.path.split("?")[0]
         # The OpenAI-compatible endpoint (V2 API-006): off by default, its own credentials (lutin.server.openai_api).
         if chemin.startswith("/v1/"):
             return self._openai("GET")
@@ -57,20 +91,11 @@ class Handler(
         # The new interface (ADR 0002), also served at "/" since 1.0.
         if chemin.startswith("/app/"):
             return self._new_interface(chemin)
-        if chemin in ("/", "/index.html") and not self._is_authenticated():
-            return self._login_page()
         # The interface built from frontend/ (ADR 0002); a page says how to build it when it is missing.
         if chemin in ("/", "/index.html"):
             return self._new_interface(_web_app.PREFIX)
-        if chemin.startswith("/api/"):
-            if not self._is_authenticated():
-                return self._send(401, {"erreur": "authentification requise"})
-            if not self._token_is_valid():
-                return self._send(403, {"erreur": "jeton invalide : recharge la page"})
-        # Outside /api/: the <img> tag sends the session cookie, not the page token.
+        # The <img> tag sends the session cookie, not the page token.
         if chemin.startswith("/image/"):
-            if not self._is_authenticated():
-                return self._send(401, {"erreur": "authentification requise"})
             try:
                 raw_bytes, mime_type = _images.read_image(chemin[len("/image/") :])
             except ValueError:
@@ -78,8 +103,6 @@ class Handler(
             return self._send(200, raw_bytes, mime_type, {"Content-Security-Policy": "default-src 'none'; sandbox"})
         # Download again a file the user sent, under its real name.
         if chemin.startswith("/piece/"):
-            if not self._is_authenticated():
-                return self._send(401, {"erreur": "authentification requise"})
             try:
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                 raw_bytes, mime_type, name = produced_files.part_read(
@@ -98,8 +121,6 @@ class Handler(
             )
         # Download a file produced during a conversation (session cookie, like /image/).
         if chemin.startswith("/fichier/"):
-            if not self._is_authenticated():
-                return self._send(401, {"erreur": "authentification requise"})
             try:
                 _, conversation_id, file_id = chemin.split("/", 3)[1:]
                 raw_bytes, mime_type, name = produced_files.read(conversation_id, file_id)
@@ -128,44 +149,7 @@ class Handler(
                 return self._send(404, {"erreur": str(error)})
         return self._send(404, {"erreur": "introuvable"})
 
-    def _api_v1_write(self, method):
-        """PATCH and DELETE only exist for the versioned API; PUT exists for no route, but answers in its shape.
-
-        Like everything that modifies, the request must come from Lutin's page (origin check).
-        """
-        if not self._control(True):
-            return None
-        if not self.path.split("?")[0].startswith("/api/v1/"):
-            # A refusal without reading the body resets the connection on the caller's side, even for two bytes.
-            _api_v1.discard_body(self)
-            return self._send(404, {"erreur": "introuvable"})
-        return _api_v1.dispatch(self, method)
-
-    def do_PATCH(self):
-        return self._api_v1_write("PATCH")
-
-    def do_PUT(self):
-        # No route takes PUT: the versioned API answers it with its 401 or 405 (its body read first) instead of the
-        # library's HTML 501.
-        return self._api_v1_write("PUT")
-
-    def do_OPTIONS(self):
-        # Nothing answers a preflight request (no other site may call Lutin): the same 401 or 405 in the shape of the API.
-        if not self._control(False):
-            return None
-        if not self.path.split("?")[0].startswith("/api/v1/"):
-            _api_v1.discard_body(self)
-            return self._send(404, {"erreur": "introuvable"})
-        return _api_v1.dispatch(self, "OPTIONS")
-
-    def do_DELETE(self):
-        return self._api_v1_write("DELETE")
-
-    def do_POST(self):
-        if not self._control(True):
-            return None
-        if self.path.split("?")[0].startswith("/api/v1/"):
-            return _api_v1.dispatch(self, "POST")
+    def _answer_post(self):
         if self.path.split("?")[0].startswith("/v1/"):
             return self._openai("POST")
         if self.path.startswith("/api/noeud/relais/"):
@@ -174,17 +158,6 @@ class Handler(
             return self._image()
         if self.path == "/api/document" and self._via_relais:
             return self._document()
-        # A machine route authenticates before its body is parsed or bounded: an unknown caller learns nothing from a
-        # 400 or a 413. The body is discarded (bounded) after the answer, see `_jeter_corps_restant`.
-        if self.path in self.NOEUD_JETON_REQUIS and not _machines.node_token_valid(self.headers.get("X-Noeud")):
-            return self._send(401, {"erreur": "machine non autorisée"})
-        # Every other route but the two pairings below needs a session and the page token: refuse before the body is
-        # parsed or bounded (what is left unread is discarded, bounded, after the answer).
-        if self.path not in ("/api/appairer", "/api/noeud/appairer") and self.path not in self.NOEUD_JETON_REQUIS:
-            if not self._is_authenticated():
-                return self._send(401, {"erreur": "authentification requise"})
-            if not self._token_is_valid():
-                return self._send(403, {"erreur": "jeton invalide : recharge la page"})
         size = self._body_size()
         if size > 2_000_000:
             return self._send(413, {"erreur": "message trop gros"})
@@ -202,11 +175,10 @@ class Handler(
             return self._node_pair(data)
         # ... and uses it to run the engine of this machine.
         if self.path == "/api/noeud/chat":
-            return self._node_chat(data)
+            with self._while_the_caller_waits():  # the other machine hangs up: this one stops generating
+                return self._node_chat(data)
         # ... or to READ what its owner agreed to share (conversations, skills, memory); never to write.
         if self.path == "/api/noeud/partage":
-            if not _machines.node_token_valid(self.headers.get("X-Noeud")):
-                return self._send(401, {"erreur": "machine non autorisée"})
             try:
                 return self._send(200, _machines.node_share(str(data.get("genre", "")), data))
             except PermissionError:
@@ -215,8 +187,6 @@ class Handler(
                 return self._send(400, {"erreur": str(error)})
         # ... or to learn what one of its models can do (tools, images, thinking).
         if self.path == "/api/noeud/capacites":
-            if not _machines.node_token_valid(self.headers.get("X-Noeud")):
-                return self._send(401, {"erreur": "machine non autorisée"})
             engine = engines.by_id(_m.settings().get("moteur") or engines.OLLAMA)
             return self._send(200, {"capacites": _machines.node_capabilities(engine, data.get("modele"))})
         # ... or, if the owner allowed it, to shut it down (30 s, cancellable, logged).
@@ -227,17 +197,10 @@ class Handler(
             return self._node_update()
         # ... or to ASK for a right (nothing is granted: the owner of this machine answers).
         if self.path == "/api/noeud/demande":
-            name = _machines.node_token_valid(self.headers.get("X-Noeud"))
-            if not name:
-                return self._send(401, {"erreur": "machine non autorisée"})
             try:
-                return self._send(200, dict(_machines.node_request(name, str(data.get("droit", ""))), ok=True))
+                return self._send(200, dict(_machines.node_request(self._machine, str(data.get("droit", ""))), ok=True))
             except ValueError as error:
                 return self._send(400, {"erreur": str(error)})
-        if not self._is_authenticated():
-            return self._send(401, {"erreur": "authentification requise"})
-        if not self._token_is_valid():
-            return self._send(403, {"erreur": "jeton invalide : recharge la page"})
         # Below: only the routes of the machine protocol, reached through /api/noeud/relais (RELAIS_POST).
         if not self._via_relais:
             return self._send(404, {"erreur": "introuvable"})

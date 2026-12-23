@@ -3,6 +3,7 @@
 Part of `lutin.server.Handler`; state and business functions stay in `core` (read as `_m.NAME` at every call).
 """
 
+import contextlib
 import gzip
 import json
 
@@ -80,6 +81,15 @@ class TransportMixin:
                 remaining -= len(chunk)
         except (OSError, ValueError, AttributeError):
             self.close_connection = True
+
+    # What only a server that watches the connection can tell (`lutin.asgi.adapter`): the server of 2.x learns that the
+    # caller left at its next write, no sooner.
+    def _caller_left(self):
+        return False
+
+    def _while_the_caller_waits(self):
+        """A `with` block whose calls to an engine are cut when the caller leaves."""
+        return contextlib.nullcontext()
 
     def handle(self):
         try:

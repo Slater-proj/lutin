@@ -11,15 +11,14 @@ from .. import attachments
 from .. import images as _images
 from .. import machines as _machines
 from ..i18n import t as _t
+from . import admission
+
+RELAY_PREFIX = "/api/noeud/relais"
 
 
 class RelayMixin:
     def _image(self):
         """An attached image: raw body (the type is recognised from the content), at most 8 MB."""
-        if not self._is_authenticated():
-            return self._send(401, {"erreur": "authentification requise"})
-        if not self._token_is_valid():
-            return self._send(403, {"erreur": "jeton invalide : recharge la page"})
         size = self._body_size()
         if size > _images.MAX_SIZE:
             return self._send(
@@ -35,10 +34,6 @@ class RelayMixin:
 
         The text is extracted right away.
         """
-        if not self._is_authenticated():
-            return self._send(401, {"erreur": "authentification requise"})
-        if not self._token_is_valid():
-            return self._send(403, {"erreur": "jeton invalide : recharge la page"})
         size = self._body_size()
         if size > attachments.MAX_SIZE:
             return self._send(
@@ -69,31 +64,13 @@ class RelayMixin:
         "/api/supprimer",
     )
 
-    def _relay(self, method):
-        """This machine (the host) runs what a paired machine asks in one of ITS conversations.
+    def _lead_refusal(self, method):
+        """Why a paired machine may not lead a conversation here, or None (called by `admission.decide`).
 
-        The whole turn, with its models, tools and add-ons; the files stay here.
-        Right "piloter" (unchecked by default), node token, allow-list of paths; this machine's rules (folders,
-        approvals) apply and nothing that changes access is reachable.
+        Right "piloter" (unchecked by default) and a closed list of paths: nothing that changes access is reachable.
         """
-
-        def refuse(code, corps):
-            # A refusal without reading the body resets the connection on the caller's side: read it (bounded), then
-            # drop it.
-            if method == "POST":
-                remaining = min(self._body_size(), 64 * 1024 * 1024)
-                while remaining > 0:
-                    chunk = self.rfile.read(min(remaining, 65536))
-                    if not chunk:
-                        break
-                    remaining -= len(chunk)
-            return self._send(code, corps)
-
-        name = _machines.node_token_valid(self.headers.get("X-Noeud"))
-        if not name:
-            return refuse(401, {"erreur": "machine non autorisée"})
         if not _machines.node().get("piloter"):
-            return refuse(
+            return admission.Answer(
                 403,
                 {
                     "erreur": _t(
@@ -101,11 +78,17 @@ class RelayMixin:
                     )
                 },
             )
-        inner_path = self.path[len("/api/noeud/relais") :]
-        chemin = inner_path.split("?")[0]
-        if not (self.RELAIS_GET.match(inner_path) if method == "GET" else chemin in self.RELAIS_POST):
-            return refuse(404, {"erreur": "chemin inconnu"})
-        if chemin == "/api/chat":
-            _machines.log_event(f"conversation menée ici par {name}")
-        self._via_relais, self.path = name, inner_path
-        return self.do_GET() if method == "GET" else self.do_POST()
+        inner_path = self.path[len(RELAY_PREFIX) :]
+        known = self.RELAIS_GET.match(inner_path) if method == "GET" else inner_path.split("?")[0] in self.RELAIS_POST
+        return None if known else admission.Answer(404, {"erreur": "chemin inconnu"})
+
+    def _relay(self, method):
+        """This machine (the host) runs what a paired machine asks in one of ITS conversations.
+
+        The whole turn, with its models, tools and add-ons; the files stay here. This machine's rules (folders,
+        approvals) apply.
+        """
+        self._via_relais, self.path = self._machine, self.path[len(RELAY_PREFIX) :]
+        if self.path.split("?")[0] == "/api/chat":
+            _machines.log_event(f"conversation menée ici par {self._via_relais}")
+        return self._answer_get() if method == "GET" else self._answer_post()
