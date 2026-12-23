@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from .. import app_context as _context
 from .. import engine_capabilities, engines, gguf_parts, secret_detector
 from ..i18n import t as _t
 from ..openai_engine import OpenAIEngine
@@ -36,6 +37,7 @@ from .model_files import LlamaCppModelFilesMixin
 
 # the keys of the servers started here, for as long as Lutin runs: engine id -> key
 SERVER_KEYS = {}
+_context.register(__name__, SERVER_KEYS)
 
 
 class _CountedStream:

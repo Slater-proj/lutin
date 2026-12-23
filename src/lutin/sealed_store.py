@@ -23,6 +23,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import app_context as _context
 from .i18n import t as _t
 
 FILE = "sealed_secrets.json"
@@ -38,6 +39,7 @@ LOCK = threading.RLock()
 _keys: dict[str, bytes] = {}  # store id -> its key, for this process
 _refused: dict[str, float] = {}
 _parsed: dict[str, tuple] = {}  # path -> (signature of the file, what it holds)
+_context.register(__name__, _keys, _refused, _parsed)
 
 
 class SealedError(ValueError):

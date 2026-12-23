@@ -38,6 +38,11 @@ class Case(unittest.TestCase):
     def raw(self):
         return self.store.path.read_text(encoding="utf-8")
 
+    def put_in_place(self, text):
+        """Another content for the file, as a program puts it: a new file that takes its place. Written over at the same
+        size within the same tick of the clock, a file looks unchanged."""
+        sealed_store.write_private(self.store.path, text.encode("utf-8"))
+
 
 class AtRest(Case):
     def test_a_value_is_sealed_and_read_back_by_another_process(self):
@@ -62,11 +67,11 @@ class AtRest(Case):
         self.store.change({"a": VALUE, "b": "other value"})
         data = json.loads(self.raw())
         data["entries"]["b"] = data["entries"]["a"]
-        self.store.path.write_text(json.dumps(data), encoding="utf-8")
+        self.put_in_place(json.dumps(data))
         self.assertIsNone(self.store.value("b"))
         self.assertEqual(self.store.value("a"), VALUE)
         data["entries"]["a"]["box"] = data["entries"]["a"]["box"][:-6] + "AAAA=="
-        self.store.path.write_text(json.dumps(data), encoding="utf-8")
+        self.put_in_place(json.dumps(data))
         self.assertIsNone(self.store.value("a"))
 
     @unittest.skipIf(os.name == "nt", "the rights of a file are those of the folder on Windows")
@@ -77,7 +82,7 @@ class AtRest(Case):
 
     def test_a_damaged_store_is_never_written_over(self):
         self.store.create()
-        self.store.path.write_text("{", encoding="utf-8")
+        self.put_in_place("{")
         self.assertEqual(self.store.state(), "damaged")
         self.assertTrue(self.store.in_use(), "nothing falls back to writing in clear")
         for action in (
@@ -240,7 +245,7 @@ class Password(Case):
             self.assertTrue(self.store.unlock("a long password"))
         data = json.loads(self.raw())
         data["key"]["n"] = 2**30
-        self.store.path.write_text(json.dumps(data), encoding="utf-8")
+        self.put_in_place(json.dumps(data))
         with self.assertRaises(SealedError):
             self.store.unlock("a long password")
 
