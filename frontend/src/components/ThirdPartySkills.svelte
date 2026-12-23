@@ -74,8 +74,12 @@
     page = await api<Page>("GET", base);
     if (!project || !page.projects.some((entry) => entry.id === project)) project = page.current || page.projects[0]?.id || "";
   };
+  let asked = 0; // the last reading of the installed skills: the answer to an earlier one is dropped
   const refreshInstalled = async (): Promise<void> => {
-    installed = (await api<{ installed: Installed[] }>("GET", base + "/installed")).installed;
+    const mine = ++asked;
+    const answer = await api<{ installed: Installed[] }>("GET", base + "/installed");
+    if (mine !== asked) return;
+    installed = answer.installed;
     checked = false;
   };
 
@@ -168,11 +172,12 @@
     });
 
   onMount(() => {
-    void act(async () => {
+    // not one of the actions that wait for each other: the page is drawn before the installed skills are read, and a search asked meanwhile would be dropped without a word
+    void (async () => {
       await refreshPage();
       await refreshInstalled();
       if (progress.running) poll();
-    });
+    })().catch((cause) => (problem = explain(cause)));
   });
 
   onDestroy(stopPolling);

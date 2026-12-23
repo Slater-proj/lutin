@@ -27,14 +27,22 @@
   let busy = $state(false);
   let problem = $state("");
 
+  const explain = (cause: unknown): string => (cause instanceof ApiError && cause.message ? cause.message : t("error.generic", String(cause instanceof ApiError ? cause.code : cause)));
+
+  let asked = 0; // the last reading asked: the answer to an earlier one is dropped
   async function reload(): Promise<void> {
-    archived = (await api<{ skills: Archived[] }>("GET", "/skill-archive")).skills;
-    try {
-      events = (await api<{ events: Event[] }>("GET", "/learning/timeline?limit=50")).events;
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "proposals_not_migrated") events = null;
-      else throw cause;
-    }
+    const mine = ++asked;
+    const { skills } = await api<{ skills: Archived[] }>("GET", "/skill-archive");
+    if (mine !== asked) return;
+    archived = skills;
+    const read = await api<{ events: Event[] }>("GET", "/learning/timeline?limit=50").then(
+      (answer) => answer.events,
+      (cause) => {
+        if (cause instanceof ApiError && cause.code === "proposals_not_migrated") return null;
+        throw cause;
+      },
+    );
+    if (mine === asked) events = read;
   }
 
   async function act(action: () => Promise<void>): Promise<void> {
@@ -44,7 +52,7 @@
       await action();
       await reload();
     } catch (cause) {
-      problem = cause instanceof ApiError && cause.message ? cause.message : t("error.generic", String(cause instanceof ApiError ? cause.code : cause));
+      problem = explain(cause);
     }
     busy = false;
   }
@@ -62,7 +70,8 @@
       : `${event.skill} · v${event.version} · ${who(event.by)}${event.deleted ? " · " + t("skills.deleted") : ""}`;
 
   onMount(() => {
-    void act(async () => {});
+    // not one of the actions that disable the buttons: the archive is shown before the timeline is read, and can be used at once
+    void reload().catch((cause) => (problem = explain(cause)));
   });
 </script>
 

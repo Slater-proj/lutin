@@ -19,7 +19,7 @@ from fake_github import SKILL, FauxGithub, depot_type
 
 import cdp  # noqa: E402
 from lutin import core as _m  # noqa: E402
-from lutin import mcp  # noqa: E402
+from lutin import mcp, storage  # noqa: E402
 from lutin import third_party_skills as skills  # noqa: E402
 from lutin import web_app  # noqa: E402
 from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
@@ -268,6 +268,75 @@ class StorePage(unittest.TestCase):
         )
         self.with_browser_translator(slow, lambda: self.search_pdf("slow"))
         self.assertEqual(self.page.erreurs, [])
+
+    def test_5c_an_action_asked_during_the_first_reading_of_a_screen_is_carried_out(self):
+        """The same defect on three other screens, whose controls are drawn before their first reading is over: that reading disabled them, so
+        an Enter or a click did nothing and said nothing. The answer is held back until the action is done, then let through: read before the
+        action, it must not put the old list back either."""
+        p = self.page
+        archive = Path(T.A.ROOT) / "skills" / "archive"
+        archive.mkdir(parents=True, exist_ok=True)
+        (archive / "held.md").write_text("# Held sheet\nText\n", encoding="utf-8")
+        self.addCleanup(lambda: [f.unlink() for f in archive.parent.rglob("held.md")])
+        old_notes = mock.patch.object(storage, "_memory_in_store", lambda: False)  # the notes of before the update M-4
+        old_notes.start()
+        self.addCleanup(old_notes.stop)
+
+        def type_and_enter(field, text):
+            p.evaluer(
+                "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); box.focus(); })()"
+                % (js(field), js(text))
+            )
+            enter = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+            p.commande("Input.dispatchKeyEvent", type="keyDown", text="\r", **enter)
+            p.commande("Input.dispatchKeyEvent", type="keyUp", **enter)
+
+        put_back = "[...document.querySelectorAll('.learning .archive li')].find(l => l.innerText.includes('Held sheet'))?.querySelector('button')"
+        # screen, the reading held back, its control, the action, what the page shows once it is carried out
+        cases = (
+            (
+                "#/memory/memories",
+                "/notes",
+                "document.querySelector('#note-text')",
+                lambda: type_and_enter("#note-text", "Asked during the reading"),
+                "!!document.querySelector('.notes')?.innerText.includes('Asked during the reading')",
+            ),
+            (
+                "#/extensions/skills",
+                "/third-party-skills/installed",
+                "document.querySelector('#tps-query')",
+                lambda: type_and_enter("#tps-query", "pdf"),
+                "!!document.querySelector('.tps .hit')?.innerText.includes('pdf')",
+            ),
+            (
+                "#/extensions/skills",
+                "/learning/timeline?limit=50",
+                put_back,
+                lambda: p.evaluer("(%s).click()" % put_back),
+                "!!document.querySelector('.learning') && !document.querySelector('.learning').innerText.includes('Held sheet')",
+            ),
+        )
+        for number, (screen, reading, control, action, carried_out) in enumerate(cases):
+            with self.subTest(reading=reading):
+                hold = (
+                    "const real = window.fetch; const gate = new Promise((open) => { window.__let_through = open; }); window.fetch = async (url, init) => {"
+                    " const answer = await real(url, init);"
+                    " if (String(url).endsWith(%s) && (init?.method ?? 'GET') === 'GET') { window.__held = true; await gate; window.__late = true; }"
+                    " return answer; };" % js(reading)
+                )
+
+                def check(number=number, screen=screen, control=control, action=action, carried_out=carried_out):
+                    p.aller(T.BASE + "/app/?held=%s%s" % (number, screen))
+                    p.attendre("window.__held === true && !!(%s)" % control)
+                    action()
+                    p.attendre(carried_out, 10)
+                    p.evaluer("window.__let_through()")
+                    p.attendre("window.__late === true")
+                    p.evaluer("new Promise((done) => setTimeout(done, 300))")  # the page has drawn the late answer
+                    self.assertTrue(p.evaluer(carried_out), "the late answer put the old list back")
+
+                self.with_browser_translator(hold, check)
+        self.assertEqual(p.erreurs, [])
 
     def test_6_a_description_is_translated_on_the_device_when_the_browser_can_and_nothing_is_sent(self):
         p = self.page

@@ -12,13 +12,15 @@
   let removing = $state(""); // a note removed from the file is gone: asked once more
   let problem = $state("");
 
+  const explain = (cause: unknown): string => (cause instanceof ApiError ? cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code)) : t("error.generic", String(cause)));
+
   async function act(action: () => Promise<void>): Promise<void> {
     busy = true;
     problem = "";
     try {
       await action();
     } catch (cause) {
-      problem = cause instanceof ApiError ? cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code)) : t("error.generic", String(cause));
+      problem = explain(cause);
     }
     busy = false;
   }
@@ -32,7 +34,10 @@
   };
   const removeNote = (entry: Note): Promise<void> => act(async () => void (notes = (await api<{ notes: Note[] }>("DELETE", "/notes?line=" + encodeURIComponent(entry.line))).notes));
 
-  onMount(() => void act(async () => void (notes = (await api<{ notes: Note[] }>("GET", "/notes")).notes)));
+  onMount(() => {
+    // not one of the actions that disable the form: a note written before this answer could not be kept. Its own answer is newer than this one.
+    void api<{ notes: Note[] }>("GET", "/notes").then((answer) => (notes ??= answer.notes), (cause) => (problem = explain(cause)));
+  });
 </script>
 
 <section aria-labelledby="notes-title">
