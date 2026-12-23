@@ -185,12 +185,15 @@
   {/if}
 
   <Sections ids={TABS} groups={MODELS_GROUPS} groupLabel={(id) => t(("models.group." + id) as MessageKey)} label={(id) => t(LABELS[id as Tab])} base="#/models" navLabel={t("models.tabs")} backLabel={t("models.back")} {chosen}>
-  {#if tab === "recommended"}
-    <EngineModels {engine} {engineName} part="recommended" {canConfigure} onchanged={changed} onstarted={() => void guarded(load)} />
-  {:else if tab === "engines"}
+  {#if tab === "engines"}
     {#key refresh}
       <Engines {canConfigure} onchanged={changed} />
     {/key}
+  {:else if !engine}
+    <!-- the state of the server says which engine is in use; the models of an engine without a name are asked nowhere -->
+    <p class="muted" role="status">{t("engines.loading")}</p>
+  {:else if tab === "recommended"}
+    <EngineModels {engine} {engineName} part="recommended" {canConfigure} onchanged={changed} onstarted={() => void guarded(load)} />
   {:else if tab === "search"}
     <EngineModels {engine} {engineName} part="search" {canConfigure} onchanged={changed} onstarted={() => { refresh += 1; void guarded(load); }} />
   {:else if tab === "measures"}

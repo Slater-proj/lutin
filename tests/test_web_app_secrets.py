@@ -16,7 +16,7 @@ import test_engine as T  # the fake engine and a server at the " this machine " 
 
 import cdp  # noqa: E402
 from lutin import github, sealed_store, secret_files, secret_vault, web_app  # noqa: E402
-from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
+from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
 
 VALUE = "ghp_" + os.urandom(12).hex()  # drawn when the test runs: no key-like text in the repository
 PASSWORD = "a long password"
@@ -80,7 +80,7 @@ class Secrets(unittest.TestCase):
         self.js(AXE.read_text(encoding="utf-8") + ";true")
         for theme in ("light", "dark"):
             self.js("document.documentElement.dataset.theme = %s" % json.dumps(theme))
-            time.sleep(0.4)
+            self.page.attendre(SETTLED)  # half-way between two themes, the colours are neither's
             found = self.page.evaluer(
                 "axe.run('.vault', {resultTypes: ['violations']}).then(r => r.violations.map(v => v.id + ' ' + v.nodes[0].target))"
             )

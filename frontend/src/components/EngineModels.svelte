@@ -51,6 +51,7 @@
   let recommendedProblem = $state("");
   let detecting = $state(false); // the machine is being measured: the recommendations come a few seconds later
   let detectTries = 0;
+  let recommendedSeq = 0; // the answer to an earlier question is dropped: it would replace the right one
   let alive = true; // a retry planned when the screen leaves must not read again
   onDestroy(() => (alive = false));
   let found = $state<Entry[] | null>(null); // null until a search is asked
@@ -125,9 +126,11 @@
 
   /** The models this machine runs well: read apart, it can take a few seconds (the exact sizes are asked to the catalogue). */
   async function loadRecommended(): Promise<void> {
+    const seq = ++recommendedSeq;
     recommendedProblem = "";
     try {
       const answer = await api<{ models: Entry[]; detecting?: boolean }>("GET", recommendedPath(engine));
+      if (seq !== recommendedSeq) return;
       detecting = !!answer.detecting && detectTries < 20; // about a minute at most: a machine that cannot be measured then says « nothing fits »
       recommended = detecting ? null : answer.models;
       if (detecting) {
@@ -137,6 +140,7 @@
         }, 3000);
       }
     } catch (cause) {
+      if (seq !== recommendedSeq) return;
       recommended = [];
       recommendedProblem = explain(cause);
     }

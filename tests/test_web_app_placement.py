@@ -18,7 +18,7 @@ import test_engine as T  # the fake engine and a server at the " this machine " 
 
 import cdp  # noqa: E402
 from lutin import agent, hardware, model_fit, model_variants, offline, web_app  # noqa: E402
-from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
+from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
 
 SHARES = (("q2_K", 0.55), ("q4_K_M", 1.0), ("q6_K", 1.35), ("q8_0", 1.75), ("fp16", 6.0))
 PANEL = "document.querySelector('.placement-panel')"
@@ -101,6 +101,24 @@ class Placement(unittest.TestCase):
         self.page.attendre("document.querySelector('.engine-models .notice')?.innerText.length > 0")
         self.assertEqual(self.asked, [f"{first}-{advised[0]}"])
 
+    def test_the_models_wait_for_the_engine_to_be_known(self):
+        """The state of the server names the engine. On a slow machine it came after the screen, which asked for the
+        models of an engine without a name and kept « Route inconnue » instead of the recommended models."""
+        late = self.page.commande(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="window.__asked = []; const real = window.fetch; window.fetch = async (url, init) => {"
+            " window.__asked.push(String(url));"
+            " if (String(url).endsWith('/status')) await new Promise((resolve) => setTimeout(resolve, 1500));"
+            " return real(url, init); };",
+        )
+        try:
+            self.page.aller(T.BASE + "/app/?again=%s#/models/recommended" % time.time())
+            self.page.attendre("!!document.querySelector('.placement-panel .tanks')")
+        finally:
+            self.page.commande("Page.removeScriptToEvaluateOnNewDocument", identifier=late["identifier"])
+        self.assertEqual(self.js("window.__asked.filter(url => url.includes('/engines//'))"), [])
+        self.assertEqual(self.page.erreurs, [])
+
     def test_a_blocked_precision_says_why_and_how_to_get_out(self):
         self.click(CHOICES + ".at(-1)")
         self.page.attendre("!!document.querySelector('.placement-panel .notes li.blocks')")
@@ -140,7 +158,7 @@ class Placement(unittest.TestCase):
         self.js(AXE.read_text(encoding="utf-8"))
         for theme in ("light", "dark"):
             self.js("document.documentElement.dataset.theme = '%s'" % theme)
-            time.sleep(0.4)  # the colours fade from one theme to the other
+            self.page.attendre(SETTLED)  # the colours fade from one theme to the other: half-way, they are neither's
             found = self.js(
                 "axe.run(document.querySelector('.engine-models'), {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}})"
                 ".then(r => JSON.stringify(r.violations.map(v => [v.id, v.nodes.slice(0, 3).map(n => n.target.join(' '))])))"
