@@ -8,7 +8,7 @@
   <a href="https://github.com/Slater-proj/lutin/actions/workflows/release.yml?query=branch%3Amain"><img alt="Tests" src="https://github.com/Slater-proj/lutin/actions/workflows/release.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Slater-proj/lutin/releases/latest"><img alt="Dernière version" src="https://img.shields.io/github/v/release/Slater-proj/lutin?label=version&color=2fc08f"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-2fc08f">
-  <img alt="Aucune dépendance" src="https://img.shields.io/badge/d%C3%A9pendances-aucune-2fc08f">
+  <img alt="Dépendances : peu, versions figées avec empreintes" src="https://img.shields.io/badge/d%C3%A9pendances-peu%2C%20fig%C3%A9es-2fc08f">
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-2fc08f"></a>
 </p>
 
@@ -51,7 +51,7 @@ ligne de commande.
 | **Extensible, sans risque** | Connecteurs MCP, extensions (Telegram, mail, ComfyUI…) et skills tiers sont coupés tant que tu ne les actives pas, ne joignent que les sites qu'ils déclarent, et sont examinés avant que quoi que ce soit soit copié. |
 | **Ton contexte, gardé** | Reprends ton historique ChatGPT ou Claude, un projet Claude Code (`CLAUDE.md`, `.claude/`) ou les données d'un autre assistant, une catégorie à la fois, sans rien écraser ; garde tes prompts sous `/nom`. |
 | **Discret quand tu le veux** | Une conversation temporaire jamais enregistrée, et une conversation partagée en un seul fichier HTML autonome : aucun script, rien chargé de l'extérieur. |
-| **Facile à installer** | Une commande sous Windows, une sous Linux, ou une image Docker (Lutin seul ; la page installe le moteur). Aucune dépendance Python ; relancer l'installation ne casse rien de ce qui marche. |
+| **Facile à installer** | Une commande sous Windows, une sous Linux, ou une image Docker (Lutin seul ; la page installe le moteur). Peu de dépendances Python, figées et vérifiées par empreinte ; relancer l'installation ne casse rien de ce qui marche. |
 
 ## Nouveautés de la 2.2
 

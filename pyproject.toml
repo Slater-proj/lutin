@@ -5,13 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lutin"
 dynamic = ["version"]                  # calculée par setuptools-scm d'après les étiquettes git (v1.2.3) ; la CI la fixe avec SETUPTOOLS_SCM_PRETEND_VERSION
-description = "A local AI assistant with no dependency: it picks the models that fit your machine, runs them on your computer, and asks before it changes a file or runs a command."
+description = "A local AI assistant that stays on your computer: it picks the models that fit your machine, runs them on your computer, and asks before it changes a file or runs a command."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 keywords = ["llm", "local-ai", "ai-assistant", "ollama", "llama.cpp", "mcp", "agent", "offline", "privacy", "self-hosted"]
-dependencies = []                      # volontairement vide : bibliothèque standard seulement
+dependencies = ["cryptography>=51,<52"]      # each one admitted in requirements/policy.json, pinned in src/lutin/data/requirements.txt (ADR 0053)
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Web Environment",

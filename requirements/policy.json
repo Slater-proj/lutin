@@ -1,6 +1,14 @@
 {
   "about": "The dependencies admitted under ADR 0053. Checked by tools/dependency_policy.py: a direct dependency that is not here stops the CI.",
-  "python": {},
+  "python": {
+    "cryptography": {
+      "need": "The encrypted store of secrets (AES-GCM, scrypt): cryptography is never written by hand.",
+      "backing": "Python Cryptographic Authority (PyCA), more than three active maintainers",
+      "licence": "Apache-2.0 OR BSD-3-Clause",
+      "adr": "0061",
+      "admitted": "2026-12-23"
+    }
+  },
   "npm": {
     "svelte": {
       "need": "The framework of the interface: its runtime is built into the page.",

@@ -131,6 +131,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - name: Lutin's own dependencies, as its installers put them (ADR 0053)
+        run: python -m pip install --require-hashes --only-binary :all: -r src/lutin/data/requirements.txt
       - name: Coverage tool (development only, QUALITY-005)
         if: ${{ matrix.coverage }}
         run: |

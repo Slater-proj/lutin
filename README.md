@@ -8,7 +8,7 @@
   <a href="https://github.com/Slater-proj/lutin/actions/workflows/release.yml?query=branch%3Amain"><img alt="Tests" src="https://github.com/Slater-proj/lutin/actions/workflows/release.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Slater-proj/lutin/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/Slater-proj/lutin?label=version&color=2fc08f"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-2fc08f">
-  <img alt="No dependency" src="https://img.shields.io/badge/dependencies-none-2fc08f">
+  <img alt="Dependencies: few, pinned and hashed" src="https://img.shields.io/badge/dependencies-few%2C%20pinned-2fc08f">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-2fc08f"></a>
 </p>
 
@@ -49,7 +49,7 @@ folder you choose, **always with your approval**. In English and French, from th
 | **Extensible, safely** | MCP connectors, add-ons (Telegram, mail, ComfyUI…) and third-party skills are off until you turn them on, reach only the sites they declare, and are looked into before anything is copied. |
 | **Your context, kept** | Bring your ChatGPT or Claude history in, take over a Claude Code project (`CLAUDE.md`, `.claude/`) or the data of another assistant, one category at a time, nothing overwritten; keep your prompts under `/name`. |
 | **Private when you want it** | A temporary chat that is never stored, and a conversation shared as one self-contained HTML file: no script, nothing fetched from outside. |
-| **Easy to install** | One command on Windows, one on Linux, or one Docker image (Lutin alone; the page installs the engine). No Python dependency; running the installer again changes nothing that works. |
+| **Easy to install** | One command on Windows, one on Linux, or one Docker image (Lutin alone; the page installs the engine). Its Python dependencies are few, pinned and checked by hash; running the installer again changes nothing that works. |
 
 ## What's new in 2.2
 

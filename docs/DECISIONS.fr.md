@@ -42,6 +42,7 @@ Ce que le projet a choisi, pourquoi, et ce qui reste à trancher. Une décision 
 | 2026-11-16 | **L'installateur Windows reste non signé en 1.0** ; sommes de contrôle publiées et avertissement SmartScreen documenté. | Confirme la décision du 2026-10-26 ; coût et mise en place disproportionnés pour l'instant. |
 | 2026-11-16 | **Pas de point d'accès compatible OpenAI avant la V2.** L'enregistrement des tours n'existe que dans les tests, pour la suite d'évaluation. La suite d'évaluation elle-même est repoussée par le mainteneur. | Évite une nouvelle surface serveur pendant la migration ; les appels par grammaire restent bloqués tant que la suite n'existe pas. |
 | 2026-11-16 | **Revue finale avant la 1.0.0** (étape 7 du plan) : revue approfondie de la façon dont le chat, les prompts et les outils sont servis aux modèles, comparée à d'autres assistants, pour corriger les bugs et refaire l'assemblage des prompts. Elle ne lance pas la V2. | Les prompts et le protocole d'outils ont grandi au fil de l'eau ; une passe délibérée doit améliorer le comportement des modèles et la fiabilité des outils. |
+| 2026-12-23 | **Quelques dépendances Python** remplacent « bibliothèque standard seulement » en 3.0 ([ADR 0053](adr/0053-a-dependency-policy.md)). La première est `cryptography` ([ADR 0061](adr/0061-one-encrypted-store-of-secrets.md)). | Chiffrement, serveur et lecteurs de formats écrits à la main étaient le plus gros risque. |
 
 ## À trancher
 

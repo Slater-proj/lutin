@@ -42,6 +42,7 @@ What the project chose, why, and what is still to be decided. A decision changes
 | 2026-11-16 | **Windows installer stays unsigned in 1.0**; checksums published and the SmartScreen warning documented. | Confirms the 2026-10-26 decision; cost and set-up are out of proportion for now. |
 | 2026-11-16 | **No OpenAI-compatible endpoint before V2.** Turn recording exists only inside the tests, for the evaluation suite. The evaluation suite itself is postponed by the maintainer. | Avoids a new server surface during the migration; grammar tool calls stay blocked until the suite exists. |
 | 2026-11-16 | **Final review before 1.0.0** (plan step 7): a deep review of how chat, prompts and tools are served to models, compared with other assistants, to fix bugs and rebuild prompt assembly. It does not start V2. | The prompts and the tool protocol grew organically; one deliberate pass should make models behave better and use tools reliably. |
+| 2026-12-23 | **A few Python dependencies** replace « standard library only » in 3.0 ([ADR 0053](adr/0053-a-dependency-policy.md)). The first is `cryptography` ([ADR 0061](adr/0061-one-encrypted-store-of-secrets.md)). | Cryptography, a server and parsers written by hand were the larger risk. |
 
 ## To be decided
 
