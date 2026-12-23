@@ -4,7 +4,7 @@ export type MapSource = { conversation: string; first?: number; last?: number };
 
 export type MapNode = {
   id: string;
-  level: "part" | "conversation" | "topic" | "project";
+  level: "part" | "conversation" | "topic" | "project" | "decision";
   parent: string;
   title: string;
   summary: string;
@@ -12,6 +12,8 @@ export type MapNode = {
   model: string;
   updated: string;
   fresh: boolean;
+  /** Only on a decision, which the page adds to what the server gives (lib/map_items.ts). */
+  decision?: { memory: string; state: "current" | "replaced" | "revoked"; replaces: string; replacedBy: string };
 };
 
 export type MapView = { project: string; state: "off" | "paused" | "on"; pending: number; nodes: MapNode[] };
@@ -44,9 +46,9 @@ export function buildTree(nodes: MapNode[]): MapBranch[] {
   return roots;
 }
 
-// The conversation a node comes from, when it comes from one (a part, a conversation): "" otherwise.
+// The conversation a node comes from, when it comes from one (a part, a conversation, a decision): "" otherwise.
 export function conversationOf(node: MapNode): string {
-  return node.sources.length === 1 && (node.level === "part" || node.level === "conversation") ? node.sources[0].conversation : "";
+  return node.sources.length === 1 && (node.level === "part" || node.level === "conversation" || node.level === "decision") ? node.sources[0].conversation : "";
 }
 
 // The messages of a part or a conversation: [first, last], or null.

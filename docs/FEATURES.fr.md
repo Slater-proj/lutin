@@ -58,6 +58,15 @@ que tu l'acceptes (l'écran de conversation dit combien attendent) ; une décisi
 **Réglages › Général › Affichage** choisit le thème et les **animations** (comme le système, complètes, réduites ou aucune) ;
 le premier lancement montre un court accueil en trois écrans, et **Ctrl+K** mène partout.
 
+**Ce que fait la carte depuis la 3.0.** Les décisions en cours sont dessinées à côté de la conversation d'où elles viennent.
+Un **clic** ouvre un élément : le texte que le modèle en lit et d'où il vient, ses **liens** en toutes lettres (fait partie
+de, décidée dans, remplace…), ses infos, et pour une décision son historique. Un **clic droit** (un appui long, `Maj+F10`,
+ou le bouton `…`) ouvre son **menu** : ouvrir, centrer, ne montrer que ses liens, copier le texte, récrire le résumé ;
+renommer ou supprimer une conversation ; modifier une décision, la révoquer ou la rétablir. Le champ et les boutons
+au-dessus de la carte y cherchent et choisissent ce qu'elle montre, les décisions passées aussi ; la liste trie les mêmes
+éléments par nom, type, liens ou date. Une conversation supprimée emporte ses résumés tout de suite, même si la carte est
+désactivée.
+
 ## Une page par projet (3.0)
 
 **Projets** montre tes projets à gauche et en ouvre un à droite, avec ses parties : aperçu, consignes, décisions,

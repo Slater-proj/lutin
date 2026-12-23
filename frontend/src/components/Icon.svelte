@@ -40,6 +40,16 @@
   import Hammer from "@lucide/svelte/icons/hammer";
   import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
   import Lightbulb from "@lucide/svelte/icons/lightbulb";
+  import AlignLeft from "@lucide/svelte/icons/align-left";
+  import Ban from "@lucide/svelte/icons/ban";
+  import Copy from "@lucide/svelte/icons/copy";
+  import Crosshair from "@lucide/svelte/icons/crosshair";
+  import Info from "@lucide/svelte/icons/info";
+  import Link from "@lucide/svelte/icons/link";
+  import List from "@lucide/svelte/icons/list";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Target from "@lucide/svelte/icons/target";
+  import Undo2 from "@lucide/svelte/icons/undo-2";
   import X from "@lucide/svelte/icons/x";
 
   const ICONS = {
@@ -82,6 +92,16 @@
     overview: LayoutDashboard,
     skill: Hammer,
     history: History,
+    text: AlignLeft,
+    revoke: Ban,
+    copy: Copy,
+    centre: Crosshair,
+    info: Info,
+    link: Link,
+    list: List,
+    redo: RefreshCw,
+    focus: Target,
+    undo: Undo2,
   } as const;
 
   export type IconName = keyof typeof ICONS;

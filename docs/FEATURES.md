@@ -57,6 +57,14 @@ says how many wait); one that replaces another takes its place only when you say
 **Settings › General › Display** chooses the theme and the **animations** (like the system, full, reduced or none); the first
 launch shows a short welcome in three screens, and **Ctrl+K** jumps anywhere.
 
+**What the map does since 3.0.** The current decisions are drawn beside the conversation each comes from. A **click** opens
+an element: the text the model reads of it and where it comes from, its **links** in words (part of, decided in, replaces…),
+its details, and for a decision its history. A **right click** (a long press, `Shift+F10`, or the `…` button) opens its
+**menu**: open, centre, show only its links, copy the text, write the summary again; rename or delete a conversation; edit a
+decision, revoke it, or bring it back. The box and the buttons above the map search it and choose what it shows, the past
+decisions too; the list sorts the same elements by name, kind, links or date. A conversation deleted takes its summaries
+with it at once, even when the map is off.
+
 ## A page for each project (3.0)
 
 **Projects** lists your projects on the left and opens one on the right, with its parts: overview, instructions,

@@ -113,6 +113,10 @@ Since 3.0 (`screens/Projects.svelte`, `ProjectPage`, addresses in `lib/projects_
 
 As brought over from 2.2: the working folders: list with the one in use, « use this folder », add by path, remove from the list (nothing is deleted), with the reason shown for a folder that cannot be used. Adding and removing is for the machine itself. Verified in Chrome (test 5i) with the accessibility checks. The folder browser goes down folder by folder from the home, documents and drives (machine itself only). Missing: moving a folder, the import of a Claude project and the take-over of another assistant's data.
 
+## Map
+
+Since 3.0 (`components/ProjectMap.svelte`, `MapConstellation`, `MapList`, `MapInspector`; logic in `lib/map_items.ts` and `lib/constellation.ts`): the drawing comes first, the work of the map (on, paused, off) under it. The decisions are nodes the page makes from `GET /projects/{id}/decisions` and the forgotten memories, without a migration; the links are typed, both ways. One list of actions per element (`linesOf`) serves the menu at the pointer (`MenuAt`), the « … » button and the keyboard; `Ask` is the one dialog for a yes or a text, and keeps what was typed when the server refuses. A filter sets back what it does not point at; it never moves what stays. The names at the edge are all written when the frame is wide enough and they are few, or the view close; a name that shows can be clicked. Files as nodes, the stored layout and the WebGL drawing are step C.3 of the roadmap. Verified in Chrome (`test_web_app_map.py`), with axe.
+
 ## Models
 
 Six parts in the same menu on the left as Settings and Agents (`components/Sections.svelte`), kept in the address (`#/models/installed`,

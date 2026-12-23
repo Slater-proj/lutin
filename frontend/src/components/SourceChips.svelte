@@ -5,7 +5,12 @@
   import { sourceLabel, type SourceRef } from "../lib/sources";
   import Icon from "./Icon.svelte";
 
-  let { refs, onopen }: { refs: SourceRef[]; onopen: (source: SourceRef) => void } = $props();
+  let { refs, nameOf, onopen }: {
+    refs: SourceRef[];
+    /** The title of a conversation, when the page knows it: read instead of its identifier. */
+    nameOf?: (id: string) => string | undefined;
+    onopen: (source: SourceRef) => void;
+  } = $props();
 </script>
 
 {#if refs.length}
@@ -14,7 +19,7 @@
       {@const label = sourceLabel(ref.id)}
       <li>
         <button type="button" class="chip" data-source={ref.id} title={t("sources.open", ref.id)} onclick={() => onopen(ref)}>
-          <Icon name={label.kind === "file" ? "file" : "chat"} size={14} />{t(label.kind === "file" ? "sources.file" : label.kind === "part" ? "sources.part" : "sources.conversation", label.name)}
+          <Icon name={label.kind === "file" ? "file" : "chat"} size={14} />{t(label.kind === "file" ? "sources.file" : label.kind === "part" ? "sources.part" : "sources.conversation", nameOf?.(ref.id) || label.name)}
         </button>
       </li>
     {/each}
