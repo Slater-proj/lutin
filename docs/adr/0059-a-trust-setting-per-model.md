@@ -1,6 +1,6 @@
 # ADR 0059: a trust setting per model
 
-Status: **accepted** on 2026-12-22: the maintainer chose a per-model "trust / do not trust" choice, like command
+Status: **built** on 2026-12-23 (roadmap E.11), decided on 2026-12-22: the maintainer chose a per-model "trust / do not trust" choice, like command
 permissions ([ROADMAP_V3.md](../v3/ROADMAP_V3.md) §2.2 #11).
 
 ## Context
@@ -23,6 +23,16 @@ approved a force push and a disk-wide delete. Lutin's command decision is alread
 
 - Mission and supervisor runs with a non-trusted model pause at each action, which is slower by design.
 - The setting lives with the model's local settings (M-8 settings), not in the catalogue.
+
+## What was built (2026-12-23)
+
+- `model_trust.py` keeps the person's choices in `model_trust.json`; without a choice, the model's **name** decides (abliterated,
+  uncensored, heretic, dolphin...: the list the « uncensored » badge already used). A model renamed by its author is not recognised.
+- The rule is read at the approval, for the model that answers at that moment (the vision or fallback model included). It
+  covers commands (reading ones too), writes and connector calls (reading ones too). Lutin's own reading tools (files, web
+  search) do not ask: they change nothing, and what they bring back can no longer act without the person.
+- No "remember this answer" is offered on such a card. A mission has nobody to ask: the action is refused and the mission
+  says which one waits.
 
 ## Way back
 

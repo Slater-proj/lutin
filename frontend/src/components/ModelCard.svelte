@@ -24,6 +24,8 @@
     engine,
     summary = "",
     strengths = [],
+    loaded = false,
+    asks = false,
     actions,
   }: {
     name: string;
@@ -38,6 +40,8 @@
     engine: string;
     summary?: string;
     strengths?: string[]; // the roles it is good at, when its source rates them (the catalogue of Lutin)
+    loaded?: boolean; // in the memory of this machine now
+    asks?: boolean; // not trusted: each of its actions asks the person (ADR 0059)
     actions?: Snippet;
   } = $props();
 
@@ -67,6 +71,8 @@
     {#if inUse}<span class="tag">{t("models.in_use")}</span>{:else if installed}<span class="tag">{t("variants.installed")}</span>{/if}
     {#if fit}<span class={"fit " + fit.level} title={fit.text}>{t(("guide.fit." + fit.level) as MessageKey)}</span>{/if}
     {#if facts.uncensored}<span class="uncensored" title={t("card.uncensored_help")}>{t("card.uncensored")}</span>{/if}
+    {#if asks}<span class="uncensored watched" title={t("trust.help")}>{t("trust.none")}</span>{/if}
+    {#if loaded}<span class="tag">{t("emodels.loaded")}</span>{/if}
   </div>
   {#if !installed}<p class="download-name">{t("card.download_name")} <code>{reference}{revision ? "@" + revision : ""}</code></p>{/if}<!-- installed: its name is the title already -->
   <ul class="chips" aria-label={t("card.facts")}>

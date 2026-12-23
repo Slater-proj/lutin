@@ -3637,5 +3637,7 @@
 "ton modèle local n'a rien répondu": "your local model answered nothing",
 "tu as déjà redemandé cette réponse": "you already asked for this answer again",
 "du code, et ton modèle local est petit ({} Go)": "code, and your local model is small ({} GB)",
-"une demande qui fait réfléchir, et ton modèle local est petit ({} Go)": "a request that takes thought, and your local model is small ({} GB)"
+"une demande qui fait réfléchir, et ton modèle local est petit ({} Go)": "a request that takes thought, and your local model is small ({} GB)",
+"« {} » n'est pas un modèle de confiance : chacune de ses actions te demande.": "“{}” is not a trusted model: each of its actions asks you.",
+"Champs attendus : model, trusted (vrai ou faux).": "Expected fields: model, trusted (true or false)."
 }

@@ -150,7 +150,7 @@ chosen.
 | E.8 | **Ollama**: stop treating a VRAM shortfall as critical; leave `num_gpu` unset so fit places experts; context saved from setup | tests |
 | E.9 | **Watchers**: sysmem fallback detected and guided; commit charge watched; re-tuning offered when the GPU, driver or engine version changes; pinned known-good engine builds | tests on recorded data |
 | E.10 | **Agent settings from measures** (the Reddit lessons): compaction at the measured useful context, not the maximum; reasoning effort from a measure; a small system prompt for local models; sub-agents capped | tests; one real long-context trial |
-| E.11 | **Per-model trust** (ADR 0059): trusted / not trusted, default not trusted for uncensored models | tests on the command decision |
+| E.11 | **Per-model trust** (ADR 0059): trusted / not trusted, default not trusted for uncensored models. **Built** on 2026-12-23 (`model_trust.py`, the model's card) | `test_model_trust`, `test_agent_turn`, `test_mcp` |
 
 ### F. Agents and memory
 

@@ -46,6 +46,7 @@
 
   let installed = $state<Entry[] | null>(null);
   const installedByUse = $derived(installed ? byUse(installed, (entry) => entry.name) : []);
+  let trust = $state<Record<string, boolean>>({}); // what the person chose, model by model (ADR 0059)
   let loaded = $state(""); // the model in the memory of this machine now, when the engine can say it
   let recommended = $state<Entry[] | null>(null); // null while it is looked for
   let recommendedProblem = $state("");
@@ -119,9 +120,21 @@
       problem = explain(cause);
       return;
     }
+    api<{ models: Record<string, boolean> }>("GET", "/models/trust")
+      .then((answer) => (trust = answer.models))
+      .catch(() => {}); // the rule itself is the server's: only the button would say the default
     api<{ model: string; known: boolean; loaded: boolean }>("GET", "/models/loaded")
       .then((answer) => (loaded = answer.known && answer.loaded ? answer.model : ""))
       .catch(() => (loaded = "")); // an engine that cannot say: nothing is shown rather than a « not loaded » that may be wrong
+  }
+
+  const trusted = (name: string): boolean => trust[name] ?? !readName(name).uncensored;
+
+  function setTrust(name: string, value: boolean): Promise<void> {
+    return act(async () => {
+      trust = (await api<{ models: Record<string, boolean> }>("PUT", "/models/trust", { model: name, trusted: value })).models;
+      notice = t(value ? "trust.given" : "trust.taken", name);
+    });
   }
 
   /** The models this machine runs well: read apart, it can take a few seconds (the exact sizes are asked to the catalogue). */
@@ -408,10 +421,12 @@
     {#if installed?.length}
       <!-- By use (maintainer, 2026-11-22: « tri des modèles par usage »), conversation first; one heading per use when there is more than one. -->
       {#snippet installedCard(entry: Entry)}
-          <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} fit={entry.fit} installed inUse={entry.in_use} incomplete={entry.incomplete} {engine}>
+          <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} fit={entry.fit} installed inUse={entry.in_use} incomplete={entry.incomplete} loaded={!!loaded && loaded === entry.name} asks={!trusted(entry.name)} {engine}>
             {#snippet actions()}
               {#if !entry.in_use && engine !== "colibri"}<button type="button" class="button primary" disabled={busy} onclick={() => use(entry)}>{t("models.use")}</button>{/if}
-              {#if loaded && loaded === entry.name}<span class="tag">{t("emodels.loaded")}</span>{/if}
+              {#if canConfigure}
+                <button type="button" class="button quiet" disabled={busy} title={t("trust.help")} onclick={() => setTrust(entry.name, !trusted(entry.name))}>{t(trusted(entry.name) ? "trust.take" : "trust.give")}<span class="visually-hidden"> {entry.name}</span></button>
+              {/if}
               {#if engine === "ollama" && /^[\w.\-/]+:[\w.]+$/.test(entry.name)}
                 <button type="button" class="button quiet" aria-expanded={precisions === entry.name} onclick={() => (precisions = precisions === entry.name ? "" : entry.name)}>{t("variants.open")}<span class="visually-hidden"> {entry.name}</span></button>
               {/if}

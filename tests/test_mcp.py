@@ -102,6 +102,13 @@ class Mcp(unittest.TestCase):
         self.assertTrue(ctx["web_lu"], "après un appel externe, l'accord automatique est suspendu")
         self.assertEqual(ctx["demandes"], [], "une lecture ne demande pas d'accord")
 
+    def test_a_model_that_is_not_trusted_asks_to_read_too(self):
+        mcp.set_value(self.ident, outil="additionner", autorise=True)
+        ctx = {**make_context(granted=False), "model_trusted": lambda: False}
+        r = change_review.call_tool("mcp__demonstration__additionner", {"a": 2, "b": 3}, ctx)
+        self.assertIn("Refusé", r)
+        self.assertEqual(len(ctx["demandes"]), 1)
+
     def test_an_unauthorised_tool_cannot_be_called(self):
         with self.assertRaises(_m.ToolError):
             change_review.call_tool("mcp__demonstration__heure", {}, make_context())

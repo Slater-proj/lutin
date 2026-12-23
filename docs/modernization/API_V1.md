@@ -365,6 +365,10 @@ not_available` without a checker). `POST /models/proposals/{key}/applied` (insta
 /models/{name}`. `GET /models/variants?model=` and `GET /models/library?q=&order=&page=&capability=&light=` read ollama.com and judge each size for
 this machine (`fit`); `503 unreachable`, `409 offline`.
 
+`GET /models/trust` (session): `{models: {name: trusted}}`, what the person chose; a model that is not listed is trusted unless its name says its refusals
+were removed. `PUT /models/trust` (configurator) `{model, trusted}` answers the same. A model that is not trusted asks before each command, write and
+connector call, whatever the automatic approvals and the rules say (ADR 0059).
+
 ## Measures and managed servers
 
 `GET /bench` (session): `{running, step, queue, error, results: [{model, date, complete, machine, engine, error, speed: {tokens_per_s, load_s,

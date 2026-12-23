@@ -16,6 +16,7 @@ from .. import health as _health
 from .. import model_compat as _model_compat
 from .. import model_fit as _model_fit
 from .. import model_sources as _model_sources
+from .. import model_trust
 from .. import offline as _offline
 from .. import operations as _operations
 from ..i18n import t as _t
@@ -140,6 +141,26 @@ def stop_or_forget_download(request):
     except KeyError:
         raise ApiError(404, "not_found", _t("Aucun téléchargement de ce modèle.")) from None
     return (202 if running else 200), {"downloads": [_download(n, stored) for n, stored in sorted(_m.PULLS.items())]}
+
+
+@route("GET", "/models/trust", SESSION)
+def models_trust(request):
+    """`{models: {name: trusted}}`: what the person chose. A model that is not listed is trusted, unless its name says that
+    its refusals were removed. One that is not trusted asks before each command, write and connector call (ADR 0059)."""
+    return {"models": model_trust.choices()}
+
+
+@route("PUT", "/models/trust", CONFIGURATOR)
+def set_model_trust(request):
+    """`{"model": "name", "trusted": true}`: may this model act under the usual rules? Answers what the person chose."""
+    body = request.body
+    try:
+        if set(body) != {"model", "trusted"}:
+            raise ValueError(_t("Champs attendus : model, trusted (vrai ou faux)."))
+        model_trust.put(body["model"], body["trusted"])
+    except ValueError as error:
+        raise ApiError(400, "invalid_request", str(error)) from None
+    return {"models": model_trust.choices()}
 
 
 @route("DELETE", "/models/{name}", CONFIGURATOR)

@@ -1271,6 +1271,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/models/trust",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/models/trust",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/models/variants",
   "right": "session"
  },

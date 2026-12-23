@@ -65,7 +65,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0056](0056-models-placed-over-vram-ram-and-ssd.md) | Models placed over VRAM, RAM and SSD, and a fit assistant that says what blocks | Accepted (3.0, 2026-12-22) |
 | [0057](0057-cloud-sends-proposed-briefed-and-logged.md) | Cloud sends proposed, briefed, pseudonymised and logged | Accepted (3.0, 2026-12-22) |
 | [0058](0058-front-end-libraries.md) | Front-end libraries for a modern interface | Accepted (3.0, 2026-12-22) |
-| [0059](0059-a-trust-setting-per-model.md) | A trust setting per model | Accepted (3.0, 2026-12-22) |
+| [0059](0059-a-trust-setting-per-model.md) | A trust setting per model | Built (3.0, 2026-12-23) |
 | [0060](0060-optional-engines-for-very-large-models.md) | Optional engines for very large models | Accepted (3.0, 2026-12-22) |
 | [0061](0061-one-encrypted-store-of-secrets.md) | One encrypted store of secrets | Accepted (3.0, 2026-12-23) |
 

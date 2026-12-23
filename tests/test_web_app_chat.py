@@ -21,7 +21,7 @@ import test_engine as T  # the fake engine and a server at the " this machine " 
 from fake_github import FauxGithub, depot_type
 
 import cdp  # noqa: E402
-from lutin import api_v1, hardware, machines, model_fit, power, web_app  # noqa: E402
+from lutin import api_v1, hardware, machines, model_fit, model_trust, power, web_app  # noqa: E402
 
 CHROME = next(
     (
@@ -4190,6 +4190,29 @@ class Chat(unittest.TestCase):
         self.assertEqual(change(), "dark")
         self.picture("5-dark")
 
+    def test_5a_a_model_is_trusted_or_not_from_its_card(self):
+        p = self.page
+        installed = list(T.INSTALLES)
+        self.addCleanup(lambda: T.INSTALLES.__setitem__(slice(None), installed))
+        T.INSTALLES[:] = ["qwen3.8:27b", "someone/model-abliterated:8b"]
+        p.evaluer("location.hash = '#/chat'")
+        p.evaluer("location.hash = '#/models/installed'")
+        card = "[...document.querySelectorAll('.models .card')].find(c => c.innerText.includes(%s))"
+        plain, doubtful = (card % json.dumps(name) for name in ("qwen3.8:27b", "model-abliterated"))
+        p.attendre("!!%s && !!%s" % (plain, doubtful))
+        self.assertTrue(p.evaluer("!%s.querySelector('.watched')" % plain))
+        self.assertIn("Demande à chaque action", p.evaluer(doubtful + ".querySelector('.watched').innerText"))
+        self.picture("5a-trust")
+        button = "[...%s.querySelectorAll('button')].find(b => b.innerText.startsWith(%s))"
+        p.evaluer(button % (doubtful, json.dumps("Faire confiance")) + ".click()")
+        p.attendre("!%s.querySelector('.watched')" % doubtful)
+        self.assertTrue(model_trust.trusted("someone/model-abliterated:8b"), "kept by the server")
+        p.evaluer(button % (doubtful, json.dumps("Retirer la confiance")) + ".click()")
+        p.attendre("!!%s.querySelector('.watched')" % doubtful)
+        self.assertFalse(model_trust.trusted("someone/model-abliterated:8b"))
+        p.evaluer("location.hash = '#/chat'")  # the next test opens the screen itself
+        p.attendre("!!document.querySelector('#message')")
+
     def test_5b_the_models_screen_lists_uses_downloads_and_deletes(self):
         p = self.page
         installed, model = list(T.INSTALLES), T.A.settings()["modele"]
@@ -7247,7 +7270,7 @@ class Chat(unittest.TestCase):
             "settings": ["Au quotidien", "Sécurité et données", "Pour aller plus loin"],
             "machines": ["Cette machine", "Les autres", "Qui peut y accéder"],
             "agents": ["Vue d'ensemble", "Travail confié à Lutin"],
-            "models": ["Modèles", "Matériel et moteurs"],
+            "models": ["Modèles", "Matériel et moteurs", "Chez un fournisseur"],
         }
         first = {
             "settings": "#/settings/general",

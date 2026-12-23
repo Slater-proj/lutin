@@ -6,6 +6,7 @@ from .. import attachments as attachments_store
 from .. import text_extraction
 from .. import failures
 from .. import loop_detection
+from .. import model_trust
 from .. import outbound_preview
 from .. import forms
 from .. import plan_step
@@ -205,6 +206,7 @@ def _make_context(state, identity):
         "accord": partial(_ask_approval, state),
         "auto_ecriture": bool(r.get("auto_ecriture")),
         "auto_commandes": bool(r.get("auto_commandes")),
+        "model_trusted": lambda: model_trust.trusted(r["modele"]),  # asked each time: the router may change the model
         "mission": r.get("_mission", ""),
         "connectors_off": tuple(r.get("_connectors_off") or ()),
         forms.NOBODY: bool(r.get("_sans_personne")),
@@ -248,6 +250,12 @@ def _ask_approval(state, title, detail, diff, auto=False):
             or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation.")
         )
     )
+    if not ctx["model_trusted"]():
+        # ADR 0059: no automatic approval, no rule to remember, whoever granted it
+        auto, subject = False, {**subject, "retenir": False}
+        reason = _t("« {} » n'est pas un modèle de confiance : chacune de ses actions te demande.").format(
+            state.r["modele"]
+        )
     # SECURITY-009: web or MCP content, or an injection found in a skill or the memory, suspends the automatic approval
     suspicious = ctx.get("injection_lue") or state.r.get("_injection_lue")
     if auto and (ctx.get("web_lu") or suspicious) and not ctx.get("web_confiance"):

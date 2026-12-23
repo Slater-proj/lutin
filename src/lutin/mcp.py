@@ -28,7 +28,7 @@ import urllib.parse
 import urllib.request
 
 from . import app_context as _context
-from . import child_env, command_safety, failures, outbound_log, secret_files
+from . import child_env, command_safety, failures, model_trust, outbound_log, secret_files
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -726,9 +726,9 @@ def call(name, args, ctx):
         raise _m.ToolError(_t("Ce projet n'utilise pas ce connecteur (Projets › Skills et connecteurs)."))
     if not o.get("autorise"):
         raise _m.ToolError(_t("Cet outil n'est pas autorisé (Extensions › Connecteurs)."))
-    if not o.get("lecture"):
-        if s.get("lecture_seule", True):
-            raise _m.ToolError(_t("Ce connecteur est en lecture seule : cet outil peut modifier quelque chose."))
+    if not o.get("lecture") and s.get("lecture_seule", True):
+        raise _m.ToolError(_t("Ce connecteur est en lecture seule : cet outil peut modifier quelque chose."))
+    if not o.get("lecture") or not model_trust.of_turn(ctx):  # a model that is not trusted asks to read too (ADR 0059)
         ctx.pop("dernier_accord", None)
         if not ctx["accord"](
             _t("Appeler « {} » du connecteur {}").format(tool, s.get("nom", ident)),

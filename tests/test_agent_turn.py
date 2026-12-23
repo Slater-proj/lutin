@@ -27,7 +27,7 @@ for folder in ("project", "donnees", "memoire"):
     (_TEMP / folder).mkdir()
 
 from lutin import core as _m  # noqa: E402  (core first: agent is one of its parts)
-from lutin import agent, approval_rules, loop_detection, progress_sheet  # noqa: E402
+from lutin import agent, approval_rules, loop_detection, model_trust, progress_sheet  # noqa: E402
 from lutin.tools import approvals  # noqa: E402
 
 # `lutin.agent` re-exports functions named like their module (`turn`, `scribe`): take the modules from sys.modules.
@@ -440,6 +440,24 @@ class Approvals(Run):
         outcome = self.ask(auto=True, ctx_update={"web_lu": True, "web_confiance": True})
         self.assertIs(outcome["answer"], True)
         self.assertEqual(self.ctx["dernier_accord"], "auto")
+
+    def test_a_model_that_is_not_trusted_asks_whatever_was_granted(self):
+        name = "someone/model-abliterated:8b"
+        for granted in ({}, {"accord_par": "projet"}, {"web_lu": True, "web_confiance": True}):
+            self.events.clear()
+            granted = {**granted, "sujet_accord": {"commande": "ls", "retenir": True}}
+            outcome = self.ask(auto=True, ctx_update=granted, on_card=self.answer(False), modele=name)
+            self.assertIs(outcome["answer"], False, granted)
+            card = self.of_type("approbation")[0]
+            self.assertIn(name, card["raison"])
+            self.assertIs(card["retenir"], False, "no rule is kept for it")
+        model_trust.put(name, True)
+        self.addCleanup(lambda: (_m.DATA / model_trust.FILE).unlink(missing_ok=True))
+        self.assertIs(self.ask(auto=True, modele=name)["answer"], True, "trusted by the person: the usual rules")
+
+    def test_a_mission_with_a_model_that_is_not_trusted_waits_for_the_person(self):
+        self.assertIs(self.ask(auto=True, _mission="m1", modele="x-uncensored:7b")["answer"], False)
+        self.assertEqual(len(self.of_type("accord_impossible")), 1)
 
     def test_a_mission_refuses_what_is_not_granted_outright(self):
         outcome = self.ask(_mission="m1")

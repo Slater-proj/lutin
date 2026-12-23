@@ -777,6 +777,10 @@
   "test_model_selection": [
    "unit"
   ],
+  "test_model_trust": [
+   "security",
+   "API"
+  ],
   "test_model_variants": [
    "unit"
   ],
