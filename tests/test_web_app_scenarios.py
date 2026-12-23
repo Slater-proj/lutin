@@ -663,7 +663,7 @@ class Stories(unittest.TestCase):
                 "agents",
                 ["Objectifs", "Missions", "Équipe", "Travail de fond", "En cours"],
             ),
-            ("automations", ["Tâches planifiées", "Automatisation"]),
+            ("automations", ["Tâches planifiées", "Recettes", "Notifications", "Vue d'ensemble"]),
             ("extensions", ["Extensions", "Skills", "Connecteurs", "Prompts enregistrés", "Boutique"]),
             (
                 "memory",

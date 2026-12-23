@@ -14,7 +14,6 @@
   import LanguageChoice from "../components/LanguageChoice.svelte";
   import LocalMetrics from "../components/LocalMetrics.svelte";
   import LutinVersion from "../components/LutinVersion.svelte";
-  import Notifications from "../components/Notifications.svelte";
   import Offline from "../components/Offline.svelte";
   import Replay from "../components/Replay.svelte";
   import Screen from "../components/Screen.svelte";
@@ -67,8 +66,6 @@
     <Box><WebSearch /></Box>
   {:else if name === "approval_rules"}
     <Box><ApprovalRules /></Box>
-  {:else if name === "notifications"}
-    <Box><Notifications /></Box>
   {:else if name === "auxiliary_models"}
     <Box><AuxiliaryModels /></Box>
   {:else if name === "security_overview"}

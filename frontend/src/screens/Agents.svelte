@@ -6,7 +6,6 @@
   import BackgroundJobs from "../components/BackgroundJobs.svelte";
   import Goals from "../components/Goals.svelte";
   import Missions from "../components/Missions.svelte";
-  import Recipes from "../components/Recipes.svelte";
   import TaskCentre from "../components/TaskCentre.svelte";
   import Team from "../components/Team.svelte";
   import { AGENTS_GROUPS } from "../lib/menu_groups";
@@ -24,7 +23,6 @@
       <Goals />
     {:else if part.current === "missions"}
       <Missions />
-      <Recipes />
     {:else if part.current === "team"}
       <Team />
     {:else}

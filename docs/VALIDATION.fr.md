@@ -45,7 +45,7 @@ Réussi le 6 novembre 2026 (0.16.5, Windows, NVIDIA, version CUDA) : environ 247
 
 | Étape | Fais | Vois |
 |---|---|---|
-| Canal | Réglages › Général › Notifications : ajouter Gotify / ntfy / Telegram / webhook, « Envoyer un test » | Le message arrive sur ton téléphone ou ton salon Discord/Slack |
+| Canal | Automatisations › Notifications : ajouter Gotify / ntfy / Telegram / webhook, « Envoyer un test » | Le message arrive sur ton téléphone ou ton salon Discord/Slack |
 | Tâche | Créer une tâche « donne-moi l'heure », la lancer deux fois | Une seule conversation, deux échanges datés |
 | Résultat | Associer le canal à la tâche, la lancer | La réponse de la tâche arrive sur ton canal |
 | Échec | Éteindre le moteur, relancer la tâche | La conversation affiche la raison (pas un silence) et la notification le dit |

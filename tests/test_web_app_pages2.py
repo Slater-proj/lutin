@@ -277,8 +277,9 @@ class Pages2(unittest.TestCase):
         for kind in ("task", "goal"):
             tasks.save(kind, [])
             self.addCleanup(tasks.save, kind, [])
-        self.visit("#/agents/overview", "!!document.querySelector('.ttree')")
-        p.attendre("document.querySelector('.ttree').innerText.includes('Aucune tâche dans l')")
+        self.visit("#/agents/overview", "!!document.querySelector('.centre .start')")
+        p.attendre("document.querySelector('.centre .empty')?.innerText === 'Rien ne tourne en ce moment.'")
+        self.assertFalse(p.evaluer("!!document.querySelector('.ttree')"), "an empty tree takes no place")
         root = T.appel("POST", "/task-tree", {"title": "Release"}, attendu=201)
         build = T.appel(
             "POST", "/task-tree", {"title": "Build", "parent": root["id"], "budget": {"attempts": 3}}, attendu=201
@@ -504,7 +505,6 @@ class Pages2(unittest.TestCase):
         )
         said = p.evaluer("document.querySelector('.automation').innerText")
         for text in (
-            "Aucune tâche planifiée",
             "Notes",
             "en attente de départ",
             "0 h travaillées sur 4, 0 cycles sur 12",
@@ -514,6 +514,8 @@ class Pages2(unittest.TestCase):
         hrefs = p.evaluer("[...document.querySelectorAll('.automation a')].map(a => a.getAttribute('href'))")
         for href in ("#/automations/tasks", "#/agents/goals", "#/chat/" + conversation):
             self.assertIn(href, hrefs)
+        titles = p.evaluer("[...document.querySelectorAll('.automation .block h3')].map(h => h.innerText)")
+        self.assertEqual(titles, ["Objectifs", "Vérifications périodiques"], "what is empty takes no place")
         self.assertEqual(goal["state"], "pending")
         if W.AXE.is_file():
             self.axe("on the automation centre")

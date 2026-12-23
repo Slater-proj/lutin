@@ -13,6 +13,7 @@
   import { centreDelay, lastRun, missionEnded, missionSeconds, needsAttention, tally, type MissionSummary } from "../lib/task_centre";
   import { shownMoment, type ScheduledTask } from "../lib/tasks";
   import FollowedJobs from "./FollowedJobs.svelte";
+  import StartHere from "./StartHere.svelte";
   import TaskTree from "./TaskTree.svelte";
 
   const lang = language();
@@ -83,12 +84,10 @@
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <p class="summary" role="status">{missions === null && tasks === null ? t("diag.loading") : t("centre.summary", counts.working, counts.waiting)}</p>
 
-  <h3>{t("centre.missions")}</h3>
-  {#if missions === null}
-    <p class="muted">{t("diag.loading")}</p>
-  {:else if missions.length === 0}
-    <p class="empty">{t("centre.none_missions")}</p>
-  {:else}
+  {#if missions?.length === 0 && tasks?.length === 0}<p class="empty">{t("centre.nothing")}</p>{/if}
+
+  {#if missions?.length}
+    <h3>{t("centre.missions")}</h3>
     <ul class="cards" aria-label={t("centre.missions")}>
       {#each missions as mission (mission.id)}
         {@const seconds = missionSeconds(mission, now)}
@@ -118,14 +117,9 @@
       {/each}
     </ul>
   {/if}
-  <p><a href="#/agents/missions">{t("centre.manage")} : {t("centre.missions")}</a></p>
 
-  <h3>{t("centre.tasks")}</h3>
-  {#if tasks === null}
-    <p class="muted">{t("diag.loading")}</p>
-  {:else if tasks.length === 0}
-    <p class="empty">{t("centre.none_tasks")}</p>
-  {:else}
+  {#if tasks?.length}
+    <h3>{t("centre.tasks")}</h3>
     <ul class="cards" aria-label={t("centre.tasks")}>
       {#each tasks as task (task.id)}
         {@const run = lastRun(task)}
@@ -153,11 +147,20 @@
       {/each}
     </ul>
   {/if}
-  <p><a href="#/automations/tasks">{t("centre.manage")} : {t("centre.tasks")}</a></p>
 
   <TaskTree />
 
   <FollowedJobs compact />
+
+  <StartHere
+    title={t("start.agents")}
+    items={[
+      { icon: "flag", name: t("agents.tab.missions"), help: t("start.mission"), href: "#/agents/missions" },
+      { icon: "focus", name: t("agents.tab.goals"), help: t("start.goal"), href: "#/agents/goals" },
+      { icon: "agents", name: t("agents.tab.team"), help: t("start.team"), href: "#/agents/team" },
+      { icon: "automations", name: t("agents.tab.tasks"), help: t("start.task"), href: "#/automations/tasks" },
+    ]}
+  />
 </section>
 
 <style>

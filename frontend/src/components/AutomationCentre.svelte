@@ -5,6 +5,7 @@
   // scheduled task off at an interval, by a cron rule or through a recipe, for a session with the configurator right. The checks of a recipe are
   // shown and approved before the task is created (the server answers 409 `checks_need_approval`). Read again every 15 s.
   import { onDestroy, onMount } from "svelte";
+  import StartHere from "./StartHere.svelte";
   import { api, ApiError } from "../lib/api";
   import { beatCounts, cronLooksRight, INTERVAL_RANGE, RETRIES_MAX, scheduleBody, scheduleCounts, sendable, startValues, type Form, type RecipeSummary } from "../lib/automation";
   import type { Goal } from "../lib/goals";
@@ -109,11 +110,9 @@
   {:else}
     <p class="summary" role="status">{t("auto.summary", schedule.active, working, beatsOn)}</p>
 
+    {#if tasks?.length}
     <div class="block">
       <h3>{t("auto.tasks")}</h3>
-      {#if !tasks || tasks.length === 0}
-        <p class="empty">{t("auto.tasks_none")}</p>
-      {:else}
         <p class="muted">{t("auto.tasks_detail", schedule.automatic, schedule.recipes)}</p>
         <ul class="items" aria-label={t("auto.tasks")}>
           {#each tasks.slice(0, SHOWN) as task (task.id)}
@@ -126,15 +125,13 @@
           {/each}
         </ul>
         {#if tasks.length > SHOWN}<p class="muted">{t("auto.more", tasks.length - SHOWN)}</p>{/if}
-      {/if}
       <p><a href="#/automations/tasks">{t("centre.manage")} : {t("auto.tasks")}</a></p>
     </div>
+    {/if}
 
+    {#if goals?.length}
     <div class="block">
       <h3>{t("auto.goals")}</h3>
-      {#if !goals || goals.length === 0}
-        <p class="empty">{t("auto.goals_none")}</p>
-      {:else}
         <ul class="items" aria-label={t("auto.goals")}>
           {#each goals.slice(0, SHOWN) as goal (goal.id)}
             <li>
@@ -145,15 +142,13 @@
           {/each}
         </ul>
         {#if goals.length > SHOWN}<p class="muted">{t("auto.more", goals.length - SHOWN)}</p>{/if}
-      {/if}
       <p><a href="#/agents/goals">{t("centre.manage")} : {t("auto.goals")}</a></p>
     </div>
+    {/if}
 
+    {#if beats?.length}
     <div class="block">
       <h3>{t("auto.beats")}</h3>
-      {#if !beats || beats.length === 0}
-        <p class="empty">{t("auto.beats_none")}</p>
-      {:else}
         <ul class="items" aria-label={t("auto.beats")}>
           {#each beats.slice(0, SHOWN) as beat (beat.id)}
             <li>
@@ -165,8 +160,9 @@
           {/each}
         </ul>
         {#if beats.length > SHOWN}<p class="muted">{t("auto.more", beats.length - SHOWN)}</p>{/if}
-      {/if}
     </div>
+    {/if}
+    {#if !tasks?.length && !goals?.length && !beats?.length}<p class="empty">{t("auto.nothing")}</p>{/if}
   {/if}
 
   {#if allowed}
@@ -264,6 +260,15 @@
       </form>
     </details>
   {/if}
+
+  <StartHere
+    title={t("start.automations")}
+    items={[
+      { icon: "automations", name: t("agents.tab.tasks"), help: t("start.at_time"), href: "#/automations/tasks" },
+      { icon: "book", name: t("recipes.title"), help: t("start.recipe"), href: "#/automations/recipes" },
+      { icon: "waiting", name: t("notifications.title"), help: t("start.notify"), href: "#/automations/notifications" },
+    ]}
+  />
 </section>
 
 <style>

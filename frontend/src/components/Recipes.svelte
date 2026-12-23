@@ -31,6 +31,7 @@
   let project = $state("");
   let problem = $state("");
   let notice = $state("");
+  let started = $state(false); // the notice is about a mission: it says where to follow it
   let busy = $state(false);
   let using = $state("");
   let values = $state<Record<string, string | boolean>>({});
@@ -55,6 +56,7 @@
     try {
       problem = "";
       notice = "";
+      started = false;
       await action();
     } catch (cause) {
       problem = explain(cause);
@@ -92,8 +94,9 @@
     event?.preventDefault();
     return act(async () => {
       try {
-        const started = await api<{ name: string }>("POST", `/recipes/${encodeURIComponent(recipe.name)}/tasks`, { project, values: filled(recipe), autonomous, approve_checks: approve });
-        notice = t("recipes.started", started.name);
+        const mission = await api<{ name: string }>("POST", `/recipes/${encodeURIComponent(recipe.name)}/tasks`, { project, values: filled(recipe), autonomous, approve_checks: approve });
+        notice = t("recipes.started", mission.name);
+        started = true;
         using = "";
         waiting = [];
       } catch (cause) {
@@ -166,7 +169,7 @@
   <p class="muted">{t("recipes.intro")}</p>
   <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if notice}<p class="notice" role="status">{notice}{#if started}{" "}<a href="#/agents/missions">{t("recipes.follow")}</a>{/if}</p>{/if}
 
   {#if view}
     {#if view.length === 0}

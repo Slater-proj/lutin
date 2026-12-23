@@ -8,7 +8,10 @@
   import { duration, jobOutcome, pollDelay, startedAt, type FollowedJob } from "../lib/diagnostics";
   import { language, t, type MessageKey } from "../lib/messages";
 
-  let { compact = false }: { compact?: boolean } = $props();
+  let { compact = false }: {
+    /** Among other things that run: a smaller heading, and nothing at all when nothing was launched. */
+    compact?: boolean;
+  } = $props();
 
   const lang = language();
   let jobs = $state<FollowedJob[] | null>(null);
@@ -79,6 +82,7 @@
   });
 </script>
 
+{#if !compact || problem || jobs?.length}
 <section class="followed" aria-labelledby="followed-title">
   {#if compact}<h3 id="followed-title">{t("diag.jobs_title")}</h3>{:else}<h2 id="followed-title">{t("diag.jobs_title")}</h2>{/if}
   <p class="muted">{t("diag.jobs_intro")}</p>
@@ -120,6 +124,7 @@
     </ul>
   {/if}
 </section>
+{/if}
 
 <style>
   .followed,

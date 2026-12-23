@@ -45,7 +45,7 @@ Do this with two real PCs (A = where you work, B = the other one).
 
 | Step | Do | See |
 |---|---|---|
-| Channel | Settings › General › Notifications: add Gotify / ntfy / Telegram / webhook, "Send a test" | The message arrives on your phone or your Discord/Slack channel |
+| Channel | Automations › Notifications: add Gotify / ntfy / Telegram / webhook, "Send a test" | The message arrives on your phone or your Discord/Slack channel |
 | Task | Create a "tell me the time" task, run it twice | One conversation, two dated exchanges |
 | Result | Attach the channel to the task, run it | The task's answer arrives on your channel |
 | Failure | Switch the engine off, run the task again | The conversation shows the reason (not silence) and the notification says it |

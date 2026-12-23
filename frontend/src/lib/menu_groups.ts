@@ -30,8 +30,8 @@ export const AGENTS_GROUPS = [
   { id: "work", ids: ["goals", "missions", "team", "jobs"] },
 ] as const satisfies readonly MenuGroup[];
 
-/** Automations: what starts by itself, seen together, then the scheduled tasks. */
-export const AUTOMATIONS_GROUPS = [{ id: "all", ids: ["automation", "tasks"] }] as const satisfies readonly MenuGroup[];
+/** Automations: what starts by itself, seen together, the scheduled tasks, the recipes they can run, and whom they tell. */
+export const AUTOMATIONS_GROUPS = [{ id: "all", ids: ["automation", "tasks", "recipes", "notifications"] }] as const satisfies readonly MenuGroup[];
 
 /** Extensions: what gives Lutin new abilities, the store first. */
 export const EXTENSIONS_GROUPS = [{ id: "all", ids: ["store", "skills", "connectors", "addons", "prompts"] }] as const satisfies readonly MenuGroup[];

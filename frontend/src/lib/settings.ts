@@ -148,9 +148,9 @@ export function fieldsOf(group: GroupId): Field[] {
 // The sections of the Settings screen, one shown at a time (docs/modernization/INTERFACE.md, « Layout and widths »). A part is a group of fields or
 // a component of its own; the screen draws them in this order: what a person changes first at the top, what only an expert touches after.
 // What rules the memory is in Memory, what rules this machine and the others in Machines, the skills in Extensions.
-export type Part = GroupId | "language" | "display" | "notifications" | "approval_rules" | "backup" | "lutin_version" | "offline" | "github" | "storage" | "helpers" | "web_search" | "followed_jobs" | "workspaces" | "metrics" | "replay" | "security_overview" | "auxiliary_models";
+export type Part = GroupId | "language" | "display" | "approval_rules" | "backup" | "lutin_version" | "offline" | "github" | "storage" | "helpers" | "web_search" | "followed_jobs" | "workspaces" | "metrics" | "replay" | "security_overview" | "auxiliary_models";
 export const SECTIONS = {
-  general: ["language", "display", "answers", "lutin_version", "notifications", "github", "auxiliary_models"],
+  general: ["language", "display", "answers", "lutin_version", "github", "auxiliary_models"],
   knowledge: ["web", "web_search"],
   tools: ["tools", "helpers"],
   safety: ["security_overview", "offline", "safety", "approval_rules"],

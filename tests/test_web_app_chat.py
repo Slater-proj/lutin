@@ -4236,7 +4236,10 @@ class Chat(unittest.TestCase):
                 p.attendre("!!document.querySelector(%s)" % js(ready))
                 self.axe("on the part %s (%s)" % (part, theme))
             for address, ready in (
-                ("automations/automation", ".screen.automations h2"),
+                ("automations/automation", ".screen.automations .start"),
+                ("automations/recipes", "#recipe-json"),
+                ("automations/notifications", "#notification-kind"),
+                ("agents/overview", ".centre .start"),
                 ("automations/tasks", "#task-name"),
                 ("agents/missions", "#mission-name"),
                 ("agents/team", ".team .muted"),
@@ -5458,7 +5461,7 @@ class Chat(unittest.TestCase):
         patch = mock.patch.object(notifications, "_post", side_effect=lambda *args, **kwargs: sent.append(args) or True)
         patch.start()
         self.addCleanup(patch.stop)
-        p.evaluer("location.hash = '#/settings/general'")
+        p.evaluer("location.hash = '#/automations/notifications'")
         p.attendre("!!document.querySelector('#notification-kind')")
         p.evaluer(
             "(() => { const box = document.querySelector('#notification-kind'); box.value = 'ntfy'; box.dispatchEvent(new Event('change', {bubbles: true})); })()"
@@ -5496,7 +5499,7 @@ class Chat(unittest.TestCase):
             [identifier],
             "the task notifies the channel that was chosen",
         )
-        p.evaluer("location.hash = '#/settings/general'")
+        p.evaluer("location.hash = '#/automations/notifications'")
         p.attendre("!!document.querySelector('.notifications .list')")
         p.evaluer(
             "[...document.querySelectorAll('.notifications .list .button')].find(b => b.innerText === 'Retirer').click()"
@@ -6048,7 +6051,7 @@ class Chat(unittest.TestCase):
             "parameters": [{"name": "version", "type": "string", "description": "Version"}],
             "checks": [{"name": "build", "command": check, "timeout": 30}],
         }
-        p.evaluer("location.hash = '#/agents/missions'")
+        p.evaluer("location.hash = '#/automations/recipes'")
         p.attendre("!!document.querySelector('#recipe-json') && !!document.querySelector('.recipes .empty')")
         p.evaluer(
             "(() => { const box = document.querySelector('#recipe-json'); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.recipes .add').requestSubmit(); })()"
@@ -6082,9 +6085,12 @@ class Chat(unittest.TestCase):
             lambda: [m.get("recette", {}).get("name") for m in mission.read()] == ["notes"], "the mission starts"
         )
         self.assertTrue(mission.read()[0]["controles"][0]["approved"])
+        p.attendre("!!document.querySelector('.recipes .notice a[href=\"#/agents/missions\"]')")
+        p.evaluer("document.querySelector('.recipes .notice a').click()")
         p.attendre(
             "[...document.querySelectorAll('.missions .card .badge')].some(e => e.innerText === 'Recette notes v1')", 15
         )
+        p.evaluer("location.hash = '#/automations/recipes'")
         click("Supprimer")
         p.attendre("!!document.querySelector('.recipes .confirm')")
         p.evaluer("document.querySelector('.recipes .confirm .danger').click()")

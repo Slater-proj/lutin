@@ -102,15 +102,12 @@
   </li>
 {/snippet}
 
+{#if problem || (data && (data.nodes.length > 0 || (!data.available && data.notice)))}
 <section class="ttree" aria-labelledby="ttree-title">
   <h3 id="ttree-title">{t("ttree.title")}</h3>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-  {#if data === null}
-    <p class="muted">{t("diag.loading")}</p>
-  {:else if !data.available && data.notice}
+  {#if data === null}{:else if !data.available && data.notice}
     <p class="muted" role="status">{data.notice}</p>
-  {:else if data.nodes.length === 0}
-    <p class="empty">{t("ttree.none")}</p>
   {:else}
     <p class="muted" role="status">{t("ttree.summary", total.total, total.working)}</p>
     <ul class="tree root" aria-label={t("ttree.title")}>
@@ -118,6 +115,7 @@
     </ul>
   {/if}
 </section>
+{/if}
 
 <style>
   .ttree {
