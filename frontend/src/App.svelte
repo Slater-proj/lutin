@@ -35,6 +35,7 @@
     automations: () => import("./screens/Automations.svelte"),
     machines: () => import("./screens/Machines.svelte"),
     extensions: () => import("./screens/Extensions.svelte"),
+    journal: () => import("./screens/Journal.svelte"),
   };
 
   const inGallery = (): boolean => location.hash === "#/gallery"; // the design system, for whoever draws a screen: no menu leads to it

@@ -9,6 +9,7 @@ import sqlite3
 from pathlib import Path
 
 from .. import app_context as _context
+from .. import gate
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import i18n
 from .. import machines as machine_registry
@@ -79,7 +80,13 @@ def status(request):
             "here": bool(request.handler._strict_configurator()),
         },
         "offline": bool(offline.is_active()),
-        "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},
+        # `place`: this_machine, local_network or internet, so that every screen says where the answers come from
+        "engine": {
+            "id": engine.id,
+            "name": engine.name,
+            "running": bool(state["actif"]),
+            "place": gate.place_shown(engine),
+        },
         "model": str(settings.get("modele") or ""),
         "installed_models": list(state["installes"]),
         "workspace": {"path": str(_context.root())},

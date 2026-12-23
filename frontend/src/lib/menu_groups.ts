@@ -36,6 +36,9 @@ export const AUTOMATIONS_GROUPS = [{ id: "all", ids: ["automation", "tasks", "re
 /** Extensions: what gives Lutin new abilities, the store first. */
 export const EXTENSIONS_GROUPS = [{ id: "all", ids: ["store", "skills", "connectors", "addons", "prompts"] }] as const satisfies readonly MenuGroup[];
 
+/** Log: what left this machine, then what may leave. */
+export const JOURNAL_GROUPS = [{ id: "all", ids: ["sends", "permissions"] }] as const satisfies readonly MenuGroup[];
+
 /** Models: the models themselves, then what they run on. */
 export const MODELS_GROUPS = [
   { id: "mine", ids: ["installed", "recommended", "search"] },

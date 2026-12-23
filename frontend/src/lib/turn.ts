@@ -1,5 +1,6 @@
 // What a conversation looks like on screen, built from two sources: the stored messages, and the events of the answer being written.
 // Pure functions: no DOM, no network (tested in turn.test.ts).
+import { PLACES, type SentTo } from "./outbound";
 import type { StoredMessage, StoredProduced, Task, TurnEvent, TurnState } from "./types";
 
 /** What a tool produced: the images it generated (with where each is saved, when known) and the files it created. */
@@ -14,7 +15,8 @@ export type Block =
   | { kind: "tool"; name: string; arguments: unknown; result: string | null; produced: Produced }
   | { kind: "notice"; text: string }
   | { kind: "dry_run"; title: string; detail: string; diff: string }
-  | { kind: "error"; message: string };
+  /** `refused`: the rule by which the outbound gate let nothing leave (its card leads to where it is changed). */
+  | { kind: "error"; message: string; refused?: string };
 
 /** `index` is the position of the message in the stored conversation: what `replace_from` takes to answer again from it. */
 export interface Sent {
@@ -22,7 +24,7 @@ export interface Sent {
   files: { id: string; name: string }[]; // the documents: downloaded through /api/v1/attachments/{id}
 }
 
-export type Item = ({ role: "user"; text: string; index: number; pinned?: boolean; at?: string } & Sent) | { role: "assistant"; blocks: Block[]; at?: string };
+export type Item = ({ role: "user"; text: string; index: number; pinned?: boolean; at?: string } & Sent) | { role: "assistant"; blocks: Block[]; at?: string; sent?: SentTo };
 
 export interface Approval {
   id: string;
@@ -49,11 +51,17 @@ export interface LiveTurn {
   tokens: { used: number; total: number } | null;
   tokensPerSecond: number | null;
   title: string | null;
+  sent: SentTo | null; // the answer does not come from this machine
   done: boolean;
 }
 
 export function newTurn(): LiveTurn {
-  return { blocks: [], status: "", approval: null, autoApprovalSuspended: "", tasks: [], tokens: null, tokensPerSecond: null, title: null, done: false };
+  return { blocks: [], status: "", approval: null, autoApprovalSuspended: "", tasks: [], tokens: null, tokensPerSecond: null, title: null, sent: null, done: false };
+}
+
+/** The farthest place an answer was asked to: one request that left counts, whatever the others did. */
+function farthest(known: SentTo | null | undefined, sent: SentTo): SentTo {
+  return known && PLACES.indexOf(known.place) > PLACES.indexOf(sent.place) ? known : sent;
 }
 
 function appended(blocks: Block[], kind: "text" | "thinking", text: string): Block[] {
@@ -115,7 +123,9 @@ export function applyEvent(turn: LiveTurn, event: TurnEvent): LiveTurn {
     case "dry_run":
       return { ...turn, blocks: [...turn.blocks, { kind: "dry_run", title: event.title, detail: event.detail, diff: event.diff }] };
     case "error":
-      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message }] };
+      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message, refused: event.error.code === "outbound_refused" ? event.error.details?.rule : undefined }] };
+    case "sent":
+      return { ...turn, sent: farthest(turn.sent, { id: event.id, place: event.place, service: event.service, model: event.model, host: event.host }) };
     case "tokens":
       return { ...turn, tokens: { used: event.used, total: event.total } };
     case "speed":
@@ -161,6 +171,8 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
       for (const line of message.alerte_secret?.split("\n") ?? []) blocksOfAnswer().push({ kind: "notice", text: line });
     } else if (message.role === "assistant") {
       const blocks = blocksOfAnswer();
+      const item = items[items.length - 1];
+      if (message.sent_to && item.role === "assistant") item.sent = farthest(item.sent, message.sent_to);
       if (message.thinking) blocks.push({ kind: "thinking", text: message.thinking });
       if (message.content) blocks.push({ kind: "text", text: message.content });
       for (const call of message.tool_calls ?? []) {

@@ -2,12 +2,13 @@
 
 # Vie privée
 
-**Lutin n'envoie rien sur toi, nulle part.** Pas de compte, pas de télémétrie, pas de statistiques. Tes conversations, ta mémoire et tes fichiers restent sur ta machine ; le seul programme qui reçoit tes messages est l'Ollama de ta machine (ou de ton conteneur).
+**Lutin n'envoie rien sur toi, nulle part.** Pas de compte, pas de télémétrie, pas de statistiques. Tes conversations, ta mémoire et tes fichiers restent sur ta machine ; le programme qui reçoit tes messages est le moteur de ta machine (ou de ton conteneur), sauf si **tu** choisis un moteur ailleurs et que tu l'autorises pour un projet.
 
 Les contacts réseau que Lutin peut faire, et quand :
 
 | Contact | Quand | Ce qui est envoyé | Pour le couper |
 |---|---|---|---|
+| Un moteur sur une autre machine de ton réseau, ou chez un fournisseur en ligne, que **tu** as réglé | seulement pour les projets où tu as autorisé « Réseau local » ou « Internet » (les deux sont fermés) | ta demande et ce que Lutin lit pour y répondre (fichiers, mémoire, pages), les secrets reconnus étant masqués avant | laisse les deux interrupteurs fermés, ou mode hors ligne strict |
 | `api.github.com` (dernière version de Lutin) | au démarrage, puis une fois par jour au plus | une requête anonyme (ton adresse IP et le nom du programme, comme pour toute requête web) | le réglage « vérifier les mises à jour » (`verifier_maj`), ou le mode hors ligne strict |
 | `raw.githubusercontent.com` (catalogue de modèles) | au démarrage, une fois par jour au plus, et quand tu cliques sur « Chercher de nouveaux modèles » | une requête anonyme | pareil |
 | `registry.ollama.ai` (empreintes des modèles) | avec la vérification des mises à jour de modèles | une requête anonyme qui nomme les modèles installés | pareil |
@@ -19,7 +20,9 @@ Les contacts réseau que Lutin peut faire, et quand :
 | `skills.sh` (annuaire de skills) | seulement quand **tu** cherches dans l'annuaire, dans la boutique (le choix est affiché avant la recherche) | les mots que tu as tapés, en requête anonyme ; jamais ton jeton GitHub, ni rien de tes fichiers ou de tes conversations | choisir « Mes sources » plutôt que l'annuaire, ou le mode hors ligne strict |
 | Ton collecteur OpenTelemetry (OTLP/HTTP), seulement si **toi** tu actives l'export des traces et tapes son adresse | à la fin de chaque tour, ou quand tu demandes un export | les étendues du tour : identifiants, heures, issue, catégorie d'échec, noms d'étapes et d'outils, comptes ; le texte des messages seulement si tu actives aussi `otlp_content` et que le niveau de traces l'a gardé | désactivé par défaut ; refusé en mode hors ligne strict ; une adresse qui n'est pas cette machine est refusée sauf si tu autorises une adresse distante (réglages `otlp_export`, `otlp_endpoint`, `otlp_allow_remote`, `otlp_content`) |
 
-**Les recherches web sont nettoyées avant de partir.** Pour chaque service de recherche extérieur (Brave, Tavily, Exa, Perplexity, DuckDuckGo, Bing), Lutin retire d'abord de la requête ce qui ne doit jamais partir : adresses e-mail, numéros de téléphone, numéros de carte bancaire (vérifiés par la clé de Luhn), IBAN, clés et jetons, adresses du réseau local, chemins qui contiennent un nom d'utilisateur. Il te dit quelles catégories ont été retirées (jamais les valeurs), sans appeler de modèle, donc sans délai. Un SearXNG chez toi reçoit la requête telle quelle. **Machines › État et santé › « Ce qui est sorti de cette machine »** liste les dernières recherches envoyées (heure, service, requête telle qu'elle est partie) et se vide ; le fichier (`sorties.jsonl`) garde 300 entrées au plus.
+**Les recherches web sont nettoyées avant de partir.** Pour chaque service de recherche extérieur (Brave, Tavily, Exa, Perplexity, DuckDuckGo, Bing), Lutin retire d'abord de la requête ce qui ne doit jamais partir : adresses e-mail, numéros de téléphone, numéros de carte bancaire (vérifiés par la clé de Luhn), IBAN, clés et jetons, adresses du réseau local, chemins qui contiennent un nom d'utilisateur. Il te dit quelles catégories ont été retirées (jamais les valeurs), sans appeler de modèle, donc sans délai. Un SearXNG chez toi reçoit la requête telle quelle. Les 300 dernières recherches sont gardées (`sorties.jsonl`).
+
+**Le Journal montre ce qui est parti.** Chaque demande à un modèle ailleurs, recherche web, page lue, appel de connecteur, notification et requête d'extension a sa ligne : quand, vers qui, jusqu'où (machine associée, réseau local, Internet), pourquoi, et ce qui a été retiré avant. Pour une demande à un modèle, le texte exact est à un clic, gardé 90 jours. Si la ligne ne peut pas être écrite, la demande ne part pas. Une réponse qui ne vient pas de ta machine le dit dans la conversation. Le journal reste sur ta machine ; tu peux l'exporter, supprimer les textes ou le vider. À côté, « Autorisations » tient ce que chaque projet laisse sortir.
 
 Le **mode hors ligne strict** (`lutin offline on`, la case « Hors ligne », ou `LUTIN_HORS_LIGNE=1`) bloque tous ces contacts ; seules cette machine et Ollama sont jointes. Un test surveille les connexions réelles.
 

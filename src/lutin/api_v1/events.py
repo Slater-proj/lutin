@@ -53,7 +53,7 @@ EVENTS = {
     "etat": ("status", {"texte": "text"}),
     "info": ("notice", {"texte": "text", "category": "category"}),
     "essai": ("dry_run", {"titre": "title", "detail": "detail", "diff": "diff"}),
-    "erreur": ("error", {"texte": "message", "category": "category"}),
+    "erreur": ("error", {"texte": "message", "category": "category", "refus": "details"}),
     "jetons": ("tokens", {"utilise": "used", "total": "total", "reel": "measured"}),
     "vitesse": (
         "speed",
@@ -70,7 +70,7 @@ EVENTS = {
     # another engine of the person's fallback chain answers this request (RUNTIME-012)
     "fournisseur": ("provider", {"moteur": "engine", "modele": "model", "nom": "name"}),
     # the request leaves this machine (lutin.gate): its line in the outbound log, where it goes
-    "envoi": ("sent", {}),
+    "envoi": ("sent", {name: name for name in ("id", "place", "service", "model", "host")}),
     "fin": ("end", {"conversation": "conversation"}),
 }
 

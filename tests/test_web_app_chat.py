@@ -215,6 +215,7 @@ class Chat(unittest.TestCase):
                 "#/models",
                 "#/machines",
                 "#/extensions",
+                "#/journal",
                 "#/settings",
             ],
         )

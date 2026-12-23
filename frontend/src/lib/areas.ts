@@ -22,6 +22,7 @@ export const AREAS = [
   { id: "models", icon: "models", group: "machine", primary: false },
   { id: "machines", icon: "machines", group: "machine", primary: false },
   { id: "extensions", icon: "extensions", group: "machine", primary: false },
+  { id: "journal", icon: "journal", group: "machine", primary: false },
   { id: "settings", icon: "settings", group: "machine", primary: false },
 ] as const satisfies readonly Area[];
 

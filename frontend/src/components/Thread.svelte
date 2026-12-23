@@ -18,6 +18,7 @@
   import ToolCheck from "./ToolCheck.svelte";
   import { sourcesOfAnswer, toolChips, type SourceRef } from "../lib/sources";
   import SourceChips from "./SourceChips.svelte";
+  import { sendAddress, type SentTo } from "../lib/outbound";
 
   // `machine`: the paired machine that holds the conversation ("" for this one): its images and documents are read from it.
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
@@ -90,6 +91,11 @@
   {#if onsource}<SourceChips {refs} onopen={onsource} />{/if}
 {/snippet}
 
+<!-- An answer that does not come from this machine says so, and leads to exactly what was sent. -->
+{#snippet went(sent: SentTo)}
+  <p class="went"><Icon name={sent.place === "internet" ? "cloud" : "machines"} size={16} /><span>{t("thread.answered_by", sent.service || sent.host, t(`journal.place.${sent.place}`))}</span> <a href={sendAddress(sent.id)}>{t("thread.what_left")}</a></p>
+{/snippet}
+
 <!-- `writing`: the answer being written, watched by the person: what arrives shows it (a block fades in, a check draws itself). -->
 {#snippet blocksView(blocks: Block[], settled: boolean, writing: boolean)}
   {#each blocks as block, index (index)}
@@ -126,7 +132,10 @@
         {#if block.diff}<pre><Diff text={block.diff} /></pre>{/if}
       </details>
     {:else if block.kind === "error"}
-      <p class="error" role="alert">{block.message}</p>
+      <div class="error" role="alert">
+        <p>{block.message}</p>
+        {#if block.refused === "policy"}<p><a href="#/journal/permissions">{t("thread.allow_leaving")}</a></p>{:else if block.refused === "offline"}<p><a href="#/settings/safety">{t("thread.see_offline")}</a></p>{/if}
+      </div>
     {/if}
   {/each}
 {/snippet}
@@ -153,6 +162,7 @@
         <h2 class="who"><img src="/logo.svg" alt="" width="22" height="22" />{t("chat.assistant")}</h2>
         {@render blocksView(item.blocks, !live, false)}
         {@render chips(sourcesOfAnswer(item.blocks))}
+        {#if item.sent}{@render went(item.sent)}{/if}
         {#if answerText(item.blocks)}
           <div class="answer-actions">
             <button type="button" class="quiet-action copy" onclick={() => copy(item.blocks, index)}>{copied === index ? t("chat.copied") : t("chat.copy")}</button>
@@ -179,6 +189,7 @@
       <h2 class="who"><LutinFace mood={answerMood(true, live.blocks.length === 0, modelLoaded) === "sleep" ? "sleep" : "thinking"} size={22} />{t("chat.assistant")}</h2>
       {@render blocksView(live.blocks, false, !live.done)}
       {@render chips(sourcesOfAnswer(live.blocks))}
+      {#if live.sent}{@render went(live.sent)}{/if}
       {#if live.tasks.length}
         <div class="tasks">
           <p class="label">{t("chat.tasks")}</p>
@@ -198,6 +209,24 @@
 </ol>
 
 <style>
+  .went {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    align-self: flex-start;
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .error p {
+    margin: 0;
+  }
+
   .thread {
     display: flex;
     flex-direction: column;

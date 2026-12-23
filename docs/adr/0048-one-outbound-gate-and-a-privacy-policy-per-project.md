@@ -1,6 +1,7 @@
 # ADR 0048: one outbound gate and a privacy policy per project
 
-Status: **proposed** (3.0, phase 0, 2026-12-19). Nothing is built. Settles nothing until the maintainer accepts it.
+Status: **accepted** (3.0; the maintainer answered its questions on 2026-12-19 and 2026-12-22). Built on 2026-12-23 except the
+`hybrid` mode, the budget and the consent card, which come with the cloud providers (roadmap D). What was built is at the end.
 
 ## Context
 
@@ -69,3 +70,24 @@ Maintainer, 2026-12-19 (`docs/v3/ROADMAP_V3.md` §5):
 The maintainer's answers of 2026-12-22 complete this ADR through [ADR 0057](0057-cloud-sends-proposed-briefed-and-logged.md):
 the consent grant is per project and provider, attached files and secrets always ask again, personal data is
 pseudonymised and restored locally, and every send is written to the outbound log.
+
+## What was built (2026-12-23, roadmap B.4)
+
+- `locality` is the one function that says where an address is; `gate` the one caller of a model; `outbound_policy` and
+  `outbound_log` keep what a project allows and what left. `tests/test_gate_call_sites.py` reads the source: no other
+  module calls a model, and every opener of a connection is listed with its reason.
+- **The policy is a JSON file** (`outbound_policy.json`), two switches per project (`local_network`, `internet`), not a
+  table with a mode: the two places are allowed apart, and no database migration is needed. `hybrid` and its data classes
+  will add to it.
+- **Two lines per send**: one before it leaves, one when it ends. A send cut by a crash is in the log without an end, and
+  a send that cannot be written to the log does not leave. The exact text is kept apart, 90 days and 200 MB at most.
+- **A fallback never goes farther by itself** than the engine the person chose, even when the project allows it.
+- **In Docker**, the engines beside Lutin answer under a name of the Docker network, which nothing tells from another
+  machine. The names of Lutin's own Compose files and `host.docker.internal` count as this machine; others are given with
+  `LUTIN_LOCAL_HOSTS`.
+- **In strict offline mode a refused name is not looked up**: the question to the name server would itself leave.
+- Web searches, connectors, notifications, pages read and extensions keep their own rules and have a line in the log.
+- The Log screen shows how far the texts went, each send with its exact text, and the switches of every project.
+
+One change for a person of 2.2: an engine on another machine of the network that is not paired answered without a question;
+it now answers only the projects that allow the local network. The refusal says so and leads to the switch.

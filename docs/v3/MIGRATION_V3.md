@@ -20,14 +20,14 @@
 
 | # | Change | Kind | Needs |
 |---|---|---|---|
-| M-8 | New tables `provider_usage`, `budgets`, `agent_profiles`, `outbound_policy`, each with an `owner` column (D-8) | additive, in `lutin.db` | the usual backup; 2.2 ignores them |
-| M-9 | Answer stamp: provider, model, place, on each new message (columns on `messages`, empty for older rows) | additive | 2.2 ignores the columns |
+| M-8 | New tables `provider_usage`, `budgets`, `agent_profiles`, each with an `owner` column (D-8) | additive, in `lutin.db` | the usual backup; 2.2 ignores them |
+| M-9 | **Built without a migration** (2026-12-23). Answer stamp: `sent_to` (the line of the log, provider, model, place, host), a field of the stored message, only on an answer that came from elsewhere | additive, in the JSON of the message | 2.2 ignores the field |
 | M-10 | Map nodes for files and decisions, and the stored layout the paginated map route reads (D-22) | additive in `map_*` | the map of 2.2 keeps working on its own rows |
 | M-11 | One chunk table with words, trigrams and vectors for memory and project files (audit E7) | additive; old indexes kept until the new one is complete, then left unused (never dropped by a migration) | rebuilt in the background, the old path answering meanwhile |
 | S-1 | **Secrets into one encrypted store** (D-6): the values of `secret_vault.json`, `addons/secrets.json`, `mcp.json` (environment values and headers), `github.json`, `recherche.json`, `moteurs.json` (its keys), `notifications.json` and `machines.json` (both missed by the audit) move into the new store; each file keeps the secret's **name** where the value was | **not additive**: it rewrites JSON files | its own backup and rollback, below |
 | M-12 | Hybrid and engine records (2026-12-22 answers): `consent_grants` (project, provider, granted at, revoked at), `machine_measures` (machine, model, quant, engine and version, pp / tg / TTFT cold and warm, cache hit rate, VRAM and RAM peaks), `model_settings` (trust per model, ADR 0059; saved context), each with `owner` | additive, in `lutin.db` | 2.2 ignores them |
 | S-2 | Settings for providers, router, budgets, the default mode, **the memory reserve** chosen at first launch and the hybrid preset | additive keys in the settings JSON, with defaults equal to 2.2's behaviour (local only, router off, no hybrid proposal until a provider exists) | none |
-| S-3 | **Outbound log**: an append-only JSONL file per month in the data folder, and the redacted payloads beside it, purgeable from the Outbound screen (ADR 0057) | new files | none; 2.2 ignores them |
+| S-3 | **Outbound log**: an append-only JSONL file per month in the data folder, and the redacted payloads beside it, purgeable from the Log screen (ADR 0057). **Built** (2026-12-23): `outbound/<year>-<month>.jsonl`, `outbound/payloads/`; and `outbound_policy.json`, what each project lets leave, closed by default | new files | none; 2.2 ignores them |
 
 M-8 to M-11 are database migrations of the existing kind, numbered after M-7, written in `schema_migrations.py` with
 their tests on data written by 2.2.0 (the pattern of `tests/test_migration_m4.py` and `test_migration_m5.py`).

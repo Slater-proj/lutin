@@ -24,6 +24,7 @@ from __future__ import annotations
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import lru_cache
 
 from . import engines, locality, offline, outbound_log, outbound_policy, secret_detector
 from .i18n import t as _t
@@ -110,6 +111,18 @@ def place_of(engine, strict=None):
     """Where the engine is (`locality.PLACES`). For a routing, where the engine here is: the paired machine is as near."""
     address = address_of(engine)
     return offline.place_of(address, _strict() if strict is None else strict) if address else locality.THIS_MACHINE
+
+
+@lru_cache(maxsize=16)
+def _seen(address, strict, _minute):
+    return offline.place_of(address, strict)
+
+
+def place_shown(engine):
+    """`place_of` for a page that asks again every few seconds: a name is looked up once a minute at most. What leaves is
+    always decided by `place_of`."""
+    address = address_of(engine)
+    return _seen(address, _strict(), int(time.monotonic() // 60)) if address else locality.THIS_MACHINE
 
 
 def refusal(place, address, project, name=""):

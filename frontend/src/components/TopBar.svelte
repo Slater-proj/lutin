@@ -59,6 +59,9 @@
     void read();
     return () => removeEventListener("lutin-project-chosen", onChosen);
   });
+
+  // where the engine in use answers, when it is neither this machine nor one paired with it
+  const away = $derived(status?.engine.place === "local_network" || status?.engine.place === "internet" ? status.engine.place : null);
 </script>
 
 <div class="top" role="region" aria-label={t("top.label")}>
@@ -69,7 +72,11 @@
   </Menu>
 
   <div class="trust" role="group" aria-label={t("trust.label")}>
-    <a class="segment local" href="#/settings/safety" title={t("trust.local_hint")}><i aria-hidden="true"></i><span>{t("trust.local")}</span></a>
+    {#if away}
+      <a class={"segment away " + away} href="#/journal/permissions" title={t("trust.away_hint", status?.engine.name ?? "")}><i aria-hidden="true"></i><span>{t(`trust.${away}`)}</span></a>
+    {:else}
+      <a class="segment local" href="#/journal" title={t("trust.local_hint")}><i aria-hidden="true"></i><span>{t("trust.local")}</span></a>
+    {/if}
     {#if status?.offline}<a class="segment offline-mark" href="#/settings/safety" title={t("offline.mark_title")}><i aria-hidden="true"></i><span>{t("offline.mark")}</span></a>{/if}
     <ApprovalTray {status} {nodeWaiting} triggerClass="segment waiting">
       {#snippet trigger(count)}
@@ -176,6 +183,19 @@
 
   .local i {
     background: var(--color-accent);
+  }
+
+  .away {
+    background: var(--color-warning-soft);
+    color: var(--color-text) !important;
+  }
+
+  .away i {
+    background: var(--color-warning);
+  }
+
+  .away.local_network i {
+    background: var(--color-file);
   }
 
   .offline-mark {

@@ -101,7 +101,7 @@ class M5(unittest.TestCase):
             mock.patch.object(embeddings, "active", lambda: True),
             mock.patch.object(embeddings, "model_name", lambda: MODEL),
             mock.patch.object(
-                embeddings, "vectors", lambda texts, model=None, timeout=60: [vector(1, 0, 0)] * len(texts)
+                embeddings, "vectors", lambda texts, model=None, timeout=60, project="": [vector(1, 0, 0)] * len(texts)
             ),
         ):
             return embeddings.similarities("0000000a", pieces, "la prison")
@@ -141,7 +141,7 @@ class M5(unittest.TestCase):
             mock.patch.object(embeddings, "active", lambda: True),
             mock.patch.object(embeddings, "model_name", lambda: MODEL),
             mock.patch.object(
-                embeddings, "vectors", lambda texts, model=None, timeout=60: [vector(0, 0, 1)] * len(texts)
+                embeddings, "vectors", lambda texts, model=None, timeout=60, project="": [vector(0, 0, 1)] * len(texts)
             ),
         ):
             embeddings.similarities("0000000c", pieces, "phrase")

@@ -23,7 +23,7 @@ from .i18n import t as _t
 FILE = "outbound_policy.json"
 NO_PROJECT = ""  # the key of what belongs to no project
 _LOCK = threading.Lock()
-CLOSED = {"local_network": False, "internet": False, "changed": 0}
+NOTHING_LEAVES = {"local_network": False, "internet": False, "changed": 0}
 
 
 def _path() -> Path:
@@ -37,7 +37,7 @@ def _stored() -> dict:
 def _clean(entry) -> dict:
     """An entry as it is used: only a real `true` opens something, so a damaged file opens nothing."""
     if not isinstance(entry, dict):
-        return dict(CLOSED)
+        return dict(NOTHING_LEAVES)
     changed = entry.get("changed")
     return {
         "local_network": entry.get("local_network") is True,
@@ -49,7 +49,7 @@ def _clean(entry) -> dict:
 def get(project: str | None) -> dict:
     """`{local_network, internet, changed}` for a project id, or for NO_PROJECT. `None` (the caller cannot say which
     project the text comes from) opens nothing."""
-    return dict(CLOSED) if project is None else _clean(_stored().get(project))
+    return dict(NOTHING_LEAVES) if project is None else _clean(_stored().get(project))
 
 
 def put(project: str, *, local_network: bool, internet: bool) -> dict:

@@ -44,7 +44,9 @@ def main(count=50_000, size=768):
             with (
                 mock.patch.object(embeddings, "active", lambda: True),
                 mock.patch.object(embeddings, "model_name", lambda: "timing"),
-                mock.patch.object(embeddings, "vectors", lambda texts, model=None, timeout=60: [question] * len(texts)),
+                mock.patch.object(
+                    embeddings, "vectors", lambda texts, model=None, timeout=60, project="": [question] * len(texts)
+                ),
             ):
                 start = time.perf_counter()
                 sims = embeddings.similarities("timing", pieces, "question")

@@ -158,6 +158,7 @@ class OtherEngine(unittest.TestCase):
     def selftest(self, active):
         engine = mock.Mock(id="llamacpp")
         engine.name = "llama.cpp"
+        engine.destination.return_value = "http://127.0.0.1:9"  # the outbound gate asks where it is
         engine.chat.return_value = {"message": {"content": "OK"}, "eval_count": 10}
         with (
             mock.patch.object(_m, "current_engine", return_value=engine),

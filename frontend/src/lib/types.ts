@@ -1,6 +1,7 @@
 // The shapes of /api/v1 (docs/modernization/API_V1.md). The server's contract tests fix them: tests/test_api_v1*.py.
 import type { NewVersion } from "./lutin";
 import type { RemoteModels } from "./machines";
+import type { Place, SentTo } from "./outbound";
 
 export interface Status {
   version: string;
@@ -9,7 +10,7 @@ export interface Status {
   language: string;
   access: { level: string; can_configure: boolean; read_only?: boolean; here?: boolean };
   offline: boolean;
-  engine: { id: string; name: string; running: boolean };
+  engine: { id: string; name: string; running: boolean; place?: Place | "this_machine" };
   model: string;
   installed_models: string[];
   workspace: { path: string };
@@ -57,6 +58,7 @@ export interface StoredMessage {
   alerte_secret?: string; // the person's message or a tool result held a secret: the line that said so (ADR 0037)
   tool_calls?: { function?: { name?: string; arguments?: unknown } }[];
   epingle?: boolean; // pinned: kept in front of the model
+  sent_to?: SentTo; // this answer did not come from this machine: where its request went (M-9)
   ts?: string; // when it was written (ISO, local time of the server)
 }
 
@@ -144,7 +146,8 @@ export type TurnEvent =
   | { type: "plan_proposal"; steps: string[] }
   | { type: "context"; id: string; model: string; window: number }
   | { type: "dry_run"; title: string; detail: string; diff: string }
-  | { type: "error"; error: { code: string; message: string } }
+  | { type: "error"; error: { code: string; message: string; details?: { rule?: string; project?: string } } }
+  | ({ type: "sent" } & SentTo)
   | { type: "tokens"; used: number; total: number; measured: boolean }
   | { type: "speed"; write_tokens_per_s: number; read_tokens_per_s: number | null; load_s: number; total_s: number; tokens: number }
   | { type: "end"; conversation: { id: string; title: string } };

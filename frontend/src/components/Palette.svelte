@@ -6,7 +6,7 @@
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
   import { AREAS } from "../lib/areas";
-  import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, type MenuGroup } from "../lib/menu_groups";
+  import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, JOURNAL_GROUPS, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, type MenuGroup } from "../lib/menu_groups";
   import { applyMotion, MOTIONS } from "../lib/motion";
   import { listEntries, rank, settingEntries, type EntryKind, type Lists, type PaletteEntry } from "../lib/palette";
   import { FIELDS, GROUP_PLACES } from "../lib/settings";
@@ -18,9 +18,9 @@
   /** The screens made of parts, with the messages that name them. */
   const MENUS: [string, readonly MenuGroup[]][] = [
     ["settings", SETTINGS_GROUPS], ["memory", MEMORY_GROUPS], ["machines", MACHINES_GROUPS], ["agents", AGENTS_GROUPS],
-    ["automations", AUTOMATIONS_GROUPS], ["extensions", EXTENSIONS_GROUPS], ["models", MODELS_GROUPS],
+    ["automations", AUTOMATIONS_GROUPS], ["extensions", EXTENSIONS_GROUPS], ["journal", JOURNAL_GROUPS], ["models", MODELS_GROUPS],
   ];
-  const PREFIX: Record<string, string> = { settings: "settings.s.", memory: "memory.tab.", machines: "machines.tab.", models: "models.tab_" };
+  const PREFIX: Record<string, string> = { settings: "settings.s.", memory: "memory.tab.", machines: "machines.tab.", journal: "journal.tab.", models: "models.tab_" };
   const partLabel = (area: string, id: string): string => t(((PREFIX[area] ?? "agents.tab.") + id) as MessageKey);
   const STATIC: PaletteEntry[] = [
     { kind: "action", label: t("palette.new_conversation"), group: t("palette.actions"), target: "new" },

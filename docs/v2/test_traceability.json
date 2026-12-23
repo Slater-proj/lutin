@@ -222,6 +222,9 @@
    "API",
    "offline"
   ],
+  "test_api_v1_outbound": [
+   "security"
+  ],
   "test_api_v1_produced": [
    "integration",
    "API"
@@ -572,6 +575,12 @@
    "execution",
    "recovery"
   ],
+  "test_gate": [
+   "security"
+  ],
+  "test_gate_call_sites": [
+   "security"
+  ],
   "test_git_safe": [
    "security",
    "execution"
@@ -652,6 +661,9 @@
   ],
   "test_local_ports": [
    "integration"
+  ],
+  "test_locality": [
+   "security"
   ],
   "test_logos": [
    "unit"
@@ -1207,6 +1219,10 @@
   ],
   "test_web_app_health": [
    "end to end"
+  ],
+  "test_web_app_journal": [
+   "end to end",
+   "security"
   ],
   "test_web_app_map": [
    "end to end"

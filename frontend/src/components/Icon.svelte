@@ -27,6 +27,7 @@
   import Pin from "@lucide/svelte/icons/pin";
   import Plus from "@lucide/svelte/icons/plus";
   import Puzzle from "@lucide/svelte/icons/puzzle";
+  import ScrollText from "@lucide/svelte/icons/scroll-text";
   import Search from "@lucide/svelte/icons/search";
   import Server from "@lucide/svelte/icons/server";
   import Settings from "@lucide/svelte/icons/settings";
@@ -72,6 +73,7 @@
     machines: Server,
     extensions: Puzzle,
     settings: Settings,
+    journal: ScrollText,
     light: Sun,
     dark: Moon,
     system: Monitor,

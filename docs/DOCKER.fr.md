@@ -104,6 +104,7 @@ Pour mettre les modèles sur un autre disque, remplace `lutin-models:/models` pa
 | `LUTIN_PORT` | `8777` | port dans le conteneur. |
 | `LUTIN_SECRETS_PASSWORD_FILE`, `LUTIN_SECRETS_PASSWORD` | – | mot de passe du coffre chiffré des secrets : le fichier d'un secret Docker (mieux), ou le mot de passe lui-même. Sans lui, la clé est dans le volume `/data`, à côté du coffre. |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` (celui que Lutin installe dans le conteneur) · `http://ollama:11434` (autre conteneur) | où est Ollama. Pour un Ollama sur la machine hôte (image légère) : `http://host.docker.internal:11434` (ajoute `extra_hosts: ["host.docker.internal:host-gateway"]` sous Linux). |
+| `LUTIN_LOCAL_HOSTS` | vide | noms des autres conteneurs de moteurs à côté de Lutin, séparés par des virgules (`vllm,tgi`). `ollama`, `llamacpp` et `host.docker.internal` sont connus. Tout autre nom compte comme une autre machine, et un projet doit autoriser le réseau local pour s'en servir (Journal › Autorisations). |
 
 Ces variables sont **réappliquées à chaque démarrage** : elles sont la source de vérité pour l'accès et les dossiers de travail.
 

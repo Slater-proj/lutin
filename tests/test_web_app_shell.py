@@ -197,7 +197,7 @@ class Shell(unittest.TestCase):
             p.attendre("%s.length === 4" % shown)
             self.assertEqual(p.evaluer(shown), ["chat", "map", "projects", "agents"])
             self.press("document.querySelector('.more-button')")
-            p.attendre("%s.length === 10" % shown)
+            p.attendre("%s.length === 11" % shown)
             self.assertTrue(
                 p.evaluer(
                     "[...document.querySelectorAll('nav.rail a, .more-button, .top button')].filter(a => a.getClientRects().length).every(a => { const r = a.getBoundingClientRect(); return r.height >= 40 && r.width >= 40 && r.left >= 0 && r.right <= 360; })"

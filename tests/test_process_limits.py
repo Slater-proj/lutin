@@ -81,7 +81,11 @@ def alive(pid):
     try:  # a zombie is dead
         with open(f"/proc/{int(pid)}/stat", "rb") as handle:
             return handle.read().split(b")")[-1].split()[0] != b"Z"
-    except OSError:
+    except OSError:  # no /proc here (macOS), or a zombie waited for since the line above: only the system can tell
+        try:
+            os.kill(int(pid), 0)
+        except OSError:
+            return False
         return True
 
 

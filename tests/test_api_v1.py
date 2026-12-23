@@ -324,7 +324,7 @@ class Status(unittest.TestCase):
         self.assertEqual(
             answer["access"], {"level": "network", "can_configure": True, "read_only": False, "here": True}
         )
-        self.assertEqual(sorted(answer["engine"]), ["id", "name", "running"])
+        self.assertEqual(sorted(answer["engine"]), ["id", "name", "place", "running"])
         self.assertEqual(
             (answer["engine"]["id"], answer["engine"]["running"]), ("ollama", False), "no engine answers in this test"
         )

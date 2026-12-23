@@ -315,6 +315,15 @@ stops with the code its supervisor restarts; `409 cannot_restart`, `turn_running
 (session) turns it on: it only takes something away. `DELETE /offline` (configurator) turns it off, from this machine only, as on the old page.
 Refusals: `409 forced` (LUTIN_HORS_LIGNE=1 keeps it on for the launch), `409 not_available` (no configuration file to keep it in).
 
+## What leaves this machine (ADR 0048)
+
+`GET /outbound/policies` (session): `{policies: [{project, name, local_network, internet, changed}], engine: {name, place, host}}`, the project `-` for
+what belongs to none. `PUT /outbound/policies/{project}` (configurator) `{local_network, internet}`. `GET /outbound/log` (session, `?limit=`,
+`?project=`, `?kind=`, `?place=`): `{entries, more}`, the latest first; `GET /outbound/log/{id}/text` (session): the exact text that left, `404` once
+deleted. `DELETE /outbound/texts` and `DELETE /outbound/log` (configurator). `GET /status` carries `engine.place` (`this_machine`, `local_network`,
+`internet`). In the stream of a turn, `sent` `{id, place, service, model, host}` says that the request leaves, and an `error` whose code is
+`outbound_refused` carries `details` `{rule, place, host, project}`, `rule` one of `offline`, `policy`, `log`.
+
 ## Web search
 
 `GET /web-search` (session): `{searxng, keys: [{provider, kept, ends_with}], engines: [{id, configured, paused_s, at_home}], can_configure,

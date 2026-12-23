@@ -7,6 +7,8 @@
   import { t } from "../lib/messages";
   import { body, choices, cleanCommand, type Choice, type PermissionsView } from "../lib/project_permissions";
 
+  import OutboundPermissions from "./OutboundPermissions.svelte";
+
   let { id, name, canConfigure }: { id: string; name: string; canConfigure: boolean } = $props();
 
   let view = $state<PermissionsView | null>(null);
@@ -109,6 +111,7 @@
     {#if saved}<p class="muted" role="status">{saved}</p>{/if}
   {/if}
 </section>
+<OutboundPermissions only={id} />
 
 <style>
   .permissions {

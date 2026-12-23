@@ -25,13 +25,11 @@
     git?: { state: "no_git" | "not_repo"; folder: string; refusal: string; platform: "windows" | "mac" | "linux" } };
   type Activity = { models: { model: string; machine: string; turns: number; tokens: number; tokens_per_s: number | null }[]; tools: { tool: string; calls: number; failures: number; duration_ms: number }[];
     recent?: { at: string; model: string; tokens: number; tokens_per_s: number | null; seconds: number | null }[] };
-  type Outbound = { entries: { at: string; service: string; request: string; removed: string[]; ok: boolean }[] };
 
   const lang = language();
   let health = $state<Health | null>(null);
   let checks = $state<{ ok: boolean; deep: boolean; checks: Check[] } | null>(null);
   let activity = $state<Activity | null>(null);
-  let outbound = $state<Outbound | null>(null);
   let metrics = $state<Metrics | null>(null);
   let problem = $state("");
   let notice = $state("");
@@ -48,15 +46,13 @@
   async function load(): Promise<void> {
     // The turns of the week come from the stored events: a screen without them still shows everything else.
     const week = api<Metrics>("GET", "/metrics?since=" + encodeURIComponent(sinceIso(7, new Date()))).catch(() => null);
-    // the measures are the page; the activity and what left the machine are parts of it: one of them failing keeps what was shown of it
-    const [state, done, sent] = await Promise.all([
+    // the measures are the page; the activity is a part of it: when it cannot be read, what was shown of it stays
+    const [state, done] = await Promise.all([
       api<Health>("GET", "/health"),
       api<Activity>("GET", "/health/activity").catch(() => null),
-      api<Outbound>("GET", "/health/outbound").catch(() => null),
     ]);
     health = state;
     activity = done ?? activity;
-    outbound = sent ?? outbound;
     metrics = await week;
   }
 
@@ -126,8 +122,8 @@
       busy = false;
     }
   }
-  let clearing = $state<"" | "activity" | "outbound">(""); // a log cleared is gone (the outbound one is an audit trail): asked once more
-  const clearLog = (which: "activity" | "outbound"): Promise<void> => ((clearing = ""), act(async () => (await api("DELETE", "/health/" + which), t("health.cleared"))));
+  let clearing = $state<"" | "activity">(""); // a log cleared is gone: asked once more
+  const clearLog = (which: "activity"): Promise<void> => ((clearing = ""), act(async () => (await api("DELETE", "/health/" + which), t("health.cleared"))));
 
   onMount(() => {
     void load().catch((cause) => (problem = explain(cause)));
@@ -252,18 +248,10 @@
       </div>
     {/if}
 
-    {#if outbound}
-      <div class="part">
-        <h3>{t("health.outbound")}</h3>
-        <p class="muted">{t("health.outbound_help")}</p>
-        {#if outbound.entries.length === 0}
-          <p class="muted">{t("health.nothing_sent")}</p>
-        {:else}
-          <ul class="sent">{#each outbound.entries as entry, index (index)}<li><span class="muted">{entry.at} · {entry.service}</span> {entry.request}</li>{/each}</ul>
-          <div class="actions">{#if clearing === "outbound"}<span>{t("health.clear_confirm")}</span><button type="button" class="button danger" disabled={busy} onclick={() => clearLog("outbound")}>{t("confirm.do_it")}</button><button type="button" class="button" onclick={() => (clearing = "")}>{t("chat.cancel")}</button>{:else}<button type="button" class="button quiet" disabled={busy || !may()} onclick={() => (clearing = "outbound")}>{t("health.clear")}</button>{/if}</div>
-        {/if}
-      </div>
-    {/if}
+    <div class="part">
+      <h3>{t("health.outbound")}</h3>
+      <p class="muted">{t("health.outbound_help")} <a href="#/journal">{t("journal.see_log")}</a></p>
+    </div>
   {/if}
 </section>
 
@@ -372,7 +360,6 @@
 
   .loaded,
   .checks,
-  .sent,
   .programs {
     display: flex;
     flex-direction: column;
@@ -442,10 +429,6 @@
     padding: var(--space-3);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-  }
-
-  .sent li {
-    overflow-wrap: anywhere;
   }
 
   .actions {
