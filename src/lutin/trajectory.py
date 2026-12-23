@@ -355,12 +355,14 @@ def listing() -> list[dict]:
 def delete(name: str) -> None:
     """Deletes one exported file. LookupError when there is none of that name (a name that is not one of ours never
     reaches the disk)."""
+    from . import storage
+
     if not isinstance(name, str) or not NAME.match(name):
         raise LookupError(_t("Export introuvable."))
     path = folder() / name
     if not path.is_file():
         raise LookupError(_t("Export introuvable."))
-    path.unlink()
+    storage.delete_file(path)
 
 
 def for_conversation(conversation_id: str) -> list[str]:

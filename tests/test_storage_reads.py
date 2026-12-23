@@ -65,6 +65,34 @@ class ReadsDuringReplaces(unittest.TestCase):
             self.assertEqual(storage.read_json(self.target, []), [])
         self.assertLess(time.monotonic() - start, 1.5, "a reader waits a moment, not forever")
 
+    def test_a_file_being_read_is_deleted_once_the_reader_lets_it_go(self):
+        """On Windows a file that is open cannot be deleted: a skill deleted while the page read the list answered " internal error "."""
+        self.target.write_text("[]", encoding="utf-8")
+        opened, let_go = threading.Event(), threading.Event()
+
+        def read():
+            with open(self.target, encoding="utf-8"):
+                opened.set()
+                let_go.wait(5)
+
+        thread = threading.Thread(target=read, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (let_go.set(), thread.join(5)))
+        self.assertTrue(opened.wait(5))
+        threading.Timer(0.3, let_go.set).start()
+        storage.delete_file(self.target)
+        self.assertFalse(self.target.exists())
+        with self.assertRaises(FileNotFoundError):
+            storage.delete_file(self.target)
+
+    def test_a_file_that_stays_refused_says_so(self):
+        with (
+            mock.patch.object(Path, "unlink", side_effect=PermissionError("held")),
+            mock.patch.object(time, "sleep"),
+            self.assertRaises(PermissionError),
+        ):
+            storage.delete_file(self.target)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -428,7 +428,7 @@ def delete(name: str) -> None:
     try:
         version = load(name)["version"]
     except RecipeError:
-        path.unlink()
+        storage.delete_file(path)
         return
     history = folder() / "history"
     history.mkdir(parents=True, exist_ok=True)

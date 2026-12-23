@@ -88,7 +88,7 @@ def delete(name: str) -> None:
     """Removes a prompt. ValueError when there is none."""
     f = _file(name)
     try:
-        f.unlink()
+        storage.delete_file(f)
     except FileNotFoundError:
         raise ValueError(_t("Prompt inconnu : {}").format(name)) from None
 

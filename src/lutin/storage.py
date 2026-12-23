@@ -68,6 +68,18 @@ def replace_file(source, target, attempts=40):
     os.replace(str(source), str(target))
 
 
+def delete_file(path, attempts=40):
+    """Path.unlink, retried for two seconds at most, for the same reason as `replace_file`: a file being read (by the list of the
+    page, an antivirus, the indexer) cannot be deleted on Windows at that instant (WinError 32). A missing file raises FileNotFoundError."""
+    for _ in range(attempts):
+        try:
+            Path(path).unlink()
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    Path(path).unlink()
+
+
 def save_settings(new_settings):
     from . import traces
 
@@ -478,7 +490,7 @@ def delete_skill(name):
     if not f.is_file():
         raise ValueError(_t("Skill introuvable : {}").format(name))
     before = skill_versions.text_before(f)
-    f.unlink()
+    delete_file(f)
     # its last text stays a version: the skill can come back
     skill_versions.record(f, before, "", author="user", source="page")
     return {"ok": True}
