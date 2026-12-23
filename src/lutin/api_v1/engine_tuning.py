@@ -28,6 +28,7 @@ ENGINE_SETTINGS = {
     "models_kept": "modeles_max",
     "cpu_moe_layers": "n_cpu_moe",
     "ngram_speculation": "speculation_ngram",
+    "planned_placement": "placement_planifie",
     "pinned_version": "version_epinglee",
     "install_folder": "dossier",
     "models_folder": "dossier_modeles",
@@ -85,6 +86,8 @@ def _engine_settings_view(engine):
             "cpu_moe_layers": advanced["n_cpu_moe"],
             "cpu_moe_possible": bool(advanced["n_cpu_moe_possible"]),
             "pinned_version": advanced["version_epinglee"],
+            "planned_placement": bool(advanced.get("placement_planifie", True)),
+            "planned_placement_possible": bool(advanced.get("placement_planifie_possible")),
             "ngram_speculation": bool(advanced.get("speculation_ngram", True)),
             "ngram_speculation_possible": bool(advanced.get("speculation_ngram_possible")),
         },
@@ -113,7 +116,7 @@ def engine_settings(request):
 def change_engine_settings(request):
     """Any of `url`, `key`, `variant` (auto, cuda, vulkan, cpu, metal), `router`, `models_kept` (1 to 8),
     `cpu_moe_layers` (0 to 512), `pinned_version`
-    (« b6500 », "" to follow the latest), `install_folder`, `models_folder`, `server`, `colibri_model`, `colibri_port`,
+    (« b6500 », "" to follow the latest), `planned_placement` (true: the model goes where the planner says), `install_folder`, `models_folder`, `server`, `colibri_model`, `colibri_port`,
     `lmstudio_port`,
     `exllamav3_port`; an empty value goes back to the default. A llama.cpp setting stops its server: it counts from the
     next message. 400 with what

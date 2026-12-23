@@ -155,6 +155,28 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         exe = self.server_ready()
         return exe is not None and option in command_line.server_help(exe)
 
+    def expert_cache_possible(self):
+        """Tell whether the experts asked most often can be kept on the card (`--moe-cache-fit`, NVIDIA cards)."""
+        return self.config().get("variante_installee") == "cuda" and self.option_available("--moe-cache-fit")
+
+    def _planned(self, help_text, variant, path, ctx, projector=None):
+        """The options that put this model where the planner said (`command_line.planned`), [] for the usual start."""
+        if variant not in ("cuda", "vulkan", "metal") or SERVER.get("plan_refuse"):
+            return []
+        if self.config().get("placement_planifie", True) is False:
+            return []
+        from .. import fit_assistant
+
+        try:
+            size = Path(projector).stat().st_size if projector else 0
+            plan = fit_assistant.launch_plan(self, path, ctx, size)
+            return command_line.planned(help_text, plan, plan["margin"]) if plan else []
+        except Exception as error:  # noqa: BLE001  (a plan must never prevent a start)
+            (engines.CONTEXT.get("journal") or (lambda text: None))(
+                f"Placement non calculé pour {Path(path).name} ({error}) : démarrage habituel."
+            )
+            return []
+
     def router_possible(self):
         """Tell whether this llama-server can run in router mode."""
         return self.option_available("--models-preset")
@@ -523,6 +545,14 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     # llama.cpp's default choice. The usual recipe instead: all layers on the card, the experts of the
                     # first N layers on the processor.
                     machine_args, fitted = command_line.without_fit(machine_args), False
+                    planned = []
+                else:
+                    projector = command[command.index("--mmproj") + 1] if "--mmproj" in command else None
+                    planned = self._planned(help_text, variant, model_file, ctx, projector)
+                if planned:
+                    machine_args, fitted = command_line.without_fit(machine_args), True
+                    for option, value in planned:
+                        command += [option] if value is None else [option, value]
                 command += machine_args
                 if moe and "--n-cpu-moe" in help_text:
                     # Mixture-of-experts model: its experts stay on the processor, the rest goes on the card.
@@ -534,7 +564,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     command += ["-ngl", "99"]
                 # Also with `--fit`: a model that is "borderline" for the card (22 GB on 24) was kept ENTIRELY in RAM on
                 # top of its layers on the card.
-                if gpu and not moe:
+                if gpu and not moe and not planned:
                     # The file is not left in RAM once its weights are in the card (otherwise: 22 GB in VRAM AND 22 GB
                     # in RAM, and a PC that saturates).
                     command += command_line.without_projector(help_text)
@@ -568,6 +598,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     "ctx": ctx,
                     "cache_8": "-ctk" in command or "cache-type-k = q8_0" in (preset_content if router else ""),
                     "ngram": "--spec-type" in command,
+                    "plan": "--fit-target" in command or "fit-target = " in (preset_content if router else ""),
                 }
             )
             SERVER["slot"] = self._slot_name(model_file, ctx) if "--slot-save-path" in command else ""
@@ -581,6 +612,13 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     _t("Le serveur llama.cpp a été arrêté ou remplacé pendant son démarrage : relance la demande.")
                 )
             if started.poll() is not None:
+                if SERVER.get("plan") and not SERVER.get("plan_refuse"):
+                    # Options this build or this card refuses: started the usual way, for the rest of the session.
+                    SERVER["plan_refuse"] = True
+                    (engines.CONTEXT.get("journal") or (lambda text: None))(
+                        f"llama-server s'est arrêté au démarrage avec le placement prévu ({self._log_tail()}) : relancé sans."
+                    )
+                    return self.start(model, ctx, wait, own)
                 if SERVER.get("cache_8") and not SERVER.get("cache_8_refuse"):
                     # A model or a card that refuses flash attention: started as before, for the rest of the session.
                     SERVER["cache_8_refuse"] = True
@@ -624,7 +662,19 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         all_on_card = variant in ("cuda", "vulkan", "metal") and (not fitted or bool(moe))
         cache = int(machine_args[machine_args.index("--cache-ram") + 1]) if "--cache-ram" in machine_args else None
         gpu = variant in ("cuda", "vulkan", "metal")
-        settings = {
+        exe = self.server_ready()
+        help_text = command_line.server_help(exe) if exe else ""
+        planned = {name: self._planned(help_text, variant, path, ctx, eyes) for name, path, eyes in models if not moe}
+        if any(planned.values()):
+            # Each model its own placement; the ones without a plan keep the usual options, in their section too.
+            usual = [("--n-gpu-layers", "99")] if all_on_card else []
+            loaded = command_line.without_projector(help_text) if gpu else []
+            usual += [(loaded[0], loaded[1] if len(loaded) > 1 else None)] if loaded else []
+            settings = {"par_modele": {name: options or usual for name, options in planned.items()}}
+            gpu = all_on_card = False
+        else:
+            settings = {}
+        settings |= {
             "cache_ram": cache,
             "fils": threads,
             "n_cpu_moe": moe,

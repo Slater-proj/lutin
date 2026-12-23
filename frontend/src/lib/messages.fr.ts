@@ -1900,6 +1900,8 @@ export const fr: Record<keyof typeof en, string> = {
   "eset.router": "Mode routeur : plusieurs modèles sans redémarrer le serveur",
   "eset.router_help": "Changer de modèle est plus rapide ; chaque modèle gardé prend de la mémoire.",
   "eset.router_impossible": "Ce llama-server ne sait pas le faire : mets-le à jour.",
+  "eset.placement": "Placer chaque modèle comme Lutin l'a calculé",
+  "eset.placement_help": "Ce qui ne tient pas sur la carte graphique va en mémoire vive, puis sur le SSD, en laissant libre ce que tu gardes pour le reste du PC. Décoche si un modèle démarre mal : llama.cpp repart avec ses réglages d'avant.",
   "eset.ngram": "Deviner les mots suivants à partir de la conversation (spéculation n-gram)",
   "eset.ngram_help": "Plus rapide, le texte reste le même : le modèle vérifie chaque mot deviné. Mesuré : 1,7 fois plus vite quand une réponse reprend ce qu'elle a lu, 1,1 fois sinon. Pas avec un modèle qui voit les images.",
   "eset.models_kept": "Modèles gardés en mémoire (1 à 8)",

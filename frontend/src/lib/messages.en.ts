@@ -1898,6 +1898,8 @@ export const en = {
   "eset.router": "Router mode: several models without restarting the server",
   "eset.router_help": "Switching models is faster; each model kept takes memory.",
   "eset.router_impossible": "This llama-server cannot do it: update it.",
+  "eset.placement": "Place each model where Lutin worked out",
+  "eset.placement_help": "What does not fit on the graphics card goes to the memory, then to the SSD, leaving free what you keep for the rest of the PC. Untick it if a model starts badly: llama.cpp goes back to its earlier settings.",
   "eset.ngram": "Guess the next words from the conversation (n-gram speculation)",
   "eset.ngram_help": "Faster, the text stays the same: the model checks each guess. Measured: 1.7 times faster when an answer takes up what it read, 1.1 times otherwise. Not with a model that sees images.",
   "eset.models_kept": "Models kept in memory (1 to 8)",

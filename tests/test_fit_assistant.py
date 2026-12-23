@@ -196,6 +196,16 @@ class Files(Known):
         self.assertEqual((plan["context"], plan["whole_on_card"]), (32768, True))
         self.assertIsNone(fit_assistant.launch_plan(LLAMACPP, self.path.with_name("gone.gguf"), 32768))
 
+    def test_the_room_left_on_the_card_counts_what_is_open(self):
+        """12 GB with 10.6 free: of the 4 GB kept for a game, 1.4 are already taken by the desktop."""
+        self.addCleanup(settings(reserve_vram_go=4))
+        margin = fit_assistant.launch_plan(LLAMACPP, self.path, 8192)["margin"]
+        self.assertAlmostEqual(margin / GIB, 4 - 1.4, places=2)
+        self.addCleanup(settings(reserve_vram_go=1))
+        self.assertEqual(fit_assistant.launch_plan(LLAMACPP, self.path, 8192)["margin"], fit_assistant.MARGIN_FLOOR)
+        self.addCleanup(settings(reserve_vram_go=0))
+        self.assertEqual(fit_assistant.launch_plan(LLAMACPP, self.path, 8192)["margin"], fit_assistant.MARGIN_LEAST)
+
     def site(self, answers):
         def get(address, headers, timeout, taille_max):
             self.asked.append((address, headers["Range"]))

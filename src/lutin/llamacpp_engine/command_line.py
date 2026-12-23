@@ -21,7 +21,8 @@ def preset_text(modeles, ctx, settings):
     """Return the preset file of the router mode (llama-server INI format).
 
     One section per model, with its file, its image projector if any, and its settings. `modeles` is
-    [(name, file, projector or None)]; `reglages` is {fils, n_cpu_moe, ngl, ...}.
+    [(name, file, projector or None)]; `reglages` is {fils, n_cpu_moe, ngl, ...}, and `par_modele` the options of one
+    model alone: {name: [(option, value)]}.
     """
     lines = ["version = 1", "", "[*]", f"c = {int(ctx)}"]
     if settings.get("fils"):
@@ -42,11 +43,14 @@ def preset_text(modeles, ctx, settings):
     for name, model_file, projector in modeles:
         if not RE_PRESET_NAME.match(str(name)):
             continue
+        own = settings.get("par_modele", {}).get(name, [])
         lines += ["", f"[{name}]", "model = {}".format(str(model_file).replace("\\", "/"))]
         if projector:
             lines.append("mmproj = {}".format(str(projector).replace("\\", "/")))
         if is_embedding(name):
             lines.append("embeddings = true")
+        # In the file an option has its long name without the dashes, and a flag is `true`.
+        lines += [f"{option.lstrip('-')} = {'true' if value is None else value}" for option, value in own]
     return "\n".join(lines) + "\n"
 
 
@@ -123,6 +127,33 @@ def ngram_speculation(aide):
             words = line.replace("|", " ").replace(",", " ").split()
             return ["--spec-type", NGRAM_TYPE] if NGRAM_TYPE in {w.strip("[]{}(),'\"") for w in words} else []
     return []
+
+
+def planned(aide, plan, margin):
+    """Return the options that put a model where the planner said (`lutin.placement`, ADR 0056): [(option, value)], the
+    value None for a flag. [] when there is nothing to arbitrate (the whole model is at ease on the card) or when this
+    llama-server does not know `--fit-target`: the start is then the usual one.
+
+    llama.cpp measures the free memory itself just before it loads, more exactly than any estimate. It is told what the
+    plan decided: the room to leave on the card (`margin`, bytes), the length of conversation that must not be
+    shortened, and where the rest goes."""
+    if plan is None or "--fit-target" not in aide or (plan["whole_on_card"] and plan["level"] == "great"):
+        return []
+    options = [("--fit", "on"), ("--fit-target", str(max(1, margin >> 20)))]
+    if "--fit-ctx" in aide:
+        options.append(("--fit-ctx", str(int(plan["context"]))))
+    disk = plan["disk"]
+    if disk["lazy"] and "--lazy-mode" in aide:
+        options.append(("--lazy-mode", "on"))
+    if plan["ram"]["experts"] and plan["vram"]["overhead"] and plan.get("expert_cache") and "--moe-cache-fit" in aide:
+        # The experts wait in the memory, the ones asked most often are kept on the card. llama.cpp then chooses how
+        # the file is read too.
+        options.append(("--moe-cache-fit", None))
+    elif not disk["experts"] and not disk["lazy"]:
+        # Nothing stays on the disk: the file is not mapped, or its pages would fill the memory a second time.
+        loaded = without_projector(aide)
+        options += [(loaded[0], loaded[1] if len(loaded) > 1 else None)] if loaded else []
+    return options
 
 
 def without_fit(machine):

@@ -535,6 +535,108 @@ class ClesEtReglages(Base):
         )
         self.assertNotIn("-ngl", c)
 
+    # -- the launch follows the plan (ADR 0056)
+    HELP_FIT = AIDE_COMPLETE + " --fit-target --fit-ctx --lazy-mode --load-mode --moe-cache-fit"
+
+    @staticmethod
+    def plan(whole=False, level="good", experts_ram=0, experts_disk=0, lazy=0, cache=False):
+        return {
+            "whole_on_card": whole,
+            "level": level,
+            "context": 16384,
+            "vram": {"overhead": 600 << 20},
+            "ram": {"experts": experts_ram},
+            "disk": {"experts": experts_disk, "lazy": lazy},
+            "expert_cache": cache,
+            "margin": 900 << 20,
+        }
+
+    def test_the_options_of_a_plan(self):
+        def options(**plan):
+            return ml.command_line.planned(self.HELP_FIT, self.plan(**plan), 900 << 20)
+
+        fit = [("--fit", "on"), ("--fit-target", "900"), ("--fit-ctx", "16384")]
+        self.assertEqual(options(), [*fit, ("--load-mode", "none")], "nothing on the disk: the file is not mapped")
+        self.assertEqual(options(experts_ram=5), [*fit, ("--load-mode", "none")])
+        self.assertEqual(options(experts_ram=5, cache=True), [*fit, ("--moe-cache-fit", None)])
+        self.assertEqual(options(experts_ram=5, experts_disk=5), fit, "read from the file: it stays mapped")
+        self.assertEqual(options(lazy=5), [*fit, ("--lazy-mode", "on")])
+        self.assertEqual(options(whole=True, level="great"), [], "at ease on the card: the usual start")
+        self.assertEqual(
+            ml.command_line.planned(AIDE_COMPLETE, self.plan(), 0), [], "a llama-server without the option"
+        )
+        self.assertEqual(ml.command_line.planned(self.HELP_FIT, None, 0), [], "no plan")
+
+    def planned_launch(self, plan):
+        from lutin import fit_assistant
+
+        self.aide = self.HELP_FIT
+        ml.configure("llamacpp", variante_installee="cuda")
+        patch = mock.patch.object(fit_assistant, "launch_plan", return_value=plan)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(ml.SERVER.pop, "plan_refuse", None)
+
+    def test_a_model_starts_where_the_plan_said(self):
+        self.planned_launch(self.plan(experts_ram=5))
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        c = self.lancements()[0]
+        self.assertEqual((c[c.index("--fit") + 1], c[c.index("--fit-target") + 1]), ("on", "900"))
+        self.assertNotIn("-ngl", c, "--fit gives up when the layers are already placed")
+        self.assertEqual(c.count("--fit"), 1)
+        self.assertEqual(c.count("--load-mode"), 1)
+
+    def test_the_plan_can_be_turned_off_and_gives_way_to_forced_experts(self):
+        self.planned_launch(self.plan(experts_ram=5))
+        ml.configure_advanced("llamacpp", {"placement_planifie": False})
+        self.assertFalse(ml.settings_view("llamacpp")["avance"]["placement_planifie"])
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertNotIn("--fit-target", self.lancements()[0])
+        self.assertIn("-ngl", self.lancements()[0])
+        ml.configure_advanced("llamacpp", {"placement_planifie": True, "n_cpu_moe": 20})
+        self.assertNotIn("placement_planifie", ml.read_config()["llamacpp"], "on is the default: nothing stored")
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertNotIn("--fit-target", self.lancements()[1])
+        with self.assertRaises(ValueError):
+            ml.configure_advanced("llamacpp", {"placement_planifie": "oui"})
+
+    def test_a_plan_that_cannot_be_made_never_prevents_a_start(self):
+        from lutin import fit_assistant
+
+        self.planned_launch(None)
+        with mock.patch.object(fit_assistant, "launch_plan", side_effect=RuntimeError("no figures")):
+            self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertNotIn("--fit-target", self.lancements()[0])
+
+    def test_options_the_server_refuses_are_left_out_at_the_second_try(self):
+        self.planned_launch(self.plan(experts_ram=5))
+        launch, refused = self.lancer_faux, []
+
+        def picky(command, **kw):
+            if "--fit-target" in command:
+                refused.append(command)
+                return VRAI_POPEN([sys.executable, "-c", "raise SystemExit(1)"], **kw)
+            return launch(command, **kw)
+
+        with mock.patch.object(ml.subprocess, "Popen", picky):
+            self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertEqual((len(refused), len(self.lancements())), (1, 1))
+        self.assertIn("-ngl", self.lancements()[0], "the usual start")
+
+    def test_each_model_of_the_router_has_its_own_placement(self):
+        from lutin import fit_assistant
+
+        self.planned_launch(None)
+        plans = {"un.gguf": self.plan(experts_ram=5, cache=True)}
+        with mock.patch.object(fit_assistant, "launch_plan", lambda engine, path, *a: plans.get(Path(path).name)):
+            _names, text = self.m._preset(8192, "cuda", False, [], 0)
+        parts = {part.split("]")[0]: part for part in text.split("[")[1:]}
+        self.assertIn("fit-target = 900", parts["un"])
+        self.assertIn("moe-cache-fit = true", parts["un"])
+        self.assertNotIn("n-gpu-layers", parts["un"] + parts["*"])
+        self.assertIn("n-gpu-layers = 99", parts["deux"], "without a plan: the usual options, in its own section")
+        self.assertIn("load-mode = none", parts["deux"])
+
     def test_values_are_checked(self):
         for donnees in (
             {"modeles_max": -1},

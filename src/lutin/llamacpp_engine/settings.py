@@ -44,6 +44,13 @@ def configure_advanced(moteur, data):
             section_data.pop("speculation_ngram", None)  # on by default
         else:
             section_data["speculation_ngram"] = False
+    if "placement_planifie" in data:
+        if not isinstance(data["placement_planifie"], bool):
+            raise EngineError(_t("Le placement calculé par Lutin se règle par oui ou non."))
+        if data["placement_planifie"]:
+            section_data.pop("placement_planifie", None)  # on by default
+        else:
+            section_data["placement_planifie"] = False
     if "modeles_max" in data:
         try:
             count = int(data["modeles_max"] or DEFAULT_MAX_MODELS)
@@ -296,7 +303,14 @@ def apply_settings(mo, data):
         mo.id,
         {
             k: data[k]
-            for k in ("routeur", "modeles_max", "n_cpu_moe", "version_epinglee", "speculation_ngram")
+            for k in (
+                "routeur",
+                "modeles_max",
+                "n_cpu_moe",
+                "version_epinglee",
+                "speculation_ngram",
+                "placement_planifie",
+            )
             if k in data
         },
     )
@@ -334,6 +348,8 @@ def settings_view(moteur):
             "n_cpu_moe": int(section_data.get("n_cpu_moe") or 0),
             "n_cpu_moe_possible": mo.option_available("--n-cpu-moe"),
             "version_epinglee": section_data.get("version_epinglee", ""),
+            "placement_planifie": section_data.get("placement_planifie", True) is not False,
+            "placement_planifie_possible": mo.option_available("--fit-target"),
             "speculation_ngram": section_data.get("speculation_ngram", True) is not False,
             "speculation_ngram_possible": bool(
                 mo.server_ready() and command_line.ngram_speculation(command_line.server_help(mo.server_ready()))

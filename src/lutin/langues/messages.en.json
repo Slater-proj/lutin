@@ -3529,5 +3529,6 @@
 "{} : {} à {} jetons par seconde, conversation de {} jetons.": "{}: {} to {} tokens per second, a conversation of {} tokens.",
 "{} : environ {} jetons par seconde, conversation de {} jetons.": "{}: about {} tokens per second, a conversation of {} tokens.",
 "vérifier un modèle avant de le télécharger": "check a model before downloading it",
-"La taille de ce modèle n'est pas connue : je ne peux pas dire où il irait.": "The size of this model is not known: I cannot say where it would go."
+"La taille de ce modèle n'est pas connue : je ne peux pas dire où il irait.": "The size of this model is not known: I cannot say where it would go.",
+"Le placement calculé par Lutin se règle par oui ou non.": "The placement worked out by Lutin is set by yes or no."
 }

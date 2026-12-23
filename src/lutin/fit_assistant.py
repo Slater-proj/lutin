@@ -40,6 +40,8 @@ FACTS_TTL_S = 60
 REMOTE_TTL_S = 3600
 # The start of a remote file: most headers end before 16 MB (the words of the tokenizer), the largest before 64.
 REMOTE_STEPS = (2 << 20, 16 << 20, 64 << 20)
+# The room left on the card when a model starts: never less than the first, nor than the second when the person keeps more.
+MARGIN_LEAST, MARGIN_FLOOR = 128 << 20, 512 << 20
 LEVELS = {"great": "ideal", "good": "bien", "tight": "limite", "blocked": "trop_gros"}
 SETTINGS = {"vram": "reserve_vram_go", "ram": "reserve_ram_go", "disk": "reserve_disque_go"}
 # The engines that read a GGUF file through the system's cache: what fits nowhere else can stay on the disk.
@@ -243,9 +245,7 @@ def _options(engine):
     return {
         "experts_in_ram": engine_capabilities.of(engine).experts_in_ram,
         "from_disk": engine.id in READS_FROM_DISK,
-        "expert_cache": bool(
-            callable(getattr(engine, "option_available", None)) and engine.option_available("--moe-cache-fit")
-        ),
+        "expert_cache": bool(getattr(engine, "expert_cache_possible", lambda: False)()),
     }
 
 
@@ -387,13 +387,24 @@ def engine_loaded(engine):
 
 
 def launch_plan(engine, path, context, projector=0):
-    """The plan for starting the file at `path` now, or None when it cannot be made (the launch is then the usual one)."""
+    """The plan for starting the file at `path` now, or None when it cannot be made (the launch is then the usual one).
+
+    With `margin`, the bytes to leave free on the card at that moment: of what the person keeps for the rest of the PC,
+    a part is already taken by the programs that are open. And `expert_cache`, true when the engine has one."""
     profile = model_fit.ready_profile()
     on = machine(profile, models_folder(engine)) if profile is not None else None
     facts = of_file(path) if on is not None else {}
     if not facts or facts["kind"] != "model":
         return None
-    return _plan(engine, facts, _settled(on), profile, context=context, projector=projector, insist=True)
+    plan = _plan(engine, facts, _settled(on), profile, context=context, projector=projector, insist=True)
+    cards = [card for card in on["cards"] if not card["integrated"]]
+    taken = sum(card["vram_total"] - card["vram_free"] for card in cards if card["vram_free"] is not None)
+    kept = reserve(on)["vram"]
+    return dict(
+        plan,
+        margin=max(MARGIN_LEAST, min(kept, MARGIN_FLOOR), kept - taken),
+        expert_cache=_options(engine)["expert_cache"],
+    )
 
 
 def measure_disk(engine):
