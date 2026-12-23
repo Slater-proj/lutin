@@ -818,6 +818,9 @@
   "test_page_preview": [
    "end to end"
   ],
+  "test_placement": [
+   "integration"
+  ],
   "test_plan_step": [
    "end to end",
    "execution"

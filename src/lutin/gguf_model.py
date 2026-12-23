@@ -295,6 +295,8 @@ def _facts(files):
         "bytes": dict.fromkeys(CLASSES, 0),
         # The table of the words, counted in `dense`: llama.cpp leaves it in the memory, whatever the video card.
         "input_bytes": 0,
+        # True when the file has no output layer: the table of the words serves twice, and is read for every token.
+        "tied_output": True,
         "layer_bytes": [[0, 0] for _ in range(trunk)],  # [dense, experts] of each layer
         "types": {},
         "cache": _cache(of, architecture, trunk, embedding) if trunk else None,
@@ -311,6 +313,7 @@ def _facts(files):
             facts["bytes"][class_] += bytes_
             if name.startswith("token_embd."):
                 facts["input_bytes"] += bytes_
+            facts["tied_output"] = facts["tied_output"] and not name.startswith("output.")
             if layer is not None and layer < trunk:
                 facts["layer_bytes"][layer][class_ == "experts"] += bytes_
             label = TYPES[type_][0] if type_ in TYPES else f"type {type_}"
