@@ -1,0 +1,25 @@
+{
+  "about": "The dependencies admitted under ADR 0053. Checked by tools/dependency_policy.py: a direct dependency that is not here stops the CI.",
+  "python": {},
+  "npm": {
+    "svelte": {
+      "need": "The framework of the interface: its runtime is built into the page.",
+      "backing": "Svelte core team (Vercel and volunteers), more than three active maintainers",
+      "licence": "MIT",
+      "adr": "0002",
+      "admitted": "2026-12-23"
+    }
+  },
+  "vendored": {
+    "src/lutin/web/lib/mermaid.min.js": {
+      "name": "mermaid",
+      "version": "11.17.2",
+      "licence": "MIT",
+      "adr": "0011",
+      "sha256": "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8"
+    }
+  },
+  "install_scripts_never_run": ["fsevents"],
+  "licences_read_by_hand": {},
+  "cooldown_exceptions": {}
+}

@@ -129,7 +129,8 @@ begin
   Result := False;
   if (ExpandConstant('{param:EMBEDDED|0}') = '1') or (ExpandConstant('{param:EMBARQUE|0}') = '1') then
     Exit;
-  Programme := '-c "import sys;print(sys.executable) if sys.version_info>=(3,12) else sys.exit(1)"';
+  // Les roues livrees couvrent Python 3.12 a 3.14 en 64 bits (tools/dependency_policy.py, WINDOWS_PYTHONS) ; tout autre Python laisse la place au Python embarque.
+  Programme := '-c "import sys,platform;print(sys.executable) if (3,12)<=sys.version_info[:2]<=(3,14) and sys.maxsize>2**32 and platform.machine().upper()==''AMD64'' else sys.exit(1)"';
   if ExecuterEtLire('py -3 ' + Programme, Sortie) or ExecuterEtLire('python ' + Programme, Sortie) or ExecuterEtLire('python3 ' + Programme, Sortie) then
     if FileExists(Sortie) and (Pos('\windowsapps\', Lowercase(Sortie)) = 0) then
     begin
@@ -169,6 +170,7 @@ begin
   if not WizardSilent then
     WizardForm.StatusLabel.Caption := CustomMessage('CreatingEnv');
   if not (Lancer(PythonChemin, '-m venv "' + Venv + '"') and
+          Lancer(Venv + '\Scripts\python.exe', '-m pip install --no-deps --no-index --require-hashes --only-binary :all: --quiet --find-links "' + ExpandConstant('{app}\wheel') + '" -r "' + ExpandConstant('{app}\wheel\requirements.txt') + '"') and
           Lancer(Venv + '\Scripts\python.exe', '-m pip install --upgrade --no-deps --no-index --quiet "' + Roue + '"')) then
     SuppressibleMsgBox(FmtMessage(CustomMessage('InstallFailed'), [PythonChemin]), mbError, MB_OK, IDOK);
 end;

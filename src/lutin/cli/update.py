@@ -6,7 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .. import __version__, config, offline, hardware, updates, ollama_client, backup
+from .. import __version__, config, locked_requirements, offline, hardware, updates, ollama_client, backup
 from ..i18n import t as _t
 from .installation import context
 
@@ -99,9 +99,16 @@ def detailed_update(dire=print, erreur=None, capturer=False, revenir_a=None):
                 if verified
                 else _t("⚠ Cette publication n'a pas de SHA256SUMS.txt : la roue n'a pas pu être vérifiée.")
             )
-        code = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--upgrade", "--quiet", source], capture_output=capturer
-        ).returncode
+        code = 0
+        requirements = locked_requirements.of_wheel(source)
+        if requirements:
+            listed = Path(folder) / "requirements.txt"
+            listed.write_text(requirements, encoding="utf-8")
+            code = subprocess.run(locked_requirements.install_command(listed), capture_output=capturer).returncode
+        if code == 0:
+            code = subprocess.run(
+                [sys.executable, "-m", "pip", "install", "--upgrade", "--quiet", source], capture_output=capturer
+            ).returncode
     if code != 0:
         erreur(_t("✘ La mise à jour de Lutin a échoué (pip). Ta version actuelle reste en place."))
         return 1, before, None

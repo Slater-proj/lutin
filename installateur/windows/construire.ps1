@@ -30,23 +30,33 @@ if (-not $pth) { throw "python*._pth introuvable dans le Python embarque." }
 $lignes = @(Get-Content $pth.FullName | Where-Object { $_ -ne "#import site" -and $_ -ne "import site" -and $_ -ne "Lib\site-packages" })
 Set-Content -Path $pth.FullName -Value ($lignes + @("Lib\site-packages", "import site")) -Encoding ASCII
 
-# 2. Lutin et pip dans le Python embarque (Lutin n'a aucune dependance : des fichiers Python purs, sans compilation)
+# 2. Les roues des dependances (ADR 0053) : exactement celles du verrou, verifiees par leur empreinte, pour chaque Python accepte par l'installateur.
+#    L'installation chez la personne se fait sans internet, a partir de ce dossier.
+$dossierRoue = Join-Path $app "wheel"
+New-Item -ItemType Directory -Force -Path $dossierRoue | Out-Null
+& python (Join-Path $racine "tools\dependency_policy.py") wheelhouse $dossierRoue
+if ($LASTEXITCODE -ne 0) { throw "Les dependances ne respectent pas la politique (tools/dependency_policy.py)." }
+$verrou = Join-Path $racine "src\lutin\data\requirements.txt"
+Copy-Item $verrou $dossierRoue
+
+# 3. Les dependances, Lutin et pip dans le Python embarque (des roues deja construites, jamais de compilation)
 $site = Join-Path $python "Lib\site-packages"
 New-Item -ItemType Directory -Force -Path $site | Out-Null
-& python -m pip install --quiet --no-deps --target $site $roue pip
+$versionCourte = ($PythonVersion -split "\.")[0..1] -join "."
+& python -m pip install --quiet --no-deps --require-hashes --no-index --find-links $dossierRoue --only-binary :all: --platform win_amd64 --python-version $versionCourte --target $site -r $verrou
+if ($LASTEXITCODE -ne 0) { throw "Les dependances n'ont pas pu etre placees dans le Python embarque." }
+& python -m pip install --quiet --no-deps --upgrade --target $site $roue pip
 if ($LASTEXITCODE -ne 0) { throw "pip n'a pas pu preparer le Python embarque." }
 $bin = Join-Path $site "bin"
 if (Test-Path $bin) { Remove-Item -Recurse -Force $bin }
 & (Join-Path $python "python.exe") -m lutin --version
 if ($LASTEXITCODE -ne 0) { throw "Le Python embarque ne lance pas Lutin." }
 
-# 3. La roue (pour l'installation avec un Python deja present) et la source de mise a jour
-$dossierRoue = Join-Path $app "wheel"
-New-Item -ItemType Directory -Force -Path $dossierRoue | Out-Null
+# 4. La roue (pour l'installation avec un Python deja present) et la source de mise a jour
 Copy-Item $roue $dossierRoue
 Set-Content -Path (Join-Path $app "source.txt") -Value "github:Slater-proj/lutin" -Encoding ASCII
 
-# 4. Inno Setup
+# 5. Inno Setup
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) {
     foreach ($c in @((Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"), (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"), (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"))) {

@@ -52,3 +52,24 @@ GSAP, Workbox, Electron, Monaco. Front end: ADR 0058.
 
 Each package sits behind an adapter; removing it means one module rewritten, and an extra can be dropped without
 touching the core.
+
+## Update of 2026-12-23: the policy as a program (workstream B.2)
+
+`tools/dependency_policy.py` checks the rules a program can check; the CI job « dépendances » runs it on every push.
+
+| Rule | How it is checked |
+|---|---|
+| 1, 2, 8 | `requirements/policy.json` holds one entry per direct dependency (need, backing, licence, ADR, date); a dependency without an entry, or an entry without a dependency, stops the CI |
+| 4 | the licence of every npm package (lock file) and of every wheel (its METADATA), transitive ones included. `0BSD`, `CC0-1.0`, `BlueOak-1.0.0` and `Python-2.0` join the list for parts bundled inside admitted packages: they ask for no more than MIT |
+| 5, 6 | `src/lutin/data/requirements.txt` pins every Python package with its SHA-256 hashes, for every system and Python at once; only wheels are accepted; a wheel that brings a `.pth` or a `sitecustomize` is refused |
+| 6 (cooldown) | the publication date of every locked version is read from PyPI and npm; a withdrawn version is refused; a security fix younger than 14 days is admitted by name in `cooldown_exceptions` |
+| 6 (audit, SBOM) | `pip-audit` and `npm audit`; the CycloneDX list is an artifact of each run and a file of each release |
+
+- **The lock travels inside the wheel.** `install.sh`, `install.ps1`, the Docker image and `lutin update` read it from the
+  new wheel and install it with `--require-hashes` before replacing Lutin; a dependency that is missing or altered
+  leaves the installed version untouched. The Windows installer carries the wheels for Python 3.12 to 3.14 and installs
+  them without the network.
+- **`uv` writes the locks** (`python tools/dependency_policy.py lock`): it is the only tool that resolves for every system
+  at once and honours a date limit. It is a development tool, pinned like the others in `requirements/dev.txt`, and the
+  files it writes are plain pip locks: another tool can replace it.
+- **Not checked by a program**: rules 2 and 3 (how alive a project is), read by hand at admission and once a year.

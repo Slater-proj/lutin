@@ -74,8 +74,24 @@ if ($marqueur) { $Source = Resoudre-Derniere-Release "Slater-proj/lutin" }
 
 Info (T "Verification de Lutin ($Source)..." "Checking Lutin ($Source)...")
 & $pyvenv -m pip install --upgrade --quiet pip
-& $pyvenv -m pip install --upgrade --quiet $Source
-if ($LASTEXITCODE -ne 0) { Echec (T "pip n'a pas pu installer Lutin ($Source)." "pip could not install Lutin ($Source).") }
+# La roue d'abord, dans un dossier a part : elle contient la liste exacte de ses dependances, avec leurs empreintes (ADR 0053).
+# Elles sont installees avant Lutin : si l'une manque ou ne correspond pas, la version en place n'est pas touchee.
+$travail = Join-Path ([IO.Path]::GetTempPath()) ("lutin-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $travail | Out-Null
+try {
+    & $pyvenv -m pip wheel --no-deps --quiet -w $travail $Source
+    $roue = Get-ChildItem $travail -Filter "*.whl" | Select-Object -First 1
+    if ($LASTEXITCODE -ne 0 -or -not $roue) { Echec (T "pip n'a pas pu lire Lutin ($Source)." "pip could not read Lutin ($Source).") }
+    & $pyvenv -m zipfile -e $roue.FullName (Join-Path $travail "roue")
+    $verrou = Join-Path $travail "roue\lutin\data\requirements.txt"
+    if (Test-Path $verrou) {
+        & $pyvenv -m pip install --quiet --require-hashes --only-binary :all: -r $verrou
+        if ($LASTEXITCODE -ne 0) { Echec (T "pip n'a pas pu installer les dependances de Lutin (rien n'a change)." "pip could not install the dependencies of Lutin (nothing changed).") }
+    }
+    & $pyvenv -m pip install --upgrade --quiet $roue.FullName
+    $code = $LASTEXITCODE
+} finally { Remove-Item -Recurse -Force $travail -ErrorAction SilentlyContinue }
+if ($code -ne 0) { Echec (T "pip n'a pas pu installer Lutin ($Source)." "pip could not install Lutin ($Source).") }
 $apres = Version-Installee
 if (-not $apres) { Echec (T "Lutin est installe mais ne repond pas (python -m lutin --version)." "Lutin is installed but does not answer (python -m lutin --version).") }
 Set-Content -Path (Join-Path $dossier "source.txt") -Value $(if ($marqueur) { $marqueur } else { $Source }) -Encoding ASCII          # pour " lutin update "

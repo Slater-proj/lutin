@@ -428,6 +428,9 @@
   "test_curator": [
    "learning"
   ],
+  "test_dependency_policy": [
+   "security"
+  ],
   "test_derived_files": [
    "end to end",
    "execution"

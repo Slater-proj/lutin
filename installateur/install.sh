@@ -72,7 +72,18 @@ PYEOF
 fi
 info "$(t "Verification de Lutin ($SOURCE)..." "Checking Lutin ($SOURCE)...")"
 "$VENV/bin/python" -m pip install --upgrade --quiet pip
-"$VENV/bin/python" -m pip install --upgrade --quiet "$SOURCE" || echec "$(t "pip n'a pas pu installer Lutin ($SOURCE)." "pip could not install Lutin ($SOURCE).")"
+# La roue d'abord, dans un dossier a part : elle contient la liste exacte de ses dependances, avec leurs empreintes (ADR 0053).
+# Elles sont installees avant Lutin : si l'une manque ou ne correspond pas, la version en place n'est pas touchee.
+TRAVAIL="$(mktemp -d)"
+trap 'rm -rf "$TRAVAIL"' EXIT
+"$VENV/bin/python" -m pip wheel --no-deps --quiet -w "$TRAVAIL" "$SOURCE" && "$VENV/bin/python" -m zipfile -e "$TRAVAIL"/*.whl "$TRAVAIL/roue" \
+  || echec "$(t "pip n'a pas pu lire Lutin ($SOURCE)." "pip could not read Lutin ($SOURCE).")"
+VERROU="$TRAVAIL/roue/lutin/data/requirements.txt"
+if [ -f "$VERROU" ]; then
+  "$VENV/bin/python" -m pip install --quiet --require-hashes --only-binary :all: -r "$VERROU" \
+    || echec "$(t "pip n'a pas pu installer les dependances de Lutin (rien n'a change)." "pip could not install the dependencies of Lutin (nothing changed).")"
+fi
+"$VENV/bin/python" -m pip install --upgrade --quiet "$TRAVAIL"/*.whl || echec "$(t "pip n'a pas pu installer Lutin ($SOURCE)." "pip could not install Lutin ($SOURCE).")"
 APRES="$(version_installee)"
 [ -n "$APRES" ] || echec "$(t "Lutin est installe mais ne repond pas (python -m lutin --version)." "Lutin is installed but does not answer (python -m lutin --version).")"
 printf '%s\n' "${MARQUEUR:-$SOURCE}" > "$DONNEES/source.txt"          # pour « lutin update »

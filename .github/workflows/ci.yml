@@ -53,9 +53,46 @@ jobs:
           python-version: "3.12"
       # Once, not once per test series: what ruff reports depends on pyproject.toml, not on the Python that runs it.
       - run: |
-          python -m pip install ruff==0.17.6   # pinned: another version may lay the code out differently
+          python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt   # ruff is pinned there: another version may lay the code out differently
           python -m ruff format --check src tests tools
           python -m ruff check src tests tools
+
+  dependances:
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    timeout-minutes: 10
+    name: dépendances (politique, failles connues, liste)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: The rules of ADR 0053 (admitted, pinned, hashed, licensed, 14 days old, not withdrawn)
+        run: |
+          python tools/dependency_policy.py check
+          python tools/dependency_policy.py online
+      - name: What the wheels bring (no start-up hook, an allowed licence)
+        run: python tools/dependency_policy.py wheelhouse "$RUNNER_TEMP/wheels"
+      - name: Known flaws (pip-audit, npm audit)
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt
+          python -m pip_audit --require-hashes --disable-pip -r src/lutin/data/requirements.txt
+          python -m pip_audit --require-hashes --disable-pip -r requirements/dev.txt
+          cd frontend
+          npm audit --omit=dev               # what is shipped: any known flaw stops the CI
+          npm audit --audit-level=high       # the build tools: the serious ones
+      - name: The list of what Lutin ships (CycloneDX)
+        run: python tools/dependency_policy.py sbom "lutin-sbom.cdx.json" "${{ inputs.version || '0.0.0.dev0' }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom-${{ inputs.version || '0.0.0.dev0' }}
+          path: lutin-sbom.cdx.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   tests:
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -96,7 +133,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Coverage tool (development only, QUALITY-005)
         if: ${{ matrix.coverage }}
-        run: python -m pip install coverage==7.17.3   # pinned, like ruff
+        run: python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt
       - name: Tests (un processus par fichier)
         run: python tests/run_tests.py
         if: ${{ !matrix.coverage }}
@@ -129,7 +166,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python -m pip install build
+      - run: python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt
       - run: python -m build
       - name: Contenu conforme (rien d'inutile, rien d'oublié)
         run: python tools/check_package.py dist
@@ -163,7 +200,11 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/venv"
           if [ -x "$RUNNER_TEMP/venv/bin/python" ]; then PY="$RUNNER_TEMP/venv/bin/python"; else PY="$RUNNER_TEMP/venv/Scripts/python.exe"; fi
-          "$PY" -m pip install dist/*.whl
+          # the way install.sh and `lutin update` do it: the exact list inside the wheel first, then Lutin alone (ADR 0053)
+          "$PY" -m zipfile -e dist/*.whl "$RUNNER_TEMP/roue"
+          "$PY" -m pip install --require-hashes --only-binary :all: -r "$RUNNER_TEMP/roue/lutin/data/requirements.txt"
+          "$PY" -m pip install --no-deps dist/*.whl
+          "$PY" -m pip check
           "$PY" -m lutin --version
           "$PY" -m lutin security
           "$PY" -m lutin offline
@@ -338,7 +379,7 @@ jobs:
   gate:
     name: ci (résultat)
     if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
-    needs: [interface, style, tests, distribution, paquet, docker, installateur-linux, installateur-windows, syntaxe-installateurs, securite]
+    needs: [interface, style, dependances, tests, distribution, paquet, docker, installateur-linux, installateur-windows, syntaxe-installateurs, securite]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

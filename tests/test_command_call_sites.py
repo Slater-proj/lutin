@@ -49,7 +49,10 @@ LISTED = {
     ("addons_comfyui/folder.py", "_from_process"): (2, "PowerShell / ps to find a running ComfyUI"),
     ("addons_comfyui/process.py", "ensure_comfyui"): (1, "ComfyUI's own Python on its main.py"),
     ("cli/serve.py", "start_child"): (1, "Lutin itself, restarted by its supervisor"),
-    ("cli/update.py", "detailed_update"): (2, "pip on Lutin's own package, then lutin --version"),
+    ("cli/update.py", "detailed_update"): (
+        3,
+        "pip on the hashed list of Lutin's wheel, pip on Lutin's own package, then lutin --version",
+    ),
     ("colibri.py", "start"): (1, "default argument: the engine's server program"),
     ("colibri.py", "catalogue"): (1, "default argument: the engine's list command"),
     ("colibri.py", "prepare"): (1, "default argument: the engine's install command"),

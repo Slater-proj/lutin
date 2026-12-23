@@ -10,8 +10,9 @@ WORKDIR /src
 ARG LUTIN_VERSION=0.0.0
 ENV SETUPTOOLS_SCM_PRETEND_VERSION=${LUTIN_VERSION}
 COPY pyproject.toml README.md LICENSE CHANGELOG.md MANIFEST.in ./
+COPY requirements ./requirements
 COPY src ./src
-RUN pip install --no-cache-dir build && python -m build --wheel --outdir /dist
+RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements/dev.txt && python -m build --wheel --outdir /dist
 
 # --- image légère : Lutin seul
 FROM python:3.14-slim AS leger
@@ -23,7 +24,11 @@ RUN apt-get update \
  && mkdir -p /data /workspace /models /engines \
  && chown lutin:lutin /data /workspace /models /engines
 COPY --from=construction /dist/*.whl /tmp/
-RUN pip install --no-cache-dir /tmp/*.whl && rm -f /tmp/*.whl
+# The exact list inside the wheel first (versions and hashes, ADR 0053), then Lutin alone.
+RUN python -m zipfile -e /tmp/*.whl /tmp/roue \
+ && pip install --no-cache-dir --require-hashes --only-binary :all: -r /tmp/roue/lutin/data/requirements.txt \
+ && pip install --no-cache-dir --no-deps /tmp/*.whl \
+ && rm -rf /tmp/*.whl /tmp/roue
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
