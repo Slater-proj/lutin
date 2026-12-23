@@ -664,6 +664,9 @@ readable files there.
 
 ### D-6: where a pasted secret is not checked
 
+> Closed on 2026-12-23 (B.3): the prompt library, the task texts, the notifications and the file name of the copy in the
+> work folder. The rest of the list stands.
+
 - Prompt library (`prompt_library.write`, raw `prompts/<name>.json`, which the backup carries).
 - Task texts: scheduled tasks, goals, board, workflows, task tree, missions.
 - Notifications: a scheduled task's result goes to ntfy, Gotify, Telegram or a webhook unmasked.

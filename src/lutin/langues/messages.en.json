@@ -3578,5 +3578,6 @@
 "Le coffre s'ouvre : il n'y a rien à remplacer.": "The store opens: there is nothing to replace.",
 "Coffre des secrets : {} secret(s) chiffré(s), sauvegarde {}": "Store of secrets: {} secret(s) encrypted, backup {}",
 "Coffre des secrets : nouveau coffre, l'ancien est gardé sous {}": "Store of secrets: new store, the old one is kept as {}",
-"L'écriture a échoué ({}) : relance, rien n'est perdu.": "Writing failed ({}): run it again, nothing is lost."
+"L'écriture a échoué ({}) : relance, rien n'est perdu.": "Writing failed ({}): run it again, nothing is lost.",
+"Ce texte contient ce qui ressemble à une clé ou à un mot de passe : il n'est pas gardé. Range la valeur dans le coffre (Réglages › Sécurité) et n'écris ici que son nom.": "This text holds what looks like a key or a password: it is not kept. Put the value in the store (Settings › Safety) and write only its name here."
 }

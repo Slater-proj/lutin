@@ -18,7 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import secret_files, storage
+from . import secret_detector, secret_files, storage
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -252,6 +252,7 @@ def send(ident, title, message, open_url=None):
     channel = find(ident)
     if channel is None:
         raise ValueError(_t("Ce canal n'existe plus."))
+    title, message = secret_detector.redact(title), secret_detector.redact(message)  # it leaves this machine
     address, body, headers = _request(channel, title, message)
     try:
         _post(address, body, headers, open_url)

@@ -1,7 +1,7 @@
 """Secrets are never stored in memory, skills, recipes, traces or logs (V2 SECURITY-008, F-8).
 
 Every place that keeps text written by the model, a tool or a page goes through the shared detector
-(`secret_detector`): memory and skills and recipes refuse the text (a memory, a skill may name a secret, never hold
+(`secret_detector`): memory, skills, recipes, saved prompts, tasks and missions refuse the text (a memory, a skill may name a secret, never hold
 one), traces and logs keep the line without the secret. The fixtures are the detector's own table of typical key
 shapes, built at run time from pieces (`test_secret_detector`): no real secret anywhere, none written whole here.
 The environment of workers, MCP servers and containers is tested in `test_process_ownership.py`, `test_child_env.py`
@@ -18,12 +18,29 @@ from unittest import mock
 import test_projects as P  # its temporary data folder with every migration done (imported as a module: its tests do not run here)
 import test_secret_detector as SD  # the table of fake secrets (imported as a module: its tests do not run here)
 
-from lutin import action_log, app_context, change_review, memory_store, observatory, recipes, storage, traces  # noqa: E402
+from lutin import (  # noqa: E402
+    action_log,
+    app_context,
+    change_review,
+    goals,
+    memory_store,
+    mission,
+    notifications,
+    observatory,
+    prompt_library,
+    recipes,
+    scheduled_tasks,
+    storage,
+    task_tree,
+    traces,
+    workflows,
+)
 
 A = P.A
 
 # A few shapes for the slower paths; every shape for the memory and the logs.
-SOME = [SD.SECRETS[i] for i in (0, 4, 11, 16, 21, 24, 28)]
+SOME_AT = (0, 4, 11, 16, 21, 24, 28)
+SOME = [SD.SECRETS[i] for i in SOME_AT]
 
 
 class Memory(P.Base):
@@ -127,6 +144,69 @@ class Recipes(P.Base):
                 )
         self.assertFalse(recipes.folder().is_dir() and any(recipes.folder().glob("*.json")), "nothing saved")
         self.assertEqual(recipes.save(self.recipe(instructions="Le secret deploy_key sert au script."))["version"], 1)
+
+
+class Asked(P.Base):
+    """The texts a person or a model asks to keep (docs/v3/AUDIT_V2.md §E14): a prompt of the library, a task, a goal, a
+    workflow, a scheduled request, a mission. Each names a secret, never holds one."""
+
+    def refused(self, write):
+        for index in SOME_AT:
+            kind, text, secret = SD.SECRETS[index]
+            with self.subTest(kind=kind), self.assertRaises(ValueError) as caught:
+                write("Déployer avec " + text)
+            self.assertIn(
+                "ressemble à une clé", str(caught.exception), "refused for the secret, not for another reason"
+            )
+            self.assertNotIn(secret, str(caught.exception), "the message does not repeat it")
+
+    def test_a_prompt_of_the_library(self):
+        self.refused(lambda text: prompt_library.write("deploy", text))
+        self.assertEqual(prompt_library.listing(), [])
+        self.assertTrue(prompt_library.write("deploy", "Déployer avec le secret DEPLOY_KEY."))
+
+    def test_a_task_a_goal_and_a_workflow(self):
+        self.refused(lambda text: task_tree.create("Déployer", goal=text))
+        self.refused(lambda text: task_tree.create("Déployer", criteria=text))
+        self.refused(
+            lambda text: task_tree.create(text[:100]) if len(text) <= 100 else task_tree.create("x", goal=text)
+        )
+        self.refused(lambda text: goals._criteria([text]))
+        self.refused(lambda text: workflows.create({"title": "D", "steps": [{"id": "a", "title": "A", "goal": text}]}))
+        self.assertEqual(task_tree.listing(), [])
+        node = task_tree.create("Déployer", goal="Avec le secret DEPLOY_KEY.")
+        self.refused(lambda text: task_tree.update(task_tree.row_id(node), goal=text))
+
+    def test_a_scheduled_request_and_a_mission(self):
+        self.refused(lambda text: scheduled_tasks.add("Déployer", text, "08:00", [0]))
+        self.refused(lambda text: mission.create("Déployer", text, "principal"))
+        self.assertEqual((scheduled_tasks.read(), mission.read()), ([], []))
+
+    def test_what_a_model_answered_is_kept_without_the_secret(self):
+        kind, text, secret = SD.SECRETS[0]
+        node = task_tree.create("Lire la configuration")
+        task_tree.start(task_tree.row_id(node))
+        done = task_tree.complete(task_tree.row_id(node), result="Trouvé : " + text)
+        self.assertNotIn(secret, repr(done), kind)
+        self.assertIn("Trouvé", done["result"])
+        self.assertNotIn(secret, repr(task_tree.patch(task_tree.row_id(node), note=text)))
+
+
+class Outside(P.Base):
+    def test_a_notification_leaves_without_the_secret(self):
+        kind, text, secret = SD.SECRETS[0]
+        ident = notifications.add("Phone", "ntfy", {"sujet": "lutin-test"})[0]["id"]
+        with mock.patch.object(notifications, "_post") as post:
+            notifications.send(ident, "Tâche " + text, "Résultat : " + text)
+        sent = repr(post.call_args)
+        self.assertNotIn(secret, sent, kind)
+        self.assertIn("lutin-test", sent)
+
+    def test_the_name_of_the_copy_of_a_conversation(self):
+        for kind, text, secret in SD.SECRETS:
+            name = storage.copy_name({"titre": text, "date": "2026-12-23T10:00", "id": "c1"})
+            slug = "".join(c if c.isalnum() else "-" for c in secret.lower())[:16]
+            self.assertNotIn(slug, name, kind)
 
 
 class Logs(P.Base):

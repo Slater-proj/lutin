@@ -31,10 +31,12 @@ import time
 
 from . import budgets
 from . import progress_sheet
+from . import secret_detector
 from . import storage
 from . import tasks
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import turn_runner
+from . import turn_secrets
 from . import workspaces
 from .i18n import t as _t
 from . import app_context as _context
@@ -87,7 +89,9 @@ def find(ident):
 
 
 def modify(ident, **fields):
-    """Sets some stored fields of a mission (keyword arguments are the stored keys). Returns the mission."""
+    """Sets some stored fields of a mission (keyword arguments are the stored keys). Returns the mission. What a model
+    wrote (report, question, note) is masked."""
+    fields = turn_secrets.mask(fields)
     with LOCK:
         missions = read()
         for m in missions:
@@ -114,6 +118,7 @@ def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv
                 "Le cahier des charges est trop long ({} caractères au plus) : mets-le dans un fichier du dossier de travail et écris « lis ce fichier et réalise-le »."
             ).format(MAX_NOTEBOOK)
         )
+    secret_detector.refuse(nom, cahier)
     try:
         duree_h = max(1, min(DURATION_MAX_H, int(duree_h)))
     except (TypeError, ValueError):

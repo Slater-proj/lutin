@@ -166,6 +166,7 @@ def _criteria(value):
                 "invalid", _t("Chaque critère est un texte de {} caractères au plus.").format(MAX_CRITERION)
             )
         out.append(text)
+    task_tree.refuse_secrets(*out)
     return out
 
 

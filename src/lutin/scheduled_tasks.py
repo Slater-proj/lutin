@@ -37,7 +37,7 @@ import secrets
 import threading
 from datetime import datetime, timedelta
 
-from . import cron, storage
+from . import cron, secret_detector, storage
 from . import tasks as _tasks
 from .i18n import t as _t
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -142,6 +142,7 @@ def _validate(
         raise ValueError(_t("Donne un nom et la demande à traiter."))
     if len(prompt) > 4000:
         raise ValueError(_t("La demande est trop longue (4 000 caractères au plus)."))
+    secret_detector.refuse(name, prompt)
     if trigger not in TRIGGERS:
         raise ValueError(_t("Déclencheur inconnu : {}.").format(", ".join(TRIGGERS)))
     now = now or _now()

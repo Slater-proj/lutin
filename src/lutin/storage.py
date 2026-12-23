@@ -11,7 +11,7 @@ import secrets
 import threading
 import time
 import unicodedata
-from . import auxiliary_models, modes
+from . import auxiliary_models, modes, secret_detector
 from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
@@ -240,8 +240,6 @@ def add_note(note, author="model", source="", project=""):
     note = " ".join(str(note).split())[:600]
     if not note:
         raise _m.ToolError("Note vide.")
-    from . import secret_detector
-
     if secret_detector.contains(note):
         # SECURITY-008, before M-4 too: MEMOIRE.md never receives a secret (the store refuses it the same way)
         raise _m.ToolError(
@@ -708,7 +706,10 @@ def conv_markdown(c):
 
 
 def copy_name(c):
-    title = unicodedata.normalize("NFKD", c.get("titre") or "conversation").encode("ascii", "ignore").decode().lower()
+    """The name of the copy of a conversation: its date, its title (the start of the first message: a key pasted there
+    must not end up in the name of a file) and its id."""
+    title = secret_detector.redact(c.get("titre") or "conversation")
+    title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()
     title = re.sub(r"[^a-z0-9]+", "-", title).strip("-")[:50] or "conversation"
     return "{}-{}-{}.md".format(str(c.get("date", ""))[:10] or "sans-date", title, c["id"])
 

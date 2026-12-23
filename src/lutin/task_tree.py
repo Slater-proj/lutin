@@ -29,7 +29,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import budgets, tasks
+from . import budgets, secret_detector, tasks, turn_secrets
 from .i18n import t as _t
 
 NODE_KINDS = ("task", "goal", "team")
@@ -153,6 +153,18 @@ def _text(value, name, limit, required=False):
         raise TreeError("invalid", _t("Donne un titre à la tâche."))
     if len(value) > limit:
         raise TreeError("invalid", _t("« {} » est trop long ({} caractères au plus).").format(name, limit))
+    return value
+
+
+def refuse_secrets(*texts):
+    """A task is read by models, kept in the database and carried by the backup: it names a secret, never holds one."""
+    secret_detector.refuse(*texts, error=lambda message: TreeError("invalid", message))
+
+
+def _asked(value, name, limit, required=False):
+    """A text someone asks to keep: `_text`, without a secret."""
+    value = _text(value, name, limit, required)
+    refuse_secrets(value)
     return value
 
 
@@ -310,9 +322,9 @@ def create(title, goal="", criteria="", parent="", depends=(), budget=None, work
     extra = dict(extra or {})
     kind = extra.pop("kind", "task")
     record = {
-        "title": _text(title, "title", MAX_TITLE, required=True),
-        "goal": _text(goal, "goal", MAX_GOAL),
-        "criteria": _text(criteria, "criteria", MAX_CRITERIA) if not extra.get("criteria") else extra.pop("criteria"),
+        "title": _asked(title, "title", MAX_TITLE, required=True),
+        "goal": _asked(goal, "goal", MAX_GOAL),
+        "criteria": _asked(criteria, "criteria", MAX_CRITERIA) if not extra.get("criteria") else extra.pop("criteria"),
         "budget": normalize_budget(budget),
         "workspace": _text(workspace, "workspace", 300),
         "owner": "agent" if owner == "agent" else "person",
@@ -359,9 +371,9 @@ def update(ident, **fields):
         changes = dict(fields)
         for name, limit in (("title", MAX_TITLE), ("goal", MAX_GOAL), ("workspace", 300)):
             if name in changes:
-                changes[name] = _text(changes[name], name, limit, required=name == "title")
+                changes[name] = _asked(changes[name], name, limit, required=name == "title")
         if "criteria" in changes and not isinstance(changes["criteria"], list):
-            changes["criteria"] = _text(changes["criteria"], "criteria", MAX_CRITERIA)
+            changes["criteria"] = _asked(changes["criteria"], "criteria", MAX_CRITERIA)
         if "budget" in changes:
             changes["budget"] = normalize_budget(changes["budget"])
         parent = str(changes.get("parent", node.get("parent", "")) or "").strip()
@@ -424,11 +436,11 @@ def transition(ident, state, reason="", result=None, fields=None, counted=True):
         _set(
             node,
             state,
-            _text(reason, "reason", MAX_TEXT),
-            **({} if result is None else {"result": _text(result, "result", MAX_TEXT)}),
+            _text(turn_secrets.mask(reason), "reason", MAX_TEXT),
+            **({} if result is None else {"result": _text(turn_secrets.mask(result), "result", MAX_TEXT)}),
         )
         node.pop("wait_until", None)
-        node.update(fields or {})
+        node.update(turn_secrets.mask(fields or {}))
         if state == "cancelled":
             for below in _descendants(nodes, ident):
                 child = _by_id(nodes)[below]
@@ -441,8 +453,10 @@ def transition(ident, state, reason="", result=None, fields=None, counted=True):
 
 def patch(ident, **fields):
     """Writes fields of the record of a node without changing its state (a goal's evidence, its note): for the modules
-    built on the tree, not for the page (`update` checks what a person may edit). Returns the record."""
+    built on the tree, not for the page (`update` checks what a person may edit). Returns the record. What a model wrote
+    is masked."""
     _need_table()
+    fields = turn_secrets.mask(fields)
     with LOCK:
         nodes = _load()
         node = _node(nodes, ident)

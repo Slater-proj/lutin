@@ -266,3 +266,16 @@ def kinds(text):
 # empty; the count starts from zero again, and a llama.cpp server started before then keeps no cache (it differs).
 _context.register(__name__, _HELD)
 _context.register(__name__, _HELD_TOTAL, initial=True)
+
+
+def refuse(*texts, error=ValueError):
+    """Raise `error` when a text someone asks to keep holds a secret: it would be read again by a model, a backup or an
+    export. The message says where a secret goes, never what was found."""
+    if any(contains(str(text)) for text in texts if text):
+        from .i18n import t as _t
+
+        raise error(
+            _t(
+                "Ce texte contient ce qui ressemble à une clé ou à un mot de passe : il n'est pas gardé. Range la valeur dans le coffre (Réglages › Sécurité) et n'écris ici que son nom."
+            )
+        )
