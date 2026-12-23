@@ -358,7 +358,10 @@ class Connection(Level):
         loop = self.server._server.servers[0].get_loop()
 
         def fail():
-            self.server.socket.close()
+            if os.name == "nt":
+                self.server.socket.close()  # as asyncio does there, behind the back of its own server
+            else:
+                self.server._server.servers[0].close()  # elsewhere the loop must forget the port before it is closed
             self.server._loop_failure(loop, {"message": "Accept failed on a socket", "exception": OSError(64, "gone")})
 
         with mock.patch.object(A, "log_event", said.append):
