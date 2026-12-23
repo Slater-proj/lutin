@@ -186,7 +186,8 @@ class Robustesse(unittest.TestCase):
         except urllib.error.HTTPError as e:
             e.read()
             return e.code
-        except (http.client.HTTPException, OSError):
+        except (http.client.HTTPException, OSError) as e:
+            self.cut = repr(e)  # said when the test fails: a reset, an abort and a time-out have different causes
             return 0  # connection cut without an answer
 
     def test_no_route_gives_an_internal_error(self):
@@ -197,8 +198,8 @@ class Robustesse(unittest.TestCase):
             for body in [None] if method == "GET" else list(variants()):
                 code = self.call(path, body, method)
                 if code == 0 or (code >= 500 and code != 503):
-                    faults.append((method, path, code, (body or b"")[:60]))
-        summary = sorted({(m, c, code) for m, c, code, _ in faults})
+                    faults.append((method, path, code or self.cut, (body or b"")[:60]))
+        summary = sorted({(m, c, str(code)) for m, c, code, _ in faults})
         self.assertEqual(
             summary, [], "%d requête(s) absurde(s) ont donné une erreur interne ou coupé la connexion" % len(faults)
         )
