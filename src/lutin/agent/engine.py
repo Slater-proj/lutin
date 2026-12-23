@@ -169,9 +169,18 @@ def _warn_once(model, now=time.time):
     return True
 
 
+def answers_online(r):
+    """Does an online provider answer this request? The person chose that model: the router, the vision model and the
+    recoveries, which pick among the models of this machine, leave it alone (its engine would be sent a name it does not
+    have)."""
+    return getattr(agent.current_engine(r), "online", False) is True
+
+
 def vision_model(current, settings=None):
     """An already installed model that understands images, or None: the one the person set for the vision function
     first (when it is on the main engine), then the catalogue's "vision" role."""
+    if settings is not None and answers_online(settings):
+        return None
     if settings is not None:
         chosen = side_choices(settings, auxiliary_models.VISION)[0]
         if chosen.source != auxiliary_models.FROM_MAIN and chosen.engine_id == (
@@ -346,7 +355,7 @@ def route_request(r, request, images, emit, conv_id):
     Never raises: at worst, the chosen model stays the same.
     """
     try:
-        if not r.get("routage") or r.get("_mission") or r.get("essai_a_blanc"):
+        if not r.get("routage") or r.get("_mission") or r.get("essai_a_blanc") or answers_online(r):
             return False
         installed, too_big, remote = agent.routing_context()
         choice = model_router.choose(request, installed, r["modele"], _m.MODELS, images, too_big, remote)
@@ -364,7 +373,7 @@ def step_up(r, body, emit, conv_id, reason):
     With the router active, ONE try with a bigger model. True if the model was changed.
     """
     try:
-        if not r.get("routage") or r.get("_mission") or r.get("_monte"):
+        if not r.get("routage") or r.get("_mission") or r.get("_monte") or answers_online(r):
             return False
         installed, too_big, remote = agent.routing_context()
         choice = model_router.biggest(r["modele"], installed, _m.MODELS, too_big, remote, exiger_reflexion=False)

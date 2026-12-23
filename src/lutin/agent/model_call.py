@@ -11,6 +11,7 @@ from .. import images
 from .. import provider_retry
 from .. import thinking
 from ..i18n import t as _t
+import json
 import re
 import urllib.error
 import urllib.request
@@ -25,7 +26,15 @@ from .prompts import (
     flatten_without_tools,
     record_template,
 )
-from .engine import _warn_once, engine_name, fallback_model, has_graphics_card, short_of_video_memory, step_up
+from .engine import (
+    _warn_once,
+    answers_online,
+    engine_name,
+    fallback_model,
+    has_graphics_card,
+    short_of_video_memory,
+    step_up,
+)
 from .context import adjust_context, compute_speed
 from .turn import timestamp
 
@@ -352,6 +361,11 @@ def _goes_in_circles(call, current):
     return False
 
 
+def _attempts(call):
+    """How many times a step whose answer is empty or goes in circles is asked. A provider bills each: one more, no more."""
+    return 2 if answers_online(call.r) else 3
+
+
 def _step_up(call, reason):
     """Recovery with a bigger model (`engine.step_up`); the tools' ceilings follow its window."""
     if step_up(call.r, call.body, call.emit, call.conv["id"], reason):
@@ -367,7 +381,7 @@ def _handle_looping(call, attempt):
         )
     )
     observatory.record("relance", call.conv["id"], motif="texte répété", modele=r["modele"])
-    if attempt < 2:
+    if attempt < _attempts(call) - 1:
         call.retry_repetition = True
         emit(
             {
@@ -400,7 +414,7 @@ def _handle_empty_answer(call, current, attempt):
         )
     )
     observatory.record("relance", call.conv["id"], motif="réponse vide", modele=r["modele"])
-    if attempt < 2:
+    if attempt < _attempts(call) - 1:
         call.retry_empty = True
         if attempt >= 1:
             _step_up(call, _t("le modèle n'a rien écrit"))
@@ -434,7 +448,17 @@ def _report_empty_answer(call):
     """The error for an answer still empty after the last attempt: the window is full, or the model is at fault."""
     r = call.r
     used = int((call.conv.get("jetons") or {}).get("utilise") or 0)
-    if used >= int(r["num_ctx"] * 0.85):
+    if answers_online(r):
+        call.emit(
+            {
+                "type": "erreur",
+                "texte": _t("{} n'a rien écrit, même après une relance.").format(engine_name(r))
+                + " "
+                + _t("Ta demande est gardée : réessaie, ou redemande-la à un modèle de cette machine."),
+                "category": failures.MODEL,
+            }
+        )
+    elif used >= int(r["num_ctx"] * 0.85):
         call.emit(
             {
                 "type": "erreur",
@@ -531,8 +555,14 @@ def _handle_error(call, attempt, error):
             }
         )
         return True
-    kind = _error_kind(error, is_http, detail, call.flat)
     engine_label = engine_name(r)
+    if answers_online(r):
+        # The rules below read Ollama's errors: sent again by them, a request would be billed again, or carry the name of a
+        # model of this machine. What may be sent again safely already was (`provider_retry`).
+        if not _fall_back_to_chain(call, "", error, is_http, detail, engine_label):
+            _report_online_failure(call, error, is_http, detail, engine_label)
+        return False
+    kind = _error_kind(error, is_http, detail, call.flat)
     # The model does not fit with its conversation memory: say so clearly, without retrying for nothing.
     if not engine_capabilities.of(agent.current_engine(r)).spills_to_cpu and short_of_video_memory(detail):
         emit(
@@ -758,6 +788,41 @@ def _report_failure(call, kind, error, is_http, detail, engine_label):
     else:
         text = _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(_plain_detail(error, detail))
     call.emit({"type": "erreur", "texte": text, "category": failure_category(kind, error, is_http)})
+
+
+def _report_online_failure(call, error, is_http, detail, engine_label):
+    """The error of an online provider: what it said, and that a model of this machine can answer instead."""
+    category = failure_category("", error, is_http)
+    code = error.code if is_http else None
+    if code in (401, 403):
+        text = _t("{} refuse ta clé. Vérifie-la dans Modèles › En ligne.").format(engine_label)
+    elif category == failures.RATE_LIMIT or code == 529 or "overloaded" in detail.lower():
+        text = _t("{} a trop de demandes en ce moment, ou tu as atteint la limite de ton compte.").format(engine_label)
+    elif is_http or isinstance(error, RuntimeError):
+        text = _t("{} a répondu une erreur : {}").format(engine_label, _provider_words(detail))
+    else:
+        text = _t("{} ne répond pas : {}.").format(engine_label, _plain_detail(error, detail))
+    call.emit(
+        {
+            "type": "erreur",
+            "texte": text
+            + ("" if text[-1] in ".!?" else ".")
+            + " "
+            + _t("Ta demande est gardée : réessaie, ou redemande-la à un modèle de cette machine."),
+            "category": category,
+        }
+    )
+
+
+def _provider_words(detail):
+    """The sentence inside a provider's JSON error, else the text as it came."""
+    try:
+        said = json.loads(detail)
+        said = said[0] if isinstance(said, list) and said else said
+        said = said.get("error", said)
+        return str(said["message"] if isinstance(said, dict) else said)
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return detail
 
 
 def _plain_detail(error, detail):

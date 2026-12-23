@@ -589,6 +589,50 @@ class Fallback(Base):
         self.assertEqual(result[:2], (False, False))
         self.assertTrue([e for e in self.kinds(events, "erreur") if e.startswith("Le modèle écrit mal ses appels")])
 
+    def online(self, scripts):
+        engine = Scripted(scripts, installed=["small", "quick:1b", "light:1b"])
+        engine.online = True
+        return engine
+
+    def test_an_online_provider_never_gets_the_name_of_a_model_of_this_machine(self):
+        for text in ("llama-server terminated", "XML syntax error", "context length exceeded"):
+            engine = self.online([RuntimeError(text)])
+            with self.models():
+                result, events, _conv, r, _ctx = self.call(engine)
+            self.assertEqual((result[:2], r["modele"], len(engine.bodies)), ((False, False), "small", 1), text)
+            (said,) = self.kinds(events, "erreur")
+            self.assertIn("Fake a répondu une erreur : " + text, said)
+            self.assertIn("un modèle de cette machine", said)
+            self.assertNotIn("Ollama", said)
+
+    def test_what_an_online_provider_says_is_put_in_words(self):
+        for code, body, expected in (
+            (401, "{}", "Fake refuse ta clé"),
+            (529, '{"error": {"message": "Overloaded"}}', "trop de demandes"),
+            (400, '{"error": {"message": "max_tokens is too large"}}', "une erreur : max_tokens is too large"),
+            (500, "oops", "une erreur : oops. Ta demande"),
+        ):
+            _result, events, *_ = self.call(self.online([http_error(code, body)]))
+            self.assertIn(expected, self.kinds(events, "erreur")[0], code)
+
+    def test_an_empty_online_answer_is_asked_once_more_only(self):
+        engine = self.online([[done()], [done()]])
+        _result, events, *_ = self.call(engine)
+        self.assertEqual(len(engine.bodies), 2, "each request is billed")
+        self.assertIn("même après une relance", self.kinds(events, "erreur")[0])
+
+    def test_the_router_and_the_vision_model_leave_an_online_model_alone(self):
+        engine = self.online([])
+        r = {"modele": "far", "routage": True}
+        with (
+            mock.patch.object(agent, "current_engine", lambda *a: engine),
+            mock.patch.object(agent, "routing_context", side_effect=AssertionError("not asked")),
+        ):
+            self.assertFalse(agent_engine.route_request(r, "write code", [], None, "c"))
+            self.assertFalse(agent_engine.step_up(r, {}, None, "c", "empty"))
+            self.assertIsNone(agent_engine.vision_model("far", r))
+        self.assertEqual(r["modele"], "far")
+
     def test_no_installed_replacement_means_no_fallback(self):
         engine = Scripted([[{"error": "XML syntax error"}]] * 3, installed=["small"])
         with self.models():
