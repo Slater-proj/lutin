@@ -320,7 +320,7 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 advice = ""
             elif partial_possible:
                 advice = _t(
-                    "Il manque environ {} pour tout mettre sur la carte : llama.cpp en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
+                    "Il manque environ {} pour tout mettre sur la carte : le moteur en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
                 ).format(gb(missing))
             else:
                 advice = _t(
@@ -456,6 +456,16 @@ RESOURCE_WAIT_S = 900
 WAIT_STEP_S = 5
 
 
+def _spills_safely(r, need, measures):
+    """May an Ollama model that does not fit on the card start all the same? Ollama leaves the rest to the processor, so yes
+    when the memory of the PC can take it and keep its margin: slower, but it answers. Not while ComfyUI is generating:
+    the card comes back by itself, waiting for it is worth it."""
+    video, memory = measures.get("vram"), measures.get("ram")
+    if not (_engine_splits_itself(r) and video and memory) or (measures.get("comfy") or {}).get("en_cours", 0) > 0:
+        return False
+    return need - video["libre"] <= memory["libre"] - r["seuil_ram_go"] * GB
+
+
 def _blockers(r, emit, conv_id=""):
     """What prevents starting the model right now (list of "critique" health items), after trying to unload the Ollama
     models that occupy the card. Empty: go ahead."""
@@ -488,6 +498,11 @@ def _blockers(r, emit, conv_id=""):
             assessment = assess_health(
                 _m.system_measures(), r, need, charge, _engine_splits_itself(r) and not _unload_before_loading(r)
             )
+    if charge is None and any(i["niveau"] == "critique" and i["id"] == "vram" for i in assessment["items"]):
+        # what could be unloaded was: the model is bigger than the room of the card, which waiting would not change
+        measures = _m.system_measures()
+        if _spills_safely(r, need, measures):
+            assessment = assess_health(measures, r, need, charge, True)
     watched = (
         ("ram", "vram", "comfy", "disque-donnees")
         if charge is not None

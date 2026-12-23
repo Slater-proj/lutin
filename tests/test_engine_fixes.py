@@ -393,6 +393,27 @@ class SanteVideo(unittest.TestCase):
         self.assertEqual(i["niveau"], "attention")
         self.assertIn("partie sur le processeur", i["conseil"])
 
+    def blockers(self, need_gb, **changes):
+        measures = {**self.MESURES, **changes}
+        said = []
+        with (
+            mock.patch.object(_m, "system_measures", lambda: measures),
+            mock.patch.object(_m, "model_ps", lambda name: None),
+            mock.patch.object(_m, "kept_models", lambda sauf=None: []),
+            mock.patch.object(health, "model_size", lambda *a: int(need_gb * 1024**3)),
+        ):
+            settings = {**_m.settings(), "moteur": "ollama", "seuil_ram_go": 3}
+            found = health._blockers(settings, said.append, "spill-%s-%s" % (need_gb, sorted(changes)))
+        return [i["id"] for i in found], " ".join(e["texte"] for e in said)
+
+    def test_an_ollama_model_bigger_than_the_card_starts_when_the_memory_takes_the_rest(self):
+        found, said = self.blockers(30)
+        self.assertEqual(found, [], "13 GB go to the memory, 40 are free")
+        self.assertIn("partie sur le processeur", said, "the person is told it will be slower")
+        self.assertEqual(self.blockers(56)[0], ["vram"], "39 GB more would empty the memory")
+        busy = {"actif": True, "en_cours": 1, "attente": 0}
+        self.assertEqual(self.blockers(30, comfy=busy)[0], ["vram"], "ComfyUI gives the card back: wait for it")
+
     def test_llamacpp_loads_without_known_size_no_zero_percent(self):
         r = _m.settings()
         i = next(

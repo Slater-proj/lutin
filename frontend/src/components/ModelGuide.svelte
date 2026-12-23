@@ -48,6 +48,16 @@
     }
   }
 
+  /** The length of conversation the card shows, computed for this machine and this model, becomes the setting: it was only shown, and a small card got the
+   * default one, too long for it. */
+  const keepLength = (choice: Choice): Promise<unknown> => api("PATCH", "/settings", { num_ctx: choice.context_tokens });
+
+  async function useNow(choice: Choice): Promise<void> {
+    problem = "";
+    await keepLength(choice).catch((cause: unknown) => (problem = explain(cause)));
+    onuse(choice.model.id);
+  }
+
   async function begin(): Promise<void> {
     if (!selected || busy) return;
     busy = true;
@@ -56,6 +66,7 @@
       await api("POST", "/models", { name: selected.model.id });
       started = selected.model.id;
       confirming = false;
+      await keepLength(selected);
       onstarted(selected.model.id);
     } catch (cause) {
       problem = explain(cause);
@@ -107,7 +118,7 @@
 
         {#if selected.model.installed}
           <p class="ok">{t("guide.installed")}</p>
-          <div class="actions"><button type="button" class="button primary" onclick={() => onuse(selected.model.id)}>{t("guide.use_this")}</button></div>
+          <div class="actions"><button type="button" class="button primary" onclick={() => useNow(selected)}>{t("guide.use_this")}</button></div>
         {:else}
           <dl class="cost">
             <div><dt>{t("guide.size")}</dt><dd>{gb(selected.model.size_gb)}</dd></div>

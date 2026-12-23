@@ -2487,7 +2487,7 @@
 "{} libres sur {} ({} déjà pris) ; modèle chargé (sa part sur la carte est dans la liste ci-dessous)": "{} free of {} ({} already used); model loaded (its share of the card is in the list below)",
 "{} libres sur {} ({} déjà pris) ; le modèle choisi demande environ {}": "{} free of {} ({} already used); the chosen model needs about {}",
 "{} : répond": "{}: answers",
-"Il manque environ {} pour tout mettre sur la carte : llama.cpp en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit.": "About {} is missing to fit everything on the card: llama.cpp will leave part of it on the processor (slower). Free some room (list below: \"Other programs\") or choose a smaller model.",
+"Il manque environ {} pour tout mettre sur la carte : le moteur en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit.": "About {} is missing to fit everything on the card: the engine will leave part of it on the processor (slower). Free some room (list below: \"Other programs\") or choose a smaller model.",
 "Le modèle ne tiendra pas (ou juste) sur la carte, il manque environ {} : ferme les programmes qui l'utilisent (liste ci-dessous), ou clique sur « 🧹 VRAM ».": "The model will not fit (or only just) on the card, about {} is missing: close the programs that use it (list below), or click \"🧹 VRAM\".",
 "{} : éteint (normal s'il n'est pas lancé)": "{}: off (normal if it is not started)",
 "le journal des événements des conversations (vide au départ ; sans le texte des messages par défaut)": "the event log of the conversations (empty at first; without the text of the messages by default)",

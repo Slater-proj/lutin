@@ -4508,6 +4508,10 @@ class Chat(unittest.TestCase):
             "the confirmed download reached the engine",
             10,
         )
+        shown = p.evaluer(
+            "document.querySelector('.guide .pick').innerText.match(/([0-9]+) jetons de conversation/)[1]"
+        )
+        self.eventually(lambda: T.A.settings()["num_ctx"] == int(shown), "the length shown is the one kept", 10)
         self.assertEqual(p.erreurs, [])
 
     def through_the_welcome(self):
@@ -4519,14 +4523,14 @@ class Chat(unittest.TestCase):
 
     def first_launch(self):
         """A machine that looks new: no history, no model, no flag. The engine is the fake one, which runs."""
-        installed, model = list(T.INSTALLES), T.A.settings()["modele"]
+        installed, kept = list(T.INSTALLES), {key: T.A.settings()[key] for key in ("modele", "num_ctx")}
         flag = api_v1._setup_path()
         flag.unlink(missing_ok=True)
         self.addCleanup(
             lambda: (
                 T.INSTALLES.__setitem__(slice(None), installed),
                 T.A.PULLS.clear(),
-                T.A.save_settings({"modele": model}),
+                T.A.save_settings(kept),
                 used_before(),
             )
         )
