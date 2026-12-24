@@ -4,6 +4,7 @@ It also fixes the language of the tests: the expected messages are in French (th
 itself, for the length of one test)."""
 
 import atexit
+import contextlib
 import os
 import shutil
 import sys
@@ -23,7 +24,18 @@ def _mkdtemp_tracked(*args, **kwargs):
 
 
 tempfile.mkdtemp = _mkdtemp_tracked
-atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in _CREATED])
+
+
+def _remove_created():
+    # Windows refuses to delete an open file: the database first
+    if store := sys.modules.get("lutin.store"):
+        with contextlib.suppress(Exception):
+            store.close()
+    for folder in _CREATED:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+atexit.register(_remove_created)
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 if str(SRC) not in sys.path:
