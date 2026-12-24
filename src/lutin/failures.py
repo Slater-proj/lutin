@@ -181,6 +181,7 @@ BY_CLASS = {
     "lutin.docker_workspace.DockerError": DEPENDENCY,
     "lutin.gguf_header._Damaged": VALIDATION,  # internal: a damaged GGUF header, caught where it is raised (gives {})
     "lutin.forms.AnswerError": VALIDATION,  # answers that do not fit the waiting form (400)
+    "lutin.optional_engines.OptionalError": DEPENDENCY,  # the engine, its model or the room for a conversion is missing
     "lutin.llamacpp_tuning.TuningError": DEPENDENCY,  # the search cannot run here (external server, router, old llama-server, not an experts model)
     "lutin.health._Information": DEPENDENCY,  # an optional tool absent or off (git): shown as information, never as a failure  # Docker missing, stopped, refused, or no image
     "lutin.memory_doctor.BackupFailed": PERSISTENCE,

@@ -8,6 +8,7 @@
   import { language, t, type MessageKey } from "../lib/messages";
   import EngineFolders from "./EngineFolders.svelte";
   import EngineSettings from "./EngineSettings.svelte";
+  import OptionalEngines from "./OptionalEngines.svelte";
   import { working, type EngineView } from "../lib/setup";
 
   let { onchanged, canConfigure = false }: { onchanged: () => void; canConfigure?: boolean } = $props();
@@ -153,6 +154,7 @@
         </ul>
       </details>
     {/if}
+    <OptionalEngines {canConfigure} onuse={() => void act(async () => undefined)} />
     <EngineFolders {canConfigure} ollama={engines.some((engine) => engine.id === "ollama" && engine.installed)} />
   {/if}
 </section>

@@ -1,6 +1,6 @@
 **English** · [Français](EXPERIMENTAL_ENGINES.fr.md)
 
-# Experimental engines (Colibri, Strata)
+# Experimental engines (Colibri, Strata, Basalt)
 
 Two recent engines are offered as **external presets**: Models › Engines › "OpenAI-compatible server" card › "Pick a known server…". They are marked **experimental**, listed last, **never preselected, never recommended** (neither by the recommendation rules nor by the bench).
 
@@ -26,9 +26,19 @@ Each engine is **independent**: setting one up touches neither Ollama, nor llama
 - **What for**: desktop app and command line with a local OpenAI-compatible API. NVIDIA RTX 20 to 50 cards (Windows, Linux), AMD and Intel Arc on Linux.
 - **Limits**: the **port of its API is not checked** (empty address: copy the one Strata shows); self-measured figures on other models; needs a lot of memory (12 GB card and 32 GB of RAM at least according to its authors).
 
+## Strata, Basalt and Basalt-Ada on the engines page (3.0)
+
+Models › Engines › **Engines for very large models**. You install them yourself; Lutin says whether your graphics card suits each one.
+
+- **Strata**: start a model in it (its app, or `strata launch`); Lutin finds it at `http://127.0.0.1:8080` and offers to answer with it.
+- **Basalt** ([jesdga95/basalt](https://github.com/jesdga95/basalt), NVIDIA RTX 50 cards) and **Basalt-Ada** ([ilfarpro/basalt-ada](https://github.com/ilfarpro/basalt-ada), RTX 40 cards, to be compiled): give the folder where you put it. Lutin lists the `.basalt` files of its `models` folder, frees the graphics card, starts `basalt serve` on this machine only and stops it.
+- **Converting a GGUF** for Basalt: Lutin shows the room it needs first, writes a separate file and never touches the GGUF, which still works with llama.cpp. The converter is in the copy of Basalt's sources, not always in its archive, and it does not accept every model.
+
+These commands come from the projects' own documentation (read on 2026-12-24), **not from running them with a model**.
+
 ## What is tested
 
-A fake OpenAI-compatible server: the preset, the address setting, the model list and an answer. **Neither of these two engines has been tried for real** with Lutin.
+A fake OpenAI-compatible server: the preset, the address setting, the model list and an answer. For Basalt, a fake program and a fake converter. **None of these engines has been tried for real** with Lutin.
 
 ## Adding another engine
 

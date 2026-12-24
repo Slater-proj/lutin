@@ -862,6 +862,9 @@
   "test_openapi": [
    "API"
   ],
+  "test_optional_engines": [
+   "integration"
+  ],
   "test_otlp_export": [
    "security",
    "offline"
@@ -1315,6 +1318,9 @@
    "security"
   ],
   "test_web_app_options": [
+   "end to end"
+  ],
+  "test_web_app_optional_engines": [
    "end to end"
   ],
   "test_web_app_pages2": [

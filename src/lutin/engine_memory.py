@@ -24,7 +24,7 @@ def _free_other_engines(all_engines, except_engine=None):
     """
     freed = []
     try:
-        from . import engines, llamacpp_engine
+        from . import engines, llamacpp_engine, optional_engines
 
         llama, proc = engines.ENGINES.get("llamacpp"), llamacpp_engine.SERVER.get("proc")
         if llama is not None and proc is not None and proc.poll() is None:
@@ -36,6 +36,8 @@ def _free_other_engines(all_engines, except_engine=None):
             # A loop, not a comprehension: what was already stopped stays reported if a later stop raises.
             if managed is not None and managed.stop_managed():
                 freed.append(managed.name)  # noqa: PERF401
+        if all_engines and (stopped := optional_engines.stop()):  # Basalt, when Lutin started it (ADR 0060)
+            freed.append(stopped)
     # Freeing is a convenience: never one more error.
     except Exception as e:  # noqa: BLE001
         _m.log_event(f"Libération des autres moteurs impossible : {e!r}")

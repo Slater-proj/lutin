@@ -69,6 +69,10 @@ LISTED = {
         "on a project the person chose; ownership check kept, minimal environment, no hook, fsmonitor program or filter "
         "driver of the repository",
     ),
+    ("optional_engines.py", "start"): (
+        1,
+        "`basalt serve` from the folder the person gave, with a settings file Lutin writes, through command_safety.configured",
+    ),
     ("docker_doctor.py", "check_host"): (1, "default argument: docker info"),
     ("docker_workspace.py", "_docker"): (
         1,
@@ -273,10 +277,14 @@ class CallSites(unittest.TestCase):
                 # the coding programs the person installed, with arguments Lutin builds (D-5), decided the same way
                 ("external_agents.py", "run"),
                 ("external_agents.py", "version"),
+                # the converter of Basalt, from the folder the person gave, on a file they chose (E.7)
+                ("optional_engines.py", "_convert"),
             },
         )
         for file, function in sorted(users):
-            gate = "configured" if file in ("addons_blender.py", "external_agents.py") else "decide"
+            gate = (
+                "configured" if file in ("addons_blender.py", "external_agents.py", "optional_engines.py") else "decide"
+            )
             decided = _call_lines(file, gate)[function.split(".")[0]]
             started = _call_lines(file, "start_process")[function]
             self.assertLess(max(decided), min(started), f"{file}: the decision comes before any process starts")

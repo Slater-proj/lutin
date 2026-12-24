@@ -29,6 +29,16 @@ Colibri and reaches Strata through the generic engine.
 - More adapters to maintain; each has a fake server in the tests.
 - If a project stops, its adapter is marked "no longer maintained" and the model falls back to llama.cpp.
 
+## As built (2026-12-24, `optional_engines.py`)
+
+- **The person installs Strata and Basalt; Lutin does not download them.** Basalt's archive needs `uv` for its Python
+  environment and NVIDIA's CUDA 13 libraries beside it, Basalt-Ada publishes no archive, and Strata has its own signed
+  installer and a release almost every day: a version pinned by Lutin would be old within days. Pinned versions with checksums
+  stay the rule for Colibri, which Lutin installs.
+- The hardware rule reads the generation from the name of the card. A card it does not know is not refused.
+- They are not in the signed catalogue of engines: that file changes only with the maintainer's key.
+- Not built: showing an engine's own plan beside Lutin's.
+
 ## Way back
 
 Optional engines are add-ons; removing one leaves the GGUF and llama.cpp untouched.

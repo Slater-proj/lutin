@@ -81,7 +81,7 @@
   <p class="notice" role="status">{notice}</p>
   {#if engines}
     <h3>{t("folders.engines")}</h3>
-    <p class="muted">{t("folders.engines_now", engines.current)}{engines.free_gb !== null ? " · " + t("folders.free_gb", engines.free_gb) : ""}</p>
+    <p class="muted">{t("folders.engines_now", engines.current)}{engines.free_gb !== null ? " · " + t("folders.free_gb", engines.free_gb.toLocaleString(language())) : ""}</p>
     {#if engines.problem}<p class="warn">{engines.problem}</p>{/if}
     {#if engines.installed_here.length}<p class="muted">{t("folders.engines_installed", engines.installed_here.join(", "))}</p>{/if}
     {#if canConfigure && engines.changeable}

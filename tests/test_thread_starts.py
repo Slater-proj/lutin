@@ -84,6 +84,7 @@ STARTS = {
     "api_v1/skill_library.py::index_skill_repository::lambda: _skills.build_index(repo)": WORK,
     "calibration.py::start::work": WORK,
     "model_limits.py::launch::work": WORK,
+    "optional_engines.py::convert::_convert": WORK,  # a GGUF converted into a pack (3.0, E.7), one at a time, stopped on request
     "memory_peak.py::__init__::self._read": WORK,  # reads the free memory while a measure runs, ended with it
     "llamacpp_tuning.py::launch::work": WORK,  # the search for the best experts placement (2.1): ends with its trials
     "core.py::start_bench_series::run_series": WORK,

@@ -118,6 +118,10 @@ LISTED = {
         1,
         "the public list of prices, asked as a whole: it says nothing of the person",
     ),
+    ("optional_engines.py", "health"): (
+        1,
+        "does Strata or Basalt answer here, and is its model loaded? nothing is sent",
+    ),
     ("otlp_export.py", "_post"): (1, "traces to the collector the person set, never on the Internet, redacted"),
     ("power.py", "_tcp"): (1, "does a machine answer? nothing is sent"),
     ("power.py", "local_addresses"): (1, "a datagram socket that sends nothing: which address is mine"),

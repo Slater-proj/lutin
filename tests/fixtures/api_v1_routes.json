@@ -1530,6 +1530,41 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/optional-engines",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/optional-engines/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/optional-engines/{id}/conversion",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/optional-engines/{id}/conversion",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/optional-engines/{id}/conversion/plan",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/optional-engines/{id}/start",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/optional-engines/{id}/stop",
+  "right": "configurator"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/outbound/log",
   "right": "configurator"
