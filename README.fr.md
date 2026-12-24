@@ -58,8 +58,8 @@ ligne de commande.
   vive, SSD), quelle précision prendre, la longueur de conversation qui reste et la vitesse à attendre ; il démarre llama.cpp avec les réglages
   de ce plan. Une mesure sur ta machine corrige ensuite les estimations.
 - **Des modèles en ligne, seulement si tu en veux.** Anthropic, OpenAI, OpenRouter, Gemini ou Mistral avec ta propre clé. Rien ne part tout seul :
-  chaque projet dit ce qu'il laisse sortir, une carte montre le texte exact avant l'envoi, les secrets reconnus sont masqués, les données
-  personnelles sont remplacées par de faux noms puis remises dans la réponse, le budget du mois est une limite, et le **Journal** garde ce qui est parti.
+  chaque projet dit ce qu'il laisse sortir, une carte montre le texte exact avant l'envoi tant que tu n'as pas autorisé le projet, les secrets reconnus
+  sont masqués, les adresses e-mail, téléphones et numéros de compte sont remplacés puis remis dans la réponse (pas les noms), le budget du mois est une limite, et le **Journal** garde ce qui est parti.
 - **Chaque changement gardé, comparé ou annulé**, fichier par fichier, les deux versions côte à côte.
 - **Une nouvelle interface** : conversations, carte, projets, mémoire, agents, automatisations, modèles, machines, extensions et journal ont chacun
   leur place ; une seule file pour ce qui t'attend ; des panneaux à ta largeur ; en clair et en sombre ; pensée aussi pour le téléphone, où elle

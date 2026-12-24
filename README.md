@@ -57,8 +57,8 @@ folder you choose, **always with your approval**. In English and French, from th
   take, the length of conversation it leaves and the speed to expect; it starts llama.cpp with the settings of that plan. A measure on your
   machine then corrects the estimates.
 - **Online models, only if you want them.** Anthropic, OpenAI, OpenRouter, Gemini or Mistral with your own key. Nothing leaves by itself: each
-  project says what it lets out, a card shows the exact text before it goes, known secrets are masked, personal data is replaced by false names
-  and put back in the answer, a month's budget is a limit, and the **Log** keeps what left.
+  project says what it lets out, a card shows the exact text before it goes until you allow the project, known secrets are masked, e-mails,
+  phone and account numbers are replaced by false ones and put back in the answer (names are not), a month's budget is a limit, and the **Log** keeps what left.
 - **Every change kept, compared or put back**, file by file, with both versions side by side.
 - **A new interface**: conversations, map, projects, memory, agents, automations, models, machines, extensions and log each have their place; one
   queue for what waits for you; panels at the width you like; light and dark; made for a phone too, where it installs as an app.

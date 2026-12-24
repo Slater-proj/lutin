@@ -37,7 +37,7 @@ their tests on data written by 2.2.0 (the pattern of `tests/test_migration_m4.py
 
 S-1 is the only step that is not additive, and the one where a mistake loses access to an account. It runs:
 
-1. **Only with the person's agreement**, on the page (Settings › Security) or with `lutin secrets migrate`, never at
+1. **Only with the person's agreement**, on the page (Settings › Safety) or with `lutin secrets migrate`, never at
    start, even when `migration_auto` is set (ADR 0061).
 2. **After a backup of the files it will touch**, in a zip of its own, encrypted with the new store's key (the backup
    must not become the new place where secrets sit in clear).

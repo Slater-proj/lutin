@@ -1,7 +1,7 @@
 # ADR 0048: one outbound gate and a privacy policy per project
 
-Status: **accepted** (3.0; the maintainer answered its questions on 2026-12-19 and 2026-12-22). Built on 2026-12-23 except the
-`hybrid` mode, the budget and the consent card, which come with the cloud providers (roadmap D). What was built is at the end.
+Status: **accepted** (3.0; the maintainer answered its questions on 2026-12-19 and 2026-12-22). Built on 2026-12-23; the
+budget (ADR 0050) and the consent card (ADR 0057) came with the cloud providers (roadmap D). The `hybrid` mode is not built. What was built is at the end.
 
 ## Context
 

@@ -22,7 +22,7 @@ Les exemples lisent quelques variables d'environnement, pour que tu puisses les 
 |---|---|
 | `LUTIN_URL` | l'adresse de Lutin, `http://127.0.0.1:8777` par défaut (Machines › API l'affiche) |
 | `LUTIN_TOKEN` | un jeton du point d'accès OpenAI (Machines › API › Jetons) |
-| `LUTIN_CONSOLE` | le fichier de console du dossier de données de Lutin : `%APPDATA%\Lutin\console.json` sous Windows, `~/.local/share/lutin/console.json` sous Linux, `$LUTIN_HOME/console.json` en mode portable |
+| `LUTIN_CONSOLE` | le fichier de console du dossier de données de Lutin : `%APPDATA%\Lutin\donnees\console.json` sous Windows, `~/.local/share/lutin/console.json` sous Linux, `$LUTIN_HOME/donnees/console.json` en mode portable |
 
 ## 1. Le point d'accès OpenAI `/v1`
 

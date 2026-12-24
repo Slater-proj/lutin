@@ -106,7 +106,7 @@ Notes mesurées (de 0 à 10) : *code* = 60 % code + 40 % outils ; *créatif* = 6
 
 Au lancement (au plus une fois par jour, jamais bloquant), puis à la demande avec les boutons de l'onglet Modèles ou `lutin update` :
 
-- **Chercher les mises à jour** : compare l'empreinte de chaque modèle installé avec celle du registre d'Ollama.
-- **Chercher de nouveaux modèles** : télécharge le catalogue en ligne (s'il est configuré), puis compare avec ce que tu as installé pour chaque rôle. Une proposition apparaît si un modèle nettement mieux noté tient sur ta machine, ou si le tien ne tient plus.
+- **Chercher des mises à jour** : compare l'empreinte de chaque modèle installé avec celle du registre d'Ollama.
+- **Chercher de meilleurs modèles** : télécharge le catalogue en ligne (s'il est configuré), puis compare avec ce que tu as installé pour chaque rôle. Une proposition apparaît si un modèle nettement mieux noté tient sur ta machine, ou si le tien ne tient plus.
 
 Rien n'est téléchargé sans ton accord. « Ne plus proposer » mémorise ton refus.

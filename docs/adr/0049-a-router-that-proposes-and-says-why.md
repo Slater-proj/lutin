@@ -1,6 +1,7 @@
 # ADR 0049: a router that chooses among allowed models and says why
 
-Status: **proposed** (3.0, phase 0, 2026-12-19). Nothing is built. Settles nothing until the maintainer accepts it.
+Status: **proposed** (3.0, phase 0, 2026-12-19), still to be confirmed by the maintainer. The part that proposes an
+online model, asked for on 2026-12-22 (ADR 0057), is built: see the last sections. The local routing stays the one of 2.2, off by default.
 
 ## Context
 

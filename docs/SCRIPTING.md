@@ -21,7 +21,7 @@ The examples read a few environment variables, so you can copy them as they are:
 |---|---|
 | `LUTIN_URL` | Lutin's address, `http://127.0.0.1:8777` by default (Machines › API shows it) |
 | `LUTIN_TOKEN` | a token of the OpenAI endpoint (Machines › API › Tokens) |
-| `LUTIN_CONSOLE` | the console file of Lutin's data folder: `%APPDATA%\Lutin\console.json` on Windows, `~/.local/share/lutin/console.json` on Linux, `$LUTIN_HOME/console.json` in portable mode |
+| `LUTIN_CONSOLE` | the console file of Lutin's data folder: `%APPDATA%\Lutin\donnees\console.json` on Windows, `~/.local/share/lutin/console.json` on Linux, `$LUTIN_HOME/donnees/console.json` in portable mode |
 
 ## 1. The OpenAI endpoint `/v1`
 
