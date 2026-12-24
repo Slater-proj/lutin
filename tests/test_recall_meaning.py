@@ -24,7 +24,8 @@ PAST = "0000000b"
 class Base(M.Base):
     def setUp(self):
         super().setUp()
-        root = mock.patch.object(A, "ROOT", self.main)  # the recall reads the documents of the work folder
+        # the recall reads the documents of the work folder; resolved, as `core.set_root` does (Windows: a short name)
+        root = mock.patch.object(A, "ROOT", self.main.resolve())
         root.start()
         self.addCleanup(root.stop)
         self.addCleanup(recall_meaning.MATRICES.clear)

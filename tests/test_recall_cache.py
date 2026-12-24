@@ -85,7 +85,7 @@ class Cache(R.Base):
     def test_a_document_is_named_after_the_folder_it_is_read_from(self):
         self.cut()
         self.restart()
-        other = self.main / "docs"
+        other = (self.main / "docs").resolve()
         with mock.patch.object(A, "ROOT", other), mock.patch.object(recall, "DOCUMENT_FOLDERS", (".",)):
             self.assertEqual(self.cut(), ["garden.md"], "the conversations serve again, not the document")
         self.assertEqual(self.rows(), sorted([*self.ALL, "garden.md"]))
