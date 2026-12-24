@@ -17,7 +17,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
+# Before `test_engine` starts its threads: when the import path changes, coverage forgets every module that appears while it
+# looks at it again, in whatever thread, and the import under way fails (KeyError: 'lutin_v1_2_0.store').
+sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
+
+import test_engine as T  # noqa: E402  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
 from fake_github import FauxGithub, depot_type
 
 import cdp  # noqa: E402
@@ -1736,7 +1740,6 @@ class Chat(unittest.TestCase):
         banner asks for it, « Later » leaves it, « Update » saves a backup first, then updates, and the banner says where the backup is."""
         from lutin import store
 
-        sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
         from lutin_v1_2_0 import core as old_core
         from lutin_v1_2_0 import store as old_store
 

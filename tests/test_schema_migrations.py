@@ -17,13 +17,16 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-import test_engine as T  # the fake engine and a server (imported as a module: its tests do not run here)
+# Before `test_engine` starts its threads: when the import path changes, coverage forgets every module that appears while it
+# looks at it again, in whatever thread, and the import under way fails (KeyError: 'lutin_v1_2_0.store').
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+sys.path.insert(0, str(FIXTURES))
+
+import test_engine as T  # noqa: E402  # the fake engine and a server (imported as a module: its tests do not run here)
 
 from lutin import core as A  # noqa: E402
 from lutin import events, schema_migrations, store, traces  # noqa: E402
 
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
-sys.path.insert(0, str(FIXTURES))
 from lutin_v1_2_0 import core as old_core  # noqa: E402
 from lutin_v1_2_0 import store as old_store  # noqa: E402
 
