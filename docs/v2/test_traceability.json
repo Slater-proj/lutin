@@ -1128,6 +1128,12 @@
    "recovery",
    "security"
   ],
+  "test_team_gate": [
+   "execution",
+   "concurrency",
+   "recovery",
+   "security"
+  ],
   "test_team_turns": [
    "integration",
    "security"
