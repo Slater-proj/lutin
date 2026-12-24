@@ -7,6 +7,7 @@
   import { language, t, type MessageKey } from "../lib/messages";
   import { detailsLink, readName, type Use } from "../lib/model_card";
 
+  import type { Licence } from "../lib/library";
   import type { Compact } from "../lib/placement";
   import FitBar from "./FitBar.svelte";
 
@@ -24,6 +25,7 @@
     engine,
     summary = "",
     strengths = [],
+    licence = null,
     loaded = false,
     asks = false,
     actions,
@@ -40,6 +42,7 @@
     engine: string;
     summary?: string;
     strengths?: string[]; // the roles it is good at, when its source rates them (the catalogue of Lutin)
+    licence?: Licence;
     loaded?: boolean; // in the memory of this machine now
     asks?: boolean; // not trusted: each of its actions asks the person (ADR 0059)
     actions?: Snippet;
@@ -48,6 +51,8 @@
   const lang = language();
   const facts = $derived(readName(name + " " + reference, revision));
   const link = $derived(detailsLink(reference, engine));
+  // the bar gives the same figures as the sentence, which stays on the badge and in the placement: it is written only when it says more
+  const drawn = $derived(!!fit?.placement?.speed && fit.level !== "too_big");
   const number = (value: number): string => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(value);
 
   function describe(): string {
@@ -82,11 +87,13 @@
     {#if facts.bpw !== null}<li title={t("help.quant")}>{t("card.bpw", number(facts.bpw))}</li>{:else if facts.quant}<li title={t("help.quant")}>{facts.quant}</li>{/if}
     {#if facts.format}<li title={t(("help.format_" + facts.format) as MessageKey)}>{facts.format.toUpperCase()}</li>{/if}
     {#each facts.uses as use (use)}<li>{useLabel(use)}</li>{/each}
+    {#if licence}<li class="licence" class:free={licence.free} title={t(licence.free ? "card.licence_free_help" : "card.licence_help")}>{licence.free ? t("card.licence_free", licence.name) : licence.name}</li>{/if}
   </ul>
   <p class="summary">{describe()}</p>
   {#if strengths.length}<p class="plus">{t("models.cat.strong", strengths.map((role) => t(("guide.role." + role) as MessageKey)).join(", "))}</p>{/if}
   {#if fit?.placement}<FitBar placement={fit.placement} />{/if}
-  {#if fit?.text}<p class="muted">{fit.text}</p>{/if}
+  {#if fit?.text && !drawn}<p class="muted">{fit.text}</p>{/if}
+  {#if licence?.note}<p class="muted licence-note">{licence.note}</p>{/if}
   {#if incomplete}<p class="problem">{t("managed.incomplete")}</p>{/if}
   <div class="actions">
     {@render actions?.()}
@@ -131,6 +138,17 @@
     color: var(--color-text-muted);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
+  }
+
+  .download-name,
+  .licence-note {
+    font-size: var(--text-xs);
+  }
+
+  .chips .free {
+    border-color: transparent;
+    background: var(--color-accent-soft);
+    color: var(--color-accent-text);
   }
 
   .summary {

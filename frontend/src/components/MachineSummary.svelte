@@ -1,4 +1,5 @@
 <script lang="ts">
+  // `compact` (the model lists): one line with what the verdicts are judged against, the rest behind « Adjust », so that the models come first.
   // This machine in plain words, and the memory a model may fill when the detection is wrong. The same block in the guide of the first launch and at the
   // top of « Recommended » for every engine (maintainer, 2026-11-22: one presentation whatever the engine): what the recommendations are judged against.
   // The detection starts programs: the server answers at once and the block asks again, for 30 seconds at most.
@@ -7,7 +8,7 @@
   import type { Machine } from "../lib/guide";
   import { formatBytes } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
-  import { memoryText } from "../lib/placement";
+  import { memoryText, type Place } from "../lib/placement";
   import { may } from "../lib/rights.svelte";
   import Icon from "./Icon.svelte";
   import PcReserve from "./PcReserve.svelte";
@@ -15,11 +16,13 @@
   let {
     machine = $bindable(null),
     reserveOpen = $bindable(false),
+    compact = false,
     ondetected,
     onchanged,
   }: {
     machine?: Machine | null;
     reserveOpen?: boolean; // the exact figures kept for the rest of the PC are shown
+    compact?: boolean;
     ondetected?: () => void; // the machine is known: what depends on it can be asked
     onchanged?: () => void; // the memory given to models changed: the verdicts are to be asked again
   } = $props();
@@ -30,6 +33,10 @@
   let problem = $state("");
   let alive = true;
   let measuring = $state(false);
+  let adjusting = $state(false);
+  const uid = $props.id();
+  const shortName = (name: string): string => name.replace(/^(NVIDIA( GeForce)?|AMD|Intel(\(R\))?)\s+/i, ""); // « RTX 4070 » says enough on one line
+  const full = $derived(!compact || adjusting || reserveOpen);
   const lang = language();
   const placement = $derived(machine?.placement ?? null);
   const cards = $derived(machine?.gpus?.filter((gpu) => !gpu.integrated) ?? []);
@@ -104,10 +111,32 @@
   });
 </script>
 
-<div class="machine" aria-live="polite">
+{#snippet kept(place: Place)}
+  {#if placement && placement.reserve[place] > 0}<small>{t("machine.kept", memoryText(placement.reserve[place], lang))}</small>{/if}
+{/snippet}
+
+<div class="machine" class:compact aria-live="polite">
   {#if machine?.detected}
-    <p class="muted">{t("guide.machine")}</p>
-    <p class="summary">{machine.summary}</p>
+    {#if compact}
+      <div class="strip">
+        <h3>{t("guide.machine")}</h3>
+        {#if placement}
+          <ul class="summary" aria-label={t("machine.parts")}>
+            {#each cards as card, index (index)}<li><i class="vram" aria-hidden="true"></i>{shortName(card.name)} · {t("placement.gb", memoryText(card.memory_gb * 2 ** 30, lang))}{#if index === 0 && !placement.unified}{@render kept("vram")}{/if}</li>{/each}
+            <li><i class="ram" aria-hidden="true"></i>{t("placement.tank.ram")} {t("placement.gb", memoryText(placement.ram, lang))}{@render kept("ram")}</li>
+            <li><i class="disk" aria-hidden="true"></i>{t(("machine.disk." + placement.disk.kind) as MessageKey)}{placement.disk.free === null ? "" : " · " + t("machine.free", memoryText(placement.disk.free, lang))}</li>
+          </ul>
+        {:else}
+          <p class="summary">{machine.summary}</p>
+        {/if}
+        <button type="button" class="button quiet adjust" aria-expanded={full} aria-controls={uid + "-more"} onclick={() => ((adjusting = !full), (reserveOpen = false))}>{t("machine.adjust")}</button>
+      </div>
+      {#if placement && !placement.use && !full}<PcReserve machine={placement} canConfigure={may()} brief onchanged={() => void readAgain()} />{/if}
+    {:else}
+      <p class="muted">{t("guide.machine")}</p>
+      <p class="summary">{machine.summary}</p>
+    {/if}
+    {#if full}<div class="more" id={uid + "-more"}>
     {#if placement}
       <ul class="parts" aria-label={t("machine.parts")}>
         {#each cards as card, index (index)}<li><Icon name="spark" size={16} />{card.name} · {t("placement.gb", memoryText(card.memory_gb * 2 ** 30, lang))}</li>{/each}
@@ -131,6 +160,7 @@
         </div>
       </form>
     </details>
+    </div>{/if}
   {:else if failed}
     <p class="warn">{t("guide.detect_failed")}</p>
   {:else}
@@ -145,6 +175,69 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
+  }
+
+  .compact {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+  }
+
+  .strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .strip h3 {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  .strip .summary {
+    display: flex;
+    flex: 1 1 20rem;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: 0;
+    padding: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
+    font-variant-numeric: tabular-nums;
+    list-style: none;
+  }
+
+  .strip li {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+  }
+
+  .strip small {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  /* the colours of the three tanks of the drawings below */
+  .strip i {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: var(--radius-pill);
+  }
+
+  .strip .vram {
+    background: var(--color-vram);
+  }
+
+  .strip .ram {
+    background: var(--color-ram);
+  }
+
+  .strip .disk {
+    background: var(--color-ssd);
   }
 
   p {

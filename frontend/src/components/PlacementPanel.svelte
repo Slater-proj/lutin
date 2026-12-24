@@ -59,6 +59,11 @@
 
   const shown = $derived(picked ?? entry);
   const sorted = $derived(variants.filter((one) => one.size_gb !== null).sort((a, b) => (a.size_gb ?? 0) - (b.size_gb ?? 0)));
+  // A repository publishes up to twenty precisions: those around the advised one first, so that the tanks stay in view.
+  const NEAR = 4;
+  let everyPrecision = $state(false);
+  const from = $derived(Math.min(Math.max(0, sorted.findIndex((one) => one.advised) - 1), Math.max(0, sorted.length - NEAR)));
+  const listed = $derived(everyPrecision || sorted.length <= NEAR + 1 ? sorted : sorted.filter((one, index) => (index >= from && index < from + NEAR) || one === picked));
   const plan = $derived(answer?.plan ?? null);
   let usual = $state(0); // the length set for the conversations: one of the choices, whatever it is
   const steps = $derived([...new Set([...contextSteps(answer?.model.context_max || 131072), ...(usual ? [usual] : [])])].sort((a, b) => a - b));
@@ -189,7 +194,7 @@
     <fieldset class="precisions">
       <legend>{t("placement.precisions")} <small>{t("placement.precisions_help")}</small></legend>
       <div class="choices">
-        {#each sorted as variant (variant.id + "@" + variant.revision)}
+        {#each listed as variant (variant.id + "@" + variant.revision)}
           {@const faith = faithfulness(precisionName(variant.revision, variant.name))}
           <label class:no={variant.fit?.level === "too_big"} title={variant.fit?.text}>
             <input type="radio" name={uid + "-precision"} checked={variant === picked} onchange={() => pick(variant)} />
@@ -202,6 +207,7 @@
           </label>
         {/each}
       </div>
+      {#if listed.length < sorted.length}<button type="button" class="button quiet every" onclick={() => (everyPrecision = true)}>{t("placement.every_precision", sorted.length)}</button>{/if}
       {#if picked?.advised}<p class="why"><Icon name="spark" size={16} /><span>{t(("placement.why." + picked.advised) as MessageKey)}</span></p>{/if}
     </fieldset>
   {:else if variantsProblem}
@@ -329,7 +335,7 @@
 
   .choices {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
     gap: var(--space-2);
     max-height: 17rem;
     overflow-y: auto;
@@ -342,7 +348,7 @@
     flex-direction: column;
     gap: var(--space-1);
     min-height: var(--target);
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-1) var(--space-2);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-bg);

@@ -303,7 +303,7 @@
 
 {#snippet offered(entry: Entry, prefix: string)}
   <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} approximate={entry.approximate} fit={entry.fit} installed={entry.installed}
-    inUse={entry.in_use} {engine} summary={entry.summary} strengths={entry.strengths ?? []}>
+    inUse={entry.in_use} {engine} summary={entry.summary} strengths={entry.strengths ?? []} licence={entry.licence}>
     {#snippet actions()}
       {#if !entry.installed && direct(entry)}{@render offer(prefix + entryKey(entry), entry)}{/if}
       {#if entry.has_variants && !entry.installed && !direct(entry) && !canDownload(entry)}<span class="reason">{entry.download.reason}</span>
@@ -321,7 +321,7 @@
       <p class="muted">{t("models.cat.unmanaged")}</p>
     {:else}
       <p class="muted">{t("emodels.recommended_help")}</p>
-      <MachineSummary bind:reserveOpen onchanged={() => ((revised += 1), void loadRecommended())} />
+      <MachineSummary compact bind:reserveOpen onchanged={() => ((revised += 1), void loadRecommended())} />
       {#if detecting}
         <p class="muted" role="status">{t("emodels.detecting")}</p>
       {:else if recommended === null}

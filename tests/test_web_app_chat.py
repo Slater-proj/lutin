@@ -4549,6 +4549,11 @@ class Chat(unittest.TestCase):
         p.evaluer(
             "[...document.querySelectorAll('.models .sections a')].find(b => b.innerText === 'Recommandés pour toi').click()"
         )
+        p.attendre("!!document.querySelector('.engine-models .machine .adjust')")
+        self.assertFalse(
+            p.evaluer("!!document.querySelector('.engine-models .machine .correct')"), "one line above the models"
+        )
+        p.evaluer("document.querySelector('.engine-models .machine .adjust').click()")
         p.attendre("!!document.querySelector('.engine-models .machine .correct summary')")
         p.evaluer("document.querySelector('.engine-models .machine .correct summary').click()")
         self.assertIn("RTX 4070", p.evaluer("document.querySelector('.engine-models .machine .summary').innerText"))

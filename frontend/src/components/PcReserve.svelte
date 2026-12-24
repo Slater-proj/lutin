@@ -9,8 +9,9 @@
     machine,
     canConfigure,
     open = $bindable(false),
+    brief = false,
     onchanged,
-  }: { machine: MachinePlacement; canConfigure: boolean; open?: boolean; onchanged: () => void } = $props();
+  }: { machine: MachinePlacement; canConfigure: boolean; open?: boolean; brief?: boolean; onchanged: () => void } = $props(); // brief: the question alone, on one line
 
   const lang = language();
   const uid = $props.id();
@@ -43,19 +44,19 @@
   const choose = (use: string): Promise<void> => save({ pc_use: use, reserve_vram_gb: null, reserve_ram_gb: null, reserve_disk_gb: null });
 </script>
 
-<div class="pc-reserve" class:unanswered={!machine.use}>
+<div class="pc-reserve" class:unanswered={!machine.use} class:brief>
   <fieldset disabled={busy || !canConfigure}>
     <legend>{t("reserve.question")}</legend>
     <div class="pc-uses">
       {#each machine.uses as use (use)}
-        <label>
+        <label title={brief ? t(("reserve.use_help." + use) as MessageKey) : undefined}>
           <input type="radio" name={uid + "-use"} value={use} checked={machine.use === use} onchange={() => choose(use)} />
-          <span><b>{t(("reserve.use." + use) as MessageKey)}</b><small>{t(("reserve.use_help." + use) as MessageKey)}</small></span>
+          <span><b>{t(("reserve.use." + use) as MessageKey)}</b>{#if !brief}<small>{t(("reserve.use_help." + use) as MessageKey)}</small>{/if}</span>
         </label>
       {/each}
     </div>
   </fieldset>
-  <details bind:open>
+  {#if !brief}<details bind:open>
     <summary>{t("reserve.kept", places.map((place) => t("reserve.kept_one", memoryText(machine.reserve[place], lang), t(("placement.tank." + place) as MessageKey))).join(", "))}</summary>
     <div class="sliders">
       {#each places as place (place)}
@@ -67,7 +68,7 @@
       {/each}
     </div>
     {#if machine.chosen.length && canConfigure}<button type="button" class="button quiet" disabled={busy} onclick={() => save({ reserve_vram_gb: null, reserve_ram_gb: null, reserve_disk_gb: null })}>{t("reserve.reset")}</button>{/if}
-  </details>
+  </details>{/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 </div>
 
@@ -127,6 +128,38 @@
     display: block;
     color: var(--color-text-muted);
     font-size: var(--text-xs);
+  }
+
+  .brief fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .brief legend {
+    float: inline-start; /* a legend is not a flex item otherwise */
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  .brief .pc-uses {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .brief .pc-uses label {
+    align-items: center;
+    padding-block: 0;
+    border-radius: var(--radius-pill);
+  }
+
+  .brief .pc-uses input {
+    margin: 0;
+  }
+
+  .brief .pc-uses b {
+    font-weight: var(--weight-normal);
   }
 
   details {
