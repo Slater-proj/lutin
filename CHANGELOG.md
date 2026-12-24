@@ -2,6 +2,22 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 3.0.0 (in preparation on `lutin/v3.0`, not published)
+
+What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
+
+- **New interface**: areas in a rail, one queue of approvals, a page per project, panels whose width the server keeps for each device, a map with
+  decisions and menus, changed files kept, put back or compared side by side.
+- **Models**: a plan of where a model goes before any download, the settings of llama.cpp taken from it, measures that correct the estimates, trust
+  per model, « Optimise » and « How far it follows » (to be tried on real cards), Strata, Basalt and Basalt-Ada for very large models.
+- **Online models by choice**: five providers with your key, a consent card, masked secrets and replaced personal data, budgets, a log of what left.
+- **Agents**: several at once, experimental and off by default; Aider, Claude Code (API key) and Codex as one of them; back to a point of a
+  conversation, or a branch from it.
+- **Safety**: an encrypted store of secrets; nothing of 2.2 is rewritten before you say so (Settings › Safety).
+- **Needs Python 3.12** at least; five Python packages, pinned with their hashes (ADR 0053).
+- **Fixed**: the precisions of a model of experts (`qwen4:35b-a3b`) are offered; dates and numbers follow the language of the interface, not of the
+  browser; two pages no longer scroll sideways on a phone; `LUTIN_HOME` holds the data even for a script that imports Lutin.
+
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. No release candidate was published: 2.2.0 was tested in the CI

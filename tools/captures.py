@@ -1,12 +1,15 @@
-"""Regenerate the README screenshots (assets/capture-*.png) with a demonstration environment: fake Ollama, sample
-conversation, no real data.
+"""Regenerate the README screenshots (assets/capture-*.png) with a demonstration environment: fake Ollama, fictitious
+machine, sample project, no real data.
 
     python tools/captures.py [navigateur]
+    python tools/captures.py --all FOLDER [navigateur]    every screen, dark and light, into FOLDER: to look at them
 
 It starts a real Lutin server in a temporary folder, then Chrome (or Edge, Chromium) without a screen takes the
-screenshots. Nothing is written outside assets/ and the temporary folder.
+screenshots; the conversation of the first one is held for real, with its approvals. Nothing is written outside assets/
+(or FOLDER) and the temporary folder. The interface must be built first (frontend/: npm run build).
 """
 
+import base64
 import contextlib
 import json
 import os
@@ -75,10 +78,21 @@ class FauxOllama(BaseHTTPRequestHandler):
                         "done": True,
                     }
                 )
+            title = next((t for t in DEMO.values() if t["demande"][:40] in body.decode("utf-8", "replace")), None)
+            if request.get("stream") is False and title:  # the title of the conversation of the screenshots
+                return self._json({"message": {"role": "assistant", "content": title["titre"]}, "done": True})
             if request.get("stream") is False:
                 return self._json(
                     {"message": {"role": "assistant", "content": "Résumé de démonstration."}, "done": True}
                 )
+            if (scripted := demo_turn(request.get("messages") or [])) is not None:
+                payload = (json.dumps(scripted) + "\n").encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return None
             # A very long answer: the test has time to scroll up the thread, even on a slow runner.
             if b"[tres-lent]" in body:
                 time.sleep(9)
@@ -103,6 +117,35 @@ class FauxOllama(BaseHTTPRequestHandler):
             return None
         self._json({"capabilities": ["completion", "tools"]})
         return None
+
+
+def demo_turn(messages):
+    """What the fake model does with the request of the screenshots: read the README, fix it, say so. None for any other."""
+    asked = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
+    texts = next((t for t in DEMO.values() if asked >= 0 and t["demande"] in str(messages[asked].get("content"))), None)
+    if texts is None:
+        return None
+    path = {"chemin": "README.md"}
+    fault, fixed = texts["faute"]
+    steps = (
+        {"content": "", "tool_calls": [{"function": {"name": "lire", "arguments": path}}]},
+        {
+            "content": "",
+            "tool_calls": [
+                {"function": {"name": "modifier", "arguments": {**path, "ancien": fault, "nouveau": fixed}}}
+            ],
+        },
+        {"content": texts["reponse"]},
+    )
+    done = sum(m.get("role") == "tool" for m in messages[asked:])
+    message = {"role": "assistant", **steps[min(done, 2)]}
+    return {
+        "message": message,
+        "done": True,
+        "prompt_eval_count": 1840,
+        "eval_count": 96,
+        "eval_duration": 1_771_000_000,
+    }
 
 
 def navigateur(choix=None):
@@ -137,6 +180,40 @@ DEMO = {
         "machine": "démonstration",
         "phrase": "Écrit et corrige du code de façon fiable ; pour 12 à 16 Go de mémoire vidéo.",
         "raison": "Mieux noté pour ce rôle (8 contre 7).",
+        "titre": "Relire le README",
+        "suite": (
+            "",
+            "## Utilisation",
+            "",
+            "    python trier.py Photos",
+            "",
+            "Les photos sont copiées, jamais supprimées.",
+        ),
+        "projet": "Tri de photos",
+        "carte": (
+            (
+                "Lire la date des photos",
+                "exif",
+                "L'appareil écrit la date dans l'EXIF ; sinon, prends celle du fichier.",
+            ),
+            ("Photos sans date", "exif", "Les captures d'écran n'ont pas d'EXIF : range-les à part."),
+            ("Fuseau horaire des vacances", "exif", "Le décalage horaire se lit dans l'EXIF des téléphones récents."),
+            ("Trouver les doublons", "doublons", "Compare d'abord la taille, puis l'empreinte du contenu."),
+            (
+                "Doublons retouchés",
+                "doublons",
+                "Une photo recadrée n'est pas un doublon exact : propose, ne supprime pas.",
+            ),
+            ("Dossiers par année", "dossiers", "Un dossier par année, un sous-dossier par mois."),
+            ("Nommer les dossiers", "dossiers", "Mets le mois en chiffres devant : 07-juillet."),
+            ("Dossiers en lecture seule", "dossiers", "Copie d'abord, vérifie, puis propose de libérer la place."),
+            ("Une fenêtre simple", "interface", "Une seule fenêtre : choisir, voir l'aperçu, ranger."),
+            ("Aperçu avant de ranger", "interface", "Montre où ira chaque photo avant de la déplacer."),
+        ),
+        "decisions": (
+            "Ne jamais supprimer une photo : la déplacer dans un dossier à vérifier.",
+            "Classer par année puis par mois.",
+        ),
     },
     "en": {
         "titres": ("Fix the README typos", "Name ideas for the project", "Explain a pip error"),
@@ -149,6 +226,26 @@ DEMO = {
         "machine": "demo",
         "phrase": "Writes and fixes code reliably; for 12 to 16 GB of video memory.",
         "raison": "Better rated for this role (8 against 7).",
+        "titre": "Proofread the README",
+        "suite": ("", "## Usage", "", "    python sort.py Photos", "", "Photos are copied, never deleted."),
+        "projet": "Photo sorter",
+        "carte": (
+            (
+                "Read the date of the photos",
+                "exif",
+                "The camera writes the date in the EXIF; else take the date of the file.",
+            ),
+            ("Photos without a date", "exif", "Screenshots have no EXIF: put them aside."),
+            ("Time zone of the holidays", "exif", "The time difference is in the EXIF of recent phones."),
+            ("Find the duplicates", "duplicates", "Compare the size first, then the hash of the content."),
+            ("Retouched duplicates", "duplicates", "A cropped photo is not an exact duplicate: suggest, never delete."),
+            ("Folders by year", "folders", "One folder per year, one per month inside."),
+            ("Name the folders", "folders", "Put the month as a number first: 07-July."),
+            ("Read-only folders", "folders", "Copy first, check, then offer to free the space."),
+            ("One simple window", "interface", "A single window: choose, preview, sort."),
+            ("Preview before sorting", "interface", "Show where each photo goes before it is moved."),
+        ),
+        "decisions": ("Never delete a photo: move it to a folder to check.", "Sort by year, then by month."),
     },
 }
 
@@ -200,12 +297,44 @@ def conversation_demo(ident, titre, minutes, langue="fr"):
     }
 
 
+def seed(language):
+    """The sample project, written by Lutin itself in the home folder of the environment: its conversations, the
+    decisions taken and its map. Run as `captures.py --seed LANGUAGE`, before the server starts."""
+    sys.path.insert(0, str(SRC))
+    os.environ["LUTIN_CONFIG"] = str(Path(os.environ["LUTIN_HOME"]) / "config" / "config.json")  # as `lutin serve` does
+    from lutin import core, map_jobs, memory_store, projects, store
+
+    home = Path(os.environ["LUTIN_HOME"]).resolve()
+    if home not in Path(core.DATA).resolve().parents:
+        raise SystemExit("Refusé : les données d'exemple iraient hors du dossier de démonstration.")
+    projects.sync(core.read_config())  # the projects first: a conversation is filed in one that exists
+    texts = DEMO[language]
+    word = "Mots-clés" if language == "fr" else "Keywords"
+    by_text = {text: topic for _title, topic, text in texts["carte"]}
+    for number, (title, _topic, text) in enumerate(texts["carte"]):
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 86400 * (2 + number * 3)))
+        messages = [{"role": "user", "content": title + " ?"}, {"role": "assistant", "content": text}]
+        store.write({"id": "d0c0%04x" % number, "titre": title, "maj": when, "travail": "photos", "messages": messages})
+    for text in texts["decisions"]:
+        memory_store.add(text, author="user", scope="project", project="photos", kind="decision", source="page")
+
+    def summarise(messages):
+        content = messages[-1]["content"]
+        found = [(t, topic) for t, topic in by_text.items() if t in content]
+        topic = found[0][1] if found else next((t for t in by_text.values() if t in content), "exif")
+        return "%s\n%s : %s" % (" ".join(t for t, _topic in found[:3]) or topic, word, topic)
+
+    map_jobs.set_state("photos", map_jobs.ON)
+    while map_jobs.run_one("photos", summarise) is not None:
+        pass
+
+
 @contextlib.contextmanager
-def serveur_demo(variables=None, niveau="local"):
+def serveur_demo(variables=None, niveau="local", projet=False):
     """A real Lutin server in a temporary folder (fake Ollama, sample conversation); yields (port, temporary folder).
 
     `variables` completes the environment (e.g. LUTIN_LANGUE); `niveau` is "local" or "reseau" (the server then
-    listens on every address of the machine).
+    listens on every address of the machine); `projet` adds a sample project with its map.
     """
     # A path without a user name: it shows at the bottom of the screenshot.
     base = Path(os.environ.get("PUBLIC") or tempfile.gettempdir())
@@ -246,6 +375,10 @@ def serveur_demo(variables=None, niveau="local"):
         )
         (tmp / ("Project" if language == "en" else "Projet")).mkdir()
         (tmp / "Documents").mkdir()
+        works = [{"id": "documents", "nom": "Documents", "chemin": str(tmp / "Documents")}]
+        if projet:
+            (tmp / "Photos").mkdir()
+            works.append({"id": "photos", "nom": DEMO[language]["projet"], "chemin": str(tmp / "Photos")})
         (home / "config" / "config.json").write_text(
             json.dumps(
                 {
@@ -262,7 +395,7 @@ def serveur_demo(variables=None, niveau="local"):
                     "emplacements": {
                         "modeles": "",
                         "travail": str(tmp / ("Project" if language == "en" else "Projet")),
-                        "travaux": [{"id": "documents", "nom": "Documents", "chemin": str(tmp / "Documents")}],
+                        "travaux": works,
                         "travail_actif": "",
                     },
                     "modeles": {"choisis": {"polyvalent": "qwen3:8b", "code": "qwen2.5-coder:7b"}, "ignores": []},
@@ -319,6 +452,10 @@ def serveur_demo(variables=None, niveau="local"):
             ),
             encoding="utf-8",
         )
+        if projet:
+            done = subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), "--seed", language], env=env)
+            if done.returncode:
+                raise SystemExit("Le projet de démonstration n'a pas pu être écrit.")
         server = subprocess.Popen(
             [sys.executable, "-B", "-m", "lutin", "serve", "--sans-navigateur", "--sans-superviseur"],
             cwd=tempfile.gettempdir(),
@@ -344,42 +481,142 @@ def serveur_demo(variables=None, niveau="local"):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+READY = (
+    "!document.querySelector('.skeleton, .loading') && document.getAnimations().every(a => a.playState !== 'running'"
+    " || a.effect.getComputedTiming().iterations === Infinity)"
+)
+# Every screen (frontend/src/lib/areas.ts, menu_groups.ts), for --all.
+SCREENS = (
+    "chat",
+    "map/photos",
+    "projects",
+    *(
+        "projects/%s/photos" % p
+        for p in ("overview", "instructions", "decisions", "tools", "permissions", "git", "folder")
+    ),
+    *("memory/" + p for p in ("memories", "waiting", "context", "documents", "checkup", "learning")),
+    *("agents/" + p for p in ("overview", "goals", "missions", "team", "jobs")),
+    *("automations/" + p for p in ("automation", "tasks", "recipes", "notifications")),
+    *("models/" + p for p in ("installed", "recommended", "search", "measures", "engines", "online")),
+    *("machines/" + p for p in ("health", "limits", "paired", "lending", "devices", "api")),
+    *("extensions/" + p for p in ("store", "skills", "connectors", "addons", "prompts")),
+    *("journal/" + p for p in ("sends", "permissions", "budget")),
+    *("settings/" + p for p in ("general", "knowledge", "tools", "safety", "data", "diagnostics", "advanced")),
+)
+
+
+class Studio:
+    """A browser on a demonstration server, and the pictures it takes."""
+
+    def __init__(self, chrome, port, tmp, folder, size="1440,900"):
+        sys.path.insert(0, str(RACINE / "tests"))
+        import cdp
+
+        self.base, self.folder = "http://127.0.0.1:%d/app/" % port, Path(folder)
+        self.page = cdp.Page(chrome, tmp / "profile", size)
+        self.page.commande("Emulation.setScrollbarsHidden", hidden=True)
+        self.opened = False
+        width, height = (int(n) for n in size.split(","))
+        self.page.commande(
+            "Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False
+        )
+
+    def open(self, place, theme="dark"):
+        if self.opened:
+            self.page.evaluer("location.hash = %s" % json.dumps("#/" + place))
+        else:
+            self.page.aller(self.base + "#/" + place)
+            self.opened = True
+        self.page.evaluer("document.documentElement.dataset.theme = '%s'" % theme)
+        self.page.attendre("!!document.querySelector('main')")
+        time.sleep(1.2)
+        self.page.attendre(READY)
+
+    def take(self, name):
+        data = self.page.commande("Page.captureScreenshot", format="png")["data"]
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / (name + ".png")).write_bytes(base64.b64decode(data))
+        print("✔ " + name + ".png")
+
+    def talk(self, language):
+        """The request of the screenshots, answered for real: the file is read, changed once approved, and can be undone."""
+        texts, page = DEMO[language], self.page
+        page.evaluer(
+            "(() => { const box = document.querySelector('#message'); box.value = %s;"
+            " box.dispatchEvent(new Event('input', {bubbles: true})); })()" % json.dumps(texts["demande"])
+        )
+        page.attendre("!document.querySelector('.composer button[type=submit]').disabled")
+        page.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        page.attendre("!!document.querySelector('.card .button.primary')")
+        page.evaluer("document.querySelector('.card .button.primary').click()")
+        page.attendre("!!document.querySelector('.changes')")
+        return page.evaluer("location.hash").removeprefix("#/")
+
+    def compare(self, language):
+        """The changed file opened, what it was beside what it is."""
+        for words in {"fr": ("Les voir", "Comparer"), "en": ("See them", "Compare")}[language]:
+            button = "[...document.querySelectorAll('.changes button')].find(b => b.innerText.startsWith('%s'))" % words
+            self.page.attendre("!!" + button)
+            self.page.evaluer(button + ".click()")
+        self.page.attendre("!!document.querySelector('.compare-panel .row')")
+        time.sleep(0.8)
+        self.page.evaluer("document.activeElement?.blur()")
+
+
+def everything(folder, chrome, language="fr"):
+    """Every screen in both themes, wide and on a phone: a review by eye."""
+    for size, suffix in (("1440,900", ""), ("390,844", "-phone")):
+        with serveur_demo({"LUTIN_LANGUE": language}, projet=True) as (port, tmp):
+            studio = Studio(chrome, port, tmp, folder, size)
+            try:
+                write_readme(tmp, language)
+                studio.open("chat")
+                conversation = studio.talk(language)
+                for theme in ("dark", "light"):
+                    for place in (conversation, *SCREENS):
+                        studio.open(place, theme)
+                        name = "conversation" if place == conversation else place.replace("/", "-")
+                        studio.take("%s%s-%s" % (name, suffix, theme))
+                print("errors of the page:", studio.page.erreurs)
+            finally:
+                studio.page.fermer()
+
+
+def write_readme(tmp, language):
+    lines = [line.split("\t", 1)[1] for line in DEMO[language]["lecture"].splitlines()]
+    lines += DEMO[language]["suite"]
+    (tmp / ("Project" if language == "en" else "Projet") / "README.md").write_text("\n".join(lines) + "\n", "utf-8")
+
+
 def principal(choix=None):
     """The English screenshots are called capture-*.png (README.md), the French ones capture-*.fr.png (README.fr.md)."""
     chrome = navigateur(choix)
-    ASSETS.mkdir(exist_ok=True)
-    # The new interface (/app/, frontend/: it must be built first, npm run build).
-    pages = (
-        ("capture-app-chat", "app/#/chat/a1b2c3d4", "1440,900"),
-        ("capture-app-models", "app/#/models", "1440,900"),
-        ("capture-app-settings", "app/#/settings/general", "1440,900"),
-        ("capture-app-agents", "app/#/automations/tasks", "1440,900"),
-    )
     for language, suffix in (("en", ""), ("fr", ".fr")):
-        with serveur_demo({"LUTIN_LANGUE": language}) as (port, tmp):
-            for base, anchor, size in pages:
-                name = base + suffix + ".png"
-                profile = tmp / ("profil-" + name)
-                subprocess.run(
-                    [
-                        chrome,
-                        "--headless=new",
-                        "--disable-gpu",
-                        "--no-sandbox",
-                        "--hide-scrollbars",
-                        "--force-device-scale-factor=1",
-                        "--user-data-dir=" + str(profile),
-                        "--window-size=" + size,
-                        "--virtual-time-budget=8000",
-                        "--screenshot=" + str(ASSETS / name),
-                        "http://127.0.0.1:%d/%s" % (port, anchor),
-                    ],
-                    capture_output=True,
-                    timeout=120,
-                )
-                print("✔ assets/" + name if (ASSETS / name).is_file() else "✘ " + name)
+        with serveur_demo({"LUTIN_LANGUE": language}, projet=True) as (port, tmp):
+            studio = Studio(chrome, port, tmp, ASSETS)
+            try:
+                write_readme(tmp, language)
+                studio.open("chat")
+                conversation = studio.talk(language)
+                studio.open(conversation)
+                studio.take("capture-app-chat" + suffix)
+                studio.open("map/photos")
+                studio.take("capture-app-map" + suffix)
+                studio.open("models/recommended")
+                studio.take("capture-app-models" + suffix)
+                studio.open(conversation, "light")
+                studio.compare(language)
+                studio.take("capture-app-compare" + suffix)
+            finally:
+                studio.page.fermer()
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    principal(sys.argv[1] if len(sys.argv) > 1 else None)
+    arguments = sys.argv[1:]
+    if arguments[:1] == ["--seed"]:
+        seed(arguments[1])
+    elif arguments[:1] == ["--all"]:
+        everything(arguments[1], navigateur(arguments[2] if len(arguments) > 2 else None))
+    else:
+        principal(arguments[0] if arguments else None)

@@ -21,9 +21,9 @@ folder you choose, **always with your approval**. In English and French, from th
   <img src="assets/capture-app-chat.png" alt="The Chat of Lutin: a conversation in which it read a file, fixed a typo and offers to undo" width="94%">
 </p>
 
-> **Version 2.1 is the current stable release; 2.2 is in preparation** (release candidates on the `rc` channel). 2.2 adds the map of a
-> project, a command palette and a calmer, livelier interface; see [What's new in 2.2](#whats-new-in-22). Your data is migrated only when you
-> agree, with a backup, and can go back ([ROLLBACK](docs/ROLLBACK.md)). Tested on Windows and Linux in CI; macOS, AMD and Intel cards are not
+> **Version 2.2 is the current stable release; 3.0 is in preparation** (release candidates on the `rc` channel, not published yet). What this
+> page shows is 3.0: see [What's new in 3.0](#whats-new-in-30). Your data is migrated only when you agree, with a backup, and can go back
+> ([ROLLBACK](docs/ROLLBACK.md)). Tested on Windows and Linux in CI; macOS, AMD and Intel cards are not
 > verified yet: [what is verified and what is not](docs/DECISIONS.md#known-but-not-verified) and [the compatibility matrix](docs/v2/COMPATIBILITY.md).
 
 **Quick start**, three steps:
@@ -50,6 +50,23 @@ folder you choose, **always with your approval**. In English and French, from th
 | **Your context, kept** | Bring your ChatGPT or Claude history in, take over a Claude Code project (`CLAUDE.md`, `.claude/`) or the data of another assistant, one category at a time, nothing overwritten; keep your prompts under `/name`. |
 | **Private when you want it** | A temporary chat that is never stored, and a conversation shared as one self-contained HTML file: no script, nothing fetched from outside. |
 | **Easy to install** | One command on Windows, one on Linux, or one Docker image (Lutin alone; the page installs the engine). Its Python dependencies are few, pinned and checked by hash; running the installer again changes nothing that works. |
+
+## What's new in 3.0
+
+- **Larger models on a modest machine.** Before any download, Lutin shows where a model would go (graphics card, memory, SSD), which precision to
+  take, the length of conversation it leaves and the speed to expect; it starts llama.cpp with the settings of that plan. A measure on your
+  machine then corrects the estimates.
+- **Online models, only if you want them.** Anthropic, OpenAI, OpenRouter, Gemini or Mistral with your own key. Nothing leaves by itself: each
+  project says what it lets out, a card shows the exact text before it goes, known secrets are masked, personal data is replaced by false names
+  and put back in the answer, a month's budget is a limit, and the **Log** keeps what left.
+- **Every change kept, compared or put back**, file by file, with both versions side by side.
+- **A new interface**: conversations, map, projects, memory, agents, automations, models, machines, extensions and log each have their place; one
+  queue for what waits for you; panels at the width you like; light and dark; made for a phone too, where it installs as an app.
+- **Keys and tokens encrypted** in one store, with the protection of your system or a master password.
+- **Experimental, off by default**: a team of 1 to 4 agents, each in its own copy of the project, whose plan you edit and whose work you review;
+  Aider, Claude Code (with an API key) or Codex can be one of them. Nothing measured yet says that a team does better than one agent.
+
+The details, with what was tried and what was not: [FEATURES](docs/FEATURES.md) and the [roadmap](docs/v3/ROADMAP_V3.md).
 
 ## What's new in 2.2
 
@@ -94,29 +111,26 @@ Everything here is written down, with its tests, in [docs/v2/PROGRESS.md](docs/v
 Moving to 2.0: [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (what changes in your data, how to go back) and the
 [CHANGELOG](CHANGELOG.md) (what changed for you).
 
-## A look at the new interface
-
-Five areas: **Chat**, **Agents**, **Projects**, **Models** and **Settings**, laid out for a phone held upright as well as for a 2560-pixel screen.
+## A look at the interface
 
 <p align="center">
-  <img src="assets/capture-app-models.png" alt="The Models screen: the installed models in a grid, the one in use, and a menu of parts: Installed, Recommended for you, Search, Measures, Engines and Machines" width="94%">
+  <img src="assets/capture-app-models.png" alt="The recommended models: Qwen 4 with the precisions to choose from, the space it takes on the graphics card, in memory and on the disk, and the speed to expect" width="94%">
 </p>
 
-**Models**: a guide that recommends a model for what you want to do, the whole **catalogue** (what each model is for, how it fits your machine, what it is good and less good at), what is installed, the search and the measures, the engines, and the **Machines** tab: the other computers you paired, their state, their
-wake-up sequence, and the rights they grant.
+**Models**: those that suit this machine, and for each one where it goes and how fast it should answer, before anything is downloaded; the
+whole catalogue, the installed models, the measures, the engines and the online providers.
 
 <p align="center">
-  <img src="assets/capture-app-settings.png" alt="The Settings screen: a menu of sections on the left, the General section on the right" width="94%">
+  <img src="assets/capture-app-map.png" alt="The map of a project: the project at the centre, its topics, its conversations around them and its decisions" width="94%">
 </p>
 
-**Settings** in nine sections, one at a time and kept in the address; on a phone, the list of sections and then the one you chose. **Lend this
-machine** is there too: lend its engine, give a pairing code, answer the rights other machines ask for.
+**Map** (off until you turn it on): the topics, the conversations and the decisions of a project. A click opens an element, a right click shows what can be done with it.
 
 <p align="center">
-  <img src="assets/capture-app-agents.png" alt="The Agents screen: a menu of parts on the left, the scheduled tasks on the right" width="94%">
+  <img src="assets/capture-app-compare.png" alt="A changed file, before on the left and now on the right, with the changed letters marked and the buttons Keep and Undo this file" width="94%">
 </p>
 
-**Agents**: scheduled tasks, missions, add-ons and connectors, laid out as Settings: one part at a time.
+**Changes**: what each request did to your files, side by side; keep a file or put it back, and go on to the next one.
 
 ## Several computers, one assistant
 

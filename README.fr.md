@@ -22,11 +22,10 @@ ligne de commande.
   <img src="assets/capture-app-chat.fr.png" alt="Le Chat de Lutin : une conversation où il a lu un fichier, corrigé une faute et propose d'annuler" width="94%">
 </p>
 
-> **La version 2.1 est la version stable actuelle ; la 2.2 est en préparation** (versions candidates sur le canal `rc`). La 2.2 ajoute la
-> carte d'un projet, une palette de commandes et une interface plus calme et plus vivante ; voir [Nouveautés de la 2.2](#nouveautés-de-la-22).
-> Tes données ne sont migrées que si tu es d'accord, avec une sauvegarde, et peuvent revenir en arrière ([ROLLBACK](docs/ROLLBACK.fr.md)).
-> Testé sous Windows et Linux en CI ; macOS et les cartes AMD et Intel ne sont pas encore vérifiés :
-> [ce qui est vérifié et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié) et [la matrice de compatibilité](docs/v2/COMPATIBILITY.md).
+> **La version 2.2 est la version stable actuelle ; la 3.0 est en préparation** (versions candidates sur le canal `rc`, pas encore publiées). Cette
+> page montre la 3.0 : voir [Nouveautés de la 3.0](#nouveautés-de-la-30). Tes données ne sont migrées que si tu es d'accord, avec une sauvegarde,
+> et peuvent revenir en arrière ([ROLLBACK](docs/ROLLBACK.fr.md)). Testé sous Windows et Linux en CI ; macOS et les cartes AMD et Intel ne sont
+> pas encore vérifiés : [ce qui est vérifié et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié) et [la matrice de compatibilité](docs/v2/COMPATIBILITY.md).
 
 **Démarrage rapide**, en trois étapes :
 
@@ -52,6 +51,24 @@ ligne de commande.
 | **Ton contexte, gardé** | Reprends ton historique ChatGPT ou Claude, un projet Claude Code (`CLAUDE.md`, `.claude/`) ou les données d'un autre assistant, une catégorie à la fois, sans rien écraser ; garde tes prompts sous `/nom`. |
 | **Discret quand tu le veux** | Une conversation temporaire jamais enregistrée, et une conversation partagée en un seul fichier HTML autonome : aucun script, rien chargé de l'extérieur. |
 | **Facile à installer** | Une commande sous Windows, une sous Linux, ou une image Docker (Lutin seul ; la page installe le moteur). Peu de dépendances Python, figées et vérifiées par empreinte ; relancer l'installation ne casse rien de ce qui marche. |
+
+## Nouveautés de la 3.0
+
+- **De plus gros modèles sur une machine modeste.** Avant tout téléchargement, Lutin montre où un modèle se placerait (carte graphique, mémoire
+  vive, SSD), quelle précision prendre, la longueur de conversation qui reste et la vitesse à attendre ; il démarre llama.cpp avec les réglages
+  de ce plan. Une mesure sur ta machine corrige ensuite les estimations.
+- **Des modèles en ligne, seulement si tu en veux.** Anthropic, OpenAI, OpenRouter, Gemini ou Mistral avec ta propre clé. Rien ne part tout seul :
+  chaque projet dit ce qu'il laisse sortir, une carte montre le texte exact avant l'envoi, les secrets reconnus sont masqués, les données
+  personnelles sont remplacées par de faux noms puis remises dans la réponse, le budget du mois est une limite, et le **Journal** garde ce qui est parti.
+- **Chaque changement gardé, comparé ou annulé**, fichier par fichier, les deux versions côte à côte.
+- **Une nouvelle interface** : conversations, carte, projets, mémoire, agents, automatisations, modèles, machines, extensions et journal ont chacun
+  leur place ; une seule file pour ce qui t'attend ; des panneaux à ta largeur ; en clair et en sombre ; pensée aussi pour le téléphone, où elle
+  s'installe comme une application.
+- **Clés et jetons chiffrés** dans un seul coffre, avec la protection de ton système ou un mot de passe principal.
+- **Expérimental, désactivé par défaut** : une équipe de 1 à 4 agents, chacun dans sa copie du projet, dont tu modifies le plan et relis le travail ;
+  Aider, Claude Code (avec une clé d'API) ou Codex peuvent en faire partie. Aucune mesure ne dit encore qu'une équipe fait mieux qu'un seul agent.
+
+Le détail, avec ce qui a été essayé et ce qui ne l'a pas été : [FEATURES](docs/FEATURES.fr.md) et la [feuille de route](docs/v3/ROADMAP_V3.md) (en anglais).
 
 ## Nouveautés de la 2.2
 
@@ -100,29 +117,26 @@ Tout est écrit, avec ses tests, dans [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md)
 Passer à la 2.0 : [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (ce qui change dans tes données, comment revenir en arrière ; en anglais) et le
 [CHANGELOG](CHANGELOG.md) (ce qui change pour toi).
 
-## Un aperçu de la nouvelle interface
-
-Cinq espaces : **Chat**, **Agents**, **Projets**, **Modèles** et **Réglages**, pensés pour un téléphone tenu droit comme pour un écran de 2560 pixels.
+## Un aperçu de l'interface
 
 <p align="center">
-  <img src="assets/capture-app-models.fr.png" alt="L'écran Modèles : les modèles installés en grille, celui en service, et un menu de parties : Installés, Recommandés pour toi, Rechercher, Mesures, Moteurs et Machines" width="94%">
+  <img src="assets/capture-app-models.fr.png" alt="Les modèles recommandés : Qwen 4 avec les précisions au choix, la place qu'il prend sur la carte graphique, en mémoire et sur le disque, et la vitesse à attendre" width="94%">
 </p>
 
-**Modèles** : un guide qui recommande un modèle selon ce que tu veux faire, tout le **catalogue** (à quoi sert chaque modèle, comment il tient sur ta machine, ce qu'il fait bien ou moins bien), ce qui est installé, la recherche et les mesures, les moteurs, et l'onglet **Machines** : les autres ordinateurs appairés, leur
-état, leur séquence de réveil et les droits qu'ils accordent.
+**Modèles** : ceux qui conviennent à cette machine et, pour chacun, où il se place et à quelle vitesse il devrait répondre, avant tout
+téléchargement ; tout le catalogue, les modèles installés, les mesures, les moteurs et les fournisseurs en ligne.
 
 <p align="center">
-  <img src="assets/capture-app-settings.fr.png" alt="L'écran Réglages : un menu de rubriques à gauche, la rubrique Général à droite" width="94%">
+  <img src="assets/capture-app-map.fr.png" alt="La carte d'un projet : le projet au centre, ses sujets, ses conversations autour et ses décisions" width="94%">
 </p>
 
-**Réglages** en neuf rubriques, une à la fois et gardée dans l'adresse ; sur un téléphone, la liste des rubriques puis celle que tu as choisie.
-**Prêter cette machine** s'y trouve aussi : prêter son moteur, donner un code d'appairage, répondre aux droits que demandent les autres machines.
+**Carte** (éteinte tant que tu ne l'allumes pas) : les sujets, les conversations et les décisions d'un projet. Un clic ouvre un élément, un clic droit montre ce que tu peux en faire.
 
 <p align="center">
-  <img src="assets/capture-app-agents.fr.png" alt="L'écran Agents : un menu de parties à gauche, les tâches planifiées à droite" width="94%">
+  <img src="assets/capture-app-compare.fr.png" alt="Un fichier modifié, avant à gauche et maintenant à droite, les lettres changées marquées, avec les boutons Garder et Annuler ce fichier" width="94%">
 </p>
 
-**Agents** : tâches planifiées, missions, extensions et connecteurs, rangés comme les Réglages : une partie à la fois.
+**Changements** : ce que chaque demande a fait à tes fichiers, côte à côte ; garde un fichier ou remets-le comme avant, puis passe au suivant.
 
 ## Plusieurs ordinateurs, un seul assistant
 
