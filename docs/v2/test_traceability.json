@@ -680,6 +680,11 @@
   "test_loops": [
    "execution"
   ],
+  "test_long_reading": [
+   "security",
+   "execution",
+   "recovery"
+  ],
   "test_machine": [
    "integration"
   ],
@@ -1014,6 +1019,9 @@
   "test_scheduled_triggers": [
    "execution",
    "recovery"
+  ],
+  "test_self_check": [
+   "execution"
   ],
   "test_schema_migrations": [
    "migration",

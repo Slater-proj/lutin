@@ -22,12 +22,25 @@
   let refreshing = $state(false);
   let reading = $state(0); // bumped when the prices were read again: an open list shows the new ones
   let preset = $state<Preset | null>(null); // when Lutin offers one of these models under an answer
+  let rereads = $state(false); // the model of this machine rereads its hard answers
   const hasKey = $derived(view?.providers.some((provider) => provider.key) ?? false);
 
   onMount(() => {
     api<OnlineView>("GET", "/online/providers").then((answer) => (view = answer), (cause: unknown) => (problem = explainError(cause)));
-    api<{ online_advice: Preset }>("GET", "/settings").then((settings) => (preset = settings.online_advice), () => undefined);
+    api<{ online_advice: Preset; self_check: boolean }>("GET", "/settings").then((settings) => ((preset = settings.online_advice), (rereads = settings.self_check)), () => undefined);
   });
+
+  async function chooseReread(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
+    const wanted = event.currentTarget.checked;
+    rereads = wanted;
+    problem = "";
+    try {
+      await api("PATCH", "/settings", { self_check: wanted });
+    } catch (cause) {
+      rereads = !wanted;
+      problem = explainError(cause);
+    }
+  }
 
   async function choosePreset(wanted: Preset): Promise<void> {
     const before = preset;
@@ -101,6 +114,8 @@
             <label><input type="radio" name="online-when" {value} checked={preset === value} onchange={() => choosePreset(value)} />{t(`online.when.${value}`)}</label>
           {/each}
         </fieldset>
+        <label class="reread"><input type="checkbox" checked={rereads} disabled={preset === "off"} aria-describedby="online-reread-help" onchange={chooseReread} />{t("online.reread")}</label>
+        <p id="online-reread-help" class="muted">{t("online.reread_help")}</p>
       </Box>
     {/if}
     {#each view.providers as provider (provider.id)}
@@ -188,7 +203,8 @@
     font-weight: var(--weight-strong);
   }
 
-  fieldset label {
+  fieldset label,
+  .reread {
     display: flex;
     align-items: center;
     gap: var(--space-2);

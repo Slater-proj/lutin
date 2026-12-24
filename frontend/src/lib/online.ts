@@ -65,6 +65,9 @@ export interface Preview {
 /** An online model a conversation uses, or that answers one message; `brief`: the text sent to it instead of the conversation (components/BriefCard.svelte). */
 export type OnlineChoice = { engine: string; name: string; model: string; brief?: string };
 
+/** What /conversations/{id}/brief answers: the text to read, or how far the reading of a long document is. `document`: what that reading found. */
+export type BriefAnswer = { reading: { done: number; total: number } } | { brief: string; model: string; document?: { read: number; total: number; passages: number } };
+
 /** What a refusal of the outbound gate says, with what was asked: enough to draw the card that lets the person decide. */
 export type Refusal = { message: string; rule: string; place: string; host: string; project: string; preview: string; asked: OnlineChoice | null };
 

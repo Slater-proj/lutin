@@ -67,9 +67,28 @@ def pick(offers, preset, images=False):
     return able[{ECONOMY: 0, QUALITY: -1}.get(preset, len(able) // 2)]
 
 
-def advise(request, *, answer, again, images, model, catalogue, preset, offers, characters, score=lambda kind: None):
+def worth_rereading(request, images=False):
+    """True for a request hard enough that the model of this machine rereads its answer (when the person asked for it)."""
+    return model_router.classify(str(request or ""), images)[0] in HARD
+
+
+def advise(
+    request,
+    *,
+    answer,
+    again,
+    images,
+    model,
+    catalogue,
+    preset,
+    offers,
+    characters,
+    score=lambda kind: None,
+    doubt=False,
+):
     """`{engine, name, model, kind, reason, cost}`, or None when the answer of this machine is good enough to say nothing.
-    `score(kind)`: what the model that answered got on this kind of request, None when it was not measured."""
+    `score(kind)`: what the model that answered got on this kind of request, None when it was not measured. `doubt`: the
+    model reread its answer and was not sure of it (`agent.self_check`)."""
     if preset not in ENOUGH_GB or not str(request or "").strip():
         return None
     kind, _why = model_router.classify(request, images)
@@ -78,6 +97,8 @@ def advise(request, *, answer, again, images, model, catalogue, preset, offers, 
         kind, reason = "weak", _t("ton modèle local n'a rien répondu")
     elif again:
         kind, reason = "weak", _t("tu as déjà redemandé cette réponse")
+    elif kind in HARD and doubt:
+        reason = _t("ton modèle local a relu sa réponse et n'en est pas sûr")
     elif kind in HARD and (share := score(kind)) is not None:
         if share >= ENOUGH_SHARE[preset]:
             return None

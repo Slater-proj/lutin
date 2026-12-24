@@ -20,7 +20,8 @@ from unittest import mock
 import test_engine as T  # the fake engine of this machine and a server at the " this machine " level
 
 import cdp  # noqa: E402
-from lutin import engines, locality, offline, outbound_log, outbound_policy, web_app  # noqa: E402
+from lutin import attachments, engines, locality, offline, outbound_log, outbound_policy, web_app  # noqa: E402
+from lutin.agent import long_reading  # noqa: E402
 from lutin.providers import IDS, budget, prices  # noqa: E402
 from test_online_providers import KEY, PATHS, PUBLIC, Provider, claude_events, text_block  # noqa: E402
 from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402
@@ -286,6 +287,45 @@ class Online(unittest.TestCase):
         self.say("Compare ces deux architectures")
         self.page.attendre("!!document.querySelector('.thread .redo')")
         self.assertFalse(self.js("!!document.querySelector('.advice')"))
+
+    def test_a_long_document_is_read_here_and_only_its_passages_are_in_the_text(self):
+        self.with_claude()
+        self.addCleanup(T.SCENARIO.clear)
+        T.regler({"modele": "qwen3.8:27b"})
+        self.open("/chat", ".pick-model")
+        T.SCENARIO[:] = [[{"content": "Je regarde ce document."}]] * 3
+        self.say("Quel est le délai de recours ?")
+        self.answer("regarde")
+        fact = "Le délai de recours est de quarante-deux jours."
+        text = "\n".join(f"Article {n} : la règle numéro {n} s'applique aux dossiers." for n in range(900))
+        conversation = T.A.conv_read(self.js("location.hash.split('/').pop()"))
+        ident, name, _size = attachments.save((text + "\n" + fact).encode("utf-8"), "reglement.txt")
+        next(m for m in conversation["messages"] if m["role"] == "user")["pieces"] = [{"id": ident, "nom": name}]
+        T.A.conv_write(conversation)
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+
+        def reads(r, function, body, timeout):
+            asked = body["messages"][-1]["content"]
+            if asked.count("\n") and fact not in asked:
+                gate.wait(8)
+            return {"message": {"content": "> " + fact if fact in asked else "RIEN"}}
+
+        with mock.patch.object(long_reading, "side_chat", reads):
+            self.click("document.querySelector('.thread .redo')")
+            self.click("[...document.querySelectorAll('[role=menuitem]')].find(e => e.innerText.includes('Préparer'))")
+            self.page.attendre("!!document.querySelector('.brief progress')")
+            self.assertIn("lit le document en entier", self.js("document.querySelector('.brief').innerText"))
+            self.clean("reading")
+            T.SCENARIO[:] = [[{"content": "## But\nTrouver le délai."}]] * 3
+            gate.set()
+            self.page.attendre("!!document.querySelector('.brief textarea')")
+        written = self.js("document.querySelector('.brief textarea').value")
+        self.assertIn(fact, written)
+        self.assertNotIn("Article 12 ", written)
+        self.assertIn("1 passage", self.js("document.querySelector('.brief .found').innerText"))
+        self.assertEqual(Provider.received, [], "nothing left")
+        self.clean("extracts")
 
     def test_a_request_is_prepared_here_read_then_sent_alone(self):
         self.with_claude()

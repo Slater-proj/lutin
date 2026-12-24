@@ -140,6 +140,8 @@ DEFAULT_SETTINGS = {
     "routage": False,
     # When to offer an online model under an answer of this machine (online_advice.py): off, economy, balanced or quality.
     "conseil_en_ligne": "balanced",
+    # The local model rereads its answer to a hard request, to offer an online one when it doubts (agent/self_check.py).
+    "relecture_reponse": False,
     "cluster": None,
     "moteur": "ollama",
     # The fallback chain (RUNTIME-012): "engine:model" in order, tried when the engine stays out of reach. Empty: none.

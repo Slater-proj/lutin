@@ -71,4 +71,16 @@ Quality, and offers "Redo in the cloud" after a weak local answer.
   the capability bench, else in the quick bench for code, decides: balanced offers under 60 %, quality under 90 %. The line
   gives the score. A model never measured is still judged by its size, and the page says so.
 - The 60 % and 90 % are a choice, not a measure: nobody has yet compared them with answers judged by a person.
-- Not built: the self-check of an answer, and Minions.
+
+## The self-check and the long documents (2026-12-24, roadmap D.2)
+
+- **The self-check** (`agent/self_check.py`, setting `self_check`, off by default). After code or reasoning, when nothing would
+  have been offered, the local model is asked two or three times, in one word, whether its answer is right. Under 60 % of
+  « yes », the line offers an online model and says why. It is a weak sign: a small model often believes itself. No real model
+  has been measured yet; `tools/measure_self_check.py` gives the share of wrong answers it doubts and the share of its doubts
+  that are right, on 24 answers written for this.
+- **Long documents** (`agent/long_reading.py`, after Minions). When the files of the request are longer than what the brief
+  reads at once, « Prepare the request » has the local model read them whole, part after part, and copy the passages that
+  help. A passage is kept only when it stands in the file as written; the rest is thrown away. The brief carries them with
+  their file and line. The document never leaves, and the person reads what does. Over 80 parts (about 700,000 characters),
+  only the parts closest to the request by their words are read, and the card says so.

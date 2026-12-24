@@ -3,9 +3,12 @@ leaves (ADR 0057)."""
 
 from __future__ import annotations
 
+import urllib.error
+
 from .. import engines as _engines
 from .. import offline as _offline
 from .. import online_advice, outbound_preview
+from ..agent import self_check
 from ..core_proxy import lazy_core as _m
 from ..i18n import t as _t
 from ..llamacpp_engine.common import EngineError
@@ -155,12 +158,9 @@ def set_online_budget(request):
     return _budget()
 
 
-@route("GET", "/conversations/{id}/online-advice", SESSION)
-def conversation_online_advice(request):
-    """`{advice}`: the online model Lutin offers to answer the last message again, `{engine, name, model, kind, reason,
-    cost}` (`cost` in dollars, about), or null: the answer of this machine is good enough, it already came from a
-    provider, there is no online model, or the setting `online_advice` is off. `?again=1`: the person already asked for
-    this answer again. Asks nothing to any model or provider; 404 for an unknown conversation."""
+def _asked(request):
+    """What the advice is about: the arguments of `online_advice.advise`, or None when there is nothing to say (no request,
+    the setting off, offline, or an answer that already came from a provider)."""
     try:
         messages = _m.conv_read(request.params["id"]).get("messages") or []
     except ValueError:
@@ -168,26 +168,59 @@ def conversation_online_advice(request):
     start = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
     settings = _m.settings()
     if start is None or settings["conseil_en_ligne"] == online_advice.OFF or _offline.is_active():
-        return {"advice": None}
+        return None
     answers = [message for message in messages[start + 1 :] if message.get("role") == "assistant"]
     if any(message.get("sent_to") for message in answers):
-        return {"advice": None}
+        return None
     offers = [offer for ident in IDS if _engines.by_id(ident).api_key() for offer in _engines.by_id(ident).offers()]
     asked = messages[start]
     return {
-        "advice": online_advice.advise(
-            asked.get("content"),
-            answer="".join(str(message.get("content") or "") for message in answers),
-            again=request.query.get("again") == "1",
-            images=bool(asked.get("images")),
-            model=settings["modele"],
-            catalogue=_m.MODELS,
-            preset=settings["conseil_en_ligne"],
-            offers=offers,
-            characters=sum(len(str(message.get("content") or "")) for message in messages[: start + 1]),
-            score=lambda kind: online_advice.measured_here(kind, _m.current_engine().id, settings["modele"]),
-        )
+        "request": asked.get("content"),
+        "answer": "".join(str(message.get("content") or "") for message in answers),
+        "again": request.query.get("again") == "1",
+        "images": bool(asked.get("images")),
+        "model": settings["modele"],
+        "catalogue": _m.MODELS,
+        "preset": settings["conseil_en_ligne"],
+        "offers": offers,
+        "characters": sum(len(str(message.get("content") or "")) for message in messages[: start + 1]),
+        "score": lambda kind: online_advice.measured_here(kind, _m.current_engine().id, settings["modele"]),
     }
+
+
+@route("GET", "/conversations/{id}/online-advice", SESSION)
+def conversation_online_advice(request):
+    """`{advice, reread}`: the online model Lutin offers to answer the last message again, `{engine, name, model, kind,
+    reason, cost}` (`cost` in dollars, about), or null: the answer of this machine is good enough, it already came from a
+    provider, there is no online model, or the setting `online_advice` is off. `?again=1`: the person already asked for
+    this answer again. `reread` true: nothing is offered, and the model of this machine may be asked to reread its answer
+    (`POST`, setting `self_check`). Asks nothing to any model or provider; 404 for an unknown conversation."""
+    asked = _asked(request)
+    if asked is None:
+        return {"advice": None, "reread": False}
+    advice = online_advice.advise(**asked)
+    may = _m.settings()["relecture_reponse"] and advice is None and bool(asked["answer"].strip()) and asked["offers"]
+    return {"advice": advice, "reread": bool(may) and online_advice.worth_rereading(asked["request"], asked["images"])}
+
+
+@route("POST", "/conversations/{id}/online-advice", SESSION)
+def conversation_reread(request):
+    """The model of this machine rereads its last answer (a few seconds, setting `self_check`), and an online model is
+    offered when it is not sure of it: `{advice, share}`, `share` the part of « yes » to « is it right? », null when it
+    said nothing clear. A weak sign, never a proof. Nothing leaves this machine. 409 `turn_running` during an answer."""
+    if request.params["id"] in _m.ACTIVE_TURNS:
+        raise ApiError(409, "turn_running", _t("Une réponse est en cours dans cette conversation."))
+    asked = _asked(request)
+    if asked is None or not _m.settings()["relecture_reponse"] or not str(asked["answer"]).strip():
+        return {"advice": None, "share": None}
+    try:
+        share = self_check.share(
+            str(asked["request"] or ""), asked["answer"], _m.apply_options(_m.settings(), request.params["id"])
+        )
+    except (OSError, ValueError, urllib.error.URLError) as failed:
+        raise ApiError(503, "engine_unreachable", str(failed)) from None
+    doubt = share is not None and share < self_check.SURE
+    return {"advice": online_advice.advise(**asked, doubt=True) if doubt else None, "share": share}
 
 
 def _preview(request):

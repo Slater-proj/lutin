@@ -68,6 +68,7 @@ STARTS = {
     "scheduler.py::_tick::self._lend": SERVICE,  # the threads it lends them, ended with it
     # work: each ends with its job
     "access.py::update::work": WORK,
+    "agent/long_reading.py::start::work": WORK,  # a long document read for a brief, stopped when the card is closed
     "asgi/adapter.py::_in_thread::target": WORK,  # one request (ADR 0054), as socketserver did for the server of 2.x
     "batches.py::step::one": WORK,  # one file of a batch (ADR 0043): the step waits for them all
     # sends the turn that just ended to the OTLP collector the person configured (one at a time, ends with the request)

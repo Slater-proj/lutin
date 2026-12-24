@@ -58,6 +58,19 @@ def _exchange(conv):
     )
 
 
+def request_of(conv):
+    """The last request as it was written, without its files."""
+    return _exchange(conv)[0]
+
+
+def _with_extracts(text, extracts):
+    """The brief, then the passages of a long document as the document writes them: never rewritten by the model."""
+    if not extracts or not extracts["text"]:
+        return text[:LIMIT]
+    title = "\n\n" + _t("## Extraits du document") + "\n"
+    return text[: LIMIT - len(title) - len(extracts["text"])] + title + extracts["text"]
+
+
 def _template(request, before):
     """The brief when no model of this machine can write it: the same parts, with what was said as it was said."""
     parts = [_t("## But") + "\n" + request]
@@ -67,10 +80,16 @@ def _template(request, before):
     return "\n\n".join(parts)
 
 
-def write(conv, r):
+def write(conv, r, extracts=None):
     """`{"brief", "model"}`: the text, and the model of this machine that wrote it ("" when none could: the parts are then
-    filled with what was said). ValueError when the conversation holds no request."""
+    filled with what was said). `extracts`: what `long_reading.read` found in documents too long to be read at once; the
+    writer reads them instead of the beginning of the files, and `{"document": {read, total, passages}}` says how far the
+    reading went. ValueError when the conversation holds no request."""
     asked, full, before = _exchange(conv)
+    told = {}
+    if extracts is not None:
+        full = asked + "\n\n" + (extracts["text"] or _t("(Aucun passage du document ne répond à la demande.)"))
+        told = {"document": {key: extracts[key] for key in ("read", "total", "passages")}}
     instruction = _t(
         "Tu prépares une demande pour un AUTRE modèle d'IA, plus fort, qui ne verra QUE ton texte : ni la conversation, ni les fichiers.\n"
         "Écris-la en markdown, dans la langue de la demande, avec ces parties :\n"
@@ -103,8 +122,8 @@ def write(conv, r):
         said = ""
     said = re.sub(r"(?s)<think>.*?(?:</think>|$)", "", said).strip()
     if not said:
-        return {"brief": _template(asked, before)[:LIMIT], "model": ""}
-    return {"brief": said[:LIMIT], "model": r["modele"]}
+        return {"brief": _with_extracts(_template(asked, before), extracts), "model": "", **told}
+    return {"brief": _with_extracts(said, extracts), "model": r["modele"], **told}
 
 
 def answer(conv, r, emit, ctx, stop):

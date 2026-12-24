@@ -157,6 +157,7 @@ SETTINGS = {
     "machine_advice": ("conseil_machine", "boolean"),
     "routing": ("routage", "boolean"),
     "online_advice": ("conseil_en_ligne", "string"),  # off, economy, balanced or quality
+    "self_check": ("relecture_reponse", "boolean"),  # rereads a hard answer before saying nothing (agent/self_check.py)
     "cluster": ("cluster", "boolean?"),
     "conversation_backup": ("copie_conversations", "boolean"),
     "long_memory": ("memoire_longue", "string"),

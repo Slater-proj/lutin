@@ -628,8 +628,12 @@
   /** Would an online model do this answer better? Asked once the answer of this machine is there; `again`: it had already been asked for again. */
   async function askAdvice(id: string, again: boolean): Promise<void> {
     if (!offered(modelList.online).length) return;
-    const answer = await api<{ advice: Advice | null }>("GET", `/conversations/${encodeURIComponent(id)}/online-advice${again ? "?again=1" : ""}`).catch(() => null);
-    if (conversation?.id === id && !busy) advice = answer?.advice ?? null;
+    const path = `/conversations/${encodeURIComponent(id)}/online-advice`;
+    const here = (): boolean => conversation?.id === id && !busy;
+    let answer = await api<{ advice: Advice | null; reread?: boolean }>("GET", path + (again ? "?again=1" : "")).catch(() => null);
+    // the person asked for it: the model of this machine rereads its answer, and the line comes only when it doubts
+    if (answer?.reread && here()) answer = await api<{ advice: Advice | null }>("POST", path, {}).catch(() => null);
+    if (here()) advice = answer?.advice ?? null;
   }
 
   function takeAdvice(taken: boolean): void {

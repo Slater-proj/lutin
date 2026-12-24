@@ -171,6 +171,7 @@ def _save_settings(new_settings):
     r["routage"] = bool(r.get("routage"))
     if r.get("conseil_en_ligne") not in online_advice.PRESETS:
         r["conseil_en_ligne"] = online_advice.BALANCED
+    r["relecture_reponse"] = bool(r.get("relecture_reponse"))
     # None: automatic (tab visible when there are machines)
     r["cluster"] = None if r.get("cluster") is None else bool(r["cluster"])
     r["machine"] = str(r.get("machine") or "")

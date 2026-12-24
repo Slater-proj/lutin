@@ -6,7 +6,7 @@ from __future__ import annotations
 import copy
 import urllib.error
 
-from ..agent import brief
+from ..agent import brief, long_reading
 from .. import claude_project
 from .. import conversation_import
 from .. import derived_files
@@ -832,14 +832,42 @@ def conversation_handover(request):
 def conversation_brief(request):
     """The last request turned into a text that stands alone, for an online model that will see nothing else: `{brief,
     model}`, written by the model of this machine (`model` "": none could, the parts hold what was said). Nothing leaves;
-    a turn sends it (`brief`). It may take a minute. 409 `turn_running` during an answer of this conversation."""
+    a turn sends it (`brief`). It may take a minute. A file of the request too long to be read at once is read whole, part
+    after part: 202 `{reading: {done, total}}`, then `GET` on this path until the brief comes, with `document: {read, total,
+    passages}`. 409 `turn_running` during an answer of this conversation."""
     identifier = request.params["id"]
     conversation = _read(identifier)
     _not_running(identifier)
+    settings = _m.apply_options(_m.settings(), identifier)
+    long = long_reading.documents(conversation)
+    if long:
+        return 202, long_reading.start(identifier, conversation, settings, long)
     try:
-        return brief.write(conversation, _m.apply_options(_m.settings(), identifier))
+        return brief.write(conversation, settings)
     except ValueError as empty:
         raise ApiError(400, "invalid_request", str(empty)) from None
+
+
+@route("GET", "/conversations/{id}/brief", SESSION)
+def conversation_brief_state(request):
+    """How far the reading of a long document is (`{reading: {done, total}}`), then the brief, once. 404 when nothing is
+    being read for this conversation; 502 `engine_failed` when the reading failed."""
+    _read(request.params["id"])
+    try:
+        state = long_reading.state(request.params["id"])
+    except ValueError as failed:
+        raise ApiError(502, "engine_failed", str(failed)) from None
+    if state is None:
+        raise ApiError(404, "not_found", _t("Aucun document n'est en cours de lecture."))
+    return state
+
+
+@route("DELETE", "/conversations/{id}/brief", SESSION)
+def conversation_brief_cancel(request):
+    """Stops the reading of a long document. Nothing had left."""
+    _read(request.params["id"])
+    long_reading.cancel(request.params["id"])
+    return {"cancelled": True}
 
 
 @route("GET", "/conversations/{id}/folders", CONFIGURATOR)
