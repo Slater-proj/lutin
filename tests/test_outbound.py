@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -24,7 +25,7 @@ for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
 from lutin import core as A  # noqa: E402
-from lutin import web_search, outbound, web  # noqa: E402
+from lutin import web_search, outbound, trajectory, web  # noqa: E402
 from lutin.serving import LutinServer  # noqa: E402
 
 
@@ -62,6 +63,17 @@ class Cleaning(unittest.TestCase):
         ):
             clean, removed = outbound.clean_query(text)
             self.assertEqual((clean, removed), (text, []), text)
+
+    def test_glued_addresses_are_all_found(self):
+        found = [match.group() for match in outbound._EMAIL.finditer("a@b.fr+c.d@e.fr, x+y@z.org..w@v.net")]
+        self.assertEqual(found, ["a@b.fr", "+c.d@e.fr", "x+y@z.org", "..w@v.net"])
+        self.assertEqual(trajectory._EMAIL.pattern, outbound._EMAIL.pattern, "the export looks for the same addresses")
+
+    def test_a_very_long_word_does_not_take_minutes(self):
+        started = time.perf_counter()
+        for piece in ("x", "a@", "a."):
+            self.assertIsNone(outbound._EMAIL.search(piece * 100_000))
+        self.assertLess(time.perf_counter() - started, 20)  # 0.4 s here, against several minutes before
 
     def test_a_wholly_personal_query_becomes_empty(self):
         self.assertEqual(outbound.clean_query("jean@example.com")[0], "")
