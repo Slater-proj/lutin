@@ -49,7 +49,7 @@ class Changes(unittest.TestCase):
         self.assertEqual((added, removed), (2, 1))
         self.assertEqual(
             diff.split("\n")[3:],
-            [" a", "-last", "\\ No newline at end of file", "+last", "+more", "\\ No newline at end of file", ""],
+            [" a", "-last", "\\ No newline at end of file", "+last", "+more"],
         )
         self.assertEqual(
             A.counted_difference("-- a\n", "++ b\n", "f")[1:], (1, 1), "lines that look like a header count"

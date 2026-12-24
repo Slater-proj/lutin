@@ -25,8 +25,9 @@ def counted_difference(avant, apres, nom):
     lines = list(difflib.unified_diff(_lines(avant), _lines(apres), "avant/" + nom, "après/" + nom, n=2))
     added = sum(1 for line in lines[2:] if line.startswith("+"))
     removed = sum(1 for line in lines[2:] if line.startswith("-"))
-    # a last line without an end would run into the next one: said as git says it
-    full_diff = "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
+    # a last line without an end would run into the next one: said as git says it (nothing follows the very last one)
+    ended = [line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines[:-1]]
+    full_diff = "".join(ended + lines[-1:])
     return _cut(full_diff), added, removed
 
 
