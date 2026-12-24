@@ -240,6 +240,7 @@ class ToolLevel(Tree):
 
     def test_a_command_past_its_time_limit_is_a_timeout_and_leaves_nothing(self):
         ctx, out = self.ctx(threading.Event()), {}
+        _m.settings()  # the first reading puts the limit of the settings in force: before the one of this test, not during
         with mock.patch.object(_m, "COMMAND_TIMEOUT_S", 6):
             worker = threading.Thread(
                 target=lambda: out.update(
