@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
@@ -42,6 +43,13 @@ class Ephemeral(unittest.TestCase):
         self.assertIn(ws["id"], [w["id"] for w in listed])
         status, changes = call("GET", f"/api/v1/ephemeral-workspaces/{ws['id']}/changes")
         self.assertEqual((status, changes["added"], changes["changed"]), (200, ["b.txt"], ["a.txt"]))
+        shown = call("GET", f"/api/v1/ephemeral-workspaces/{ws['id']}/diff?path=a.txt")[1]
+        self.assertEqual((shown["how"], shown["readable"]), ("changed", True))
+        self.assertIn("-one", shown["text"])
+        self.assertIn("+two", shown["text"])
+        for path in ("c.txt", "../a.txt", str(self.folder / "a.txt")):
+            status, answer = call("GET", f"/api/v1/ephemeral-workspaces/{ws['id']}/diff?path={quote(path)}")
+            self.assertEqual((status, answer["error"]["code"]), (404, "not_found"), "only a listed change is read")
         status, report = call("POST", f"/api/v1/ephemeral-workspaces/{ws['id']}/merge", {"files": ["a.txt"]})
         self.assertEqual((status, report["applied"]), (200, ["a.txt"]))
         self.assertEqual((self.folder / "a.txt").read_bytes(), b"two\n")

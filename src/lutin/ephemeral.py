@@ -24,6 +24,7 @@ out of a copy (a worktree has what git tracks, plus the original's changes).
 """
 
 import contextlib
+import difflib
 import hashlib
 import json
 import os
@@ -317,6 +318,32 @@ def diff(ident):
 # Kept under these names for the callers and the tests of this module (the checks moved to `fs_guard`, V2 SECURITY-004).
 _inside = fs_guard.inside
 _is_junction = fs_guard.is_junction
+
+
+MAX_SHOWN = 400_000  # characters of a file shown line by line
+
+
+def text_diff(ident, path):
+    """What changed in one file of the workspace: {path, how: added | changed | deleted, text, readable}. Only a path that
+    `diff` lists is read, so nothing outside the workspace and its original can be asked for."""
+    changes = diff(ident)
+    how = next((name for name in ("added", "changed", "deleted") if path in changes[name]), "")
+    if not how:
+        raise EphemeralError(_t("Ce fichier n'a pas changé dans cet espace."), "not_found")
+    meta = read(ident)
+    sides = []
+    for root, there in ((meta["original"], how != "added"), (meta["work"], how != "deleted")):
+        file = Path(root) / path
+        try:
+            data = file.read_bytes() if there and file.is_file() else b""
+            text = data.decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            text = "\0"
+        if "\0" in text or len(text) > MAX_SHOWN:
+            return {"path": path, "how": how, "text": "", "readable": False}
+        sides.append(text.splitlines())
+    lines = difflib.unified_diff(sides[0], sides[1], "a/" + path, "b/" + path, lineterm="", n=3)
+    return {"path": path, "how": how, "text": "\n".join(lines), "readable": True}
 
 
 def _lock_path(original):

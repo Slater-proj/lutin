@@ -1136,6 +1136,12 @@
    "recovery",
    "security"
   ],
+  "test_team_agents": [
+   "execution",
+   "concurrency",
+   "recovery",
+   "security"
+  ],
   "test_team_gate": [
    "execution",
    "concurrency",

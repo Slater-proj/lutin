@@ -163,7 +163,7 @@ class Plan(TeamCase):
         self.assertEqual(sorted(good), ["check_files", "checks", "commands", "goal", "workers"])
         self.assertEqual(
             sorted(good["workers"][0]),
-            sorted(["id", "title", "brief", "write_set", "read_first", "depends_on", "checks"]),
+            sorted(["id", "profile", "title", "brief", "write_set", "read_first", "depends_on", "checks"]),
         )
         self.assertNotIn("approved", json.dumps(good))
 

@@ -23,6 +23,12 @@ the merge log, the check results, the budget used, the phase) is in the team's r
   runs every check in `I`; a failing check blocks the team and names the worker. A model never decides a check.
 - The original is written once, by the person, from the result card (`merge`): the merge is `ephemeral.merge`, which takes a
   snapshot of what it overwrites. Nothing else in this module writes the original.
+- One agent works at a time by default. With more (`agents`), those whose dependencies are done work together, as many as
+  the machine really holds beside the model that is loaded (`team_room`); the ends, the merges and the checks stay one
+  after the other, on the thread of the team. An agent may itself hand parts of its work to helpers, within the limits of
+  the run (`team_helpers`).
+- The person may pause an agent or the whole team, and may ask to read the work of each agent before it joins the result
+  (`review`).
 - Budgets (hours, steps, machines) are checked before every step. A spent budget blocks the team and asks the person: it is
   never `completed`.
 
@@ -41,7 +47,18 @@ import time
 from pathlib import Path, PurePosixPath
 
 from . import app_context as _context
-from . import budgets, ephemeral, mission, recipes, task_tree, tasks, tool_table, turn_runner
+from . import (
+    agent_profiles,
+    budgets,
+    ephemeral,
+    mission,
+    recipes,
+    task_tree,
+    tasks,
+    team_room,
+    tool_table,
+    turn_runner,
+)
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -69,9 +86,12 @@ WORKER_TOOLS = (
     | frozenset(tool_table.names(tool_table.COMMAND))
     | frozenset(tool_table.names(tool_table.CONTROL))
     | {"suivi", "taches"}
-)
+) - {"confier"}  # offered only when the run allows helpers (`_tools`)
+_OF_GROUP = {"files": tool_table.names(tool_table.FILES), "commands": tool_table.names(tool_table.COMMAND)}
 LOCK = threading.RLock()
-ALIVE = {"fil": None, "stop": threading.Event()}
+# `turns`: {mission: the turn it takes on a thread of its own} when several agents work together; `held`: the engine holds
+# more than one conversation for the team.
+ALIVE = {"fil": None, "stop": threading.Event(), "turns": {}, "held": False}
 
 
 class TeamError(ValueError):
@@ -185,9 +205,11 @@ def normalise_plan(data, minimum=MAX_WORKERS // 2):
             errors.append(
                 _t("L'agent « {} » : sa consigne (« brief ») fait 1 à {} caractères.").format(ident, MAX_BRIEF)
             )
+        profile = str(item.get("profile") or "").strip().lower()
         workers.append(
             {
                 "id": ident,
+                "profile": profile if agent_profiles.known(profile) else agent_profiles.DEFAULT,
                 "title": " ".join(str(item.get("title") or ident).split())[:80],
                 "brief": brief[:MAX_BRIEF],
                 "write_set": _paths(item.get("write_set"), "write_set", errors),
@@ -196,7 +218,9 @@ def normalise_plan(data, minimum=MAX_WORKERS // 2):
                 "checks": [str(c) for c in item.get("checks") or [] if isinstance(c, str)],
             }
         )
-        if not workers[-1]["write_set"]:
+        if not agent_profiles.writes(agent_profiles.get(workers[-1]["profile"])):
+            workers[-1]["write_set"] = []  # it reads and reports: nothing it changes is kept
+        elif not workers[-1]["write_set"]:
             errors.append(_t("L'agent « {} » n'a pas de « write_set » (les chemins qu'il peut changer).").format(ident))
     checks, names = [], set()
     raw_checks = data.get("checks")
@@ -277,6 +301,7 @@ def fallback_plan(goal, checks, project_root):
         "workers": [
             {
                 "id": "w1",
+                "profile": agent_profiles.DEFAULT,
                 "title": _t("Tout le travail"),
                 "brief": goal[:MAX_BRIEF],
                 "write_set": ["."],
@@ -292,6 +317,20 @@ def fallback_plan(goal, checks, project_root):
 
 
 # --- The run
+# What the run holds of an agent before it starts.
+BLANK = {
+    "node": "",
+    "mission": "",
+    "workspace": "",
+    "machine": "",
+    "steps": 0,
+    "held": [],
+    "merged": [],
+    "hint": "",
+    "error": "",
+    "model": "",
+    "report": "",
+}
 FINISHED = ("completed", "failed", "cancelled")
 
 
@@ -339,7 +378,7 @@ def _state(node, state, reason=""):
     return task_tree.transition(row, state, reason, counted=False)
 
 
-def _limits(hours, steps, machines):
+def _limits(hours, steps, machines, agents=None, helpers=None):
     def number(value, name, low, high, default):
         try:
             value = int(value)
@@ -355,6 +394,8 @@ def _limits(hours, steps, machines):
         "hours": number(hours, "hours", 1, HOURS_MAX, HOURS_DEFAULT),
         "steps": number(steps, "steps", 1, STEPS_MAX, STEPS_DEFAULT),
         "machines": number(machines, "machines", 0, 8, 0),
+        "agents": number(agents, "agents", 1, team_room.MOST, 1),
+        "helpers": number(helpers, "helpers", 0, MAX_WORKERS, 0),
     }
 
 
@@ -369,7 +410,19 @@ def _checks(items):
     return out
 
 
-def start(project, goal, *, checks=None, plan=None, hours=None, steps=None, machines=None):
+def start(
+    project,
+    goal,
+    *,
+    checks=None,
+    plan=None,
+    hours=None,
+    steps=None,
+    machines=None,
+    agents=None,
+    helpers=None,
+    review=False,
+):
     """Begins a team run in the registered project `project`; returns its view. Without `plan` the planner proposes one
     (the team loop does it). With one (a person, a harness) it is validated and waits for approval. One team at a time."""
     _need_enabled()
@@ -383,7 +436,7 @@ def start(project, goal, *, checks=None, plan=None, hours=None, steps=None, mach
     goal = " ".join(str(goal or "").split())
     if not goal or len(goal) > 4000:
         raise TeamError("invalid_request", _t("Décris le travail à faire (4 000 caractères au plus)."))
-    limits = _limits(hours, steps, machines)
+    limits = _limits(hours, steps, machines, agents, helpers)
     checks = _checks(checks)
     proposed = None
     if plan is not None:
@@ -404,6 +457,7 @@ def start(project, goal, *, checks=None, plan=None, hours=None, steps=None, mach
                 "project": entry["id"],
                 "original": entry["chemin"],
                 "limits": limits,
+                "review": bool(review),
                 "usage": {"steps": 0, "started": 0},
                 "checks": checks,
                 "replans": 0,
@@ -469,17 +523,7 @@ def approve_plan(ident, edits=None):
             extra={"worker": worker["id"]},
         )
         rows[worker["id"]] = _row(record)
-        workers[worker["id"]] = {
-            "node": rows[worker["id"]],
-            "mission": "",
-            "workspace": "",
-            "machine": "",
-            "steps": 0,
-            "held": [],
-            "merged": [],
-            "hint": "",
-            "error": "",
-        }
+        workers[worker["id"]] = dict(BLANK, node=rows[worker["id"]])
     _patch(
         node,
         plan=plan,
@@ -487,6 +531,7 @@ def approve_plan(ident, edits=None):
         plan_text=plan_text(plan),
         integration=integration["id"],
         workers=workers,
+        helpers=[],
         phase="working",
         question="",
         usage={"steps": node["usage"]["steps"], "started": time.time()},
@@ -525,12 +570,13 @@ PLANNER_PROMPT = (
     "# ÉQUIPE : PLAN\n"
     "Tu es le planificateur d'une équipe d'agents. Tu ne modifies rien : tu lis le projet (outils de lecture) puis tu réponds "
     "par UN objet JSON, sans texte autour, de cette forme : "
-    '{{"goal": "...", "workers": [{{"id": "a", "title": "...", "brief": "...", "write_set": ["chemin/ou/dossier"], '
+    '{{"goal": "...", "workers": [{{"id": "a", "profile": "general", "title": "...", "brief": "...", "write_set": ["chemin/ou/dossier"], '
     '"read_first": ["chemin"], "depends_on": [], "checks": ["nom"]}}], '
     '"checks": [{{"name": "tests", "command": "...", "timeout": 600}}], "commands": [], "check_files": []}}. '
     "Entre 2 et 4 agents. Deux agents qui peuvent tourner en même temps n'écrivent jamais au même endroit (sinon l'un attend "
     "l'autre avec depends_on). Chaque agent a une consigne complète et autonome. Les contrôles sont les commandes du projet "
-    "qui disent si c'est réussi (par exemple ses tests).\n\n# TRAVAIL\n{goal}\n{given}{errors}"
+    "qui disent si c'est réussi (par exemple ses tests). « profile » dit le métier de l'agent : {profiles}.\n\n"
+    "# TRAVAIL\n{goal}\n{given}{errors}"
 )
 
 
@@ -549,7 +595,8 @@ def _prompt(node, errors):
             + "\n".join("- " + e for e in errors[:6])
             + "\nCorrige-la.\n"
         )
-    return PLANNER_PROMPT.format(goal=node["goal"], given=given, errors=shown)
+    profiles = ", ".join(f"{profile['id']} ({profile['name']})" for profile in agent_profiles.listing())
+    return PLANNER_PROMPT.format(goal=node["goal"], given=given, errors=shown, profiles=profiles)
 
 
 def _disabled(allowed):
@@ -716,9 +763,27 @@ def _block_on_budget(node, spent):
     )
 
 
-def _place(node, wid):
+def _spec(node, wid):
+    """What the plan asks of an agent, or what another agent asked of its helper."""
+    return next(w for w in [*node["plan"]["workers"], *(node.get("helpers") or [])] if w["id"] == wid)
+
+
+def _profile(node, wid):
+    return agent_profiles.get(_spec(node, wid).get("profile"))
+
+
+def _model_of(node, wid):
+    """The model of an agent: the one its profile wants when this machine has it and can run it, else the team's."""
+    usual, wanted = str(_m.settings().get("modele") or ""), _profile(node, wid)["model"]
+    if not wanted or wanted == usual:
+        return usual
+    installed = _m.engine_state().get("installes") or []
+    return wanted if wanted in installed and team_room.fits_here(wanted) else usual
+
+
+def _place(node, wid, taken=()):
     """The paired machine for the worker, if the run was given any (`machines` budget): an operational one that holds the
-    model in use; else none (this machine, in sequence)."""
+    model in use and where no other agent of the team works (`taken`); else none (this machine)."""
     wanted = int((node.get("limits") or {}).get("machines") or 0)
     if wanted <= 0:
         return ""
@@ -726,52 +791,87 @@ def _place(node, wid):
 
     model = str(_m.settings().get("modele") or "")
     usable = [e["id"] for e in machines.remote_models() if e.get("etat") == "operationnel" and model in e["modeles"]]
-    usable = usable[:wanted]
+    usable = [machine for machine in usable[:wanted] if machine not in taken]
     index = list(node["workers"]).index(wid)
     return usable[index % len(usable)] if usable else ""
 
 
 def _brief(node, wid):
-    plan, worker = node["plan"], next(w for w in node["plan"]["workers"] if w["id"] == wid)
+    plan, worker, profile = node["plan"], _spec(node, wid), _profile(node, wid)
     earlier = sorted({p for w in node["workers"].values() for p in w.get("merged", [])})
     lines = [
         _t("Tu es l'agent « {} » d'une équipe. But de l'équipe : {}").format(worker["id"], plan["goal"]),
         "",
+        _t("TON RÔLE ({}) : {}").format(profile["name"], profile["instructions"]),
         _t("TA PART : {}").format(worker["brief"]),
-        _t("Tu peux changer seulement : {}.").format(", ".join(worker["write_set"])),
+        _t("Tu peux changer seulement : {}.").format(", ".join(worker["write_set"]))
+        if worker["write_set"]
+        else _t("Tu ne changes aucun fichier : ton bilan est ton résultat, il doit se suffire à lui-même."),
     ]
+    if profile["criteria"]:
+        lines.append(_t("Ton travail est bon quand : {}").format(" ".join(profile["criteria"].split("\n"))))
     if worker["read_first"]:
         lines.append(_t("Lis d'abord : {}.").format(", ".join(worker["read_first"])))
-    names = worker["checks"] or [c["name"] for c in plan["checks"]]
-    lines.append(_t("Contrôles que ton travail doit passer : {}.").format(", ".join(names)))
+    names = [c["name"] for c in _assigned(node, wid)]
+    if names:
+        lines.append(_t("Contrôles que ton travail doit passer : {}.").format(", ".join(names)))
     if earlier:
         lines.append(_t("Déjà fait par les agents précédents (fichiers) : {}.").format(", ".join(earlier[:40])))
+    for other in worker["depends_on"]:
+        report = (node["workers"].get(other) or {}).get("report")
+        if report:
+            lines.append(_t("Bilan de l'agent « {} » : {}").format(other, report[:2000]))
     info = node["workers"][wid]
     if info.get("error") or info.get("hint"):
         lines.append(_t("Ta tentative précédente a échoué : {} {}").format(info.get("error", ""), info.get("hint", "")))
-    lines.append(_t("Tu ne peux ni déléguer ni demander d'autres agents."))
+    if team_helpers.allowed(node, wid):
+        lines.append(
+            _t(
+                "Si ta part se découpe en morceaux indépendants, tu peux en confier {} au plus à d'autres agents (outil confier), sinon fais-la toi-même."
+            ).format(node["limits"]["helpers"])
+        )
+    else:
+        lines.append(_t("Tu ne peux ni déléguer ni demander d'autres agents."))
     return "\n".join(lines)
 
 
-def _launch(node, wid):
-    """Opens the worker's workspace from the integration workspace and starts its mission."""
-    info, plan = node["workers"][wid], node["plan"]
+def _assigned(node, wid):
+    """The checks an agent must pass: those the plan gives it, all of them when it gives none. An agent that only reports
+    answers for no check it was not given: what fails there is the work of the others."""
+    checks, own = node["plan"]["checks"], _spec(node, wid)["checks"]
+    if not own and (team_helpers.parent_of(node, wid) or not agent_profiles.writes(_profile(node, wid))):
+        return []
+    return [c for c in checks if not own or c["name"] in own]
+
+
+def _tools(node, wid):
+    """The tools of an agent: those of a worker, less the groups its profile does not have."""
+    without = [_OF_GROUP[group] for group in _OF_GROUP if group not in _profile(node, wid)["tools"]]
+    offered = WORKER_TOOLS.difference(*without) if without else set(WORKER_TOOLS)
+    return offered | {"confier"} if team_helpers.allowed(node, wid) else offered
+
+
+def _launch(node, wid, machine=None):
+    """Opens the worker's workspace from the integration workspace (a helper's, from the one of the agent it helps) and
+    starts its mission, on `machine` ("" for this one; None: chosen here)."""
+    info = node["workers"][wid]
     if info.get("workspace"):  # a second attempt starts from the current state of `I`, not from the failed one
         try:
             ephemeral.destroy(info["workspace"])
         except ephemeral.EphemeralError:
             pass
-    integration = ephemeral.read(node["integration"])
+    parent = team_helpers.parent_of(node, wid)
+    source = ephemeral.read(node["workers"][parent]["workspace"] if parent else node["integration"])
     try:
-        workspace = ephemeral.open_workspace(integration["work"], f"team {node['id']} {wid}")
+        workspace = ephemeral.open_workspace(source["work"], f"team {node['id']} {wid}")
     except ephemeral.EphemeralError as error:
         _state(node, "blocked", str(error))
         return False
-    worker = next(w for w in plan["workers"] if w["id"] == wid)
-    assigned = [c for c in plan["checks"] if c["name"] in (worker["checks"] or [x["name"] for x in plan["checks"]])]
+    worker, assigned, profile = _spec(node, wid), _assigned(node, wid), _profile(node, wid)
+    model = _model_of(node, wid)
     used = (time.time() - node["usage"]["started"]) / 3600
     hours = max(1, int(node["limits"]["hours"] - used + 0.999))
-    machine = _place(node, wid)
+    machine = _place(node, wid) if machine is None else machine
     brief = _brief(node, wid)
     task_tree.start(info["node"])  # first: a node that cannot start leaves no mission running
     created = mission.create(
@@ -787,31 +887,65 @@ def _launch(node, wid):
             "dossier": workspace["work"],
             "controles": [dict(c, approved=True) for c in assigned],
             "criteres": "\n".join(worker["checks"]),
-            "outils": sorted(WORKER_TOOLS),
+            "outils": sorted(_tools(node, wid)),
+            "agent": wid,
+            "modele": "" if machine else model,
+            "tours_max": profile["steps"],
             "tentatives": 0,
             "tentatives_max": MAX_ATTEMPTS,
             "parent": _row(node),
         },
     )
-    workers = dict(
-        node["workers"],
-        **{wid: dict(info, mission=created["id"], workspace=workspace["id"], machine=machine, pending_merge=None)},
-    )
     try:
-        _patch(node, workers=workers)
+        _worker(
+            node,
+            wid,
+            mission=created["id"],
+            workspace=workspace["id"],
+            machine=machine,
+            model=model,
+            pending_merge=None,
+            paused=False,
+            accepted=False,
+            to_review=None,
+        )
     except BaseException:
         mission.modify(created["id"], etat="terminee", end_reason="stopped", fin=int(time.time()), verifier=False)
         raise
     _note(node, "worker_started", worker=wid, mission=created["id"], workspace=workspace["id"], machine=machine)
+    wished = profile["model"]
+    if wished and not machine and model != wished:
+        _notice(
+            node,
+            _t(
+                "L'agent « {} » travaille avec « {} » : « {} » n'est pas installé ou ne tient pas sur cette machine."
+            ).format(worker["title"], model, wished),
+        )
     return True
+
+
+def _worker(node, wid, **fields):
+    """Changes what the run holds of one agent, on what is written now (another agent may have moved meanwhile)."""
+    with LOCK:
+        fresh = _find(_row(node))
+        return _patch(fresh, workers=dict(fresh["workers"], **{wid: dict(fresh["workers"][wid], **fields)}))
+
+
+def _notice(node, text):
+    with LOCK:
+        fresh = _find(_row(node))
+        if text not in (fresh.get("notices") or []):
+            _patch(fresh, notices=[*(fresh.get("notices") or []), text][-10:])
 
 
 def _worker_failed(node, wid, error):
     info = node["workers"][wid]
     row = task_tree.fail(info["node"], error)
-    _patch(node, workers=dict(node["workers"], **{wid: dict(info, error=error[:500], mission="", pending_merge=None)}))
+    _worker(node, wid, error=error[:500], mission="", pending_merge=None, to_review=None)
     _note(node, "worker_failed", worker=wid, error=error[:500], will_retry=row["state"] == "retrying")
-    if row["state"] != "retrying":
+    if row["state"] != "retrying" and not team_helpers.parent_of(
+        node, wid
+    ):  # an agent hears itself that its helper failed
         _state(
             node,
             "blocked",
@@ -857,9 +991,19 @@ def _worker_done(node, wid, m):
     if reason != "done":
         _worker_failed(node, wid, _t("sa mission s'est terminée ainsi : {}.").format(reason))
         return
+    report = str(m.get("bilan") or "")[:4000]
+    if not agent_profiles.writes(_profile(node, wid)):
+        if not report.strip():
+            _worker_failed(node, wid, _t("il n'a rendu aucun bilan."))
+            return
+        _worker(node, wid, report=report, error="", to_review=None)
+        task_tree.complete(info["node"], _t("Bilan rendu."))
+        _note(node, "worker_reported", worker=wid)
+        _forget_workspace(info["workspace"], wid)
+        return
     changes = ephemeral.diff(info["workspace"])
     touched = changes["added"] + changes["changed"] + changes["deleted"]
-    worker = next(w for w in plan["workers"] if w["id"] == wid)
+    worker = _spec(node, wid)
     before = info.get("pending_merge") or {"allowed": [], "held": {}}  # a merge a restart cut short (ADR 0028)
     if not touched and not before["allowed"]:
         _worker_failed(node, wid, _t("il n'a changé aucun fichier."))
@@ -868,55 +1012,110 @@ def _worker_done(node, wid, m):
     held = {p: why for p, why in held.items() if why == "protected" or not _in_scope(p, worker["write_set"])}
     held = dict(before["held"], **held)
     allowed = sorted({p for p in touched if p not in held} | set(before["allowed"]))
+    if node.get("review") and not info.get("accepted") and not team_helpers.parent_of(node, wid):
+        _worker(node, wid, report=report, to_review={"files": allowed, "held": sorted(held)})
+        _note(node, "worker_to_review", worker=wid, files=len(allowed))
+        return
     # written before the merge: after a restart the files already merged no longer show as changes of the workspace
-    _patch(node, workers=dict(node["workers"], **{wid: dict(info, pending_merge={"allowed": allowed, "held": held})}))
+    _worker(node, wid, pending_merge={"allowed": allowed, "held": held}, report=report, to_review=None)
     with LOCK:
-        report = ephemeral.merge(info["workspace"], allowed)
-    done_before = [p for p in report["refused"] if p in before["allowed"]]
-    report = dict(
-        report,
-        applied=sorted(set(report["applied"]) | set(done_before)),
-        refused=[p for p in report["refused"] if p not in done_before],
+        merged = ephemeral.merge(info["workspace"], allowed)
+    done_before = [p for p in merged["refused"] if p in before["allowed"]]
+    merged = dict(
+        merged,
+        applied=sorted(set(merged["applied"]) | set(done_before)),
+        refused=[p for p in merged["refused"] if p not in done_before],
     )
-    conflicts = report["conflicts"]
+    conflicts = merged["conflicts"]
     if conflicts and task_tree.find(info["node"])["attempts"] < MAX_ATTEMPTS:
         _worker_failed(
             node, wid, _t("conflit avec ce qu'un agent précédent a fusionné : {}.").format(", ".join(conflicts[:5]))
         )
         return
     held.update(dict.fromkeys(conflicts, "conflict"))
-    log = {"worker": wid, "applied": report["applied"], "held": held, "refused": report["refused"]}
-    fresh = _find(_row(node))
-    workers = dict(
-        fresh["workers"],
-        **{wid: dict(fresh["workers"][wid], merged=report["applied"], held=sorted(held), held_why=held, error="")},
-    )
-    _patch(fresh, workers=workers, merge_log=[*fresh["merge_log"], log])
-    _note(node, "worker_merged", worker=wid, applied=len(report["applied"]), held=len(held))
-    if not _judge_in_integration(_find(_row(node)), wid):
+    log = {"worker": wid, "applied": merged["applied"], "held": held, "refused": merged["refused"]}
+    fresh = _worker(node, wid, merged=merged["applied"], held=sorted(held), held_why=held, error="")
+    _patch(fresh, merge_log=[*fresh["merge_log"], log])
+    _note(node, "worker_merged", worker=wid, applied=len(merged["applied"]), held=len(held))
+    # what a helper did is in the copy of the agent it helps, which answers for it: the checks run on that agent's work
+    if not team_helpers.parent_of(node, wid) and not _judge_in_integration(_find(_row(node)), wid):
         return
-    task_tree.complete(info["node"], _t("{} fichier(s) fusionné(s).").format(len(report["applied"])))
-    fresh = _find(_row(node))  # done: what a restart would need to finish the merge is no longer needed
-    _patch(fresh, workers=dict(fresh["workers"], **{wid: dict(fresh["workers"][wid], pending_merge=None)}))
+    task_tree.complete(info["node"], _t("{} fichier(s) fusionné(s).").format(len(merged["applied"])))
+    _worker(node, wid, pending_merge=None)  # done: what a restart would need to finish the merge is no longer needed
     if not held:
+        _forget_workspace(info["workspace"], wid)
+
+
+def _forget_workspace(workspace, wid):
+    try:
+        ephemeral.destroy(workspace)
+    except ephemeral.EphemeralError as error:
+        _m.log_event(f"Équipe : espace de {wid} non retiré ({error}).")
+
+
+class _Turn:
+    """One step of an agent on a thread of its own, when several agents work together."""
+
+    def __init__(self, m):
+        self.moved = None
+        self.thread = threading.Thread(target=self._run, args=(m,), daemon=True, name="team-agent")
+        self.thread.start()
+
+    def _run(self, m):
         try:
-            ephemeral.destroy(info["workspace"])
-        except ephemeral.EphemeralError as error:
-            _m.log_event(f"Équipe : espace de {wid} non retiré ({error}).")
+            self.moved = mission.advance(m)
+        except Exception as error:  # noqa: BLE001 - said in the journal; the agent is asked again at the next step
+            _m.log_event(f"Équipe : tour d'un agent en erreur ({error!r}).")
+            self.moved = False
+
+
+def _counted(node, wid):
+    """One step more for the run and for the agent."""
+    with LOCK:
+        fresh = _find(_row(node))
+        _patch(fresh, usage=dict(fresh["usage"], steps=fresh["usage"]["steps"] + 1))
+        _worker(fresh, wid, steps=fresh["workers"][wid]["steps"] + 1)
+
+
+def _together(node):
+    return max(1, int((node.get("limits") or {}).get("agents") or 1))
 
 
 def _work_phase(node):
+    """One step of the work: what ended is finished first (one agent at a time), then the agents at work move, then
+    another one starts if there is room for it."""
     nodes = {w: task_tree.find(i["node"]) for w, i in node["workers"].items()}
-    running = [w for w, n in nodes.items() if n["state"] == "running"]
-    if running:
-        wid = running[0]
-        m = mission.find(node["workers"][wid]["mission"])
+    working, waiting, moving, held = [], [], False, []
+    for wid in (w for w, n in nodes.items() if n["state"] == "running"):
+        info = node["workers"][wid]
+        turn = ALIVE["turns"].get(info["mission"])
+        if turn is not None:
+            if turn.thread.is_alive():
+                moving = True
+                working.append((wid, None))
+                continue
+            del ALIVE["turns"][info["mission"]]
+            if turn.moved is True:
+                _counted(node, wid)
+                node = _find(_row(node))
+                info = node["workers"][wid]
+        m = mission.find(info["mission"])
         if m is None:
             _worker_failed(node, wid, _t("sa mission n'existe plus."))
             return True
         if m["etat"] == "terminee":
+            if info.get("to_review") and not info.get("accepted"):
+                waiting.append(wid)
+                continue
             _worker_done(node, wid, m)
             return True
+        if m.get("confie") and m["etat"] == "pause":
+            if team_helpers.follow(node, wid, m, nodes):
+                return True
+            continue  # it waits for its helpers and uses nothing meanwhile
+        if m["etat"] == "pause" and info.get("paused"):
+            held.append(wid)
+            continue
         if m["etat"] in ("bloquee", "pause"):
             _state(
                 node,
@@ -924,33 +1123,104 @@ def _work_phase(node):
                 m.get("question") or m.get("message") or _t("L'agent « {} » attend ta réponse.").format(wid),
             )
             return False
-        spent = _spent(node)
-        if spent is not None:
-            _block_on_budget(node, spent)
-            return True
-        moved = mission.advance(m)
-        if moved is True:
-            fresh = _find(_row(node))
-            info = fresh["workers"][wid]
-            _patch(
-                fresh,
-                usage=dict(fresh["usage"], steps=fresh["usage"]["steps"] + 1),
-                workers=dict(fresh["workers"], **{wid: dict(info, steps=info["steps"] + 1)}),
-            )
-        return moved is not False
-    if all(n["state"] == "completed" for n in nodes.values()):
+        working.append((wid, m))
+    if all(n["state"] == "completed" for w, n in nodes.items() if not team_helpers.parent_of(node, w)):
         _patch(node, phase="judging")
         return True
     spent = _spent(node)
     if spent is not None:
         _block_on_budget(node, spent)
         return True
+    if len(working) < _together(node) and _start_one(node, nodes, [wid for wid, _ in working]):
+        return True
+    if not working:
+        return _nobody_works(node, waiting, held)
+    if _together(node) == 1 and not moving:
+        wid, m = working[0]
+        moved = mission.advance(m)
+        if moved is True:
+            _counted(node, wid)
+        return moved is not False
+    started = False
+    for wid, m in working[: _together(node)]:
+        if m is not None:
+            ALIVE["turns"][node["workers"][wid]["mission"]] = _Turn(m)
+            started = True
+    if started:
+        ALIVE["stop"].wait(0.05)  # a turn that cannot start says so at once: the loop then waits its usual time
+    return started and any(turn.thread.is_alive() or turn.moved for turn in ALIVE["turns"].values())
+
+
+def _start_one(node, nodes, working):
+    """Starts one more agent if one is ready and there is room for it; True when it did (or blocked the team trying)."""
     free = {task_tree.row_id(n) for n in task_tree.runnable()}
-    for wid in node["workers"]:
-        n = nodes[wid]
-        if task_tree.row_id(n) in free or n["state"] == "retrying":
-            return _launch(node, wid)
-    _state(node, "blocked", _t("Aucun agent ne peut avancer : relis l'état de chacun."))
+    ready = [w for w in node["workers"] if task_tree.row_id(nodes[w]) in free or nodes[w]["state"] == "retrying"]
+    ready = [w for w in ready if team_helpers.can_start(node, w)]
+    if not ready:
+        return False
+    if not working:
+        _hold(node)
+        last = str(_m.settings().get("modele") or "")
+        return _launch(node, team_room.pick(ready, [], lambda w: _model_of(node, w), last)) is not None
+    machines = [node["workers"][w]["machine"] for w in working]
+    machine = _place(node, ready[0], [name for name in machines if name])
+    if machine:
+        return _launch(node, ready[0], machine) is not None
+    here = [w for w, name in zip(working, machines, strict=True) if not name]
+    if here:
+        room = team_room.room(_together(node), node["workers"][here[0]].get("model") or "")
+        busy = "" if len(here) < room["agents"] else room["text"]
+        busy = busy or team_room.busy()
+        if busy:
+            _wait_for_room(node, busy)
+            return False
+    wid = team_room.pick(ready, here, lambda w: node["workers"][w].get("model") if w in here else _model_of(node, w))
+    if wid is None:
+        _wait_for_room(
+            node, _t("L'agent suivant veut un autre modèle : il attend, deux modèles ne sont jamais chargés ensemble.")
+        )
+        return False
+    return _launch(node, wid, "") is not None
+
+
+def _wait_for_room(node, text):
+    """Says once why the agents that could start wait; not a problem, so not a notice."""
+    if node.get("waiting_for_room") != text:
+        _patch(node, waiting_for_room=text)
+
+
+def _hold(node):
+    """The engine is told how many conversations it will hold, before the first of them loads the model."""
+    hold = getattr(_m.current_engine(_m.settings()), "hold", None)
+    agents = team_room.room(_together(node))["agents"] if _together(node) > 1 else 1
+    _patch(node, waiting_for_room="")
+    # the seats of the page and of the missions stay theirs
+    turn_runner.EXTRA["team"] = min(_together(node), agents + int(node["limits"].get("machines") or 0)) - 1
+    if hold is not None and (agents > 1 or ALIVE["held"]):
+        hold(agents)
+        ALIVE["held"] = agents > 1
+
+
+def _let_go():
+    """No team works any more: the engine and the seats are as before it."""
+    turn_runner.EXTRA["team"] = 0
+    if ALIVE["held"]:
+        ALIVE["held"] = False
+        hold = getattr(_m.current_engine(_m.settings()), "hold", None)
+        if hold is not None:
+            hold(1)
+
+
+def _nobody_works(node, waiting, held):
+    """No agent works and none can start: the team waits for the person, or says that it is stuck."""
+    if waiting:
+        names = ", ".join(_spec(node, w)["title"] for w in waiting)
+        _state(node, "waiting_approval", _t("À relire avant de continuer : {}.").format(names))
+    elif held:
+        names = ", ".join(_spec(node, w)["title"] for w in held)
+        _state(node, "paused", _t("En pause : {}.").format(names))
+    else:
+        _state(node, "blocked", _t("Aucun agent ne peut avancer : relis l'état de chacun."))
     return True
 
 
@@ -988,6 +1258,8 @@ def _step_one(node):
 
 def step():
     """Moves a running team forward by one step. Returns True if something happened."""
+    if not any(n.get("phase") == "working" and n["state"] not in FINISHED for n in _teams()):
+        _let_go()
     if not enabled():
         return False
     for node in _teams():
@@ -1072,6 +1344,8 @@ def retry(ident, worker, hint=""):
     if info is None:
         raise TeamError("not_found", _t("Cet agent n'existe pas."))
     row = task_tree.find(info["node"])
+    if row["state"] == "running" and info.get("to_review"):
+        row = task_tree.fail(info["node"], _t("Travail renvoyé par toi."))  # read by the person, and sent back
     task_tree.update(info["node"], budget={"attempts": int(row.get("attempts") or 0) + MAX_ATTEMPTS})
     if row["state"] != "retrying":
         task_tree.transition(info["node"], "pending")
@@ -1079,11 +1353,9 @@ def retry(ident, worker, hint=""):
     # a check that failed at the final judgement is a failure of the parts together: the team goes back to work, and
     # the worker the person named does its part again (its workspace opens on what the integration workspace holds)
     again = {"phase": "working"} if node.get("phase") == "judging" else {}
-    _patch(
-        node,
-        workers=dict(node["workers"], **{str(worker): dict(info, hint=hint, mission="", pending_merge=None)}),
-        **again,
-    )
+    _worker(node, str(worker), hint=hint, mission="", pending_merge=None, to_review=None, paused=False)
+    if again:
+        _patch(node, **again)
     _state(_find(_row(node)), "running")
     _note(node, "worker_retry", worker=str(worker))
     return view(_row(node))
@@ -1102,17 +1374,92 @@ def drop(ident, worker):
 
 
 @_serialised
-def set_limits(ident, hours=None, steps=None):
+def accept(ident, worker):
+    """The person read the work of an agent: it joins the result."""
+    node = _find(ident)
+    info = (node.get("workers") or {}).get(str(worker))
+    if info is None:
+        raise TeamError("not_found", _t("Cet agent n'existe pas."))
+    if not info.get("to_review") or node["state"] in FINISHED:
+        raise TeamError("wrong_phase", _t("Le travail de cet agent n'attend pas ta relecture."))
+    _worker(node, str(worker), accepted=True)
+    _note(node, "worker_accepted", worker=str(worker))
+    if node["state"] == "waiting_approval":
+        _state(_find(_row(node)), "running")
+    return view(_row(node))
+
+
+def _pause_mission(node, wid, on):
+    """Pauses the mission of an agent, or lets it go on; True when something changed."""
+    m = mission.find(node["workers"][wid].get("mission") or "")
+    if m is None or m.get("confie"):
+        return False  # it waits for its helpers: they are the ones to pause
+    if on and m["etat"] == "en_cours":
+        mission.action("pause", {"id": m["id"]})
+    elif not on and m["etat"] == "pause" and node["workers"][wid].get("paused"):
+        mission.action("reprendre", {"id": m["id"]})
+    else:
+        return False
+    _worker(node, wid, paused=on)
+    return True
+
+
+@_serialised
+def pause(ident, worker=None):
+    """Pauses one agent (the others go on) or, without `worker`, the whole team. The answer being written stops, nothing is
+    lost: the agent goes on from there."""
+    node = _find(ident)
+    if node.get("phase") != "working" or node["state"] in FINISHED:
+        raise TeamError("wrong_phase", _t("Il n'y a rien à mettre en pause."))
+    if worker is not None:
+        if str(worker) not in node["workers"]:
+            raise TeamError("not_found", _t("Cet agent n'existe pas."))
+        if not _pause_mission(node, str(worker), True):
+            raise TeamError("wrong_phase", _t("Cet agent ne travaille pas."))
+        _note(node, "worker_paused", worker=str(worker))
+        return view(_row(node))
+    if node["state"] == "paused" and node.get("on_hold"):
+        raise TeamError("wrong_phase", _t("Il n'y a rien à mettre en pause."))
+    _patch(node, on_hold=[wid for wid in node["workers"] if _pause_mission(node, wid, True)] or ["-"])
+    _state(_find(_row(node)), "paused", _t("En pause : tu l'as demandé."))
+    _note(node, "paused")
+    return view(_row(node))
+
+
+@_serialised
+def resume(ident, worker=None):
+    """One agent, or the whole team, goes on from where it was paused."""
+    _need_enabled()
+    node = _find(ident)
+    if worker is not None:
+        if str(worker) not in (node.get("workers") or {}):
+            raise TeamError("not_found", _t("Cet agent n'existe pas."))
+        if not _pause_mission(node, str(worker), False):
+            raise TeamError("wrong_phase", _t("Cet agent n'est pas en pause."))
+        _note(node, "worker_resumed", worker=str(worker))
+    else:
+        if node["state"] != "paused":
+            raise TeamError("wrong_phase", _t("Cette équipe n'est pas en pause."))
+        # an agent the person had paused on its own stays so, unless nothing else would move
+        asked = [wid for wid in node.get("on_hold") or [] if wid in node["workers"]] or list(node["workers"])
+        for wid in asked:
+            _pause_mission(node, wid, False)
+        _note(node, "resumed")
+    if node["state"] == "paused" and (worker is None or not node.get("on_hold")):
+        _patch(node, on_hold=None)
+        _state(_find(_row(node)), "running")
+    ensure_loop()
+    return view(_row(node))
+
+
+@_serialised
+def set_limits(ident, hours=None, steps=None, agents=None, helpers=None):
     """Raise (or lower) the budget of a run, then it goes on."""
     node = _find(ident)
     limits = dict(node["limits"])
-    if hours is not None or steps is not None:
-        asked = _limits(
-            hours if hours is not None else limits["hours"],
-            steps if steps is not None else limits["steps"],
-            limits["machines"],
-        )
-        limits.update(hours=asked["hours"], steps=asked["steps"])
+    asked = {"hours": hours, "steps": steps, "agents": agents, "helpers": helpers}
+    asked = {name: value if value is not None else limits.get(name) for name, value in asked.items()}
+    limits.update(_limits(asked["hours"], asked["steps"], limits["machines"], asked["agents"], asked["helpers"]))
     _patch(node, limits=limits)
     _note(node, "limits_changed", limits=limits)
     if node["state"] == "blocked" and node.get("phase") == "working":
@@ -1187,9 +1534,10 @@ def view(ident):
     usage = node.get("usage") or {}
     plan = node.get("plan") or node.get("plan_proposed") or {}
     workers = []
-    for worker in plan.get("workers") or []:
+    for worker in [*(plan.get("workers") or []), *(node.get("helpers") or [])]:
         info = (node.get("workers") or {}).get(worker["id"], {})
         row = task_tree.find(info["node"]) if info.get("node") else None
+        m = mission.find(info["mission"]) if info.get("mission") else None
         workers.append(
             {
                 "id": worker["id"],
@@ -1206,6 +1554,18 @@ def view(ident):
                 "merged": info.get("merged", []),
                 "held": info.get("held_why", {}),
                 "error": info.get("error", ""),
+                "profile": agent_profiles.get(worker.get("profile"))["id"],
+                "profile_name": agent_profiles.get(worker.get("profile"))["name"],
+                "model": info.get("model", ""),
+                "helps": worker.get("helps", ""),
+                "paused": bool(info.get("paused")),
+                "waits_for_helpers": bool(m and m.get("confie")),
+                "to_review": info.get("to_review") if not info.get("accepted") else None,
+                "report": info.get("report", ""),
+                "doing": m.get("message", "") if m else "",
+                "log": list(m.get("journal") or []) if m else [],
+                "conversation": m.get("conv", "") if m else "",
+                **mission.figures(m),
             }
         )
     return {
@@ -1236,6 +1596,9 @@ def view(ident):
         "result": node.get("result"),
         "notices": node.get("notices", []),
         "integration": node.get("integration", ""),
+        "review": bool(node.get("review")),
+        "on_hold": bool(node.get("on_hold")),
+        "waiting_for_room": node.get("waiting_for_room", "") if node.get("phase") == "working" else "",
     }
 
 
@@ -1275,6 +1638,8 @@ def recover():
             _note(node, "recovered", merge_interrupted=True)
             n += 1
             continue
+        if node.get("on_hold"):
+            continue  # the person paused it: it goes on when the person says so
         if node["state"] == "paused" and node.get("phase") in ("planning", "working", "judging"):
             _state(node, "running")
         for info in (node.get("workers") or {}).values():
@@ -1324,5 +1689,7 @@ def start_loop():
 def stop_loop():
     ALIVE["stop"].set()
 
+
+from . import team_helpers  # noqa: E402  (it reads this module: imported once its names exist)
 
 _context.register(__name__, ALIVE, initial=True, close=lambda: _context.stopping(stop_loop, ALIVE["fil"]))

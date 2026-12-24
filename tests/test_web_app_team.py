@@ -134,6 +134,7 @@ class TeamPage(unittest.TestCase):
         self.eventually(lambda: T.appel("GET", "/team/" + started["id"])["phase"] == "working", "the plan is approved")
         p.attendre("document.querySelector('.team .card').innerText.includes('Au travail')")
         self.assertEqual(p.evaluer("document.querySelectorAll('.team .workers > li').length"), 2)
+        self.assertEqual(p.evaluer("document.querySelectorAll('.team .card .flow').length"), 1, "the graph of the team")
         self.assertIn("Worker a", self.text())
         # the budget of a running run can be raised from the page (POST /team/{id}/limits had no caller before)
         self.press("Changer le budget")
@@ -168,6 +169,13 @@ class TeamPage(unittest.TestCase):
         )
         p.attendre("!!document.querySelector('.team form.start')")  # nothing is running any more: a new run may start
         self.assertFalse(Path(self.folder, "one").exists())
+        # several agents at once: what this machine holds is said before anything starts
+        p.evaluer("document.querySelectorAll('.howmany input')[2].click()")
+        p.attendre("document.querySelector('.team form.start').innerText.includes('sur 3')")
+        # the profiles of the agents: read, and one of the person's own written then removed
+        self.press("Profils des agents")
+        p.attendre("document.querySelector('.team').innerText.includes('Relecture')")
+        self.assertGreaterEqual(p.evaluer("document.querySelectorAll('.profiles li').length"), 7)
         self.assertEqual(p.evaluer("window.__violations"), [])
         self.assertEqual(p.erreurs, [])
 

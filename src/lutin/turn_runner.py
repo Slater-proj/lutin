@@ -4,7 +4,7 @@ A seat is the entry of a conversation in `core.ACTIVE_TURNS` (its stop event) an
 folder of the turn). The rules are the same for every launcher (the page, the missions, the scheduled tasks, Telegram,
 the automatic replies):
 
-- one turn per conversation, and at most `core.CONCURRENT_TURNS` turns at once;
+- one turn per conversation, and at most `core.CONCURRENT_TURNS` turns at once (more while a team works, `EXTRA`);
 - each turn has its own work folder (F-3a): the seat holds it, and the thread that runs the turn reads it with
   `app_context.root()` (set by `app_context.turn_root`); two turns in two folders run at the same time;
 - a seat is freed only by the turn that holds it: a turn abandoned after "Stop" (`core._rendre_la_main`) has lost its
@@ -38,6 +38,9 @@ CANCELLED = "cancelled"
 QUEUE_LIMIT = 4
 # Woken when a seat is freed or a ticket leaves; a waiter also looks again every `poll_s` (a seat freed elsewhere).
 _WAKE = threading.Condition()
+# Seats beside the usual ones, by who asked for them: a team whose agents work together (`team._hold`).
+EXTRA = {"team": 0}
+_context.register(__name__, EXTRA, initial=True)
 
 
 class TurnRefused(Exception):
@@ -57,12 +60,17 @@ def active():
         return dict(_m.ACTIVE_TURNS)
 
 
+def seats():
+    """How many turns may run at once now."""
+    return _m.CONCURRENT_TURNS + sum(EXTRA.values())
+
+
 def full():
     """True when no seat is free.
 
     A cheap check before doing any work; the seat itself is taken by `reserve`."""
     with _m.TURNS_LOCK:
-        return len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS
+        return len(_m.ACTIVE_TURNS) >= seats()
 
 
 class Seat:
@@ -128,7 +136,7 @@ def reserve(conv, *, work=None, wait_s=0, give_up=None, poll_s=2, also=None, eph
             if ident in _m.ACTIVE_TURNS or _m.TURN_QUEUES.get(ident):
                 # a message waiting in the queue goes first (F-9)
                 refused = TurnRefused(TURN_RUNNING)
-            elif len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
+            elif len(_m.ACTIVE_TURNS) >= seats():
                 refused = TurnRefused(TOO_MANY_TURNS)
             else:
                 return _take(conv, work, also, ephemeral)
@@ -263,7 +271,7 @@ def take_turn(ticket, conv, *, work=None, give_up=None, poll_s=0.25, on_move=Non
                 ticket.cancelled.set()
                 continue
             place = line.index(ticket) + 1
-            if place == 1 and ticket.conversation not in _m.ACTIVE_TURNS and len(_m.ACTIVE_TURNS) < _m.CONCURRENT_TURNS:
+            if place == 1 and ticket.conversation not in _m.ACTIVE_TURNS and len(_m.ACTIVE_TURNS) < seats():
                 _leave(ticket)
                 try:
                     return _take(conv, work, None)

@@ -127,10 +127,12 @@ def mode_tools(r):
         excluded.add("suivi")
     if not r.get("_mission"):
         # These two tools only exist during a long mission.
-        excluded |= {"mission_terminer", "mission_bloquee"}
+        excluded |= {"mission_terminer", "mission_bloquee", "confier"}
     else:
         # Nobody is there to answer a form during a mission: it notes its questions in its sheet.
         excluded.add("demander")
+        if not r.get("_equipe"):
+            excluded.add("confier")  # an agent of a team only, and `outils_desactives` says which one (`team._tools`)
     if r.get("_sans_personne"):
         # Nor in a scheduled task, an automatic reply or a team seat (lutin.forms).
         excluded.add("demander")

@@ -349,6 +349,7 @@ def follow_turn(ident, now=time.time):
     on "turn 1 in progress..." for minutes without anyone knowing whether something happens.
     """
     counts = {"pensee": 0, "texte": 0, "dernier": 0.0}
+    figures = {"written": 0, "context": 0, "tools": {}}
 
     def note(line):
         try:
@@ -370,7 +371,15 @@ def follow_turn(ident, now=time.time):
             counts["pensee"] += len(e.get("texte") or "")
         elif kind == "texte":
             counts["texte"] += len(e.get("texte") or "")
+        elif kind == "vitesse":
+            figures["written"] += int(e.get("jetons") or 0)
+            return
+        elif kind == "jetons":
+            figures["context"] = int(e.get("utilise") or 0) or figures["context"]
+            return
         elif kind == "outil":
+            tool = str(e.get("nom") or "")
+            figures["tools"][tool] = figures["tools"].get(tool, 0) + 1
             args = ", ".join(f"{k}={str(v)[:60]}" for k, v in list((e.get("args") or {}).items())[:2])
             note("⚙ {} {}".format(e.get("nom", ""), args).strip())
             counts["pensee"] = counts["texte"] = 0
@@ -398,8 +407,32 @@ def follow_turn(ident, now=time.time):
             except ValueError:
                 pass
 
-    emit.refused = []
+    emit.refused, emit.figures = [], figures
     return emit
+
+
+def figures(m):
+    """What the mission used so far: `{seconds, tokens_written, context_tokens, tools}` (`m`: a mission or None)."""
+    m = m or {}
+    return {
+        "seconds": round(float(m.get("secondes") or 0)),
+        "tokens_written": int(m.get("jetons_ecrits") or 0),
+        "context_tokens": int(m.get("contexte") or 0),
+        "tools": dict(m.get("outils_appeles") or {}),
+    }
+
+
+def _used(current, figures, seconds):
+    """The stored fields of `figures` once a turn more is counted."""
+    tools = dict(current.get("outils_appeles") or {})
+    for name, times in figures["tools"].items():
+        tools[name] = tools.get(name, 0) + times
+    return {
+        "secondes": round(float(current.get("secondes") or 0) + seconds, 1),
+        "jetons_ecrits": int(current.get("jetons_ecrits") or 0) + figures["written"],
+        "contexte": figures["context"] or int(current.get("contexte") or 0),
+        "outils_appeles": tools,
+    }
 
 
 def _seed_sheet(m, conversation):
@@ -478,6 +511,8 @@ def _turn(m):
     )
     if worker:
         r.update(web=False, _sans_mcp=True, _equipe=True, machine=m.get("machine") or "")
+        if m.get("modele"):
+            r["modele"] = m["modele"]  # the one of its profile (`team_room`)
     if m.get("outils"):
         # a recipe's tools (E-3): the others are switched off for this turn, the mission's own tools always stay
         from . import recipes
@@ -488,7 +523,7 @@ def _turn(m):
         )
     before = sum(1 for x in conv["messages"] if x.get("role") == "tool")
     modify(m["id"], conv=conv["id"], message=_t("tour {} en cours…").format(m["tours"] + 1))
-    failure = None
+    failure, began = None, time.monotonic()
     follower = follow_turn(m["id"])
     try:
         seat.run(turn_prompt(m), follower, r, identity="mission", read_only=not (autonome or worker))
@@ -507,6 +542,7 @@ def _turn(m):
     except (ValueError, OSError):
         done = 0
     fields = {"tours": current["tours"] + 1, "actions": current.get("actions", 0) + max(0, done), "message": ""}
+    fields.update(_used(current, follower.figures, time.monotonic() - began))
     if current.get("note") == m.get("note"):
         # The instruction was given at this turn; one that arrived during the turn waits for the next.
         fields["note"] = ""
@@ -637,7 +673,7 @@ def advance(m):
     spent = budgets.exceeded(
         "mission",
         {"hours": (time.time() - m["debut"]) / 3600, "turns": m["tours"]},
-        {"hours": m["duree_h"], "turns": MAX_TURNS},
+        {"hours": m["duree_h"], "turns": min(MAX_TURNS, m.get("tours_max") or MAX_TURNS)},
     )
     if spent is not None:
         budgets.report("mission", m["id"], spent)
@@ -666,7 +702,7 @@ def one_step():
         moved = advance(m)
         if moved is True:
             return True
-        if moved is False and len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
+        if moved is False and turn_runner.full():
             return False  # nobody has a seat: the loop waits instead of spinning
     return False  # (a busy folder does not stop it from trying the next mission)
 

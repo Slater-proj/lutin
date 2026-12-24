@@ -60,7 +60,7 @@ class ChatStreamMixin:
         conversation_id = str(data.get("conversation") or "")
         # Too many responses in progress: refuse before creating anything.
         with _m.TURNS_LOCK:
-            if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS and conversation_id not in _m.ACTIVE_TURNS:
+            if len(_m.ACTIVE_TURNS) >= _turns.seats() and conversation_id not in _m.ACTIVE_TURNS:
                 return self._turn_refusal(
                     429,
                     _t(

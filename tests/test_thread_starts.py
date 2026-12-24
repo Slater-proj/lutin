@@ -66,6 +66,7 @@ STARTS = {
     "goals.py::start::loop": SERVICE,
     "heartbeats.py::start::loop": SERVICE,
     "map_jobs.py::start::loop": SERVICE,  # the project maps at rest (ADR 0038), closed with the context
+    "team.py::__init__::self._run": WORK,  # one step of an agent, when several work together: the loop takes its result
     "team.py::ensure_loop::loop": SERVICE,  # team mode (ADR 0028): started when its switch is on, closed with the context
     "mission.py::start::loop": SERVICE,
     "scheduled_tasks.py::start::loop": SERVICE,

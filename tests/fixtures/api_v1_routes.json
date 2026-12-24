@@ -71,6 +71,21 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/agent-profiles",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/agent-profiles/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/agent-profiles/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/approval-rules",
   "right": "session"
  },
@@ -667,6 +682,11 @@
  {
   "method": "GET",
   "path": "/api/v1/ephemeral-workspaces/{id}/changes",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/ephemeral-workspaces/{id}/diff",
   "right": "session"
  },
  {
@@ -1956,8 +1976,18 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/team-room",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/team/{id}",
   "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/accept",
+  "right": "configurator"
  },
  {
   "method": "POST",
@@ -1991,7 +2021,17 @@
  },
  {
   "method": "POST",
+  "path": "/api/v1/team/{id}/pause",
+  "right": "session"
+ },
+ {
+  "method": "POST",
   "path": "/api/v1/team/{id}/refuse",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/resume",
   "right": "configurator"
  },
  {

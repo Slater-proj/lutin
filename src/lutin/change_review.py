@@ -599,6 +599,13 @@ def _call_tool(name, args, ctx):
             "terminee" if name == "mission_terminer" else "bloquee",
             args.get("bilan") or args.get("question") or "",
         )
+    if name == "confier":
+        from . import team_helpers
+
+        try:
+            return team_helpers.ask(ctx.get("mission") or "", args.get("agents"))
+        except team_helpers.Refused as error:
+            raise _m.ToolError(str(error)) from None
     if name == "suivi":
         from . import progress_sheet
 

@@ -587,6 +587,39 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "confier",
+            "description": "ÉQUIPE seulement : confie des morceaux indépendants de ta part à d'autres agents. Ils travaillent sur une copie de tes fichiers, puis tu reprends avec leur travail et leurs bilans. Deux agents n'écrivent jamais au même endroit.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "agents": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "titre": {"type": "string"},
+                                "consigne": {
+                                    "type": "string",
+                                    "description": "Consigne complète : l'agent ne voit pas ta conversation.",
+                                },
+                                "fichiers": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "description": "Chemins ou dossiers qu'il peut changer.",
+                                },
+                                "profil": {"type": "string", "description": "general, code, debug, docs, research…"},
+                            },
+                            "required": ["titre", "consigne"],
+                        },
+                    }
+                },
+                "required": ["agents"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "etat_outil",
             "description": "État de l'outil d'images : version, ComfyUI, modèles et modules installés.",
             "parameters": {"type": "object", "properties": {}},

@@ -66,6 +66,7 @@ TABLE = {
     "etat_outil": Tool(READ, False, True),
     "mission_terminer": Tool(CONTROL, False, False),
     "mission_bloquee": Tool(CONTROL, False, False),
+    "confier": Tool(CONTROL, False, False),
 }
 
 

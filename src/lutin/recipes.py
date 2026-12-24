@@ -86,8 +86,9 @@ MAX_RECIPES = 200
 MAX_STEPS, MAX_DEPTH, MAX_EXPANDED, MAX_TOTAL_CHECKS = 5, 3, 20, 10
 # The end of a failed check's output given to the next attempt: at most these characters and lines.
 TAIL_CHARS, TAIL_LINES = 2000, 40
-# Tools a recipe's list never takes away: a mission must be able to end, ask, and keep its sheet.
-ALWAYS_TOOLS = frozenset(tool_table.names(tool_table.CONTROL)) | {"suivi", "taches"}
+# Tools a recipe's list never takes away: a mission must be able to end, ask, and keep its sheet. Asking for other agents
+# is not one of them: the run of the team says who may.
+ALWAYS_TOOLS = (frozenset(tool_table.names(tool_table.CONTROL)) - {"confier"}) | {"suivi", "taches"}
 # What a check decided when the task is created.
 RUN, APPROVE, REFUSED = "run", "approve", "refused"
 

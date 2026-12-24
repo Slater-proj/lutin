@@ -320,6 +320,7 @@ class Completude(unittest.TestCase):
                 " — « ",
                 "Page {}",
                 "Checkpoint",
+                "Documentation",
                 "🎯 Mission",
                 "Mission",
             )
