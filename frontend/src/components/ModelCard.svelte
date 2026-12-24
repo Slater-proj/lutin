@@ -7,7 +7,7 @@
   import { language, t, type MessageKey } from "../lib/messages";
   import { detailsLink, readName, type Use } from "../lib/model_card";
 
-  import type { Licence } from "../lib/library";
+  import { downloadLabel, type Licence } from "../lib/library";
   import type { Compact } from "../lib/placement";
   import FitBar from "./FitBar.svelte";
 
@@ -15,6 +15,7 @@
   let {
     name,
     reference,
+    model = "",
     revision = "",
     sizeGb = null,
     approximate = false,
@@ -32,6 +33,7 @@
   }: {
     name: string;
     reference: string;
+    model?: string; // the model this card stands for, when `reference` is one of its precisions
     revision?: string;
     sizeGb?: number | null;
     approximate?: boolean;
@@ -70,7 +72,7 @@
   const useLabel = (use: Use): string => t(("card.use." + use) as MessageKey);
 </script>
 
-<li class="card model-card" class:installed class:current={inUse} data-model={reference}>
+<li class="card model-card" class:installed class:current={inUse} data-model={model || reference}>
   <div class="head">
     <strong>{name}</strong>
     {#if inUse}<span class="tag">{t("models.in_use")}</span>{:else if installed}<span class="tag">{t("variants.installed")}</span>{/if}
@@ -79,7 +81,7 @@
     {#if asks}<span class="uncensored watched" title={t("trust.help")}>{t("trust.none")}</span>{/if}
     {#if loaded}<span class="tag">{t("emodels.loaded")}</span>{/if}
   </div>
-  {#if !installed}<p class="download-name">{t("card.download_name")} <code>{reference}{revision ? "@" + revision : ""}</code></p>{/if}<!-- installed: its name is the title already -->
+  {#if !installed}<p class="download-name">{t("card.download_name")} <code>{downloadLabel(reference, revision)}</code></p>{/if}<!-- installed: its name is the title already -->
   <ul class="chips" aria-label={t("card.facts")}>
     {#if sizeGb}<li class="size">{approximate ? t("card.about_gb", number(sizeGb)) : t("card.gb", number(sizeGb))}</li>{/if}
     {#if facts.paramsB !== null}<li title={t("help.params")}>{t("card.params", number(facts.paramsB))}</li>{/if}

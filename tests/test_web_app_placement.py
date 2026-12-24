@@ -102,6 +102,20 @@ class Placement(unittest.TestCase):
         self.page.attendre("document.querySelector('.engine-models .notice')?.innerText.length > 0")
         self.assertEqual(self.asked, [f"{first}-{advised[0]}"])
 
+    def test_the_card_offers_the_precision_that_the_placement_advises(self):
+        advised = self.js(CHOICES + ".find(l => l.querySelector('.advised')).querySelector('b').innerText")
+        card = "document.querySelector('.model-card')"
+        first = self.js(card + ".dataset.model")
+        self.assertNotEqual(advised, "q4_K_M", "here the default precision is not the one to take")
+        self.page.attendre(
+            "%s.querySelector('.download-name code').innerText === %s" % (card, json.dumps(f"{first}-{advised}"))
+        )
+        self.click("[...%s.querySelectorAll('button')].find(b => b.innerText.includes('Télécharger'))" % card)
+        self.assertEqual(self.asked, [], "nothing before the second click")
+        self.click("%s.querySelector('[role=group] button.primary')" % card)
+        self.page.attendre("document.querySelector('.engine-models .notice')?.innerText.length > 0")
+        self.assertEqual(self.asked, [f"{first}-{advised}"], "the card and the panel take the same file")
+
     def test_the_models_wait_for_the_engine_to_be_known(self):
         """The state of the server names the engine. On a slow machine it came after the screen, which asked for the
         models of an engine without a name and kept « Route inconnue » instead of the recommended models."""

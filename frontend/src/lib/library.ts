@@ -65,8 +65,8 @@ export function downloadBody(ref: string, revision: string, confirm: boolean): {
   return revision ? { ref, revision, confirm } : { ref, confirm };
 }
 
-/** What a person reads of a download: the name, then the precision after « @ » when there is one. */
-export const downloadLabel = (ref: string, revision: string): string => ref + (revision ? " @ " + revision : "");
+/** What a person reads of a download: the name, then the precision after « @ » when the name does not end with it (a tag of Ollama does). */
+export const downloadLabel = (ref: string, revision: string): string => ref + (revision && !ref.endsWith("-" + revision) ? " @ " + revision : "");
 
 /** The part of a repository name that a person reads first: « author/Qwen3-8B-GGUF » → « Qwen3-8B » (the format suffix is noise in a list of GGUF files). */
 export function shortName(repo: string): string {

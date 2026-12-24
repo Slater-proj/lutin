@@ -34,6 +34,7 @@ describe("downloadBody", () => {
   it("is said with its precision", () => {
     expect(downloadLabel("a/b", "Q4_K_M")).toBe("a/b @ Q4_K_M");
     expect(downloadLabel("qwen3:8b", "")).toBe("qwen3:8b");
+    expect(downloadLabel("qwen3:8b-q8_0", "q8_0")).toBe("qwen3:8b-q8_0");
   });
 });
 

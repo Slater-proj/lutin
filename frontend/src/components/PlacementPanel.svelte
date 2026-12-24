@@ -18,6 +18,7 @@
     busy = false,
     revised = 0,
     ondownload,
+    onadvised,
     onreserve,
     onmeasured,
     onclose,
@@ -28,6 +29,7 @@
     busy?: boolean;
     revised?: number; // changes when what the PC keeps changed: the plan is asked again
     ondownload: (ref: string, revision: string) => void;
+    onadvised?: (variant: Entry) => void; // the precision to take is known: the card beside offers the same one
     onreserve?: () => void; // shows where to keep less for the rest of the PC
     onmeasured?: () => void; // the lists show the new figures too
     onclose?: () => void;
@@ -97,7 +99,9 @@
       const found = (await api<{ variants: Entry[] }>("GET", variantsPath(engine, entry.id))).variants;
       if (!alive) return;
       variants = found;
-      picked = found.find((one) => one.advised) ?? (!entry.id.includes("/") ? null : (found.find((one) => one.download.possible) ?? found[0] ?? null));
+      const advised = found.find((one) => one.advised);
+      if (advised) onadvised?.(advised);
+      picked = advised ?? (!entry.id.includes("/") ? null : (found.find((one) => one.download.possible) ?? found[0] ?? null));
     } catch (cause) {
       if (alive) variantsProblem = explain(cause); // offline, a site that does not answer: the model is planned as its card shows it
     } finally {

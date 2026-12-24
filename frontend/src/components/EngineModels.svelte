@@ -75,10 +75,17 @@
   let problem = $state("");
   // The model whose placement is open: the first of the recommended ones on a wide screen, then the one the person asks for.
   let opened = $state<string | null>(null);
+  // The precision its open placement advises, by card: the card shows and downloads that one, not the default precision of the model.
+  let advisedHere = $state.raw<Record<string, Entry>>({});
   let reserveOpen = $state(false);
   let revised = $state(0); // bumped when what the PC keeps changes: the open plan is asked again
   const beside = matchMedia("(min-width: 1100px)").matches;
   const openedKey = $derived(opened ?? (part === "recommended" && beside && recommended?.length ? "recommended:" + entryKey(recommended[0]) : ""));
+
+  function takeAdvised(key: string, variant: Entry): void {
+    if (asking === key || variant.installed || !canDownload(variant)) return; // the size being confirmed does not change under the pointer
+    advisedHere = { ...advisedHere, [key]: variant };
+  }
 
   /** The figures kept for the rest of the PC are with the machine, at the top of the recommended models. */
   function showReserve(): void {
@@ -297,15 +304,16 @@
 
 {#snippet placementRow(entry: Entry, key: string)}
   {#if openedKey === key}
-    <li class="placement-row"><PlacementPanel {engine} {entry} {canConfigure} {busy} {revised} ondownload={(ref, revision) => void download(ref, revision)} onreserve={showReserve} onmeasured={() => (void loadInstalled(), void loadRecommended())} onclose={() => (opened = "")} /></li>
+    <li class="placement-row"><PlacementPanel {engine} {entry} {canConfigure} {busy} {revised} ondownload={(ref, revision) => void download(ref, revision)} onadvised={(variant) => takeAdvised(key, variant)} onreserve={showReserve} onmeasured={() => (void loadInstalled(), void loadRecommended())} onclose={() => (opened = "")} /></li>
   {/if}
 {/snippet}
 
 {#snippet offered(entry: Entry, prefix: string)}
-  <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} approximate={entry.approximate} fit={entry.fit} installed={entry.installed}
+  {@const taken = (!entry.installed && advisedHere[prefix + entryKey(entry)]) || entry}
+  <ModelCard name={entry.name} model={entry.id} reference={taken.id} revision={taken.revision} sizeGb={taken.size_gb} approximate={taken.approximate} fit={taken.fit} installed={entry.installed}
     inUse={entry.in_use} {engine} summary={entry.summary} strengths={entry.strengths ?? []} licence={entry.licence}>
     {#snippet actions()}
-      {#if !entry.installed && direct(entry)}{@render offer(prefix + entryKey(entry), entry)}{/if}
+      {#if !entry.installed && direct(entry)}{@render offer(prefix + entryKey(entry), taken)}{/if}
       {#if entry.has_variants && !entry.installed && !direct(entry) && !canDownload(entry)}<span class="reason">{entry.download.reason}</span>
       {:else if entry.has_variants}{@render precisionsOf(entry, prefix + entryKey(entry) + ">", !direct(entry) && !entry.installed)}{/if}
       {@render placementButton(entry, prefix + entryKey(entry))}
