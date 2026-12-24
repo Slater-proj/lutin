@@ -130,7 +130,11 @@
             {#if !task.active}<span class="tag">{t("centre.paused")}</span>{/if}
           </p>
           <p class="muted">
-            {#if task.next_run && task.active}{t("centre.next", shownMoment(task.next_run))}{/if}{#if task.last_run_at}{" "}· {t("centre.last_run", shownMoment(task.last_run_at))}{/if}{#if run && run.seconds && !task.running}{" "}· {t("centre.last_took", duration(run.seconds, lang))}{/if}
+            {[
+              task.next_run && task.active ? t("centre.next", shownMoment(task.next_run)) : "",
+              task.last_run_at ? t("centre.last_run", shownMoment(task.last_run_at)) : "",
+              run && run.seconds && !task.running ? t("centre.last_took", duration(run.seconds, lang)) : "",
+            ].filter(Boolean).join(" · ")}
           </p>
           {#if task.last_error && needsAttention(task)}<p class="problem">{t("centre.error", task.last_error)}</p>{/if}
           <div class="line">

@@ -344,7 +344,8 @@ def seed_the_day(texts):
             {"date": date(h * hour), "etat": state, "duree_s": minutes * 60, "erreur": ""}
             for h, state in ((2.6, "ok"), (14, "ok" if minutes < 10 else "erreur"))
         ]
-        scheduled_tasks.modify(task["id"], historique=runs, actif=False)
+        last = {"derniere_exec": runs[0]["date"], "derniere_etat": runs[0]["etat"]}
+        scheduled_tasks.modify(task["id"], historique=runs, actif=False, **last)
 
 
 # what the conversations of the sample project changed: the files of its map
