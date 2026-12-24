@@ -113,6 +113,29 @@ Avant de commencer : fais une sauvegarde (Réglages › « Tes données », ou `
 | Cache du moteur | Deux messages de suite dans la même conversation (llama.cpp) | Sous la zone de message, le nombre de jetons repris du cache au second message |
 | Mesure à envoyer | `python tools/llamacpp_measure.py --server <llama-server> --model <fichier.gguf>` | Colle la sortie dans un rapport : elle décide de ce que Lutin activera ensuite (épinglage de slot, spéculation n-gram) |
 
+## 10. Nouveautés 3.0 (pré-versions `3.0.0rcN`)
+
+L'essentiel de la 3.0 n'a été essayé qu'avec de faux moteurs, de fausses cartes et de faux programmes : ces lignes demandent du vrai matériel. Commence par les deux premières, sur une copie.
+
+| Étape | Fais | Vois |
+|---|---|---|
+| Tes données, sur une copie | Lutin fermé : `python tools/try_migration.py` dans une copie du dépôt | Le nombre de conversations, de mémoires et de secrets, le même avant, après et une fois revenu ; il est dit que l'original n'a pas bougé |
+| Coffre chiffré | Après une sauvegarde : Réglages › Sécurité, ou `lutin secrets migrate` | Tes clés marchent toujours ; les fichiers de la 2.2 n'en contiennent plus ; `lutin secrets undo` les remet |
+| Un modèle réparti entre carte et mémoire | Modèles › Recommandés : un modèle à experts plus gros que ta carte (un Qwen 4 35B par exemple), installé avec llama.cpp | Les trois réservoirs sont proches de ce que montre le système une fois le modèle chargé ; il démarre sans erreur |
+| Vitesse mesurée | Sur son placement : « Mesurer sa vitesse ici » | La vitesse et l'attente avant le premier mot ; les prévisions des autres modèles suivent |
+| Optimiser | Sur son placement : « Optimiser (5 min) » | Chaque réglage essayé avec sa vitesse ; rien ne change avant que tu l'appliques ; « Arrêter » rend le moteur |
+| Jusqu'où il suit | Sur son placement : « Jusqu'où il suit », « Mesurer » | Les longueurs où les codes sont retrouvés, puis perdus ; la conversation n'est gardée sous cette longueur que si tu le demandes |
+| Deux modèles comparés | « Comparer » sous une réponse, un autre modèle installé | Les deux réponses côte à côte ; « Garder celle-ci » remplace la réponse ; la première peut être reprise |
+| En ligne, avec ta clé | Modèles › En ligne : une clé, un petit budget du mois ; puis « Refaire en ligne » sous une réponse | Une carte montre le texte exact et le coût maximal ; rien ne part avant ton clic ; le Journal garde l'envoi et son coût |
+| Arrêté au budget | Un budget du mois plus bas que le coût maximal d'une demande | La demande est refusée avant tout envoi, et le message dit pourquoi |
+| Plusieurs agents | Agents › Équipe, deux agents en même temps, une tâche qui se découpe en deux | Le second ne démarre que si la page dit qu'il y a la place ; les changements t'attendent avant d'arriver dans le projet |
+| Un programme extérieur | Un profil d'agent avec Aider, Claude Code (clé d'API) ou Codex, celui que tu as installé | Il travaille dans sa copie ; ses changements se relisent comme les autres ; son coût est dans le budget |
+| Moteurs pour très gros modèles | Modèles › Moteurs : Strata, Basalt ou Basalt-Ada, si ta carte est une des leurs | La page trouve le dossier, démarre le modèle et répond avec lui ; « Arrêter » libère la carte |
+| Sur un téléphone | La page d'un appareil appairé, installée comme application | Quatre espaces en bas, les autres sous « Plus » ; quand Lutin est arrêté, elle le dit et revient toute seule |
+
+À joindre à ton rapport : `python tools/measure_self_check.py --model <modèle>`, `python tools/measure_recall.py --meaning` et le banc du
+[mode équipe](v2/TEAM_GATE.md). Ils décident de ce qui sera activé d'origine ensuite.
+
 ## Quand tout est coché
 
 Reporte la date, la version (`lutin --version`), le système et la carte graphique dans ton rapport, avec les lignes qui ont échoué. Une version est prête pour une 1.0 quand chaque ligne passe sur au moins un Windows et un Linux.

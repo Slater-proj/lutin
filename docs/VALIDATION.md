@@ -113,6 +113,29 @@ Before you start: make a backup (Settings › « Your data », or `lutin backup`
 | Engine cache | Two messages in a row in the same conversation (llama.cpp) | Under the message box, the number of tokens taken from the cache on the second message |
 | Measure to send | `python tools/llamacpp_measure.py --server <llama-server> --model <file.gguf>` | Paste the output in a report: it decides what Lutin turns on next (slot pinning, n-gram speculation) |
 
+## 10. New in 3.0 (pre-releases `3.0.0rcN`)
+
+Most of 3.0 was tried with fake engines, fake cards and fake programs only: these lines need a real one. Start with the first two, on a copy.
+
+| Step | Do | See |
+|---|---|---|
+| Your data, on a copy | Lutin closed: `python tools/try_migration.py` in a copy of the repository | Counts of conversations, memories and secrets, the same before, after and once back; « the original did not move » |
+| Encrypted store | After a backup: Settings › Safety, or `lutin secrets migrate` | The keys you had still work; the files of 2.2 hold none any more; `lutin secrets undo` puts them back |
+| A model over the card and the memory | Models › Recommended: a model of experts larger than your card (a Qwen 4 35B for example), installed with llama.cpp | The three reservoirs are close to what the system shows once it is loaded; it starts without an error |
+| Measured speed | On its plan: « Measure its speed here » | The speed and the wait before the first word; the forecasts of the other models move with it |
+| Optimise | On its plan: « Optimise (5 min) » | Each setting tried with its speed; nothing changes before you apply; « Stop » gives the engine back |
+| How far it follows | On its plan: « How far it follows », « Measure » | The lengths where the codes are found, then lost; the conversation is kept under that length only if you ask |
+| Two models compared | « Compare » under an answer, another installed model | Both answers side by side; « Keep this one » replaces the answer; the first one can be taken back |
+| Online, with your key | Models › Online: a key, a small month budget; then « Redo online » under an answer | A card shows the exact text and the most it can cost; nothing leaves before your click; the Log keeps the send and what it cost |
+| Stopped at the budget | A month budget lower than the most a request can cost | It is refused before anything leaves, and the message says why |
+| Several agents | Agents › Team, two agents at the same time, a task that splits in two | The second one starts only when the page says there is room; the changes wait for you before they reach the project |
+| An outside program | An agent profile with Aider, Claude Code (API key) or Codex, whichever you installed | It works in its copy; its changes are reviewed like the others; its cost is in the budget |
+| Engines for very large models | Models › Engines: Strata, Basalt or Basalt-Ada, if your card is one of theirs | The page finds the folder, starts the model and answers with it; « Stop » frees the card |
+| On a phone | The page of a paired device, installed as an application | Four areas at the bottom, the others under « More »; once Lutin is stopped, it says so and comes back by itself |
+
+To send with your report: `python tools/measure_self_check.py --model <model>`, `python tools/measure_recall.py --meaning` and the bench of
+[team mode](v2/TEAM_GATE.md). They decide what is on by default next.
+
 ## When everything is ticked
 
 Put the date, the version (`lutin --version`), the system and the graphics card in your report, with the lines that failed. A version is ready for 1.0 when every line passes on at least one Windows and one Linux machine.
