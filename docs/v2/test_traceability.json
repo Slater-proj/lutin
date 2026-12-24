@@ -1044,6 +1044,11 @@
    "migration",
    "recovery"
   ],
+  "test_second_answer": [
+   "execution",
+   "end to end",
+   "API"
+  ],
   "test_secret_detector": [
    "security"
   ],

@@ -30,6 +30,8 @@ Coche **Essai à blanc** sous la zone de message (ou `/essai on`). Lutin travail
 
 ## Annuler un tour, plan d'abord, et ce qui survit à un plantage
 
+**Comparer deux modèles (3.0).** Sous la dernière réponse, **Comparer** fait répondre un autre modèle de cette machine à la même demande, à côté de la première réponse : les deux textes, le temps et la vitesse. L'autre modèle ne lit que la conversation, sans outils ni mémoire. Rien ne change tant que tu ne gardes pas sa réponse, et tu peux reprendre la première tant que la comparaison est ouverte.
+
 **Voir ce qui a changé (3.0).** Sous la réponse, la carte des changements nomme chaque fichier. **Comparer** l'ouvre avec ce qu'il était à côté de ce qu'il est, la partie changée de chaque ligne marquée ; **Garder** le marque comme vu et ouvre le suivant, **Annuler ce fichier** le remet comme avant. Avec un seul fichier, ses différences se lisent dans la carte. La marque « gardé » est pour toi, dans ce navigateur : un fichier gardé peut encore être annulé.
 
 **Des panneaux à ta largeur (3.0).** Le bord de la liste des conversations, de la liste des projets, de la fiche de la carte et des panneaux latéraux se glisse à la souris, ou se déplace avec les flèches une fois qu'il a le focus ; un double-clic (ou Début) rend la largeur habituelle. Lutin retient ces largeurs de son côté, pour chaque appareil.

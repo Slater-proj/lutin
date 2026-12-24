@@ -29,7 +29,7 @@
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
   // `onsource`: a chip of a cited source was chosen: the exact passage opens beside the conversation (components/SourcePanel.svelte).
-  let { items, pending, live, onedit, onregenerate, redo = [], advice = null, onadvice, onprepare, onrewind, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
+  let { items, pending, live, onedit, onregenerate, redo = [], beside = [], advice = null, onadvice, onprepare, onrewind, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -40,6 +40,7 @@
     onadvice?: (taken: boolean) => void;
     onrewind?: ((index: number) => void) | undefined; // back to before this request, files included
     onprepare?: (() => void) | undefined; // write the request first, for an online model that will see nothing else
+    beside?: readonly MenuLine[]; // the other models of this machine that can answer it too, shown beside; none: nothing is offered
     redo?: readonly MenuLine[]; // the online models that can answer the last request again; none: nothing is offered
     onpin?: (index: number, pinned: boolean) => void; // a request pinned: always in front of the model
     onfork?: (upto: number | null) => void; // « Branch »: a new conversation that starts as this one, up to the end of this answer
@@ -215,6 +216,7 @@
           <div class="answer-actions">
             <button type="button" class="quiet-action copy" onclick={() => copy(item.blocks, index)}>{copied === index ? t("chat.copied") : t("chat.copy")}</button>
             {#if onregenerate && index === lastAnswer && !pending && !live}<button type="button" class="quiet-action regenerate" onclick={onregenerate}>{t("chat.regenerate")}</button>{/if}
+            {#if beside.length && index === lastAnswer && !pending && !live}<Menu lines={beside} label={t("second.menu_label")} triggerClass="quiet-action beside">{#snippet trigger()}{t("second.menu")}{/snippet}</Menu>{/if}
             {#if redo.length && index === lastAnswer && !pending && !live}<Menu lines={redo} label={t("online.redo_label")} triggerClass="quiet-action redo">{#snippet trigger()}<Icon name="cloud" size={16} />{t("online.redo")}{/snippet}</Menu>{/if}
             {#if onfork && !pending && !live}<button type="button" class="quiet-action fork" onclick={() => onfork(forkPoint(items, index))}>{t("thread.fork")}</button>{/if}
             {#if onverify && questionOf(index)}<button type="button" class="quiet-action verify" disabled={verifying} aria-busy={verifying} onclick={() => onverify(questionOf(index))}>{verifying ? t("thread.verifying") : t("thread.verify")}</button>{/if}

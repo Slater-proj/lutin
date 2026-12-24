@@ -6,7 +6,7 @@ from __future__ import annotations
 import copy
 import urllib.error
 
-from ..agent import brief, long_reading
+from ..agent import brief, long_reading, second_answer
 from .. import claude_project
 from .. import conversation_import
 from .. import derived_files
@@ -867,6 +867,62 @@ def conversation_brief_cancel(request):
     """Stops the reading of a long document. Nothing had left."""
     _read(request.params["id"])
     long_reading.cancel(request.params["id"])
+    return {"cancelled": True}
+
+
+@route("POST", "/conversations/{id}/second-answer", SESSION)
+def second_answer_start(request):
+    """The last request answered by another model of this machine, beside the first answer: `{"model"}`, one of the models the
+    engine has. It reads what was said, without tools or memory, and nothing is saved. 202 with the same object as `GET`.
+    409 `turn_running` during an answer of this conversation; 404 `not_found` for a model the engine does not have."""
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    _not_running(identifier)
+    model = str(request.body.get("model") or "").strip()
+    if not model:
+        raise ApiError(400, "invalid_request", _t("Choisis le modèle qui répondra."))
+    settings = dict(_m.apply_options(_m.settings(), identifier), machine="")
+    if model not in _m.engine_state()["installes"]:
+        raise ApiError(404, "not_found", _t("Ce modèle n'est pas installé."))
+    try:
+        return 202, second_answer.start(identifier, conversation, settings, model)
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
+
+
+@route("GET", "/conversations/{id}/second-answer", SESSION)
+def second_answer_state(request):
+    """`{state, model, text, first, error, kept, seconds, tokens, tokens_per_s}`: `state` is `running`, `done`, `failed` (`error`)
+    or `stopped`, `first` the answer of the conversation when it was asked, `kept` whether the second one took its place.
+    404 when this conversation compares nothing."""
+    _read(request.params["id"])
+    state = second_answer.state(request.params["id"])
+    if state is None:
+        raise ApiError(404, "not_found", _t("Aucune réponse n'est comparée dans cette conversation."))
+    return state
+
+
+@route("POST", "/conversations/{id}/second-answer/keep", SESSION)
+def second_answer_keep(request):
+    """`{"second": true}` puts the second answer in the place of the first one in the conversation, `false` puts the first one
+    back. 409 `turn_running` during an answer, 409 `conflict` when the conversation went on since."""
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    _not_running(identifier)
+    second = request.body.get("second", True)
+    if not isinstance(second, bool):
+        raise ApiError(400, "invalid_request", _t("« second » vaut true ou false."))
+    try:
+        return second_answer.keep(identifier, conversation, second)
+    except ValueError as refused:
+        raise ApiError(409, "conflict", str(refused)) from None
+
+
+@route("DELETE", "/conversations/{id}/second-answer", SESSION)
+def second_answer_cancel(request):
+    """Stops the second answer and forgets it. The conversation does not change."""
+    _read(request.params["id"])
+    second_answer.cancel(request.params["id"])
     return {"cancelled": True}
 
 

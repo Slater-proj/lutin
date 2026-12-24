@@ -30,6 +30,8 @@ Tick **Dry run** under the message box (or `/essai on`). Lutin works normally bu
 
 ## Undo a turn, plan first, and what survives a crash
 
+**Compare two models (3.0).** Under the last answer, **Compare** has the same request answered by another model of this machine, beside the first answer: both texts, the time and the speed. The other model reads the conversation alone, without tools or memory. Nothing changes until you keep its answer, and you can take the first one back until you close the comparison.
+
 **Look at what changed (3.0).** Under the answer, the card of changes names each file. **Compare** opens it with what it was beside what it is, the changed part of each line marked; **Keep** marks it as looked at and opens the next one, **Undo this file** puts it back. With one file only, its differences are read in the card itself. The mark « kept » is for you, in this browser: a kept file can still be undone.
 
 **Panels at your width (3.0).** The edge of the list of conversations, of the list of projects, of the card of the map and of the side panels can be dragged, or moved with the arrow keys once it has the focus; a double click (or Home) gives the usual width back. Lutin keeps these widths on its side, for each device.

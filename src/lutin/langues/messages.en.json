@@ -3863,5 +3863,12 @@
 "Le dossier ou le fichier à relire": "The folder or the file to review",
 "Le fichier à tester": "The file to test",
 "Le dossier des documents": "The folder of the documents",
-"Le sujet": "The subject"
+"Le sujet": "The subject",
+"Il n'y a pas encore de réponse à comparer.": "There is no answer to compare yet.",
+"Une demande avec une image ne se compare pas encore.": "A request with a picture cannot be compared yet.",
+"Cette réponse n'est pas encore écrite.": "This answer is not written yet.",
+"La conversation a continué depuis : la réponse n'est plus à remplacer.": "The conversation went on since: the answer can no longer be replaced.",
+"Choisis le modèle qui répondra.": "Choose the model that will answer.",
+"Aucune réponse n'est comparée dans cette conversation.": "No answer is being compared in this conversation.",
+"« second » vaut true ou false.": "“second” is true or false."
 }

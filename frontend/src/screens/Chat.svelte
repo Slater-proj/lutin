@@ -11,6 +11,7 @@
   import OnlineAdvice from "../components/OnlineAdvice.svelte";
   import BriefCard from "../components/BriefCard.svelte";
   import RewindConversation, { type Rewound } from "../components/RewindConversation.svelte";
+  import SecondAnswer from "../components/SecondAnswer.svelte";
   import SourcePanel from "../components/SourcePanel.svelte";
   import type { SourceRef } from "../lib/sources";
   import ChatHeader from "../components/ChatHeader.svelte";
@@ -102,10 +103,14 @@
     source = ref;
   }
 
+  // The last answer and another model that answers the same request beside it (components/SecondAnswer.svelte).
+  let comparing = $state<{ model: string; request: string; times: number } | null>(null);
+
   const openedConversation = $derived(conversation?.id ?? "");
   $effect(() => {
     void openedConversation; // another conversation: the passage of this one closes
     source = null;
+    comparing = null;
   });
 
   function closeSource(): void {
@@ -675,6 +680,25 @@
     return lines.length ? [...lines, { separator: true }, { label: t("brief.prepare_first"), icon: "pencil", hint: t("brief.prepare_hint"), onselect: prepare }] : lines;
   });
 
+  /** The other models of this machine, to have the last request answered by one of them beside the answer: offered from two models on. */
+  const beside = $derived.by<MenuLine[]>(() => {
+    const now = parseChoice(modelList.choices?.current ?? "");
+    const others = (modelList.choices?.local ?? []).filter((model) => now.machine !== "" || model !== now.model);
+    return others.map((model): MenuLine => ({ label: model, onselect: () => compareWith(model) }));
+  });
+
+  function compareWith(model: string): void {
+    source = null;
+    const asked = items.filter((item) => item.role === "user").at(-1);
+    const text = asked?.role === "user" ? asked.text.replace(/\s+/g, " ").trim() : "";
+    comparing = { model, request: text.length > 110 ? text.slice(0, 110).trimEnd() + "…" : text, times: (comparing?.times ?? 0) + 1 };
+  }
+
+  function closeComparison(): void {
+    comparing = null;
+    document.querySelector<HTMLElement>(".thread .beside")?.focus();
+  }
+
   async function chooseModel(value: string): Promise<void> {
     const far = parseOnline(value, modelList.online?.providers ?? []);
     chooseOnline(far);
@@ -884,7 +908,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -930,6 +954,9 @@
         </Composer>
       {/if}
     </div>
+    {#if comparing && conversation}
+      {#key comparing.times}<SecondAnswer conversation={conversation.id} model={comparing.model} request={comparing.request} onchanged={reloadConversation} onclose={closeComparison} />{/key}
+    {/if}
     {#if source && conversation}
       {#key source.id + ":" + (source.from ?? "") + ":" + (source.to ?? "")}
         <SourcePanel {source} conversation={conversation.id} onclose={closeSource} />
