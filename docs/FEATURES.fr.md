@@ -30,6 +30,10 @@ Coche **Essai à blanc** sous la zone de message (ou `/essai on`). Lutin travail
 
 ## Annuler un tour, plan d'abord, et ce qui survit à un plantage
 
+**Voir ce qui a changé (3.0).** Sous la réponse, la carte des changements nomme chaque fichier. **Comparer** l'ouvre avec ce qu'il était à côté de ce qu'il est, la partie changée de chaque ligne marquée ; **Garder** le marque comme vu et ouvre le suivant, **Annuler ce fichier** le remet comme avant. Avec un seul fichier, ses différences se lisent dans la carte. La marque « gardé » est pour toi, dans ce navigateur : un fichier gardé peut encore être annulé.
+
+**Des panneaux à ta largeur (3.0).** Le bord de la liste des conversations, de la liste des projets, de la fiche de la carte et des panneaux latéraux se glisse à la souris, ou se déplace avec les flèches une fois qu'il a le focus ; un double-clic (ou Début) rend la largeur habituelle. Lutin retient ces largeurs de son côté, pour chaque appareil.
+
 Les dix derniers tours d'une conversation peuvent être annulés (réglage `undo_turns`) : la carte des changements a un sélecteur de requête ; un fichier modifié depuis est laissé tel quel sauf si tu forces ; les commandes lancées sont nommées **non annulées**. L'option **plan d'abord** (dans les réglages ou par conversation ; désactivée par défaut) fait lire et proposer un plan sur une carte avant de toucher à quoi que ce soit : tu l'approuves, le modifies ou le refuses. Une **garde contre le surplace** (`loop_guard` : strict, normal, souple) arrête un modèle qui se répète. Missions, tâches planifiées et jobs partagent un modèle de tâche avec des budgets (heures, tours, erreurs de suite) ; après un plantage, un appel commencé est montré « interrompu » et n'est jamais relancé tout seul. Les **recettes** sont des tâches enregistrées avec paramètres typés et vérifications ; une tâche planifiée accepte des règles cron ou un intervalle (jamais moins de 5 minutes) et dit une fois ce qu'elle a manqué pendant que Lutin était éteint. Depuis le terminal : `lutin run "tâche"`.
 
 ## Commandes longues, copies de travail, instantanés et Docker

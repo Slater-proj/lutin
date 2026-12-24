@@ -872,6 +872,9 @@
   "test_outbound": [
    "security"
   ],
+  "test_page_layout": [
+   "API"
+  ],
   "test_page_preview": [
    "end to end"
   ],
@@ -1296,6 +1299,10 @@
   "test_web_app_forms": [
    "end to end",
    "security"
+  ],
+  "test_web_app_layout": [
+   "end to end",
+   "API"
   ],
   "test_web_app_health": [
    "end to end"

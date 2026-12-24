@@ -915,6 +915,16 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/layout",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/layout",
+  "right": "session"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/learn",
   "right": "configurator"

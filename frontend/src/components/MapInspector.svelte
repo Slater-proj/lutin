@@ -1,6 +1,7 @@
 <script lang="ts">
   // What is behind an element of the map (3.0): the text the model reads of it and where it comes from, what it is tied to and how, its facts, and the
   // versions of a decision. Its actions are the lines of its menu, given by the map.
+  import Splitter from "./Splitter.svelte";
   import { Tabs } from "bits-ui";
   import { api } from "../lib/api";
   import type { DerivedFile } from "../lib/derived_files";
@@ -64,6 +65,7 @@
 </script>
 
 <section class="node-card" aria-labelledby={uid + "-title"}>
+  <Splitter panel="map" edge="left" label={t("layout.map")} />
   <header>
     <div class="who">
       <h2 id={uid + "-title"} tabindex="-1">{node.title || node.id}</h2>
@@ -145,7 +147,15 @@
 </section>
 
 <style>
+  /* Under this width the card is below the map (components/ProjectMap.svelte): nothing to share. */
+  @media (max-width: 70rem) {
+    .node-card > :global(.splitter) {
+      display: none;
+    }
+  }
+
   .node-card {
+    position: relative; /* the edge one drags lies over its left border */
     display: flex;
     flex-direction: column;
     gap: var(--space-3);

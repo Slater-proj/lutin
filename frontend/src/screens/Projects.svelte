@@ -2,6 +2,8 @@
   // The Projects screen (#/projects, lib/projects_page.ts): the projects on the left, one of them on the right with its parts. On a phone, the list alone,
   // then the project alone with a way back. Choosing a project here shows it; « Use this project » makes it the one Lutin works in. Adding or removing one
   // is for the person at this machine (the server refuses it to a paired device and says so). Removing a project from the list deletes nothing in its folder.
+  import Splitter from "../components/Splitter.svelte";
+  import { widthCss } from "../lib/layout.svelte";
   import { onMount, tick } from "svelte";
   import Icon from "../components/Icon.svelte";
   import ProjectAdd from "../components/ProjectAdd.svelte";
@@ -79,7 +81,7 @@
   <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if data}
-    <div class="layout" class:opened={place.part !== null}>
+    <div class="layout" class:opened={place.part !== null} style:--projects-list={widthCss("projects", "17rem")}>
       <div class="side">
         <nav aria-label={t("projects.list")}>
           {#if data.projects.length}<ul class="list">
@@ -106,6 +108,7 @@
         </section>
       </div>
       <div class="content">
+        <Splitter panel="projects" edge="right" beside label={t("layout.projects")} />
         <a class="back" href="#/projects">← {t("projects.back")}</a>
         {#if place.part === "git" && data.projects.length === 0}
           <!-- no project in the list yet: Lutin still works in a folder, whose changes can be seen -->
@@ -131,7 +134,7 @@
 <style>
   .layout {
     display: grid;
-    grid-template-columns: 17rem minmax(0, 1fr);
+    grid-template-columns: var(--projects-list) minmax(0, 1fr);
     align-items: start;
     gap: var(--space-5);
   }
@@ -147,6 +150,14 @@
 
   .side {
     gap: var(--space-5);
+  }
+
+  .content {
+    position: relative; /* the edge one drags lies in the gap at its left */
+  }
+
+  .content > :global(.splitter) {
+    left: calc(-0.5 * var(--space-5) - 0.375rem);
   }
 
   .list,

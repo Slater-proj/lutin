@@ -2,6 +2,7 @@
   // The map of a project (2.2, ADR 0038; redone in 3.0): the summaries of its conversations, written while Lutin rests, and its decisions, as a drawing
   // or as a list, with the same filters. An element opens beside the map with the text behind it and its links; its menu (right click, long press,
   // Shift+F10, « … ») does what one does with it: open, rename or delete a conversation, change or revoke a decision, write a summary again.
+  import { widthCss } from "../lib/layout.svelte";
   import { onMount, tick } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { copyText } from "../lib/clipboard";
@@ -318,7 +319,7 @@
           {#if focused}<button type="button" class="chip" onclick={() => (filter = { ...filter, focus: "" })}>{t("projectmap.links_of", focused.title || focused.id)}<Icon name="close" size={14} /></button>{/if}
         </p>
       {/if}
-      <div class="body" class:beside={chosen !== null}>
+      <div class="body" class:beside={chosen !== null} style:--map-side={widthCss("map", "minmax(20rem, 26rem)")}>
         <div class="plane">
           {#if display === "stars"}
             <MapConstellation bind:this={drawing} nodes={shown} title={name} {bloomed} {kept} selected={chosenId} onopen={(star: Star) => choose(star.node)} onmenu={(node, place) => (menu = { node, place })} />
@@ -521,7 +522,7 @@
 
   @media (min-width: 70rem) {
     .body.beside {
-      grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+      grid-template-columns: minmax(0, 1fr) var(--map-side);
     }
   }
 

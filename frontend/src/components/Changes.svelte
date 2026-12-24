@@ -2,10 +2,14 @@
   // The changes of a request of a conversation (docs/modernization/PARITY.md, item 1; ADR 0030): the files it created, modified or deleted, each
   // with its differences, and the way back, for one file or for all of them (a second click). The last requests stay undoable: a chooser shows
   // an older one. The commands a request ran are named, never undone. A file changed since is left alone unless the person forces that one
-  // (a second click). Read again when `tick` moves (the end of a turn).
+  // (a second click). Read again when `tick` moves (the end of a turn). « Keep » marks a file as read; « Compare » opens it, both sides at once: with several files, that is where their
+  // differences are read, and the card stays a list.
   import { api, ApiError } from "../lib/api";
   import { isLatest, turnTime, type Turn } from "../lib/changes";
+  import { keepFiles, keptFiles } from "../lib/kept_changes";
+  import ComparePanel from "./ComparePanel.svelte";
   import Diff from "./Diff.svelte";
+  import Icon from "./Icon.svelte";
   import { language, t } from "../lib/messages";
 
   let { conversation, tick, onundone }: { conversation: string; tick: number; onundone: () => void } = $props();
@@ -20,6 +24,12 @@
   let busy = $state(false);
   let problem = $state("");
   let notice = $state("");
+  let kept = $state<string[]>([]);
+  let comparing = $state<string | null>(null);
+  let opener: HTMLElement | null = null;
+  const comparable = $derived((changes?.files ?? []).filter((file) => !file.binary && !file.too_big && file.diff !== ""));
+  const compared = $derived(comparable.findIndex((file) => file.path === comparing));
+  const allKept = $derived(!!changes?.files.length && changes.files.every((file) => kept.includes(file.path)));
   const latest = $derived(isLatest(changes?.turns ?? [], changes?.turn ?? null));
 
   let sequence = 0;
@@ -28,7 +38,9 @@
     const mine = ++sequence;
     const query = turn ? `?turn=${encodeURIComponent(turn)}` : "";
     const answer = await api<Changes>("GET", `/conversations/${encodeURIComponent(id)}/changes${query}`).catch(() => null);
-    if (mine === sequence) changes = answer;
+    if (mine !== sequence) return;
+    changes = answer;
+    kept = keptFiles(id, answer?.turn ?? null);
   }
 
   let seenTick = -1;
@@ -48,6 +60,32 @@
     chosen = turn === changes?.turns[0]?.id ? null : turn;
   }
 
+  function keep(paths: string[]): void {
+    kept = [...new Set([...kept, ...paths])];
+    keepFiles(conversation, changes?.turn ?? null, kept);
+  }
+
+  function compare(path: string, from: HTMLElement): void {
+    opener = from;
+    comparing = path;
+  }
+
+  function closeCompare(): void {
+    comparing = null;
+    if (opener?.isConnected) opener.focus();
+  }
+
+  /** What is decided for the file shown, then the next one that waits; the panel closes after the last one. */
+  async function decide(action: () => void | Promise<void>): Promise<void> {
+    const paths = comparable.map((file) => file.path);
+    const here = compared;
+    await action();
+    if (problem) return closeCompare();
+    const next = [...paths.slice(here + 1), ...paths.slice(0, here)].find((path) => !kept.includes(path) && comparable.some((file) => file.path === path));
+    if (next) comparing = next;
+    else closeCompare();
+  }
+
   async function undo(path?: string, force = false): Promise<void> {
     if (busy) return;
     busy = true;
@@ -64,6 +102,7 @@
       );
       chosen = null;
       changes = done;
+      kept = keptFiles(conversation, done.turn);
       asking = false;
       forcing = "";
       notice = done.skipped.length ? t("changes.partly", done.restored.length, done.skipped.join(", ")) : t("changes.undone", done.restored.length);
@@ -85,7 +124,7 @@
   <div class="changes" role="region" aria-label={t("changes.title")}>
     {#if changes?.undoable}
       <div class="line">
-        <span>{latest ? t("changes.summary", changes.files.length) : t("changes.summary_older", changes.files.length)}</span>
+        <span>{allKept ? t("changes.all_kept", changes.files.length) : latest ? t("changes.summary", changes.files.length) : t("changes.summary_older", changes.files.length)}</span>
         {#if changes.turns.length > 1}
           <label class="chooser">
             <span class="visually-hidden">{t("changes.choose")}</span>
@@ -97,6 +136,7 @@
           </label>
         {/if}
         <button type="button" class="link" aria-expanded={open} onclick={() => (open = !open)}>{open ? t("changes.hide") : t("changes.show")}</button>
+        {#if !allKept && !asking}<button type="button" class="button quiet" disabled={busy} onclick={() => { keep(changes!.files.map((file) => file.path)); open = false; }}>{t("changes.keep_all")}</button>{/if}
         {#if asking}
           <span class="confirm">
             <span>{t("changes.confirm")}</span>
@@ -121,6 +161,9 @@
               <strong class="path">{file.path}</strong>
               <span class={"state " + file.state}>{t(("changes.state." + file.state) as "changes.state.created")}</span>
               {#if !file.binary && !file.too_big}<span class="counts"><span class="plus">+{file.added}</span> <span class="minus">−{file.removed}</span></span>{/if}
+              {#if comparable.includes(file)}<button type="button" class="button quiet" onclick={(event) => compare(file.path, event.currentTarget)}>{t("changes.compare")}<span class="visually-hidden"> {file.path}</span></button>{/if}
+              {#if kept.includes(file.path)}<span class="kept"><Icon name="check" size={14} />{t("changes.kept")}</span>
+              {:else}<button type="button" class="button quiet" onclick={() => keep([file.path])}>{t("changes.keep")}<span class="visually-hidden"> {file.path}</span></button>{/if}
               {#if file.too_big}
                 <span class="warn">{t("changes.too_big")}</span>
               {:else if file.changed_since}
@@ -138,12 +181,20 @@
                 <button type="button" class="button quiet" disabled={busy} onclick={() => undo(file.path)}>{t("changes.undo_one")}<span class="visually-hidden"> {file.path}</span></button>
               {/if}
             </div>
-            {#if file.too_big}{:else if file.binary}<p class="muted">{t("changes.binary")}</p>{:else if file.diff}<pre><Diff text={file.diff} /></pre>{/if}
+            {#if file.too_big}{:else if file.binary}<p class="muted">{t("changes.binary")}</p>{:else if file.diff && comparable.length === 1 && !kept.includes(file.path)}<pre><Diff text={file.diff} /></pre>{/if}
           </li>
         {/each}
       </ul>
     {/if}
   </div>
+{/if}
+
+{#if compared >= 0}
+  {@const file = comparable[compared]}
+  {#key file.path}
+    <ComparePanel {file} place={compared} total={comparable.length} kept={kept.includes(file.path)} {busy} onclose={closeCompare} onmove={(by) => (comparing = comparable[compared + by].path)}
+      onkeep={() => void decide(() => keep([file.path]))} onundo={() => void decide(() => undo(file.path))} />
+  {/key}
 {/if}
 
 <style>
@@ -193,6 +244,14 @@
 
   .warn {
     background: var(--color-warning-soft);
+  }
+
+  .kept {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-accent-text);
+    font-weight: 600;
   }
 
   .plus {

@@ -2,9 +2,12 @@
   // A panel that slides in from the right, beside what one was reading: not a dialog, the rest stays readable and usable. It takes the focus when it
   // opens, Escape closes it, and whoever opened it gives the focus back (components/SourcePanel.svelte, components/OutboundText.svelte).
   import type { Snippet } from "svelte";
+  import { t } from "../lib/messages";
+  import { readLayout, widthCss, type Panel } from "../lib/layout.svelte";
   import Icon from "./Icon.svelte";
+  import Splitter from "./Splitter.svelte";
 
-  let { name, kind, title, closeLabel, onclose, fixed = false, children }: {
+  let { name, kind, title, closeLabel, onclose, fixed = false, usual = fixed ? "38rem" : "30rem", panel = "side", children }: {
     /** The class of the panel, by which the browser tests find it, and the start of the id of its title. */
     name: string;
     kind: string;
@@ -13,11 +16,16 @@
     onclose: () => void;
     /** On the edge of the window instead of the area it is in: for a screen that scrolls as a whole. */
     fixed?: boolean;
+    /** Its width until the person changes it. */
+    usual?: string;
+    /** Under which name its width is kept. */
+    panel?: Panel;
     children: Snippet;
   } = $props();
 
   let heading: HTMLElement | undefined = $state();
 
+  readLayout();
   $effect(() => {
     heading?.focus();
   });
@@ -30,7 +38,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside class={"side-panel " + name} class:fixed aria-labelledby={name + "-title"} {onkeydown}>
+<aside class={"side-panel " + name} class:fixed style:--side-width={widthCss(panel, usual)} aria-labelledby={name + "-title"} {onkeydown}>
+  <Splitter {panel} edge="left" label={t("layout.panel")} />
   <header>
     <h2 id={name + "-title"} tabindex="-1" bind:this={heading}>
       <span class="kind">{kind}</span>
@@ -50,7 +59,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    width: min(30rem, 100%);
+    width: min(var(--side-width), 100%);
     padding: var(--space-4);
     border-left: 1px solid var(--color-border);
     background: var(--color-surface);
@@ -61,7 +70,6 @@
   .side-panel.fixed {
     position: fixed;
     z-index: 15;
-    width: min(38rem, 100%);
   }
 
   /* It comes from the side it stays on: a short slide and a fade, nothing else. */

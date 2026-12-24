@@ -40,6 +40,7 @@ from .extensions import *  # noqa: F403
 from .skill_library import *  # noqa: F403
 from .chat import *  # noqa: F403
 from .prompts import *  # noqa: F403
+from .page_layout import *  # noqa: F403
 from .lutin_version import *  # noqa: F403
 from .system_health import *  # noqa: F403
 from .files import *  # noqa: F403

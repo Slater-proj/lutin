@@ -3,6 +3,8 @@
   import { onMount, tick, untrack } from "svelte";
   import ChatThread from "../components/ChatThread.svelte";
   import Composer from "../components/Composer.svelte";
+  import Splitter from "../components/Splitter.svelte";
+  import { widthCss } from "../lib/layout.svelte";
   import ComposerPanels from "../components/ComposerPanels.svelte";
   import DockCards from "../components/DockCards.svelte";
   import OnlineAdvice from "../components/OnlineAdvice.svelte";
@@ -864,11 +866,12 @@
 </script>
 
 
-<div class="chat" class:list-open={listOpen}>
+<div class="chat" class:list-open={listOpen} style:--chat-list={widthCss("list", "var(--list-width)")}>
   <ConversationList conversations={listing.conversations} found={listing.found} searchFailed={listing.searchFailed} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove}
     {projects} onrename={(entry, title) => void change(entry.id, { title })} onpin={(entry) => void change(entry.id, { pinned: !entry.pinned })} onduplicate={(entry) => void duplicate(entry.id)} onmove={(entry, project) => void move(entry.id, project)} onexport={(entry, format) => void exportAs(entry.id, format)} />
 
   <section class="main">
+    <Splitter panel="list" edge="right" beside label={t("layout.list")} />
     <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} readOnly={!!status?.access.read_only} online={online?.name ?? ""} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} model={modelList.models?.current ?? ""} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} />
     {#if temporary}
       <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
@@ -950,7 +953,7 @@
 
   .chat {
     display: grid;
-    grid-template-columns: var(--list-width) minmax(0, 1fr);
+    grid-template-columns: var(--chat-list) minmax(0, 1fr);
     flex: 1;
     min-height: 0;
   }

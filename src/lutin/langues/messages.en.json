@@ -3829,5 +3829,6 @@
 "Il demande une carte NVIDIA RTX 50 ; la tienne : {}.": "It needs an NVIDIA RTX 50 card; yours: {}.",
 "Un serveur répond déjà sur le port {} : arrête-le d'abord.": "A server already answers on port {}: stop it first.",
 "{} s'est arrêté au démarrage. Fin de son journal :\n{}": "{} stopped while starting. End of its log:\n{}",
-"Converti : {}": "Converted: {}"
+"Converti : {}": "Converted: {}",
+"Panneau ou largeur hors des limites.": "Panel or width out of bounds."
 }

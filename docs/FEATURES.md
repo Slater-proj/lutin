@@ -30,6 +30,10 @@ Tick **Dry run** under the message box (or `/essai on`). Lutin works normally bu
 
 ## Undo a turn, plan first, and what survives a crash
 
+**Look at what changed (3.0).** Under the answer, the card of changes names each file. **Compare** opens it with what it was beside what it is, the changed part of each line marked; **Keep** marks it as looked at and opens the next one, **Undo this file** puts it back. With one file only, its differences are read in the card itself. The mark « kept » is for you, in this browser: a kept file can still be undone.
+
+**Panels at your width (3.0).** The edge of the list of conversations, of the list of projects, of the card of the map and of the side panels can be dragged, or moved with the arrow keys once it has the focus; a double click (or Home) gives the usual width back. Lutin keeps these widths on its side, for each device.
+
 The last ten turns of a conversation can be undone (setting `undo_turns`): the card of changes has a chooser of the request; a file changed since is left alone unless you force it; commands that were run are named as **not undone**. The option **plan first** (in the settings or per conversation; off by default) makes Lutin read and propose a plan on a card before touching anything: you approve, edit or refuse it. A **guard against going round in circles** (`loop_guard`: strict, normal, lenient) stops a model that repeats itself. Missions, scheduled tasks and jobs share one task model with budgets (hours, turns, errors in a row); after a crash a call that had started is shown as « interrupted » and is never run again by itself. **Recipes** are saved tasks with typed parameters and checks; a scheduled task accepts cron rules or an interval (never more often than every 5 minutes) and says once what it missed while Lutin was off. From the terminal: `lutin run "task"`.
 
 ## Long commands, work copies, snapshots and Docker
