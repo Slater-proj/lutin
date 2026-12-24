@@ -66,6 +66,7 @@ from .i18n import t as _t
 
 MAX_WORKERS = 4
 MAX_ATTEMPTS = 2  # per worker
+QUIET_S = 25  # how long a run that is thrown away waits for its agents to end
 MAX_REPLANS = 2
 MAX_BRIEF = 4000
 MAX_COMMANDS = 10
@@ -378,8 +379,26 @@ def _state(node, state, reason=""):
     """Moves the team's node to `state` (not an attempt), or only writes the reason when it is there already."""
     row = _row(node)
     if task_tree.find(row)["state"] == state:
-        return task_tree.patch(row, reason=reason)
-    return task_tree.transition(row, state, reason, counted=False)
+        moved = task_tree.patch(row, reason=reason)
+    else:
+        moved = task_tree.transition(row, state, reason, counted=False)
+    if state == "running":
+        _agents_go_on(_find(row))
+    return moved
+
+
+def _agents_go_on(node):
+    """A restart pauses the node of every agent at work, and none can run while the team above waits: they go on with it.
+    The loop then reads their missions, whatever those became (at work, ended, waiting for the person)."""
+    workers = node.get("workers") or {}
+    for wid in sorted(workers, key=lambda w: bool(team_helpers.parent_of(node, w))):  # an agent before its helpers
+        info = workers[wid]
+        row = task_tree.find(info["node"]) if info.get("node") else None
+        if row and row["state"] == "paused" and info.get("mission") and mission.find(info["mission"]) is not None:
+            try:
+                task_tree.transition(info["node"], "running", counted=False)
+            except task_tree.TreeError as error:
+                _m.log_event(f"Équipe : l'agent {wid} ne reprend pas ({error}).")
 
 
 def _limits(hours, steps, machines, agents=None, helpers=None):
@@ -690,7 +709,8 @@ def machine_lost_hook(mission_id):
                     "La machine « {} » ne répond plus ({}) : le modèle « {} » n'est pas repris par cette machine."
                 ).format(machine, reason, model)
                 _note(node, "machine_lost", machine=machine, model=model, reason=reason)
-                _patch(node, notices=[*(node.get("notices") or []), text][-10:])
+                kept = [one for one in node.get("notices") or [] if one != text]  # two agents may lose the same machine
+                _patch(node, notices=[*kept, text][-10:])
                 _m.log_event("Équipe : " + text)
 
     return lost
@@ -742,8 +762,11 @@ def _spent(node):
     return budgets.exceeded("team", {"hours": hours, "steps": usage.get("steps", 0)}, node.get("limits") or {})
 
 
-def _stop_workers(node, reason="stopped"):
-    for worker in (node.get("workers") or {}).values():
+def _stop_workers(node, reason="stopped", only=None):
+    """Stops the agents at work (`only`: these ones)."""
+    for wid, worker in (node.get("workers") or {}).items():
+        if only is not None and wid not in only:
+            continue
         m = mission.find(worker["mission"]) if worker.get("mission") else None
         if m is None or m["etat"] == "terminee":
             continue
@@ -905,30 +928,28 @@ def _launch(node, wid, machine=None):
         machine = ""  # it runs here, whoever answers it
     machine = _place(node, wid) if machine is None else machine
     brief = _brief(node, wid)
-    task_tree.start(info["node"])  # first: a node that cannot start leaves no mission running
-    created = mission.create(
-        worker["title"],
-        brief,
-        node["project"],
-        hours,
-        True,
-        extra={
-            "equipe": node["id"],
-            "espace": workspace["id"],
-            "machine": machine,
-            "dossier": workspace["work"],
-            "controles": [dict(c, approved=True) for c in assigned],
-            "criteres": "\n".join(worker["checks"]),
-            "outils": sorted(_tools(node, wid)),
-            "agent": wid,
-            "modele": "" if machine else model,
-            "tours_max": profile["steps"],
-            "tentatives": 0,
-            "tentatives_max": MAX_ATTEMPTS,
-            "parent": _row(node),
-            **_program(profile, worker),
-        },
-    )
+    extra = {
+        "equipe": node["id"],
+        "espace": workspace["id"],
+        "machine": machine,
+        "dossier": workspace["work"],
+        "controles": [dict(c, approved=True) for c in assigned],
+        "criteres": "\n".join(worker["checks"]),
+        "outils": sorted(_tools(node, wid)),
+        "agent": wid,
+        "modele": "" if machine else model,
+        "tours_max": profile["steps"],
+        "tentatives": 0,
+        "tentatives_max": MAX_ATTEMPTS,
+        "parent": _row(node),
+        **_program(profile, worker),
+    }
+    try:
+        task_tree.start(info["node"])  # first: a node that cannot start leaves no mission running
+        created = mission.create(worker["title"], brief, node["project"], hours, True, extra=extra)
+    except Exception:  # the team was stopped while the project was being copied: nobody else knows of that copy
+        _forget_workspace(workspace["id"], wid)
+        raise
     try:
         _worker(
             node,
@@ -1090,16 +1111,15 @@ class _Turn:
     """One step of an agent on a thread of its own, when several agents work together."""
 
     def __init__(self, m):
-        self.moved = None
+        self.moved, self.error = None, None
         self.thread = threading.Thread(target=self._run, args=(m,), daemon=True, name="team-agent")
         self.thread.start()
 
     def _run(self, m):
         try:
             self.moved = mission.advance(m)
-        except Exception as error:  # noqa: BLE001 - said in the journal; the agent is asked again at the next step
-            _m.log_event(f"Équipe : tour d'un agent en erreur ({error!r}).")
-            self.moved = False
+        except Exception as error:  # noqa: BLE001 - the loop reads it and blocks the team with its reason
+            self.moved, self.error = False, error
         scheduler.wake("team")  # its place is free: the loop reads the result without waiting for its next look
 
 
@@ -1129,6 +1149,8 @@ def _work_phase(node):
                 working.append((wid, None))
                 continue
             del ALIVE["turns"][info["mission"]]
+            if turn.error is not None:
+                raise turn.error  # as when one agent works alone: `step` blocks the team and says why
             if turn.moved is True:
                 _counted(node, wid)
                 node = _find(_row(node))
@@ -1158,7 +1180,8 @@ def _work_phase(node):
             )
             return False
         working.append((wid, m))
-    if all(n["state"] == "completed" for w, n in nodes.items() if not team_helpers.parent_of(node, w)):
+    ended = {n["state"] for w, n in nodes.items() if not team_helpers.parent_of(node, w)}
+    if "completed" in ended and ended <= {"completed", "cancelled"}:  # one the person removed is not waited for
         _patch(node, phase="judging")
         return True
     spent = _spent(node)
@@ -1334,12 +1357,27 @@ def stop(ident):
     return view(_row(node))
 
 
-@_serialised
+def _until_quiet(node):
+    """Waits for the turns that were told to stop: a program still at work writes in the copy that is about to go. Without
+    the lock of the team, which a turn may need to end."""
+    asked = {i["mission"] for i in (node.get("workers") or {}).values() if i.get("mission")}
+    end = time.monotonic() + QUIET_S
+    while asked & set(mission.ALIVE["arrets"]) and time.monotonic() < end:
+        time.sleep(0.05)
+
+
 def discard(ident):
     """Throws the run away: stops it if needed and removes its workspaces. The original was never written."""
     node = _find(ident)
     if node["state"] not in FINISHED:
         stop(ident)
+    _until_quiet(node)
+    return _throw_away(ident)
+
+
+@_serialised
+def _throw_away(ident):
+    node = _find(ident)
     for workspace in _workspaces(node):
         try:
             ephemeral.destroy(workspace)
@@ -1350,9 +1388,15 @@ def discard(ident):
 
 
 def _waiting_missions(node):
-    """The missions of the workers that wait for the person's reply."""
-    found = (mission.find(info["mission"]) for info in node["workers"].values() if info.get("mission"))
-    return [m for m in found if m is not None and m["etat"] in ("bloquee", "pause")]
+    """The missions of the workers that wait for the person's reply: not the one that waits for its helpers, nor the one
+    the person paused."""
+    found = [(mission.find(i["mission"]), i) for i in node["workers"].values() if i.get("mission")]
+    return [
+        m
+        for m, info in found
+        if m is not None
+        and (m["etat"] == "bloquee" or (m["etat"] == "pause" and not m.get("confie") and not info.get("paused")))
+    ]
 
 
 def _asks(node):
@@ -1401,13 +1445,21 @@ def retry(ident, worker, hint=""):
 
 @_serialised
 def drop(ident, worker):
-    """The person removes a worker: its node is cancelled, what waits for it is blocked."""
+    """The person removes a worker: it stops with its helpers, its node is cancelled, what waits for it is blocked. The team
+    goes on without it, unless another agent asks something."""
     node = _find(ident)
     info = (node.get("workers") or {}).get(str(worker))
     if info is None:
         raise TeamError("not_found", _t("Cet agent n'existe pas."))
+    gone = {str(worker)}
+    while more := {h["id"] for h in node.get("helpers") or [] if h["helps"] in gone} - gone:
+        gone |= more
+    _stop_workers(node, "dropped", gone)
     task_tree.cancel(info["node"], _t("Retiré par toi."))
     _note(node, "worker_dropped", worker=str(worker))
+    fresh = _find(_row(node))
+    if fresh["state"] == "blocked" and fresh.get("phase") == "working" and enabled() and not _asks(fresh):
+        _state(fresh, "running")
     return view(_row(node))
 
 
@@ -1657,32 +1709,30 @@ def recover():
     for node in _teams():
         if node["state"] in FINISHED:
             continue
-        if node.get("phase") == "merging":
-            # part of the result may be in the project already: the page no longer says it is untouched
-            _patch(
-                node,
-                phase="waiting_merge",
-                merge_interrupted=True,
-                question=_t("La fusion a été interrompue : finis-la ou jette."),
-            )
-            _note(node, "recovered", merge_interrupted=True)
-            n += 1
-            continue
-        if node.get("on_hold"):
-            continue  # the person paused it: it goes on when the person says so
-        if node["state"] == "paused" and node.get("phase") in ("planning", "working", "judging"):
-            _state(node, "running")
-        for info in (node.get("workers") or {}).values():
-            row = task_tree.find(info["node"])
-            m = mission.find(info["mission"]) if info.get("mission") else None
-            if row and row["state"] == "paused" and m is not None:
-                # whatever the mission became (it goes on, it asks the person after the restart, it ended before the team
-                # read its end), the loop reads it from a running node: `_work_phase` finishes an ended mission with
-                # `_worker_done`, and a question reaches the person
-                task_tree.transition(info["node"], "running", counted=False)
-        _note(node, "recovered", resumed=True)
-        n += 1
+        try:
+            n += _recover_one(node)
+        except Exception as error:  # noqa: BLE001 - one damaged run never keeps Lutin from starting
+            _m.log_event(f"Équipe {node['id']} : reprise impossible ({error!r}).")
     return n
+
+
+def _recover_one(node):
+    if node.get("phase") == "merging":
+        # part of the result may be in the project already: the page no longer says it is untouched
+        _patch(
+            node,
+            phase="waiting_merge",
+            merge_interrupted=True,
+            question=_t("La fusion a été interrompue : finis-la ou jette."),
+        )
+        _note(node, "recovered", merge_interrupted=True)
+        return 1
+    if node.get("on_hold"):
+        return 0  # the person paused it: it goes on when the person says so
+    if node["state"] in ("paused", "running") and node.get("phase") in ("planning", "working", "judging"):
+        _state(node, "running")  # its agents with it; one that waits for the person keeps waiting
+    _note(node, "recovered", resumed=True)
+    return 1
 
 
 def switch_changed(on):

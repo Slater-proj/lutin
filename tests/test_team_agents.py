@@ -246,6 +246,27 @@ class Person(Team):
         self.assertFalse(team.resume(ident)["on_hold"])
         self.until(ident, lambda v: v["phase"] == "waiting_merge")
 
+    def test_paused_then_restarted_the_agents_go_on_when_the_person_says_so(self):
+        ident = self.approved(three())
+        self.until(ident, lambda v: self.worker(v, "w1")["state"] == "running")
+        team.pause(ident)
+        task_tree.recover()  # what a start of Lutin does first
+        team.recover()
+        self.assertEqual(self.worker(team.view(ident), "w1")["state"], "paused")
+        team.resume(ident)
+        self.until(ident, lambda v: v["phase"] == "waiting_merge")
+
+    def test_an_agent_that_breaks_blocks_the_team_with_its_reason_when_several_work(self):
+        def turn(m):
+            if m["nom"].endswith("w2"):
+                raise OSError("the disk is full")
+            return T.scripted_advance(m)
+
+        with mock.patch.object(mission, "advance", turn):
+            ident = self.approved(three(), agents=3)
+            view = self.until(ident, lambda v: v["state"] == "blocked")
+        self.assertIn("the disk is full", view["reason"])
+
     def test_what_cannot_be_paused_or_resumed_is_refused(self):
         ident = self.begin(three())
         for call in (lambda: team.pause(ident), lambda: team.resume(ident)):
@@ -399,6 +420,19 @@ class Helpers(Team):
         added = view["result"]["diff"]["added"]
         self.assertEqual(sorted(added), ["mod1/new.py", "mod1/two.py", "mod2/one.py"])
         self.assertIn("mod2b/two.py", self.worker(view, "w1.2")["held"])
+
+    def test_the_answer_to_a_helper_does_not_wake_the_agent_it_helps(self):
+        ident = self.asked([{"titre": "one", "consigne": "Write one", "fichiers": ["mod2"]}])
+        view = self.until(ident, lambda v: len(v["workers"]) == 2 and v["workers"][1]["mission"])
+        mission.modify(view["workers"][1]["mission"], etat="bloquee", question="Which one?")
+        view = self.until(ident, lambda v: v["state"] == "blocked")
+        self.assertTrue(view["asks"])
+        T.SCRIPT["one"] = {"mod2/one.py": "1\n"}
+        team.answer(ident, "The first")
+        parent = mission.find(team._find(ident)["workers"]["w1"]["mission"])
+        self.assertEqual((parent["etat"], bool(parent["confie"])), ("pause", True), "it still waits for its helper")
+        view = self.until(ident, lambda v: v["phase"] == "waiting_merge" or v["state"] == "blocked")
+        self.assertEqual(view["phase"], "waiting_merge", view["reason"])
 
     def test_a_helper_that_fails_does_not_block_the_team_its_agent_is_told(self):
         T.SCRIPT["one"] = "budget"

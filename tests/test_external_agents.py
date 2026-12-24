@@ -128,6 +128,13 @@ class Runs(Fakes):
         self.assertEqual(argv[-1], "-", "the request comes on its input, never on the command line")
         self.assertEqual(self.seen()["env"]["CODEX_API_KEY"], KEY)
 
+    def test_a_network_error_that_codex_got_over_is_not_a_failure(self):
+        again = {"type": "error", "message": "Reconnecting... 1/5"}
+        self.plan(say=[again, {"type": "turn.completed", "usage": {}}])
+        self.assertEqual(self.run_it("codex")["error"], "")
+        self.plan(say=[again, {"type": "turn.failed", "error": {"message": "no more"}}], exit=1)
+        self.assertEqual(self.run_it("codex")["error"], "no more")
+
     def test_a_cost_nobody_says_counts_whole(self):
         self.plan(say=[{"type": "turn.completed", "usage": {}}])
         self.assertEqual(self.run_it("codex")["cost"], 2.0)
@@ -149,6 +156,25 @@ class Runs(Fakes):
         other = mock.patch.object(_m, "settings", lambda: {"moteur": "llamacpp", "modele": "m"})
         with other, self.assertRaises(external_agents.Refused):
             self.run_it("aider")
+
+    def test_aider_reads_no_settings_but_the_ones_it_is_given(self):
+        local = mock.patch.object(_m, "settings", lambda: {"moteur": "ollama", "modele": "qwen3:8b"})
+        for name in (".aider.conf.yml", "deep/.aider.model.settings.yml"):
+            (self.work / name).parent.mkdir(exist_ok=True)
+            (self.work / name).write_text("test-cmd: whatever", encoding="utf-8")
+        self.plan(say=["ok"])
+        with local:
+            self.run_it("aider")
+            seen = self.seen()
+            self.assertEqual(seen["files"], ["a.py"], "a file of the project cannot give it a command to run")
+            for name in ("HOME", "USERPROFILE"):
+                self.assertEqual(Path(seen["env"][name]).parent.name, "external_agents", "nor the person's own keys")
+            self.assertTrue((self.work / ".aider.conf.yml").is_file(), "it comes back")
+            above = self.work
+            (above / ".git").mkdir()
+            self.work = above / "deep"
+            with self.assertRaisesRegex(external_agents.Refused, "aider.conf.yml"):
+                self.run_it("aider")
 
     def test_aider_with_an_online_model(self):
         self.plan(say=["Tokens: 3k sent. Cost: $0.02 message, $0.05 session."])
@@ -253,6 +279,11 @@ class Profiles(Fakes):
         agent_profiles.save("paid", {"name": "Paid", "program": "claude"})
         self.assertEqual(agent_profiles.of_a_model("paid"), agent_profiles.DEFAULT)
         self.assertEqual(agent_profiles.of_a_model("code"), "code")
+        with self.assertRaises(ValueError):  # the one a model is given when it asks for no other
+            agent_profiles.save(agent_profiles.DEFAULT, {"name": "General", "program": "claude"})
+        for wrong in (0.004, -1, True):
+            with self.assertRaises(ValueError, msg=wrong):
+                agent_profiles.save("paid", {"name": "Paid", "program": "claude", "budget": wrong})
         self.assertNotIn("paid", team._prompt({"goal": "x"}, []))
         node = {"limits": {"helpers": 2}, "workers": {"w1": {}}, "helpers": []}
         node["plan"] = {"workers": [{"id": "w1", "write_set": ["."], "profile": "general"}]}
@@ -316,6 +347,68 @@ class InATeam(Fakes):
         team.answer(ident, "I added credit")
         self.until(ident, lambda v: v["phase"] == "waiting_merge")
         self.assertIn("I added credit", self.seen()["asked"])
+
+    def working(self, ident):
+        """The program of w1 is at work, on the thread of the loop that a test runs beside."""
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+
+        def loop():
+            while not stop.is_set():
+                if not team.step():
+                    time.sleep(0.02)
+
+        thread = threading.Thread(target=loop, daemon=True)
+        thread.start()
+        end = time.monotonic() + 30
+        while not (self.bin / "seen.json").exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertTrue((self.bin / "seen.json").exists(), "it began")
+        return stop, thread
+
+    def test_thrown_away_while_it_works_nothing_of_the_project_is_left_behind(self):
+        (self.folder / ".env").write_text("PASSWORD=x", encoding="utf-8")
+        self.plan(say=claude_says("ok"), wait=30)
+        ident = self.begun(agents=2)
+        self.working(ident)
+        work = Path(mission.find(team._find(ident)["workers"]["w1"]["mission"])["dossier"])
+        team.discard(ident)
+        self.assertFalse(work.exists())
+        self.assertFalse(external_agents._home(team._find(ident)["workers"]["w1"]["mission"]).exists())
+
+    def test_removed_by_the_person_it_stops_and_the_others_reach_the_end(self):
+        T.SCRIPT["w2"] = {"mod2/new.py": "2\n"}
+        self.plan(say=claude_says("ok"), wait=30)
+        ident = self.begun(T.worker("w2", ["mod2"]), agents=2)
+        self.working(ident)
+        began = time.monotonic()
+        team.drop(ident, "w1")
+        while team.view(ident)["phase"] != "waiting_merge" and time.monotonic() - began < 60:
+            time.sleep(0.05)
+        view = team.view(ident)
+        self.assertEqual((view["phase"], view["result"]["diff"]["added"]), ("waiting_merge", ["mod2/new.py"]))
+        self.assertEqual(mission.find(team._find(ident)["workers"]["w1"]["mission"])["etat"], "terminee")
+
+    def test_after_a_crash_it_never_spends_again_without_the_person(self):
+        self.plan(write={"mod1/new.py": "1\n"}, say=claude_says("ok"))
+        ident = self.begun()
+        with (
+            mock.patch.object(external_agents, "run", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            for _ in range(5):
+                team.step()
+        m = mission.find(team._find(ident)["workers"]["w1"]["mission"])
+        aside = external_agents._home(m["id"]) / "aside"
+        aside.mkdir(parents=True)
+        (aside / ".env").write_text("PASSWORD=x", encoding="utf-8")
+        mission.recover()
+        self.assertEqual((Path(m["dossier"]) / ".env").read_text(encoding="utf-8"), "PASSWORD=x")
+        view = self.until(ident, lambda v: v["state"] == "blocked")
+        self.assertIn("Claude Code", view["reason"])
+        self.assertFalse((self.bin / "seen.json").exists(), "it did not start again")
+        team.answer(ident, "go on")
+        self.until(ident, lambda v: v["phase"] == "waiting_merge")
 
     def test_it_takes_no_room_on_this_machine(self):
         T.SCRIPT["w2"] = {"mod2/new.py": "2\n"}

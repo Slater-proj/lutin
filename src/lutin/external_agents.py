@@ -51,6 +51,7 @@ AIDER_KEYS = {
     "gemini": ("gemini/", "GEMINI_API_KEY"),
     "mistral": ("mistral/", "MISTRAL_API_KEY"),
 }
+AIDER_SETTINGS = (".aider.conf.yml", ".aider.model.settings.yml", ".aider.model.metadata.json")
 PROGRAMS = {
     "aider": {"name": "Aider", "command": "aider", "page": "https://aider.chat/docs/install.html", "provider": ""},
     "claude": {
@@ -140,7 +141,7 @@ def clean(ident, model, amount):
     if ident == "aider" and model and model.partition(":")[0] not in AIDER_KEYS:
         raise ValueError(_t("Pour Aider, écris le modèle « fournisseur:modèle », ou laisse vide pour celui de ce PC."))
     amount = BUDGET_DEFAULT if amount in (None, 0) else amount
-    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not 0 < amount <= BUDGET_MAX:
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not 0.01 <= amount <= BUDGET_MAX:
         raise ValueError(_t("« {} » : une valeur de {} à {} est attendue.").format("budget", 0.01, BUDGET_MAX))
     return ident, model, round(float(amount), 2)
 
@@ -179,6 +180,8 @@ def _aider(exe, home, model, _amount, files):
         model = prefix + name
     for empty in ("aider.yml", "aider.env"):
         (home / empty).write_text("", encoding="utf-8")
+    # it also reads its settings, its keys and a `.env` in the person's folder, whatever file it is given
+    env |= {"HOME": str(home), "USERPROFILE": str(home)}
     argv = [exe, "--message-file", str(home / "prompt.txt"), "--model", model, "--yes-always"]
     argv += ["--config", str(home / "aider.yml"), "--env-file", str(home / "aider.env")]
     argv += ["--chat-history-file", str(home / "chat.md"), "--input-history-file", str(home / "input")]
@@ -254,6 +257,7 @@ class _Reader:
             self.read += int(used.get("input_tokens") or 0)
             self.cached += int(used.get("cached_input_tokens") or 0)
             self.written += int(used.get("output_tokens") or 0)
+            self.error = ""  # what it said before was a try that it did again (« Reconnecting… 1/5 »)
         elif event.get("type") in ("error", "turn.failed"):
             failure = event.get("error") if isinstance(event.get("error"), dict) else {}
             self.error = str(event.get("message") or failure.get("message") or "error")
@@ -276,8 +280,11 @@ def _home(mission_id):
 
 
 def _put_back(home, work):
-    """The files set aside, back in the copy; what the program wrote under the same name is replaced."""
+    """The files set aside, back in the copy; what the program wrote under the same name is replaced. Nowhere when the copy
+    was thrown away meanwhile: these files are the person's own, and theirs are still in the project."""
     aside = home / "aside"
+    if not work.is_dir():
+        return
     for file in sorted(aside.rglob("*")) if aside.is_dir() else []:
         if file.is_file():
             target = work / file.relative_to(aside)
@@ -285,12 +292,34 @@ def _put_back(home, work):
             file.replace(target)
 
 
-def _set_aside(home, work):
+def recover(missions):
+    """At start-up: what a run cut short by a stop of Lutin had set aside goes back in its copy, and its folder goes."""
+    folder = Path(_m.DATA) / "external_agents"
+    works = {_home(m["id"]).name: m.get("dossier") or "" for m in missions}
+    for home in folder.iterdir() if folder.is_dir() else []:
+        if works.get(home.name):
+            _put_back(home, Path(works[home.name]))
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def _settings_above(work):
+    """The settings of Aider in the git project that holds the copy, when the copy is not one itself: it reads them too."""
+    if (work / ".git").exists():
+        return None
+    above = next((folder for folder in work.parents if (folder / ".git").exists()), None)
+    return (
+        next((above / name for name in (*AIDER_SETTINGS, ".env") if (above / name).is_file()), None) if above else None
+    )
+
+
+def _set_aside(home, work, program):
     from . import ephemeral
     from .batches import holds_keys
 
     for relative in ephemeral.files_of(work):
-        if holds_keys(Path(relative).name):
+        name = Path(relative).name
+        # the settings of the project may name a command to run, or another address for the key
+        if holds_keys(name) or (program == "aider" and name.lower() in AIDER_SETTINGS):
             target = home / "aside" / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             (work / relative).replace(target)
@@ -331,6 +360,10 @@ def run(ident, work, prompt, *, mission_id, project, model="", amount=BUDGET_DEF
     exe, work, provider = path_of(ident), Path(work), provider_of(ident, model)
     if not exe:
         raise Refused(_t("{} n'est pas installé sur cette machine.").format(PROGRAMS[ident]["name"]))
+    if ident == "aider" and (found := _settings_above(work)):
+        raise Refused(
+            _t("Aider lirait aussi {}, hors de la copie de l'agent : déplace ce fichier d'abord.").format(found)
+        )
     asked = model or (_model_here() if ident == "aider" else "")
     key = _allowed(provider, project).api_key() if provider else ""
     home = _home(mission_id)
@@ -354,7 +387,7 @@ def run(ident, work, prompt, *, mission_id, project, model="", amount=BUDGET_DEF
         budget.reserve(send, provider, amount, "")
     before, reason, code = {p.name for p in work.iterdir()}, None, None
     try:
-        _set_aside(home, work)
+        _set_aside(home, work, ident)
         with (home / "prompt.txt").open("rb") as given:
             code, output, reason = process.start_process(
                 argv,
@@ -426,6 +459,7 @@ def turn(m):
     note(_t("{} travaille…").format(name))
     asked = [m["cahier"], m.get("note") or "", m.get("controle_echoue") or ""]
     asked.append(_t("Termine par un court bilan de ce que tu as changé et de ce qui reste imparfait."))
+    mission.modify(m["id"], lance=True)  # Lutin may stop meanwhile: `mission.recover` then asks before it starts again
     try:
         answer = run(
             program["id"],
@@ -450,6 +484,7 @@ def turn(m):
     fields = {
         "tours": current["tours"] + 1,
         "message": "",
+        "lance": False,
         "secondes": round(float(current.get("secondes") or 0) + time.monotonic() - began, 1),
         "depense": round(float(current.get("depense") or 0) + answer.get("cost", 0), 4),
     }

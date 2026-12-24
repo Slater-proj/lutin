@@ -161,6 +161,8 @@ def _own():
             ident = file.stem if NAME.match(file.stem) else ""
             if ident:
                 found[ident] = _clean(json.loads(file.read_text(encoding="utf-8")))
+                if ident == DEFAULT and found[ident]["program"]:
+                    del found[ident]  # `save` refuses it: a model could then start it, and spend, without the person
         except (OSError, ValueError):
             continue
     return found
@@ -196,6 +198,10 @@ def writes(profile):
 
 def save(ident, data):
     file, cleaned = _file(ident), _clean(data)
+    if ident == DEFAULT and cleaned["program"]:
+        raise ValueError(
+            _t("Le profil général sert quand aucun autre n'est demandé : donne le programme à un autre profil.")
+        )
     if not file.exists() and len(_own()) >= MAX_PROFILES:
         raise ValueError(_t("{} profils au plus : supprimes-en un.").format(MAX_PROFILES))
     file.parent.mkdir(parents=True, exist_ok=True)

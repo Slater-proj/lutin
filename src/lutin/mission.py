@@ -719,8 +719,25 @@ def recover():
     going on (`bloquee`, with the action named); the call is never run again (its next turn reads it as interrupted,
     `storage.repair_conversation`). A running mission with no such call resumes from where it is: what it did is in its
     conversation and its progress sheet. Both are written in the task's history (`recovered`)."""
+    from . import external_agents
+
+    external_agents.recover(read())
     for m in read():
         if m["etat"] != "en_cours":
+            continue
+        if m.get("lance"):  # another maker's program was at work: what it did, and spent, is not known
+            name = external_agents.PROGRAMS.get((m.get("programme") or {}).get("id"), {}).get("name", "?")
+            blocked = modify(
+                m["id"],
+                etat="bloquee",
+                message="",
+                lance=False,
+                question=_t(
+                    "Lutin s'est arrêté pendant que {} travaillait, et l'argent de ce passage a pu être dépensé. Relis sa copie, puis réponds pour qu'il recommence."
+                ).format(name),
+            )
+            tasks.note("mission", m["id"], "recovered", {"resumed": False, "uncertain": [name]})
+            notify(blocked, _t("attend ta vérification après un arrêt de Lutin."))
             continue
         conv = _m.conv_read(m["conv"]) if m.get("conv") and storage.conv_exists(m["conv"]) else None
         uncertain = storage.unanswered_calls(conv) if conv else []
