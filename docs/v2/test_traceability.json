@@ -1304,6 +1304,10 @@
    "end to end",
    "security"
   ],
+  "test_web_app_long_thread": [
+   "end to end",
+   "stress"
+  ],
   "test_web_app_layout": [
    "end to end",
    "API"

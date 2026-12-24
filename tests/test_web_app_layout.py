@@ -99,7 +99,7 @@ class LayoutPage(unittest.TestCase):
 
     def kept(self, panel, value):
         """The server keeps it a moment after the page shows it."""
-        end = time.time() + 5
+        end = time.time() + 20  # three browsers at once on a small machine of the CI
         while (now := T.appel("GET", "/layout")["widths"].get(panel)) != value:
             self.assertLess(time.time(), end, "kept: %r, expected: %r" % (now, value))
             time.sleep(0.05)

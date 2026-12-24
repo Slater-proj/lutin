@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick, untrack } from "svelte";
   import { formatMoment } from "../lib/format";
   import Diff from "./Diff.svelte";
   import { toolAbout, toolLabel } from "../lib/tool_labels";
@@ -53,6 +54,39 @@
     waiting?: WaitingFor | null; // what holds the engine while this answer has nothing to show yet (another answer, a task, a mission)
   } = $props();
   let copied = $state(-1);
+
+  // Only the end of a long conversation is drawn; what is older comes by itself when one goes up to it, or with the button at the top. Drawn whole, 2,000 messages
+  // froze the page for seconds. What is drawn is never taken away while the conversation is open: the reader may be on it.
+  const DRAWN = 60;
+  const STEP = 20;
+  let first = $state(untrack(() => Math.max(0, items.length - DRAWN)));
+  let known = untrack(() => ({ conversation, length: items.length }));
+  $effect.pre(() => {
+    const now = { conversation, length: items.length };
+    untrack(() => {
+      const end = Math.max(0, now.length - DRAWN);
+      if (now.conversation !== known.conversation || known.length === 0) first = end;
+      else if (now.length < known.length) first = Math.min(first, end);
+      known = now;
+    });
+  });
+
+  async function drawOlder(scroller: Element | null): Promise<void> {
+    const before = scroller ? { height: scroller.scrollHeight, top: scroller.scrollTop } : null;
+    first = Math.max(0, first - STEP);
+    // the browser keeps what one reads in its place, except those that do not know how (Safari)
+    if (!scroller || !before?.top || CSS.supports("overflow-anchor", "auto")) return;
+    await tick();
+    scroller.scrollTop = before.top + scroller.scrollHeight - before.height;
+  }
+
+  /** Older messages come before one reaches them: a screen and a half ahead. */
+  function ahead(row: HTMLElement): { destroy: () => void } {
+    const scroller = row.closest(".scroll");
+    const watcher = new IntersectionObserver((seen) => seen.some((one) => one.isIntersecting) && void drawOlder(scroller), { root: scroller, rootMargin: "150% 0px 0px 0px" });
+    watcher.observe(row);
+    return { destroy: () => watcher.disconnect() };
+  }
 
   /** The text of an answer, without its thinking and its tools: what « Copy » puts on the clipboard. */
   function answerText(blocks: Block[]): string {
@@ -150,7 +184,11 @@
 {/snippet}
 
 <ol class="thread">
-  {#each items as item, index (index)}
+  {#if first > 0}
+    {#key first}<li class="older" use:ahead><button type="button" class="quiet-action" onclick={(event) => void drawOlder(event.currentTarget.closest(".scroll"))}>{t("thread.older", first)}</button></li>{/key}
+  {/if}
+  {#each items.slice(first) as item, offset (first + offset)}
+    {@const index = first + offset}
     {#if item.role === "user"}
       <li class="mine">
         {#if onedit}
@@ -255,6 +293,10 @@
     flex-direction: column;
     gap: var(--space-2);
     min-width: 0;
+  }
+
+  .older {
+    text-align: center;
   }
 
   .thread > li.mine {

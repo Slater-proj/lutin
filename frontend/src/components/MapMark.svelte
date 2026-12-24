@@ -45,6 +45,12 @@
     transform: rotate(45deg);
   }
 
+  [data-level="file"] i {
+    width: 0.5rem;
+    border-color: var(--color-file);
+    border-radius: 1px;
+  }
+
   .past i {
     border-style: dashed;
     border-color: var(--color-text-muted);

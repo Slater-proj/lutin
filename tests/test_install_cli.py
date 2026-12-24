@@ -2,9 +2,12 @@ import contextlib
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -658,6 +661,9 @@ class CommandesDuQuotidien(unittest.TestCase):
         config.prepare(self.d)
 
     def tearDown(self):
+        from lutin import store
+
+        store.close()  # a backup reads the conversations of this folder: the database is open
         self.env.stop()
         self.t.cleanup()
 
@@ -750,6 +756,24 @@ class CommandesDuQuotidien(unittest.TestCase):
         self.assertEqual(code, 0, sortie)
         self.assertEqual((self.d["memoire"] / "MEMOIRE.md").read_text(encoding="utf-8"), "version sauvegardée")
         self.assertTrue(list(self.d["cache"].glob("avant-restauration-*.zip")))
+
+    def test_backup_holds_the_conversations_of_the_folder_asked_for(self):
+        """The commands and the core look at the same folder: with LUTIN_HOME the core kept the default one, and the backup had no conversation."""
+        script = (
+            "import sys; from lutin import cli, store\n"
+            "store.write({'id': 'abcdef01', 'titre': 'Kept', 'messages': [{'role': 'user', 'content': 'hello'}]})\n"
+            "sys.exit(cli.main(['backup', sys.argv[1]]))"
+        )
+        with tempfile.TemporaryDirectory() as home:
+            archive = Path(home) / "s.zip"
+            env = {k: v for k, v in os.environ.items() if not k.startswith("LUTIN_")}
+            env.update(LUTIN_HOME=home, PYTHONPATH=str(Path(cli.__file__).parents[2]))
+            done = subprocess.run(
+                [sys.executable, "-c", script, str(archive)], env=env, capture_output=True, timeout=120
+            )
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+            with zipfile.ZipFile(archive) as saved:
+                self.assertIn("donnees/conversations/abcdef01.json", saved.namelist())
 
     def test_restore_a_file_that_is_not_a_backup(self):
         faux = Path(self.t.name) / "faux.zip"

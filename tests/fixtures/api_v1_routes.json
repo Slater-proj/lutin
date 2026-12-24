@@ -1675,6 +1675,11 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/files",
+  "right": "session"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/projects/{id}/import",
   "right": "configurator"

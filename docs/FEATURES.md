@@ -49,7 +49,8 @@ Lutin rests (two minutes without an answer, one at a time, never during an answe
 auxiliary model when you set one, otherwise by the chat model already loaded; *Run now* starts at once. The map shows as
 a **constellation** (the project at the centre, its topics around, its conversations at the edge; drag, wheel or `+`
 `−` to zoom, `0` for the whole map) or as a **list**; each summary says whether it is up to date, opens its conversation
-and can be written again. *Paused* keeps the map and stops the work; *Off* keeps it and stops offering the tool.
+and can be written again. The decisions of the project are on it, and, when you ask for them, the **files** its conversations
+changed, each tied to every conversation that changed it (3.0). *Paused* keeps the map and stops the work; *Off* keeps it and stops offering the tool.
 
 **Memory › Documents and search › Search the project's files** adds the text files of the project's folder to what the model
 can find (read only; key files, secrets and big files are left out).
@@ -128,6 +129,8 @@ A **persistent goal** is judged by Lutin at every cycle and is never done withou
 **Heartbeats** (called « periodic checks » in the interface) are periodic checks inside an idle conversation, **off by default** and read-only; the panel is in the conversation tools. A reply that needs attention goes to the conversation, and to Telegram if that add-on is on.
 
 The **task tree** gives a task a parent, dependencies (it waits for those it needs), budgets, attempts and a history; the task centre shows it, read-only. The **automation centre** gathers scheduled tasks, goals and heartbeats in one tab, with a form for interval, cron and recipe tasks (the checks of an autonomous recipe are approved before the task exists); the kanban view is not done, and a cron or interval task cannot be edited from the tasks tab yet. The **skills and learning centre** (Memory > Learning) shows five live figures (skills, proposals waiting, archive, skills from others to validate, evaluation exports), each leading to its place; there is no form for `/learn` yet. The **plan** of a conversation is a card whose steps you can tick and edit.
+
+**Recipes ready to use (3.0).** Automations › Recipes offers six: a guided tour of the project, the review of a folder of code, repairing the tests, writing the tests of a file, summing up a folder of documents, taking stock of a subject. Nothing is written until you pick one: it then joins your recipes, its form opens, and you can change it.
 
 ## Team mode (experimental, off by default)
 

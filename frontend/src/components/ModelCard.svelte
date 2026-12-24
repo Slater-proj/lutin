@@ -247,12 +247,12 @@
   }
 
   /* More than four (a model not trusted has one more, an installed one shows where it sits): three to a row when the row holds them, never six
-     squeezed on one. The last row shares what is left. */
+     squeezed on one; a very wide row takes them all. The last row shares what is left. */
   .actions {
     container-type: inline-size;
   }
 
-  @container (min-width: 22rem) {
+  @container (min-width: 22rem) and (max-width: 44rem) {
     .actions:has(> :global(.button:nth-child(5))) > :global(.button),
     .actions:has(> :global(.button:nth-child(5))) > :global(.button:last-child:nth-child(odd)) {
       flex: 1 1 30%;

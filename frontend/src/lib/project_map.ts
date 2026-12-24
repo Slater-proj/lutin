@@ -4,7 +4,7 @@ export type MapSource = { conversation: string; first?: number; last?: number };
 
 export type MapNode = {
   id: string;
-  level: "part" | "conversation" | "topic" | "project" | "decision";
+  level: "part" | "conversation" | "topic" | "project" | "decision" | "file";
   parent: string;
   title: string;
   summary: string;

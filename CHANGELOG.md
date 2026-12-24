@@ -7,7 +7,8 @@ The following versions are published automatically (generated notes on the Relea
 What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
 
 - **New interface**: areas in a rail, one queue of approvals, a page per project, panels whose width the server keeps for each device, a map with
-  decisions and menus, changed files kept, put back or compared side by side.
+  decisions, changed files and menus, changed files kept, put back or compared side by side, six recipes ready to use; a conversation of
+  thousands of messages opens at once.
 - **Models**: a plan of where a model goes before any download, the settings of llama.cpp taken from it, measures that correct the estimates, trust
   per model, « Optimise » and « How far it follows » (to be tried on real cards), Strata, Basalt and Basalt-Ada for very large models.
 - **Online models by choice**: five providers with your key, a consent card, masked secrets and replaced personal data, budgets, a log of what left.

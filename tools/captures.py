@@ -297,6 +297,10 @@ def conversation_demo(ident, titre, minutes, langue="fr"):
     }
 
 
+# what the conversations of the sample project changed: the files of its map
+FILES = ["src/exif.py", "src/tri.py", "src/doublons.py", "tests/test_tri.py", "README.md", "config.toml", "src/cli.py"]
+
+
 def seed(language):
     """The sample project, written by Lutin itself in the home folder of the environment: its conversations, the
     decisions taken and its map. Run as `captures.py --seed LANGUAGE`, before the server starts."""
@@ -314,7 +318,18 @@ def seed(language):
     for number, (title, _topic, text) in enumerate(texts["carte"]):
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 86400 * (2 + number * 3)))
         messages = [{"role": "user", "content": title + " ?"}, {"role": "assistant", "content": text}]
-        store.write({"id": "d0c0%04x" % number, "titre": title, "maj": when, "travail": "photos", "messages": messages})
+        conversation = {
+            "id": "d0c0%04x" % number,
+            "titre": title,
+            "maj": when,
+            "travail": "photos",
+            "messages": messages,
+        }
+        changed = [FILES[number % len(FILES)], FILES[(number * 3 + 1) % len(FILES)]]
+        conversation["annulables"] = [
+            {"id": "demo-%d" % number, "fichiers": changed, "commandes": [], "date": int(time.time()) - 86400 * number}
+        ]
+        store.write(conversation)
     for text in texts["decisions"]:
         memory_store.add(text, author="user", scope="project", project="photos", kind="decision", source="page")
 

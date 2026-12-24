@@ -483,6 +483,43 @@ class MapPage(unittest.TestCase):
         )
         self.assertEqual(p.erreurs, [])
 
+    def test_a_the_files_the_conversations_changed_are_on_the_map(self):
+        """3.0 C.3: read from what each conversation keeps to put its files back; off the map until they are asked for."""
+        for ident, files, date in (
+            ("0000a501", ["src/pompe.py", "notes.md"], 1764000000),
+            ("0000a502", ["src/pompe.py"], 1765000000),
+        ):
+            conversation = store.read(ident)
+            conversation["annulables"] = [
+                {"id": "20261201-100000-" + ident, "fichiers": files, "commandes": [], "date": date}
+            ]
+            store.write(conversation)
+        said = T.appel("GET", "/projects/%s/files" % self.project)
+        self.assertEqual(
+            [(f["path"], [c["conversation"] for c in f["changed_by"]]) for f in said["files"]],
+            [("src/pompe.py", ["0000a502", "0000a501"]), ("notes.md", ["0000a501"])],
+        )
+        self.assertEqual(said["more"], 0)
+        p = self.page
+        self.write_the_map()
+        self.open_the_map()
+        chip = MAP + "?.querySelector('.chip[data-kind=file]')"
+        p.attendre("!!(%s)" % chip)
+        self.assertEqual(p.evaluer("%s.textContent" % chip), "Fichiers2")
+        self.assertEqual(len(self.stars("file")), 0, "asked for, not there at once")
+        p.evaluer("%s.click()" % chip)
+        p.attendre(SVG + "?.querySelectorAll('.star[data-level=file]').length === 2")
+        self.assertEqual(p.evaluer(SVG + ".querySelectorAll('line.changed_in').length"), 3, "one line per conversation")
+        p.evaluer("%s.dispatchEvent(new MouseEvent('click', {bubbles: true}))" % self.star("file:src/pompe.py"))
+        card = MAP + "?.querySelector('.node-card')"
+        p.attendre("(%s)?.textContent.includes('Modifié par 2 conversations')" % card)
+        self.assertIn("src/pompe.py", p.evaluer("%s.textContent" % card))
+        self.assertEqual(self.axe_violations(), [])
+        self.right_click(self.star("file:src/pompe.py"))
+        self.assertIn("Pompe qui fuit", self.menu())
+        self.assertIn("Copier le chemin", self.menu())
+        self.assertEqual(p.erreurs, [])
+
     def test_9_the_map_is_filtered_and_a_conversation_deleted_from_it_leaves_nothing(self):
         p = self.page
         self.write_the_map()

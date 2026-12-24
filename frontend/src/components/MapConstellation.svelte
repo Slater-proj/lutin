@@ -5,7 +5,7 @@
   // throw; a star opens with a click, Enter or Space, and its menu with a right click, a long press, Shift+F10 or the Menu key (3.0). A decision is a
   // lozenge beyond its conversation. What the filters do not point at is set back. Only transform and opacity move (styles/tokens.css).
   import { t } from "../lib/messages";
-  import { constellation, EXTENT, glide, labelAt, panned, pathToRoot, zoomed, type Star, type ViewState } from "../lib/constellation";
+  import { constellation, extentOf, glide, labelAt, panned, pathToRoot, zoomed, type Star, type ViewState } from "../lib/constellation";
   import { asksMenu, placeAt, placeBeside, type MenuPlace } from "../lib/menu_place";
   import type { MapNode } from "../lib/project_map";
 
@@ -23,8 +23,16 @@
   const keysId = "constellation-keys-" + uid; // one per map drawn: two maps on a page must not share it
 
   const drawing = $derived(constellation(nodes, title));
+  const extent = $derived(extentOf(drawing.stars));
+  const byId = $derived(new Map(drawing.stars.map((star) => [star.id, star])));
   let pointed = $state(""); // the star under the pointer or the focus
-  const lit = $derived(pathToRoot(drawing.stars, pointed || selected));
+  // a file lights every conversation that changed it, not only the one it hangs from
+  const lit = $derived.by(() => {
+    const id = pointed || selected;
+    const path = pathToRoot(drawing.stars, id);
+    for (const source of byId.get(id)?.level === "file" ? byId.get(id)!.node!.sources : []) pathToRoot(drawing.stars, "conv:" + source.conversation).forEach((one) => path.add(one));
+    return path;
+  });
   let view = $state<ViewState>({ k: 1, x: 0, y: 0 });
   // The names at the edge are all written when they fit: a frame wide enough beside the drawing, and few of them or a closer view. Else on demand.
   let width = $state(0);
@@ -34,7 +42,7 @@
   let gliding = $state(false); // the next change of the view is eased (a button, a key, the end of a throw), never during a drag
   let svg: SVGSVGElement | undefined = $state();
 
-  const LEVEL = { project: "projectmap.level_project", topic: "projectmap.level_topic", conversation: "projectmap.level_conversation", part: "projectmap.level_part", decision: "projectmap.level_decision" } as const;
+  const LEVEL = { project: "projectmap.level_project", topic: "projectmap.level_topic", conversation: "projectmap.level_conversation", part: "projectmap.level_part", decision: "projectmap.level_decision", file: "projectmap.level_file" } as const;
   const short = (text: string, most: number): string => (text.length > most ? text.slice(0, most - 1) + "…" : text);
   const moving = (): boolean => document.documentElement.dataset.motion === "full";
 
@@ -48,7 +56,7 @@
     const star = drawing.stars.find((item) => item.id === id);
     if (!star) return;
     const k = Math.max(view.k, 1.6);
-    setView(panned({ k, x: 0, y: 0 }, -star.x * k, -star.y * k), true);
+    setView(panned({ k, x: 0, y: 0 }, -star.x * k, -star.y * k, extent), true);
     svg?.querySelector<SVGGElement>(`.star[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -80,14 +88,14 @@
     const now = performance.now();
     const elapsed = Math.max(1, now - drag.at);
     drag = { ...drag, x: event.clientX, y: event.clientY, at: now, vx: dx / elapsed, vy: dy / elapsed };
-    setView(panned(view, dx, dy), false);
+    setView(panned(view, dx, dy, extent), false);
   }
 
   function onpointerup(event: PointerEvent): void {
     if (!drag || event.pointerId !== drag.id) return;
     const { vx, vy, at } = drag;
     drag = null;
-    if (performance.now() - at < 80 && moving()) setView(panned(view, glide(vx, 320), glide(vy, 320)), true); // a throw, not a stop
+    if (performance.now() - at < 80 && moving()) setView(panned(view, glide(vx, 320), glide(vy, 320), extent), true); // a throw, not a stop
   }
 
   function wheel(node: SVGSVGElement) {
@@ -112,10 +120,10 @@
       "=": () => zoomed(view, 1.25),
       "-": () => zoomed(view, 0.8),
       "0": () => ({ k: 1, x: 0, y: 0 }),
-      ArrowLeft: () => panned(view, PAN, 0),
-      ArrowRight: () => panned(view, -PAN, 0),
-      ArrowUp: () => panned(view, 0, PAN),
-      ArrowDown: () => panned(view, 0, -PAN),
+      ArrowLeft: () => panned(view, PAN, 0, extent),
+      ArrowRight: () => panned(view, -PAN, 0, extent),
+      ArrowUp: () => panned(view, 0, PAN, extent),
+      ArrowDown: () => panned(view, 0, -PAN, extent),
     };
     const move = moves[event.key];
     if (!move) return;
@@ -149,7 +157,7 @@
   <svg
     bind:this={svg}
     use:wheel
-    viewBox={`${-EXTENT} ${-EXTENT} ${2 * EXTENT} ${2 * EXTENT}`}
+    viewBox={`${-extent} ${-extent} ${2 * extent} ${2 * extent}`}
     role="group"
     aria-label={t("projectmap.constellation", title)}
     aria-describedby={keysId}
@@ -163,9 +171,9 @@
     <g class="world" class:gliding style={`transform: translate(${view.x}px, ${view.y}px) scale(${view.k})`}>
       <g class="links">
         {#each drawing.links as link (link.from + ">" + link.to)}
-          {@const from = drawing.stars.find((star) => star.id === link.from)}
-          {@const to = drawing.stars.find((star) => star.id === link.to)}
-          {#if from && to}<line class={link.type ?? "part_of"} class:back={kept !== null && !(kept.has(link.from) && kept.has(link.to))} class:lit={lit.has(link.to) && lit.has(link.from)} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />{/if}
+          {@const from = byId.get(link.from)}
+          {@const to = byId.get(link.to)}
+          {#if from && to}<line class={link.type ?? "part_of"} class:also={to.level === "file" && to.parent !== link.from} class:back={kept !== null && !(kept.has(link.from) && kept.has(link.to))} class:lit={lit.has(link.to) && lit.has(link.from)} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />{/if}
         {/each}
       </g>
       {#each drawing.stars as star (star.id)}
@@ -194,8 +202,8 @@
           onfocusout={() => (pointed = pointed === star.id ? "" : pointed)}
         >
           <circle class="halo" r={star.r + 10} />
-          {#if star.level === "decision"}<path class="dot" d={`M0 ${-star.r - 2}L${star.r + 2} 0L0 ${star.r + 2}L${-star.r - 2} 0Z`} />{:else}<circle class="dot" r={star.r} />{/if}
-          <text class="label" x={label.x} y={label.y} text-anchor={label.anchor}>{short(star.title || star.id, star.level === "conversation" || star.level === "decision" ? 28 : 22)}</text>
+          {#if star.level === "decision"}<path class="dot" d={`M0 ${-star.r - 2}L${star.r + 2} 0L0 ${star.r + 2}L${-star.r - 2} 0Z`} />{:else if star.level === "file"}<rect class="dot" x={-star.r + 1} y={-star.r} width={2 * star.r - 2} height={2 * star.r} rx="2" />{:else}<circle class="dot" r={star.r} />{/if}
+          <text class="label" x={label.x} y={label.y} text-anchor={label.anchor}>{short(star.title || star.id, star.level === "conversation" || star.level === "decision" || star.level === "file" ? 28 : 22)}</text>
         </g>
       {/each}
     </g>
@@ -250,6 +258,22 @@
     stroke-width: 2;
   }
 
+  line.changed_in {
+    stroke: var(--color-file);
+    stroke-width: 1.5;
+    opacity: 0.45;
+  }
+
+  /* the other conversations that changed the same file: there, without hiding the rest */
+  line.changed_in.also:not(.lit) {
+    opacity: 0.2;
+  }
+
+  line.changed_in.lit {
+    stroke: var(--color-file);
+    opacity: 1;
+  }
+
   line.replaces {
     stroke: var(--color-text-muted);
     stroke-dasharray: 2 4;
@@ -279,6 +303,16 @@
 
   .star[data-level="conversation"] .dot {
     stroke: var(--color-conversation);
+  }
+
+  .star[data-level="file"] .dot {
+    stroke: var(--color-file);
+    stroke-width: 2.5;
+  }
+
+  .star[data-level="file"].lit .dot,
+  .star[data-level="file"].chosen .dot {
+    fill: var(--color-file);
   }
 
   .star[data-level="decision"] .dot {
@@ -351,7 +385,8 @@
 
   /* The edge says its names only when asked: pointed at, reached with Tab, chosen, or on its path. */
   .star[data-level="conversation"] .label,
-  .star[data-level="decision"] .label {
+  .star[data-level="decision"] .label,
+  .star[data-level="file"] .label {
     fill: var(--color-text-muted);
     opacity: 0;
     transition: opacity var(--motion-fast) var(--ease-standard);
@@ -361,7 +396,9 @@
   .star[data-level="conversation"].lit .label,
   .star[data-level="conversation"]:focus-visible .label,
   .star[data-level="decision"].lit .label,
-  .star[data-level="decision"]:focus-visible .label {
+  .star[data-level="decision"]:focus-visible .label,
+  .star[data-level="file"].lit .label,
+  .star[data-level="file"]:focus-visible .label {
     opacity: 1;
   }
 

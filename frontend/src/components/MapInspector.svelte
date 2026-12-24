@@ -69,7 +69,7 @@
   <header>
     <div class="who">
       <h2 id={uid + "-title"} tabindex="-1">{node.title || node.id}</h2>
-      <p class="muted"><MapMark {node} />{#if !node.decision}<span class="badge" class:stale={!node.fresh}>{t(node.fresh ? "projectmap.fresh" : "projectmap.stale")}</span>{/if}</p>
+      <p class="muted"><MapMark {node} />{#if !node.decision && node.level !== "file"}<span class="badge" class:stale={!node.fresh}>{t(node.fresh ? "projectmap.fresh" : "projectmap.stale")}</span>{/if}</p>
     </div>
     <Menu {lines} label={t("projectmap.actions", node.title || node.id)} title={t("projectmap.actions_short")} triggerClass="icon-button">{#snippet trigger()}<Icon name="more" />{/snippet}</Menu>
     <button type="button" class="icon-button" onclick={onclose}><Icon name="close" /><span class="visually-hidden">{t("projectmap.close")}</span></button>
@@ -81,7 +81,10 @@
     </Tabs.List>
 
     <Tabs.Content value="text" class="map-tab">
-      {#if node.summary}
+      {#if node.level === "file"}
+        <p class="code">{node.summary}</p>
+        <p class="muted small">{t(node.sources.length === 1 ? "projectmap.file_by_one" : "projectmap.file_by", node.sources.length)}</p>
+      {:else if node.summary}
         <p class="muted small">{t("projectmap.what_is_read", aboutTokens(node.summary))}</p>
         <p class="summary">{node.summary}</p>
       {:else}
@@ -115,9 +118,9 @@
           <dt>{t(node.decision.state === "current" ? "projectmap.fact_decided" : "projectmap.fact_ended")}</dt><dd>{day(node.updated)}</dd>
           {#if conversation}<dt>{t("projectmap.fact_from")}</dt><dd><a href={"#/chat/" + conversation}>{listed?.title || t("projectmap.open")}</a></dd>{/if}
         {:else}
-          <dt>{t("projectmap.fact_written")}</dt><dd>{day(node.updated)}</dd>
+          <dt>{t(node.level === "file" ? "projectmap.fact_changed" : "projectmap.fact_written")}</dt><dd>{day(node.updated)}</dd>
           {#if node.model}<dt>{t("projectmap.fact_model")}</dt><dd class="code">{node.model}</dd>{/if}
-          <dt>{t("projectmap.fact_id")}</dt><dd class="code">{node.id}</dd>
+          {#if node.level !== "file"}<dt>{t("projectmap.fact_id")}</dt><dd class="code">{node.id}</dd>{/if}
         {/if}
       </dl>
       {#if files?.length}

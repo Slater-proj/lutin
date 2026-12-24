@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { constellation, pathToRoot } from "./constellation";
-import { aboutTokens, decisionNodes, linksOf, NO_FILTER, onTheMap, pointedAt, rowsOf, type Decision, type MapKind } from "./map_items";
+import { constellation, EXTENT, extentOf, pathToRoot } from "./constellation";
+import { aboutTokens, decisionNodes, fileNodes, linksOf, NO_FILTER, onTheMap, pointedAt, rowsOf, type Decision, type MapKind } from "./map_items";
 import type { MapNode } from "./project_map";
 
 function node(id: string, level: MapNode["level"], parent: string, title = id, summary = "s"): MapNode {
@@ -111,9 +111,58 @@ describe("the decisions in the drawing", () => {
     for (const a of drawn) for (const b of drawn) if (a.id < b.id) expect(Math.hypot(a.x - b.x, a.y - b.y), a.id + " " + b.id).toBeGreaterThan(a.r + b.r);
   });
 
+  it("a hundred that come from no conversation lie apart too, and the frame holds them all", () => {
+    const many = decisionNodes("p", Array.from({ length: 100 }, (_, i) => decision("d" + i)), [], [], MAP);
+    const drawn = constellation([...MAP, ...many], "Projet").stars;
+    for (const a of drawn) for (const b of drawn) if (a.id < b.id && Math.hypot(a.x - b.x, a.y - b.y) <= a.r + b.r) expect([a.id, b.id]).toEqual([]);
+    expect(extentOf(drawn)).toBeGreaterThanOrEqual(Math.max(...drawn.map((one) => Math.hypot(one.x, one.y) + one.r)));
+    expect(extentOf(constellation(MAP, "Projet").stars)).toBe(EXTENT);
+  });
+
   it("stay on the map when their conversation is hidden", () => {
     const hidden = onTheMap(ALL, { ...NO_FILTER, hidden: new Set<MapKind>(["conversation", "part"]) });
     expect(constellation(hidden, "Projet").stars.filter((item) => item.level === "decision")).toHaveLength(2);
+  });
+});
+
+describe("the changed files on the map", () => {
+  const files = fileNodes(
+    "p",
+    [
+      { path: "src/pompe.py", date: 1_765_000_000, changed_by: [{ conversation: "9", date: 3 }, { conversation: "2", date: 2 }, { conversation: "1", date: 1 }] },
+      { path: "notes.md", date: 0, changed_by: [{ conversation: "9", date: 0 }] },
+    ],
+    MAP,
+  );
+  const all = [...ALL, ...files];
+
+  it("hang from the last conversation the map has, else from the project", () => {
+    expect(files.map((item) => [item.id, item.title, item.parent])).toEqual([
+      ["file:src/pompe.py", "pompe.py", "conv:2"],
+      ["file:notes.md", "notes.md", "project:p"],
+    ]);
+    expect(files[1].updated).toBe("");
+  });
+
+  it("are tied to every conversation that changed them, both ways", () => {
+    expect(linksOf(files[0], all).map((link) => [link.type, link.node.id])).toEqual([["changed_in", "conv:2"], ["changed_in", "conv:1"]]);
+    expect(linksOf(files[1], all).map((link) => [link.type, link.node.id])).toEqual([["part_of", "project:p"]]);
+    expect(linksOf(all.find((item) => item.id === "conv:1")!, all).map((link) => link.type)).toContain("changes");
+  });
+
+  it("are off the map until they are asked for, then drawn beyond their conversation with a line to each", () => {
+    expect(onTheMap(all, NO_FILTER).some((item) => item.level === "file")).toBe(false);
+    const { stars, links } = constellation(onTheMap(all, { ...NO_FILTER, hidden: new Set<MapKind>() }), "Projet");
+    const far = (id: string): number => { const star = stars.find((item) => item.id === id)!; return Math.hypot(star.x, star.y); };
+    expect(far("file:src/pompe.py")).toBeGreaterThan(far("conv:2"));
+    expect(links.filter((link) => link.to === "file:src/pompe.py").map((link) => link.from)).toEqual(["conv:2", "conv:1"]);
+  });
+
+  it("do not lie on top of each other, however many", () => {
+    const many = fileNodes("p", Array.from({ length: 400 }, (_, i) => ({ path: `src/f${i}.py`, date: i, changed_by: [{ conversation: String(i % 3 ? 1 + (i % 2) : 9), date: i }] })), MAP);
+    const drawn = constellation([...ALL, ...many], "Projet").stars;
+    expect(drawn.filter((item) => item.level === "file")).toHaveLength(400);
+    for (const a of drawn) for (const b of drawn) if (a.id < b.id && Math.hypot(a.x - b.x, a.y - b.y) <= a.r + b.r) expect([a.id, b.id]).toEqual([]);
   });
 });
 

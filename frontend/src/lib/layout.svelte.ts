@@ -8,6 +8,7 @@ const BOUNDS: Record<Panel, [number, number]> = { list: [200, 480], map: [280, 7
 
 let widths = $state<Partial<Record<Panel, number>>>({});
 let asked = false;
+let saving: Promise<unknown> = Promise.resolve();
 
 /** Read once, by the first panel shown; the usual widths until then. */
 export function readLayout(): void {
@@ -33,7 +34,8 @@ export function showWidth(panel: Panel, width: number): void {
 export function keepWidth(panel: Panel, width: number | undefined): void {
   const kept = width === undefined ? undefined : clampWidth(panel, width);
   widths = { ...widths, [panel]: kept };
-  void api("PATCH", "/layout", { [panel]: kept ?? null }).catch(() => undefined);
+  // one after the other: the last width chosen is the one the server ends with
+  saving = saving.then(() => api("PATCH", "/layout", { [panel]: kept ?? null })).catch(() => undefined);
 }
 
 /** The width as CSS gives it to a grid or a panel: the kept one, else `usual`. */

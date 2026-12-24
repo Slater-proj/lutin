@@ -3774,7 +3774,11 @@ class Chat(unittest.TestCase):
         p.attendre("document.querySelector('.api')?.innerText.includes('Désactivé')", 10)
         said = p.evaluer("document.querySelector('.api').innerText")
         access = T.appel("GET", "/access")
-        self.assertIn(access["address"], said, "the address another device opens")
+        # the address another device opens is shown only when another device can open it
+        here = "http://127.0.0.1:%d/" % access["port"]
+        self.assertIn(here if access["level"] == "local" else access["address"], said)
+        if access["level"] == "local":
+            self.assertNotIn(access["address"], said.replace(here, ""), "an address that does not answer")
         self.assertIn("Port %d" % access["port"], said)
         self.assertIn("Sessions et appareils", said)
         self.assertIn("Moteur :", said, "the health of the engine")
@@ -6219,6 +6223,16 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.recipes .confirm .danger').click()")
         p.attendre("!!document.querySelector('.recipes .empty')")
         self.assertEqual(recipes.listing(), [])
+        # 3.0 C.7: a ready one joins the recipes and its form opens on its first field; the goal is read with its usual values
+        ready = "[...document.querySelectorAll('.recipes .ready .card')].find(c => c.querySelector('strong').innerText === 'Résumer un dossier de documents')"
+        p.attendre("!!(%s)" % ready)
+        self.assertIn("Lis les documents de ce projet et écris dans RESUME.md", p.evaluer("%s.innerText" % ready))
+        p.evaluer("%s.querySelector('button').click()" % ready)
+        p.attendre("document.activeElement?.id === 'recipe-summarise-folder-folder'")
+        self.assertFalse(p.evaluer("!!(%s)" % ready), "it is no longer offered")
+        self.assertEqual([r["name"] for r in recipes.listing()], ["summarise-folder"])
+        self.assertEqual(p.evaluer("document.activeElement.value"), ".")
+        self.assertEqual(p.erreurs, [])
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
@@ -7462,11 +7476,14 @@ class Chat(unittest.TestCase):
                 room = p.evaluer("document.querySelector('.model-card .actions').clientWidth")
                 if wide:
                     self.assertGreaterEqual(room, 480, "a card of a wide screen has the room of one row")
-                    self.assertEqual(count_rows, 1, "%d px: a wide card keeps its buttons on one row" % width)
+                    # six buttons are three by three until the row has the room for all of them (44rem)
+                    expected = 1 if buttons <= 4 or room > 704 else (buttons + 2) // 3
+                    self.assertEqual(count_rows, expected, "%d px (%d buttons in %d px)" % (width, buttons, room))
                 else:
                     self.assertLess(room, 480, "%d px: a narrower card" % width)
-                    self.assertEqual(count_rows, (buttons + 1) // 2, "%d px: two by two, none alone" % width)
-                    self.assertLessEqual(most, 2, "%d px: two buttons on a row at most" % width)
+                    each = 3 if buttons > 4 and room >= 352 else 2
+                    self.assertEqual(count_rows, -(-buttons // each), "%d px: %d by %d" % (width, each, each))
+                    self.assertLessEqual(most, each, "%d px: %d buttons on a row at most" % (width, each))
                 self.assertLessEqual(p.evaluer("document.documentElement.scrollWidth"), width)
             self.assertEqual(p.erreurs, [])
         finally:

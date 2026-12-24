@@ -17,16 +17,23 @@ export interface Star {
 export interface Link {
   from: string;
   to: string;
-  type?: "decided_in" | "replaces"; // absent: the second is a part of the first
+  type?: "decided_in" | "replaces" | "changed_in"; // absent: the second is a part of the first
 }
 
-/** The drawing's half size: the view box goes from -EXTENT to EXTENT on both axes. */
+/** The least half size of the drawing: the view box goes from -EXTENT to EXTENT on both axes, further when the stars do (`extentOf`). */
 export const EXTENT = 520;
+const MARGIN = 40;
+
+/** The half size that holds every star: the whole map is seen when it opens, however many there are. */
+export const extentOf = (stars: Star[]): number => stars.reduce((most, star) => Math.max(most, Math.hypot(star.x, star.y) + star.r + MARGIN), EXTENT);
 const TOPIC_RING = 200;
 const EDGE_RING = 380;
 const STEP = 44; // the distance between two rows of conversations when a sector is crowded
-const RADIUS = { project: 34, topic: 22, conversation: 13, part: 8, decision: 11 } as const;
+const RADIUS = { project: 34, topic: 22, conversation: 13, part: 8, decision: 11, file: 7 } as const;
 const ROOM = 34; // the arc one conversation needs at the edge
+const LOOSE_ROOM = 34;
+const FILE_ROOM = 24;
+const FILE_STEP = 26;
 const ASIDE = 0.12; // a decision is a little beside its conversation, never on the line of its name
 const LOOSE_RING = 105; // the decisions that come from no conversation of the map: near the centre
 
@@ -51,6 +58,33 @@ export function constellation(nodes: MapNode[], projectTitle: string): { stars: 
   const stars: Star[] = [centre];
   const links: Link[] = [];
   const decisions = nodes.filter((node) => node.level === "decision");
+  const decided = new Map<string, MapNode[]>();
+  for (const node of decisions) decided.set(node.parent, [...(decided.get(node.parent) ?? []), node]);
+  // each time a decision was replaced puts one more beyond it: the files leave room for them
+  const ids = new Set(decisions.map((node) => node.id));
+  let depth = 0;
+  for (let ring = decisions.filter((node) => !ids.has(node.parent)); (ring = ring.flatMap((node) => decided.get(node.id) ?? [])).length; ) depth++;
+  const changed = new Map<string, MapNode[]>();
+  const known = new Set(conversations.map((node) => node.id));
+  const files = nodes.filter((node) => node.level === "file");
+  for (const node of files) if (known.has(node.parent)) changed.set(node.parent, [...(changed.get(node.parent) ?? []), node]);
+  // Rows of files on an arc, from the ring given outwards; how far out the last row is.
+  const lay = (list: MapNode[], from: (node: MapNode) => string, ring: number, begin: number, span: number): number => {
+    let row = ring;
+    for (let index = 0; index < list.length; row += FILE_STEP) {
+      const inRow = Math.min(list.length - index, Math.max(1, Math.floor((span * row) / FILE_ROOM)));
+      for (let place = 0; place < inRow; place++, index++) {
+        const node = list[index];
+        const angle = begin + (span * (place + 0.5)) / inRow;
+        stars.push({ id: node.id, level: "file", title: node.title, parent: from(node), x: row * Math.cos(angle), y: row * Math.sin(angle), r: RADIUS.file, node });
+        links.push({ from: from(node), to: node.id, type: "changed_in" });
+        // the other conversations that changed it: a file is where they meet
+        for (const source of node.sources) if ("conv:" + source.conversation !== node.parent && known.has("conv:" + source.conversation)) links.push({ from: "conv:" + source.conversation, to: node.id, type: "changed_in" });
+      }
+    }
+    return row;
+  };
+  let edge = EDGE_RING;
   const placed = new Set<string>();
   const decide = (node: MapNode, from: string, ring: number, angle: number, type?: Link["type"]): void => {
     placed.add(node.id);
@@ -78,17 +112,28 @@ export function constellation(nodes: MapNode[], projectTitle: string): { stars: 
       links.push({ from: hub.id, to: member.id });
     });
     // The decisions of these conversations, on rows of their own beyond them, in the order of the conversations.
-    const taken = sector.members.flatMap((member) => decisions.filter((node) => node.parent === member.id));
+    const taken = sector.members.flatMap((member) => decided.get(member.id) ?? []);
     const first = EDGE_RING + Math.ceil(sector.members.length / perRow) * STEP + 8;
     taken.forEach((node, index) => {
       const inRow = Math.min(perRow, taken.length - Math.floor(index / perRow) * perRow);
       decide(node, node.parent, first + Math.floor(index / perRow) * STEP, start + (span * ((index % perRow) + 0.5)) / inRow + ASIDE, "decided_in");
     });
+    const beyond = first + Math.ceil(taken.length / perRow) * STEP + depth * STEP * 0.75;
+    edge = Math.max(edge, lay(sector.members.flatMap((member) => changed.get(member.id) ?? []), (node) => node.parent, beyond, start, span));
     start += span;
   }
-  const replaced = decisions.filter((node) => decisions.some((other) => other.id === node.parent));
-  const unattached = decisions.filter((node) => !placed.has(node.id) && !replaced.includes(node));
-  unattached.forEach((node, index) => decide(node, centre.id, LOOSE_RING, -Math.PI / 2 + (2 * Math.PI * (index + 0.5)) / unattached.length));
+  // the files of a conversation the map does not have: all around, beyond the rest
+  edge = lay(files.filter((node) => !known.has(node.parent)), () => centre.id, edge, -Math.PI / 2, 2 * Math.PI);
+  const replaced = decisions.filter((node) => ids.has(node.parent));
+  const unattached = decisions.filter((node) => !placed.has(node.id) && !ids.has(node.parent));
+  // around the centre when one ring holds them; else all around the map, as far out as it takes
+  const near = unattached.length * LOOSE_ROOM <= 2 * Math.PI * LOOSE_RING;
+  for (let index = 0, row = 0; index < unattached.length; row++) {
+    const ring = near ? LOOSE_RING : edge + (row + 1) * STEP;
+    const here = unattached.slice(index, index + Math.floor((2 * Math.PI * ring) / LOOSE_ROOM));
+    here.forEach((node, place) => decide(node, centre.id, ring, -Math.PI / 2 + (2 * Math.PI * (place + 0.5)) / here.length));
+    index += here.length;
+  }
   // One that was replaced sits just beyond what replaced it, however many times that happened.
   for (let left = replaced; left.length; ) {
     const next = left.filter((node) => placed.has(node.parent));
@@ -141,8 +186,8 @@ export function zoomed(view: ViewState, factor: number, cx = 0, cy = 0): ViewSta
 }
 
 /** The view moved by (dx, dy), never so far that the drawing leaves the frame. */
-export function panned(view: ViewState, dx: number, dy: number): ViewState {
-  const limit = EXTENT * view.k;
+export function panned(view: ViewState, dx: number, dy: number, extent = EXTENT): ViewState {
+  const limit = extent * view.k;
   const clamp = (value: number): number => Math.min(limit, Math.max(-limit, value));
   return { k: view.k, x: clamp(view.x + dx), y: clamp(view.y + dy) };
 }

@@ -7,7 +7,7 @@
   import { api, ApiError } from "../lib/api";
   import { copyText } from "../lib/clipboard";
   import { freshlyWritten, type Star } from "../lib/constellation";
-  import { decisionNodes, MAP_KINDS, NO_FILTER, onTheMap, pointedAt, rowsOf, type Decision, type Forgotten, type MapColumn, type MapFilter, type MapKind } from "../lib/map_items";
+  import { decisionNodes, fileNodes, MAP_KINDS, NO_FILTER, onTheMap, pointedAt, rowsOf, type ChangedFile, type Decision, type Forgotten, type MapColumn, type MapFilter, type MapKind } from "../lib/map_items";
   import type { MenuPlace } from "../lib/menu_place";
   import { t } from "../lib/messages";
   import { conversationOf, type MapNode, type MapView } from "../lib/project_map";
@@ -28,6 +28,7 @@
 
   let view = $state<MapView | null>(null);
   let decisions = $state<{ current: Decision[]; replaced: Decision[]; forgotten: Forgotten[] }>({ current: [], replaced: [], forgotten: [] });
+  let files = $state.raw<{ files: ChangedFile[]; more: number }>({ files: [], more: 0 });
   let conversations = $state(new Map<string, ConversationSummary>());
   let busy = $state(false);
   let notice = $state("");
@@ -37,7 +38,7 @@
   const base = $derived(`/projects/${encodeURIComponent(id)}/map`);
   const canWrite = $derived(!rights.readOnly);
 
-  const nodes = $derived(view ? [...view.nodes, ...decisionNodes(id, decisions.current, decisions.replaced, decisions.forgotten, view.nodes)] : []);
+  const nodes = $derived(view ? [...view.nodes, ...decisionNodes(id, decisions.current, decisions.replaced, decisions.forgotten, view.nodes), ...fileNodes(id, files.files, view.nodes)] : []);
   let filter = $state.raw<MapFilter>(NO_FILTER);
   const shown = $derived(onTheMap(nodes, filter));
   const kept = $derived(pointedAt(shown, filter));
@@ -100,13 +101,15 @@
   async function readBeside(): Promise<void> {
     const project = encodeURIComponent(id);
     const list = (replaced: 0 | 1): Promise<Decision[]> => api<{ decisions: Decision[] }>("GET", `/projects/${project}/decisions?replaced=${replaced}`).then((answer) => answer.decisions);
-    const [current, replaced, forgotten, listed] = await Promise.all([
+    const [current, replaced, forgotten, listed, changed] = await Promise.all([
       list(0).catch(() => decisions.current),
       list(1).catch(() => decisions.replaced),
       api<{ memories: Forgotten[] }>("GET", `/memories?scope=project&project=${project}&status=deleted`).then((answer) => answer.memories, () => decisions.forgotten),
       api<{ conversations: ConversationSummary[] }>("GET", `/conversations?project=${project}`).then((answer) => answer.conversations, () => [...conversations.values()]),
+      api<{ files: ChangedFile[]; more: number }>("GET", `/projects/${project}/files`).catch(() => files),
     ]);
     decisions = { current, replaced, forgotten };
+    files = changed;
     conversations = new Map(listed.map((entry) => [entry.id, entry]));
   }
 
@@ -241,7 +244,8 @@
   function linesOf(node: MapNode): MenuLine[] {
     const conversation = conversationOf(node);
     const lines: MenuLine[] = [];
-    if (conversation) lines.push({ label: t("projectmap.open"), icon: "chat", href: "#/chat/" + conversation });
+    if (node.level === "file") lines.push(...node.sources.slice(0, 5).map((one) => ({ label: conversations.get(one.conversation)?.title || t("projectmap.open"), icon: "chat" as const, href: "#/chat/" + one.conversation })));
+    else if (conversation) lines.push({ label: t("projectmap.open"), icon: "chat", href: "#/chat/" + conversation });
     lines.push(
       { label: t("projectmap.menu_text"), icon: "text", onselect: () => void look(node, "text") },
       { label: t("projectmap.menu_links"), icon: "link", onselect: () => void look(node, "links") },
@@ -252,7 +256,7 @@
         ? { label: t("projectmap.menu_unfocus"), icon: "focus", checked: true, onselect: () => (filter = { ...filter, focus: "" }) }
         : { label: t("projectmap.menu_focus"), icon: "focus", onselect: () => (filter = { ...filter, focus: node.id }) },
     );
-    if (node.summary) lines.push({ label: t("projectmap.menu_copy"), icon: "copy", onselect: () => void copyText(node.summary).then(() => say(t("projectmap.copied"))) });
+    if (node.summary) lines.push({ label: t(node.level === "file" ? "projectmap.menu_copy_path" : "projectmap.menu_copy"), icon: "copy", onselect: () => void copyText(node.summary).then(() => say(t("projectmap.copied"))) });
     if (!canWrite) return lines;
     if (node.decision) {
       if (node.decision.state === "current") {
@@ -491,6 +495,12 @@
     border-color: var(--color-decision);
     border-radius: 0;
     transform: rotate(45deg);
+  }
+
+  .chip[data-kind="file"] i {
+    width: 0.5rem;
+    border-color: var(--color-file);
+    border-radius: 1px;
   }
 
   .chip[data-kind="past"] i {

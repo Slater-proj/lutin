@@ -49,7 +49,9 @@ résumés s'écrivent quand Lutin est au repos (deux minutes sans réponse, un �
 sans jamais décharger un modèle), par le modèle auxiliaire si tu en as réglé un, sinon par le modèle de discussion déjà
 chargé ; *Lancer maintenant* démarre tout de suite. La carte s'affiche en **constellation** (le projet au centre, ses
 sujets autour, ses conversations au bord ; glisser, molette ou `+` `−` pour zoomer, `0` pour la carte entière) ou en
-**liste** ; chaque résumé dit s'il est à jour, ouvre sa conversation et peut être réécrit. *En pause* garde la carte et
+**liste** ; chaque résumé dit s'il est à jour, ouvre sa conversation et peut être réécrit. Les décisions du projet y sont
+aussi et, quand tu le demandes, les **fichiers** que ses conversations ont modifiés, chacun relié à toutes celles qui l'ont
+modifié (3.0). *En pause* garde la carte et
 arrête le travail ; *Désactivée* la garde et ne propose plus l'outil.
 
 **Mémoire › Documents et recherche › Chercher dans les fichiers du projet** ajoute les fichiers texte du dossier du projet à ce
@@ -134,6 +136,8 @@ Un **objectif durable** est jugé par Lutin à chaque cycle et n'est jamais atte
 Les **pouls** sont des vérifications périodiques dans une conversation inactive, **désactivées par défaut** et en lecture seule ; le panneau est dans les outils de la conversation. Une réponse qui demande ton attention va dans la conversation, et sur Telegram si cette extension est active.
 
 L'**arbre des tâches** donne à une tâche un parent, des dépendances (elle attend celles dont elle a besoin), des budgets, des essais et un historique ; le centre des tâches l'affiche, en lecture seule. Le **centre d'automatisation** réunit tâches planifiées, objectifs et pouls dans un onglet, avec un formulaire pour les tâches à intervalle, cron et recette (les vérifications d'une recette autonome sont approuvées avant que la tâche existe) ; la vue kanban n'est pas faite, et une tâche cron ou à intervalle ne se modifie pas encore depuis l'onglet des tâches. Le **centre des skills et de l'apprentissage** (Mémoire > Apprentissage) affiche cinq chiffres en direct (skills, propositions en attente, archive, skills d'autrui à valider, exports d'évaluation), chacun menant à son endroit ; il n'y a pas encore de formulaire pour `/learn`. Le **plan** d'une conversation est une carte dont tu peux cocher et modifier les étapes.
+
+**Des recettes prêtes à l'emploi (3.0).** Automatisations › Recettes en propose six : la visite guidée du projet, la relecture d'un dossier de code, réparer les tests, écrire les tests d'un fichier, résumer un dossier de documents, faire le point sur un sujet. Rien n'est écrit tant que tu n'en as pas choisi une : elle rejoint alors tes recettes, son formulaire s'ouvre, et tu peux la modifier.
 
 ## Mode équipe (expérimental, désactivé par défaut)
 

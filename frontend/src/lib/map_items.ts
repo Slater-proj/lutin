@@ -16,7 +16,10 @@ export type Decision = {
 /** A memory that was forgotten (GET /memories?status=deleted): a decision the person revoked is one. */
 export type Forgotten = { id: string; kind: string; text: string; updated_at: string };
 
-export const MAP_KINDS = ["topic", "conversation", "decision", "part"] as const;
+/** A file the conversations of the project changed (GET /projects/{id}/files), the last conversation first. */
+export type ChangedFile = { path: string; date: number; changed_by: { conversation: string; date: number }[] };
+
+export const MAP_KINDS = ["topic", "conversation", "decision", "file", "part"] as const;
 export type MapKind = (typeof MAP_KINDS)[number];
 
 const TITLE_MAX = 70;
@@ -55,23 +58,65 @@ export function decisionNodes(project: string, current: Decision[], replaced: De
   ];
 }
 
-export type LinkType = "part_of" | "contains" | "decided_in" | "decides" | "replaces" | "replaced_by";
+/** The changed files as nodes of the map: each hangs from the last conversation the map has that changed it, else from the project. */
+export function fileNodes(project: string, files: ChangedFile[], nodes: MapNode[]): MapNode[] {
+  const known = new Set(nodes.map((node) => node.id));
+  const centre = nodes.find((node) => node.level === "project")?.id ?? "project:" + project;
+  return files.map((file) => {
+    const by = file.changed_by.find((one) => known.has("conv:" + one.conversation));
+    return {
+      id: "file:" + file.path,
+      level: "file",
+      parent: by ? "conv:" + by.conversation : centre,
+      title: file.path.split(/[\\/]/).pop() || file.path,
+      summary: file.path,
+      sources: file.changed_by.map((one) => ({ conversation: one.conversation })),
+      model: "",
+      updated: file.date ? new Date(file.date * 1000).toISOString() : "",
+      fresh: true,
+    };
+  });
+}
+
+type Ties = { byId: Map<string, MapNode>; below: Map<string, MapNode[]>; files: Map<string, MapNode[]> };
+const read = new WeakMap<MapNode[], Ties>();
+
+/** Who hangs from whom, read once for a list of nodes: the links of each of a thousand elements are asked for by the list. */
+function tiesOf(nodes: MapNode[]): Ties {
+  const kept = read.get(nodes);
+  if (kept) return kept;
+  const ties: Ties = { byId: new Map(nodes.map((node) => [node.id, node])), below: new Map(), files: new Map() };
+  const put = (map: Map<string, MapNode[]>, key: string, node: MapNode): void => void (map.get(key)?.push(node) ?? map.set(key, [node]));
+  for (const node of [...nodes].sort((a, b) => a.title.localeCompare(b.title))) {
+    if (node.level === "file") for (const source of node.sources) put(ties.files, "conv:" + source.conversation, node);
+    else if (node.parent) put(ties.below, node.parent, node);
+  }
+  read.set(nodes, ties);
+  return ties;
+}
+
+export type LinkType = "changed_in" | "changes" | "part_of" | "contains" | "decided_in" | "decides" | "replaces" | "replaced_by";
 export type MapLink = { type: LinkType; node: MapNode };
 
 /** What an element is tied to, and how: above it first, then what it replaces or was replaced by, then below it. */
 export function linksOf(node: MapNode, nodes: MapNode[]): MapLink[] {
-  const byId = new Map(nodes.map((item) => [item.id, item]));
+  const { byId, below, files } = tiesOf(nodes);
   const out: MapLink[] = [];
   const add = (type: LinkType, other: MapNode | undefined): void => {
     if (other && other.id !== node.id) out.push({ type, node: other });
   };
+  if (node.level === "file") {
+    for (const source of node.sources) add("changed_in", byId.get("conv:" + source.conversation));
+    if (!out.length) add("part_of", byId.get(node.parent));
+    return out;
+  }
   const above = byId.get(node.parent);
   if (node.level !== "decision") add("part_of", above);
   else if (above?.level === "decision") add("replaced_by", above);
   else add(above?.level === "conversation" ? "decided_in" : "part_of", above);
   if (node.decision?.replaces) add("replaces", byId.get(PREFIX + node.decision.replaces));
-  const below = nodes.filter((item) => item.parent === node.id && item.id !== node.id && !(node.level === "decision" && item.level === "decision"));
-  for (const item of below.sort((a, b) => a.title.localeCompare(b.title))) add(item.level === "decision" ? "decides" : "contains", item);
+  for (const item of below.get(node.id) ?? []) if (node.level !== "decision" || item.level !== "decision") add(item.level === "decision" ? "decides" : "contains", item);
+  for (const item of files.get(node.id) ?? []) add("changes", item);
   return out;
 }
 
@@ -86,7 +131,7 @@ export type MapFilter = {
   past: boolean;
 };
 
-export const NO_FILTER: MapFilter = { hidden: new Set<MapKind>(["part"]), words: "", focus: "", past: false };
+export const NO_FILTER: MapFilter = { hidden: new Set<MapKind>(["part", "file"]), words: "", focus: "", past: false };
 
 /** The elements the filter leaves on the map. The project itself always stays: everything hangs from it. */
 export function onTheMap(nodes: MapNode[], filter: MapFilter): MapNode[] {
