@@ -23,8 +23,10 @@
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
   import Paperclip from "@lucide/svelte/icons/paperclip";
+  import Pause from "@lucide/svelte/icons/pause";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Pin from "@lucide/svelte/icons/pin";
+  import Play from "@lucide/svelte/icons/play";
   import Plus from "@lucide/svelte/icons/plus";
   import Puzzle from "@lucide/svelte/icons/puzzle";
   import ScrollText from "@lucide/svelte/icons/scroll-text";
@@ -61,6 +63,7 @@
   import SquareSlash from "@lucide/svelte/icons/square-slash";
   import Terminal from "@lucide/svelte/icons/terminal";
   import UserRound from "@lucide/svelte/icons/user-round";
+  import Users from "@lucide/svelte/icons/users";
 
   const ICONS = {
     chat: MessageSquare,
@@ -122,6 +125,9 @@
     slash: SquareSlash,
     terminal: Terminal,
     person: UserRound,
+    team: Users,
+    pause: Pause,
+    play: Play,
   } as const;
 
   export type IconName = keyof typeof ICONS;

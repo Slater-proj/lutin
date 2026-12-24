@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atWork, canRetry, heldLines, mergeLines, needsPerson, parseChecks, share, teamDelay, type TeamRun } from "./team";
+import { atWork, canRetry, heldLines, mergeLines, needsPerson, parseChecks, phaseStage, roomShares, share, steps, teamDelay, workerStage, workTime, type TeamRun } from "./team";
 
 const run = (more: Partial<TeamRun> = {}): TeamRun => ({
   id: "team-1",
@@ -13,11 +13,15 @@ const run = (more: Partial<TeamRun> = {}): TeamRun => ({
   project_changed: false,
   limits: { hours: 4, steps: 300 },
   usage: { steps: 0, hours: 0 },
+  plan: {},
+  on_hold: false,
+  waiting_for_room: "",
   plan_card: [],
   workers: [],
   checks: [],
   result: null,
   notices: [],
+  integration: "",
   ...more,
 });
 
@@ -67,5 +71,37 @@ describe("team", () => {
       { name: "tests", command: "python -B t.py" },
       { name: "lint", command: "ruff check . --select E:501" },
     ]);
+  });
+
+  it("puts the agents in steps: those that may work together, then those that wait for them", () => {
+    const agent = (id: string, ...depends_on: string[]) => ({ id, depends_on });
+    expect(steps([agent("a"), agent("b", "a"), agent("c"), agent("d", "b", "c")]).map((step) => step.map((one) => one.id))).toEqual([["a", "c"], ["b"], ["d"]]);
+    expect(steps([agent("a", "gone")])).toHaveLength(1); // an agent taken out of the plan holds nobody back
+    expect(steps([agent("a", "b"), agent("b", "a")])).toHaveLength(1);
+    expect(steps([])).toEqual([]);
+  });
+
+  it("says where each stage of a run stands", () => {
+    const at = (phase: string, state = "running") => (["plan", "checks", "you"] as const).map((stage) => phaseStage({ phase, state }, stage));
+    expect(at("planning")).toEqual(["on", "next", "next"]);
+    expect(at("working")).toEqual(["done", "next", "next"]);
+    expect(at("judging")).toEqual(["done", "on", "next"]);
+    expect(at("judging", "blocked")).toEqual(["done", "stuck", "next"]);
+    expect(at("waiting_merge", "waiting_approval")).toEqual(["done", "done", "on"]);
+    expect(at("done", "completed")).toEqual(["done", "done", "done"]);
+    expect(at("waiting_plan", "cancelled")).toEqual(["stuck", "next", "next"]);
+    expect(["completed", "running", "retrying", "failed", "pending"].map((state) => workerStage({ state }))).toEqual(["done", "on", "on", "stuck", "next"]);
+  });
+
+  it("draws the model once and a conversation per agent, never more than the whole bar", () => {
+    const shares = roomShares({ alone: { vram: 5, ram: 0 }, one_more: 1, holds: 10, agents: 2 });
+    expect(shares).toEqual({ model: 0.4, agents: [0.1, 0.1], free: 0.4 });
+    const full = roomShares({ alone: { vram: 12, ram: 0 }, one_more: 2, holds: 10, agents: 1 });
+    expect(full && full.model + full.agents[0]! + full.free).toBeCloseTo(1);
+    expect(roomShares({ alone: null, one_more: 0, holds: 0, agents: 1 })).toBeNull();
+  });
+
+  it("writes how long an agent worked", () => {
+    expect([12, 60, 150, 3900].map(workTime)).toEqual(["12 s", "1 min", "3 min", "1 h 05"]);
   });
 });
