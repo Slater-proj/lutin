@@ -36,7 +36,7 @@
 | 5 | Defects found in 2.2 | **The secret in a file name in a 2.2.1**; the other three in 3.0 |
 | 6 | Claude Code with a Pro / Max plan | **API key only**: `claude -p --bare` with the Anthropic key from the store |
 | 7 | OpenAPI and WebSocket | **OpenAPI yes** (generated from the route table). WebSocket: not needed by any planned feature; the ASGI move (2.2 #2) makes it possible later without a new decision on the server |
-| 8 | Unified search index (M-11) | **In 3.0**: memory and project files first |
+| 8 | Unified search index (M-11) | **In 3.0**: memory and project files first. Built as a cache beside the database (2026-12-24, MIGRATION_V3.md): one ranking over the existing indexes, no data update |
 | 9 | Map prototypes | **cosmos.gl and Sigma.js** on the same data; Cytoscape.js left out |
 
 ### 2.2 Answers of 2026-12-22 (scope, architecture, engines, cloud)

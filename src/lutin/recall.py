@@ -16,7 +16,7 @@ from . import archive
 from . import embeddings
 from . import text_extraction
 from . import modes
-from . import provenance, recall_meaning
+from . import provenance, recall_cache, recall_meaning
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -185,6 +185,11 @@ class ConversationRef:
         if entry is None:
             raise FileNotFoundError(self.stem)
         return (entry["maj"], entry["messages"])
+
+    def fingerprint(self):
+        from . import store
+
+        return store.fingerprint(self.stem)
 
 
 def split_text(text, source, default_title="", roles=None):
@@ -357,15 +362,25 @@ def _index_recall():
         return
     for key in [k for k in INDEX_CACHE if k not in present]:
         del INDEX_CACHE[key]
+    changed = {key: sig for key, (_, sig) in present.items() if key not in INDEX_CACHE or INDEX_CACHE[key][0] != sig}
+    # a kept row serves from one start to the next: for a conversation, its date is not enough
+    stamps = {
+        key: (sig, present[key][0].fingerprint()) if isinstance(present[key][0], ConversationRef) else sig
+        for key, sig in changed.items()
+    }
+    kept, cut = recall_cache.load(stamps, _context.root()), {}
     for key, (f, sig) in present.items():
-        if key not in INDEX_CACHE or INDEX_CACHE[key][0] != sig:
-            pieces_f, error_f = file_chunks(f)
+        if key in changed:
+            pieces_f, error_f = (kept[key], None) if key in kept else file_chunks(f)
+            if key not in kept and error_f is None:
+                cut[key] = (stamps[key], pieces_f)
             df_f = collections.Counter()
             for m in pieces_f:
                 df_f.update(m["tf"].keys())
             if (error_f or {}).get(REREAD):
                 sig, signature = None, None  # relu au prochain appel
             INDEX_CACHE[key] = (sig, pieces_f, error_f, df_f)
+    recall_cache.save(cut, _context.root(), present)
     pieces, errors, df = [], [], collections.Counter()
     for key in present:
         _, pieces_f, error_f, df_f = INDEX_CACHE[key]

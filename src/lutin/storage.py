@@ -906,8 +906,9 @@ def conv_delete(ident):
     from . import progress_sheet
 
     progress_sheet.delete(ident)  # the progress sheet goes with the conversation
-    from . import archive, embeddings
+    from . import archive, embeddings, recall_cache
 
+    recall_cache.forget_conversation(ident)  # and its passages kept for the recall
     archive.remove(ident)  # and the beginning archived by the summary
     embeddings.remove(ident)  # and its meaning-search vectors
     from . import map_jobs

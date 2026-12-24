@@ -13,6 +13,7 @@ functions keep the dictionaries of 0.x (French keys: they are the stored format,
 from __future__ import annotations
 
 import atexit
+import hashlib
 import json
 import os
 import shutil
@@ -471,6 +472,19 @@ def summary(ident: str) -> dict | None:
         "memoire": r["memoire"],
         "origine": r["origine"],
     }
+
+
+def fingerprint(ident: str) -> str:
+    """What the conversation holds, in a few characters: it changes with any word of it, even under the same date."""
+    con, found = ready(), hashlib.sha256()
+    with LOCK:
+        for query in (
+            "SELECT fields FROM conversations WHERE id = ?",
+            "SELECT body FROM messages WHERE conversation = ? ORDER BY position",
+        ):
+            for (text,) in con.execute(query, (ident,)):
+                found.update(text.encode("utf-8") + b"\0")
+    return found.hexdigest()[:32]
 
 
 def ids() -> list[str]:
