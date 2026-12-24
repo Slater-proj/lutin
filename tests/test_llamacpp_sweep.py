@@ -67,7 +67,7 @@ class Sweep(S.Search):
         ):
             patch.start()
             self.addCleanup(patch.stop)
-        self.addCleanup(llamacpp.SERVER.update, {"mesures_refuse": False, "essai_options": None})
+        self.addCleanup(llamacpp.SERVER.update, {"mesures_refuse": frozenset(), "essai_options": None})
 
     def run_with(self, figures, model="ahead"):
         """The search with the figures of each set of options; an exception in the place of figures: it did not start."""
@@ -95,7 +95,7 @@ class Sweep(S.Search):
         self.assertEqual(state["meilleur"]["options"], {"ubatch": 1024}, "2,048 slowed the writing down")
         self.assertIn("lu 1,8 fois plus vite", state["conseil"])
         self.assertIsNone(llamacpp.SERVER["essai_moe"], "the engine is given back")
-        self.assertEqual(sweep.kept(self.engine), {}, "nothing is applied by itself")
+        self.assertEqual(sweep.options_kept(self.engine), {}, "nothing is applied by itself")
 
     def test_a_model_that_guesses_ahead_tries_it_too(self):
         state, asked = self.run_with(
@@ -111,6 +111,12 @@ class Sweep(S.Search):
         )
         self.assertIsNone(state["meilleur"])
         self.assertIn("déjà les meilleurs", state["conseil"])
+        ml.configure("llamacpp", mesures={"dense": {"ubatch": 2048}})
+        self.addCleanup(ml.configure, "llamacpp", mesures={})
+        state, _asked = self.run_with(
+            {"": (20.0, 400), "ubatch1024": (20.0, 405), "ubatch2048": (20.0, 390)}, model="dense"
+        )
+        self.assertIn("reviens à eux", state["conseil"], "what was applied before is worth nothing any more")
         state, asked = self.run_with({"": RuntimeError("out of memory")}, model="dense")
         self.assertEqual(asked, [{}])
         self.assertIn("out of memory", state["conseil"])
@@ -123,7 +129,7 @@ class Sweep(S.Search):
     def test_what_the_person_applies_goes_to_that_model_and_can_be_forgotten(self):
         self.run_with({"": (20.0, 400), "ubatch1024": (20.0, 700), "ubatch2048": (20.0, 1200)}, model="dense")
         sweep.apply(self.engine)
-        self.assertEqual(sweep.kept(self.engine)["dense"]["ubatch"], 2048)
+        self.assertEqual(sweep.options_kept(self.engine)["dense"]["ubatch"], 2048)
         self.engine.start("dense", 4096)
         self.assertEqual(self.started[-1][self.started[-1].index("--ubatch-size") + 1], "2048")
         self.engine.start("moe", 4096)
@@ -139,7 +145,11 @@ class Sweep(S.Search):
         servers = [command for command in self.started if "-m" in command]
         self.assertEqual(len(servers), 2)
         self.assertNotIn("--spec-type", self.started[-1])
-        self.assertTrue(llamacpp.SERVER["mesures_refuse"])
+        self.assertFalse(sweep.in_use(self.engine, "ahead"), "the page says that they are not in use")
+        self.assertTrue(sweep.in_use(self.engine, "dense"), "another model keeps its own")
+        found = sweep._figures(self.engine, "ahead", {"ubatch": 1024})
+        self.assertGreater(found["ecriture"], 0, "a search asks again what was refused before")
+        self.assertTrue(sweep.in_use(self.engine, "ahead"))
 
     def test_the_figures_come_from_the_server_lutin_starts(self):
         found = sweep._figures(self.engine, "dense", {"ubatch": 1024})

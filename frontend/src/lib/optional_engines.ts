@@ -16,6 +16,7 @@ export interface OptionalEngine {
   folder: string; // where the person put it, "" when it is not known
   packs: OptionalPack[];
   converts: boolean;
+  ended: string; // why the server Lutin started stopped by itself, "" otherwise
   started: boolean; // by Lutin
 }
 
@@ -47,8 +48,8 @@ export function answers(seen: OptionalEngines, engine: OptionalEngine): boolean 
   return engine.own_format === seen.server.basalt;
 }
 
-/** Is it worth asking the server again by itself? While a model loads or a file is converted. */
-export const busy = (seen: OptionalEngines): boolean => seen.task.running || (seen.server !== null && !seen.server.loaded);
+/** Is it worth asking the server again by itself? While a model loads, a file is converted, or a server Lutin started runs: it may stop by itself. */
+export const busy = (seen: OptionalEngines): boolean => seen.task.running || (seen.server !== null && !seen.server.loaded) || seen.engines.some((one) => one.started);
 
 /** The share of a conversion, 0 to 100, or null before anything is written. */
 export const share = (task: OptionalEngines["task"]): number | null => (task.total > 0 && task.done > 0 ? Math.min(99, Math.round((100 * task.done) / task.total)) : null);

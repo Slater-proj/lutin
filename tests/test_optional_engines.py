@@ -134,6 +134,7 @@ class Basalt(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.addCleanup(O.stop)
+        self.addCleanup(O.ENDED.update, engine="", text="")
 
     def script(self, path, name):
         if os.name == "nt":
@@ -142,7 +143,7 @@ class Basalt(unittest.TestCase):
             path.write_text(f'#!/bin/sh\nexec "{sys.executable}" -B "{path.parent}/{name}" "$@"\n', encoding="utf-8")
             path.chmod(0o755)
 
-    def until(self, done, what, seconds=20):
+    def until(self, done, what, seconds=60):  # ending a program can take Windows 15 s on a busy machine
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             if done():
@@ -196,6 +197,80 @@ class Basalt(unittest.TestCase):
         with self.assertRaisesRegex(O.OptionalError, "not a pack"):
             O.start("basalt", "broken")
         self.assertEqual(O.running_here(), "")
+
+    def test_a_server_that_ends_later_says_why_on_the_page(self):
+        O.set_folder("basalt", str(self.folder))
+        O.start("basalt", "small")
+        shown = lambda: next(one for one in O.view()["engines"] if one["id"] == "basalt")  # noqa: E731
+        self.assertEqual((shown()["started"], shown()["ended"]), (True, ""))
+        from lutin.tools import kill_tree
+
+        kill_tree(O.RUNNING["process"].pid)
+        O.RUNNING["process"].wait(10)
+        (O._home() / "basalt.log").write_text("CUDA out of memory", encoding="utf-8")
+        self.assertIn("CUDA out of memory", shown()["ended"])
+        self.assertFalse(shown()["started"])
+        self.until(lambda: O.health() is None, "the server is gone")
+        O.start("basalt", "small")
+        self.assertEqual(shown()["ended"], "", "started again: what was said is over")
+
+    def test_starting_it_never_cuts_an_answer(self):
+        O.set_folder("basalt", str(self.folder))
+        with mock.patch.dict(_m.ACTIVE_TURNS, {"c": object()}):
+            T.appel("POST", "/optional-engines/basalt/start", {"pack": "small"}, attendu=409)
+        self.assertEqual((self.freed, O.running_here()), ([], ""))
+
+    def test_a_program_that_cannot_run_is_said(self):
+        O.set_folder("basalt", str(self.folder))
+        with (
+            mock.patch.object(O.subprocess, "Popen", side_effect=PermissionError("denied")),
+            self.assertRaisesRegex(O.OptionalError, "denied"),
+        ):
+            O.start("basalt", "small")
+
+    def test_only_the_images_of_this_model_are_given(self):
+        source = {"source": str(self.gguf)}
+        self.assertEqual(O._images(source), ["--no-vision"])
+        alone = self.gguf.with_name("mmproj-F16.gguf")
+        alone.write_bytes(b"i")
+        self.assertEqual(O._images(source), ["--mmproj", str(alone)], "the only model of the folder")
+        self.gguf.with_name("other.gguf").write_bytes(b"G")
+        self.assertEqual(O._images(source), ["--no-vision"], "it may belong to the other one")
+        own = self.gguf.with_name("mmproj-big.gguf")
+        own.write_bytes(b"i")
+        self.assertEqual(O._images(source), ["--mmproj", str(own)])
+
+    def test_a_file_that_is_held_does_not_block_the_next_conversion(self):
+        O.set_folder("basalt", str(self.folder))
+        real, held = Path.unlink, [True]
+
+        def unlink(path, missing_ok=False):
+            if held[0] and path.name.endswith(".partiel"):
+                raise PermissionError("held")
+            return real(path, missing_ok=missing_ok)
+
+        source = self.gguf.with_name("bad.gguf")
+        source.write_bytes(b"G")
+        with mock.patch.object(Path, "unlink", unlink), mock.patch.object(O.time, "sleep", lambda _s: None):
+            O.convert("basalt", str(source))
+            end = time.monotonic() + 20
+            while O.TASK["running"] and time.monotonic() < end:
+                pass
+            self.assertFalse(O.TASK["running"])
+            self.assertIn("bad.basalt.partiel", O.TASK["error"])
+            held[0] = False
+            O.view()
+        self.assertEqual(list((self.folder / "models").glob("*.partiel")), [], "removed as soon as it can be")
+
+    def test_closing_lutin_ends_the_conversion_and_removes_what_it_wrote(self):
+        O.set_folder("basalt", str(self.folder))
+        source = self.gguf.with_name("slow.gguf")
+        source.write_bytes(b"G")
+        O.convert("basalt", str(source))
+        self.until(lambda: O.TASK["text"], "begun")
+        O.close()
+        self.assertFalse(O.TASK["running"])
+        self.assertEqual(list((self.folder / "models").glob("*.partiel")), [])
 
     def test_a_conversion_writes_beside_and_never_touches_the_gguf(self):
         O.set_folder("basalt", str(self.folder))

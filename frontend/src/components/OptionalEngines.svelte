@@ -108,6 +108,7 @@
           {#if seen!.server !== null}<p class="muted">{t("optional.port_taken", seen!.address)}</p>{/if}
         {:else}<p class="muted">{t("optional.no_pack")}</p>{/if}
       {/if}
+      {#if engine.ended && !live && sending !== engine.id}<p class="problem ended" role="alert">{engine.ended}</p>{/if}
       {#if sending === engine.id && !live}<p class="muted" role="status">{t("optional.starting")}</p>{/if}
 
       {#if seen!.task.engine === engine.id && seen!.task.running}

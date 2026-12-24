@@ -344,8 +344,9 @@ def _sweep_view():
                 "before": figures(entry.get("avant") or {}),
                 "after": figures(entry.get("apres") or {}),
                 "date": entry.get("date", ""),
+                "in_use": _sweep.in_use(engine, name),
             }
-            for name, entry in ({} if engine.is_external() else _sweep.kept(engine)).items()
+            for name, entry in ({} if engine.is_external() else _sweep.options_kept(engine)).items()
         },
     }
 
@@ -355,7 +356,8 @@ def llamacpp_sweep_state(request):
     """« Optimise »: the search of the options of one model on llama.cpp (how much is read at once, the words guessed ahead).
     `state` (idle, running, done, stopped), the `model`, the `seconds` spent of `budget_s`, each trial (`batch`,
     `guess_ahead`, `writing` and `reading` in tokens/s, `least_free` bytes, `error`, `kept`), what is proposed (`best`, with
-    `before` and `after`), the `advice` in words, and the options `kept` per model."""
+    `before` and `after`), the `advice` in words, and the options `kept` per model
+    (`in_use`: false in router mode, or when the server refused to start with them)."""
     return _sweep_view()
 
 

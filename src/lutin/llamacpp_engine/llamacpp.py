@@ -639,7 +639,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 tried = SERVER.get("essai_options")  # {}: the usual options, measured first
                 measured = self._measured(model) if tried is None else tried
                 usual = command
-                if measured and not SERVER.get("mesures_refuse"):
+                if measured and model not in SERVER["mesures_refuse"]:
                     command = command_line.with_measured(command, measured, help_text)
                 SERVER["mesures"] = command != usual
             log_path = self.folder() / "serveur.log"
@@ -681,9 +681,9 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     _t("Le serveur llama.cpp a été arrêté ou remplacé pendant son démarrage : relance la demande.")
                 )
             if started.poll() is not None:
-                if SERVER.get("mesures") and not SERVER.get("mesures_refuse"):
+                if SERVER.get("mesures") and model not in SERVER["mesures_refuse"]:
                     # What a search measured is refused now (another version, less memory free): started without.
-                    SERVER["mesures_refuse"] = True
+                    SERVER["mesures_refuse"] = SERVER["mesures_refuse"] | {model}  # this model only
                     (engines.CONTEXT.get("journal") or (lambda text: None))(
                         f"llama-server s'est arrêté au démarrage avec les réglages mesurés ({self._log_tail()}) : relancé sans."
                     )

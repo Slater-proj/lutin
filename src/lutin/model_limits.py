@@ -28,7 +28,8 @@ from .i18n import t as _t
 FILE = "limites_modeles.json"
 SIZES = (4096, 8192, 16384, 32768, 65536)  # tokens of text
 TEXT_SHARE = 0.85  # of the window at most: the answer needs the rest
-WORDS_PER_TOKEN = 0.7
+WORDS_PER_TOKEN = 0.95  # the words of the text are short and common: about one token each
+ANSWER, ANSWER_THINKING = 120, 2048  # a model that thinks may do it even when asked not to
 READ_MAX_S = 120  # a text predicted to take longer is not tried
 THINK_BUDGET_S = 240
 THINK_LEAST = 5  # questions asked both ways, below which nothing is concluded
@@ -162,7 +163,7 @@ def _hidden(tokens):
     return "Lis ce texte.\n\n" + " ".join(words) + question, codes
 
 
-def _follows(engine, model, window, note):
+def _follows(engine, model, window, note, answer_tokens=ANSWER):
     """The trials of the lengths, shortest first: [{"jetons", "trouves", "s"}], ended by the first length lost twice."""
     trials, pace = [], None
     for size in SIZES:
@@ -171,9 +172,13 @@ def _follows(engine, model, window, note):
         best = None
         for _ in range(2):  # one miss may be chance: another text decides
             text, codes = _hidden(size)
-            answer, stats, took = _ask(engine, model, text, window, 120)
+            answer, stats, took = _ask(engine, model, text, window, answer_tokens)
             read = int(stats.get("prompt_eval_count") or 0)
             if read and read < size * 0.5:  # the engine cut the text: its window is smaller than asked
+                return trials
+            if (
+                not answer or stats.get("done_reason") == "length"
+            ):  # it was still thinking: it says nothing of its memory
                 return trials
             found = [colour for colour, code in codes.items() if code in re.sub(r"[\s.,]", "", answer)]
             pace = (read or size) / max(took, 0.01)
@@ -263,7 +268,13 @@ def launch(engine, model, window, thinks, synchronous=False):
 def _measure(engine, model, window, thinks):
     from .agent.context import REQUEST_SHARE
 
-    trials = _follows(engine, model, window, lambda done: PROGRESS.update(essais=[dict(one) for one in done]))
+    trials = _follows(
+        engine,
+        model,
+        window,
+        lambda done: PROGRESS.update(essais=[dict(one) for one in done]),
+        ANSWER_THINKING if thinks else ANSWER,
+    )
     if not trials:
         raise ValueError(_t("La mesure n'a pas abouti."))
     thinking = None

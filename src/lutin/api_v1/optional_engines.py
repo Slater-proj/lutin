@@ -6,6 +6,7 @@ from __future__ import annotations
 from .. import optional_engines as _optional
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
+from .engine_tuning import _refused_during_tuning
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 
 
@@ -30,7 +31,8 @@ def _do(action, *given):
 @route("GET", "/optional-engines", SESSION)
 def optional_engines(request):
     """Strata, Basalt and Basalt-Ada: `possible` here or the `reason`, the `folder` of Basalt and its `packs`, whether it
-    `converts` a GGUF, whether Lutin `started` it; what answers at their `address` (`server`: `loaded`, `percent`); the
+    `converts` a GGUF, whether Lutin `started` it and why it
+    `ended` by itself; what answers at their `address` (`server`: `loaded`, `percent`); the
     conversion (`task`)."""
     return _optional.view()
 
@@ -44,8 +46,14 @@ def set_optional_engine(request):
 @route("POST", "/optional-engines/{id}/start", CONFIGURATOR)
 def start_optional_engine(request):
     """{"pack": "name"}: start its server on this machine only, with this model, after freeing the graphics card. The
-    model loads behind: `server.loaded` says when it is ready."""
+    model loads behind: `server.loaded` says when it is ready. 409 `busy` during an answer, a measure or a search: they
+    use the card it empties."""
+    from .. import engine_metrics as _metrics
+
     ident = _known(request, "pack")
+    _refused_during_tuning()
+    if _m.ACTIVE_TURNS or _metrics.STATE["en_cours"] or _m.BENCH["en_cours"]:
+        raise ApiError(409, "busy", _t("Une réponse, une mesure ou une recherche est en cours : attends sa fin."))
     return _do(_optional.start, ident, request.body["pack"], _m.settings().get("num_ctx") or 0)
 
 

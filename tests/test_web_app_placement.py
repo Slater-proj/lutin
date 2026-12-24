@@ -276,7 +276,7 @@ class Optimise(unittest.TestCase):
             mock.patch.object(llamacpp_sweep, "start", start),
             mock.patch.object(llamacpp_sweep, "apply", apply),
             mock.patch.object(llamacpp_sweep, "forget", lambda _engine, model: self.kept.pop(model)),
-            mock.patch.object(llamacpp_sweep, "kept", lambda _engine: dict(self.kept)),
+            mock.patch.object(llamacpp_sweep, "options_kept", lambda _engine: dict(self.kept)),
         ):
             patch.start()
             self.addCleanup(patch.stop)

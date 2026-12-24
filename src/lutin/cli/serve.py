@@ -2,8 +2,10 @@
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 
 from .. import setup_wizard
@@ -73,6 +75,17 @@ def command_setup(args, es=None):
     return 0
 
 
+def _end_as_with_ctrl_c():
+    """`kill`, systemd and `docker stop` send SIGTERM: Python then ends at once, and what is done at the end (the engines
+    stopped, the database closed) is not. It becomes Ctrl+C. Windows has no such signal: its programs end with Lutin."""
+
+    def end(_number, _frame):
+        raise KeyboardInterrupt
+
+    if os.name != "nt" and threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, end)
+
+
 def start_child(sans_navigateur):
     """Run `lutin serve --no-supervisor` in a separate process and return its exit code.
 
@@ -128,6 +141,7 @@ def command_serve(args):
         ):
             return 2
         folders, cfg = context()
+    _end_as_with_ctrl_c()
     no_browser = getattr(args, "sans_navigateur", False)
     if getattr(args, "migrer", False):
         os.environ["LUTIN_MIGRER"] = "1"  # read once by the server's start (startup.start_server), child included

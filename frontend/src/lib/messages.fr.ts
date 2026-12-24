@@ -1562,6 +1562,7 @@ export const fr: Record<keyof typeof en, string> = {
   "search.writing": "Écriture",
   "search.unit": "En jetons par seconde. Lecture : un long texte jamais lu. Écriture : la réponse.",
   "search.apply": "Appliquer : {}",
+  "search.not_in_use": "Réglage mesuré, laissé de côté pour l'instant : {}. Le serveur a refusé de démarrer avec lui, ou le mode routeur est activé.",
   "search.in_use": "Réglage mesuré en service : {}.",
   "search.forget": "Revenir aux réglages habituels",
   "search.gain_reading": "lecture {} → {} jetons/s",

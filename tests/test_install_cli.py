@@ -2,10 +2,13 @@ import contextlib
 import io
 import json
 import os
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -951,6 +954,64 @@ class ScriptDeLInstallateur(unittest.TestCase):
         )
         self.assertIn("lutin-9.9.9.dist-info", verifier)
         self.assertIn("lutin.ico", verifier)
+
+
+@unittest.skipIf(os.name == "nt", "Windows has no such signal: what Lutin started ends with it through a job object")
+class Stopped(unittest.TestCase):
+    """`kill`, systemd and `docker stop` send SIGTERM: Lutin ends as with Ctrl+C, so that what it does at its end is done."""
+
+    def test_it_ends_by_itself_and_its_server_with_it(self):
+        for alone in (["--no-supervisor"], []):
+            with self.subTest(alone), tempfile.TemporaryDirectory() as folder:
+                home = Path(folder)
+                with socket.socket() as probe:
+                    probe.bind(("127.0.0.1", 0))
+                    port = probe.getsockname()[1]
+                (home / "config").mkdir()
+                (home / "config" / "config.json").write_text(
+                    json.dumps(
+                        {
+                            "schema": 1,
+                            "installe": True,
+                            "verifier_maj": False,
+                            "securite": {"niveau": "local", "port": port},
+                            "emplacements": {"travail": str(home)},
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                source = str(Path(__file__).resolve().parent.parent / "src")
+                env = dict(os.environ, LUTIN_HOME=str(home), PYTHONPATH=source, OLLAMA_URL="http://127.0.0.1:9")
+                for name in ("LUTIN_DONNEES", "LUTIN_MEMOIRE", "LUTIN_CONFIG"):
+                    env.pop(name, None)
+                lutin = subprocess.Popen(
+                    [sys.executable, "-B", "-m", "lutin", "serve", "--no-browser", *alone],
+                    env=env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                self.addCleanup(lambda one=lutin: one.poll() is None and one.kill())
+                self.wait(lambda port=port: self.answers(port), "it answers")
+                time.sleep(0.5)
+                lutin.send_signal(signal.SIGTERM)
+                self.assertIn(lutin.wait(30), (0, 130), "not -15: Python did not end at once")
+                self.wait(lambda port=port: not self.answers(port), "the server ended too")
+
+    @staticmethod
+    def answers(port):
+        try:
+            socket.create_connection(("127.0.0.1", port), 1).close()
+        except OSError:
+            return False
+        return True
+
+    def wait(self, done, what):
+        end = time.monotonic() + 60
+        while time.monotonic() < end:
+            if done():
+                return
+            time.sleep(0.1)
+        self.fail("never: " + what)
 
 
 if __name__ == "__main__":

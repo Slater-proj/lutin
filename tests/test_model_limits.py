@@ -98,6 +98,22 @@ class Lengths(Case):
         self.assertEqual([one["trouves"] for one in entry["essais"]], [3, 3])
         self.assertIsNone(entry["fenetre"])
 
+    def test_an_answer_still_thinking_says_nothing_of_the_memory(self):
+        engine = Engine()
+        real = engine.chat_stream
+
+        def thinks(body, timeout):
+            if len(engine.sizes) == 1:  # the second text: every token went in thinking
+                yield {"message": {"content": "<think>Let me look"}}
+                yield {"done": True, "prompt_eval_count": 8000, "done_reason": "length"}
+                return
+            yield from real(body, timeout)
+
+        engine.chat_stream = thinks
+        entry = self.measure(engine)
+        self.assertEqual([one["trouves"] for one in entry["essais"]], [3])
+        self.assertIsNone(entry["fenetre"], "no conversation is cut for it")
+
     def test_a_slow_reading_does_not_start_a_text_of_several_minutes(self):
         with mock.patch.object(model_limits, "READ_MAX_S", 0):
             self.assertEqual(len(self.measure(Engine())["essais"]), 1)

@@ -1560,6 +1560,7 @@ export const en = {
   "search.writing": "Writing",
   "search.unit": "In tokens per second. Reading: a long text never read before. Writing: the answer.",
   "search.apply": "Apply: {}",
+  "search.not_in_use": "Measured setting, left aside for now: {}. The server refused to start with it, or the router mode is on.",
   "search.in_use": "Measured setting in use: {}.",
   "search.forget": "Back to the usual settings",
   "search.gain_reading": "reading {} → {} tokens/s",

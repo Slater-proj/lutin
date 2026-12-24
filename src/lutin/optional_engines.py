@@ -14,6 +14,7 @@ The commands come from the projects' documentation (read on 2026-12-24); **none 
 Lutin**. Colibri, the fourth optional engine, has its own module (`colibri`)."""
 
 import atexit
+import contextlib
 import json
 import os
 import re
@@ -22,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -63,6 +65,8 @@ LEVELS = (
 _cancel = {"event": None}  # set to stop the conversion under way
 TASK = {"kind": "", "engine": "", "running": False, "text": "", "error": "", "done": 0, "total": 0}
 RUNNING = {"engine": "", "process": None, "limits": None}  # the server Lutin started; `limits` ends it with Lutin
+ENDED = {"engine": "", "text": ""}  # one that stopped by itself after it answered, and the end of its log
+LEFT = "conversion.txt"  # the file being written, so that one left by a Lutin that was killed is removed later
 _lock = threading.Lock()
 
 
@@ -160,7 +164,8 @@ def set_folder(ident, path):
 def program(folder):
     """The `basalt` program of this folder, or None."""
     names = ("basalt.exe", "basalt.cmd") if os.name == "nt" else ("basalt",)
-    return next((Path(folder, "bin", name) for name in names if Path(folder, "bin", name).is_file()), None)
+    found = next((Path(folder, "bin", name) for name in names if Path(folder, "bin", name).is_file()), None)
+    return found if found and os.access(found, os.X_OK) else None  # an archive may be unpacked without that right
 
 
 def packs(folder):
@@ -194,19 +199,25 @@ def health(address=ADDRESS):
     """What answers at the address: None, or `{"basalt": bool, "loaded": bool, "percent"}`. Only Basalt says `loaded`."""
     if local_ports.down(address):
         return None
+    ready = True
     try:
         with urllib.request.urlopen(address + "/health", timeout=2) as answer:
             told = json.loads(answer.read(200_000).decode("utf-8", "replace") or "{}")
+    except urllib.error.HTTPError as refused:  # it answers: without that page, or not ready yet
+        told, ready = {}, refused.code < 500
+        refused.close()
     except ValueError:
         told = {}  # something answers, not in JSON
     except OSError:
-        return None
+        if not _alive():
+            return None
+        told = {"loaded": False}  # the one Lutin started, too busy loading its model to answer in time
     told = told if isinstance(told, dict) else {}
     load = told.get("load") if isinstance(told.get("load"), dict) else {}
     percent = load.get("percent")
     return {
         "basalt": "loaded" in told,
-        "loaded": bool(told.get("loaded", True)),
+        "loaded": bool(told.get("loaded", ready)),
         "percent": percent if isinstance(percent, (int, float)) and not isinstance(percent, bool) else None,
     }
 
@@ -256,6 +267,7 @@ def start(ident, pack, window=0):
     with _lock:
         if _alive() or health() is not None:
             raise OptionalError(_t("Un serveur répond déjà sur le port {} : arrête-le d'abord.").format(PORT))
+        ENDED.update(engine="", text="")
         _m.free_vram(tout=True)  # it needs the card for itself
         home = _home()
         home.mkdir(parents=True, exist_ok=True)
@@ -266,15 +278,19 @@ def start(ident, pack, window=0):
         )
         log = home / f"{ident}.log"
         with log.open("wb") as output:
-            process = subprocess.Popen(
-                _allowed([str(found), "serve", "--config", str(settings)]),
-                cwd=str(folder),
-                stdin=subprocess.DEVNULL,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                env=_env(),
-                **({} if os.name == "nt" else {"start_new_session": True}),
-            )
+            argv = _allowed([str(found), "serve", "--config", str(settings)])
+            try:
+                process = subprocess.Popen(
+                    argv,
+                    cwd=str(folder),
+                    stdin=subprocess.DEVNULL,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    env=_env(),
+                    **({} if os.name == "nt" else {"start_new_session": True}),
+                )
+            except OSError as error:
+                raise OptionalError(_t("{} ne se lance pas : {}").format(KNOWN[ident]["name"], error)) from None
             limits = process_limits.Limits()
             limits.attach(process)  # on Windows, it ends with Lutin whatever way Lutin ends
         RUNNING.update(engine=ident, process=process, limits=limits)
@@ -346,8 +362,14 @@ def plan(ident, gguf):
 
 def _images(asked):
     """The part that reads images, when it is beside the GGUF; the converter wants to be told when there is none."""
-    beside = sorted(Path(asked["source"]).parent.glob("*mmproj*.gguf"))
-    return ["--mmproj", str(beside[0])] if beside else ["--no-vision"]
+    source = Path(asked["source"])
+    beside = gguf_parts.projector_of(source)
+    if beside is None:  # one with another name belongs to this model only when the folder holds no other
+        files = list(source.parent.glob("*.gguf"))
+        images = [file for file in files if "mmproj" in file.name.lower()]
+        models = {gguf_parts.whole_name(file.name) for file in files if file not in images}
+        beside = images[0] if len(images) == 1 and len(models) == 1 else None
+    return ["--mmproj", str(beside)] if beside else ["--no-vision"]
 
 
 def convert(ident, gguf):
@@ -393,6 +415,8 @@ def _convert(argv, folder, partial, asked):
     error = ""
     try:
         partial.parent.mkdir(parents=True, exist_ok=True)
+        _home().mkdir(parents=True, exist_ok=True)
+        (_home() / LEFT).write_text(str(partial), encoding="utf-8")
         if command_safety.configured(argv).effect != command_safety.ALLOW:
             raise OptionalError(
                 _t("Son outil de conversion n'est pas dans ce dossier : il est dans la copie de ses sources.")
@@ -410,10 +434,47 @@ def _convert(argv, folder, partial, asked):
     except Exception as problem:  # noqa: BLE001 — the page must say it: nobody waits for this thread
         error = _t("La conversion a échoué, et le GGUF n'a pas changé : {}").format(problem)
     finally:
-        partial.unlink(missing_ok=True)
+        if not _removed(partial):
+            error = " ".join((error, _t("Ce fichier n'a pas pu être supprimé : {}").format(partial))).strip()
         TASK.update(
             running=False, error=error, text="" if error else _t("Converti : {}").format(Path(asked["target"]).name)
         )
+
+
+def _removed(partial, tries=20):
+    """Remove what a conversion was writing. False when it is still held (an antivirus, a program that is ending): it is then
+    removed the next time the page asks."""
+    for _ in range(tries):
+        try:
+            partial.unlink(missing_ok=True)
+        except OSError:
+            time.sleep(0.25)
+            continue
+        with contextlib.suppress(OSError):
+            (_home() / LEFT).unlink(missing_ok=True)
+        return True
+    return False
+
+
+def _clear_left():
+    """The unfinished file of a conversion that a killed Lutin could not remove: only the one it wrote down itself."""
+    if TASK["running"]:
+        return
+    try:
+        partial = Path((_home() / LEFT).read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return
+    if partial.name.endswith(PACK + ".partiel"):
+        _removed(partial, 1)
+
+
+def close():
+    """Lutin stops: the conversion ends and what it wrote is removed, then the server."""
+    if cancel():
+        end = time.monotonic() + 10
+        while TASK["running"] and time.monotonic() < end:
+            time.sleep(0.05)
+    stop()
 
 
 def cancel():
@@ -430,6 +491,11 @@ def view():
     """Each engine for the page. `detected` is false while the graphics cards are not known yet."""
     profile = model_fit.ready_profile()
     cards = [(card.nom, card.fabricant) for card in profile.gpus] if profile else []
+    _clear_left()
+    if RUNNING["process"] is not None and not _alive():  # it stopped by itself: its log says why
+        ident = RUNNING["engine"]
+        ENDED.update(engine=ident, text=_tail(_home() / f"{ident}.log"))
+        RUNNING.update(engine="", process=None, limits=None)
     answers, here = health(), running_here()
     shown = []
     for ident, engine in KNOWN.items():
@@ -446,6 +512,9 @@ def view():
                 "packs": packs(folder) if folder else [],
                 "converts": bool(folder and converter(folder)),
                 "started": here == ident,
+                "ended": _t("{} s'est arrêté tout seul. Fin de son journal :\n{}").format(engine["name"], ENDED["text"])
+                if ENDED["engine"] == ident
+                else "",
             }
         )
     return {
@@ -461,4 +530,5 @@ def view():
 _context.register(__name__, TASK, initial=True)
 _context.register(__name__, RUNNING, initial=True)
 _context.register(__name__, _cancel, initial=True)
-atexit.register(stop)
+_context.register(__name__, ENDED, initial=True)
+atexit.register(close)

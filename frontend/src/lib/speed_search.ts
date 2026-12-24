@@ -23,7 +23,7 @@ export interface Search {
   trials: Trial[];
   best: Change | null;
   advice: string;
-  kept: Record<string, Change & { date: string }>;
+  kept: Record<string, Change & { date: string; in_use: boolean }>;
 }
 
 /** The options in words. */

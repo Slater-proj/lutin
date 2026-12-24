@@ -23,7 +23,7 @@ from .i18n import t as _t
 
 BUDGET_S = 300
 WINDOW = 8192
-READ_WORDS = 2300  # about 3,000 tokens, never read before
+READ_WORDS = 2300  # about as many tokens, never read before
 GAIN, LOSS = 1.05, 0.98
 BATCHES = (1024, 2048)
 SETTING = "mesures"  # config section of llama.cpp: {model: {"ubatch", "mtp", "lecture", "ecriture", ...}}
@@ -82,6 +82,7 @@ def _figures(engine, model, options):
     from .openai_engine import OpenAIEngine
 
     llamacpp.SERVER["essai_options"] = dict(options)
+    _allow(model)  # refused once, for want of memory perhaps: asked again
     engine.stop()
 
     def ask(text, tokens):
@@ -95,7 +96,7 @@ def _figures(engine, model, options):
 
     with memory_peak.Watch() as seen:
         engine.start(model, WINDOW)
-        refused = llamacpp.SERVER.get("mesures_refuse")
+        refused = model in llamacpp.SERVER["mesures_refuse"]
         written = []
         for _ in range(tuning.REPEATS):
             answer = ask(tuning.PROMPT, tuning.TOKENS)
@@ -105,12 +106,25 @@ def _figures(engine, model, options):
         answer = ask(random_words(READ_WORDS), 4)
         count, seconds = int(answer.get("prompt_eval_count") or 0), (answer.get("prompt_eval_duration") or 0) / 1e9
     if refused and options:
-        llamacpp.SERVER["mesures_refuse"] = False
+        _allow(model)
         raise tuning.TuningError(_t("Ce serveur refuse ce réglage."))
     if not written:
         raise tuning.TuningError(_t("Le serveur n'a pas donné sa vitesse."))
     read = round(count / seconds) if count >= READ_WORDS / 2 and seconds > 0 else None
     return {"ecriture": round(statistics.median(written), 1), "lecture": read, **seen.result()}
+
+
+def _allow(model):
+    from .llamacpp_engine import llamacpp
+
+    llamacpp.SERVER["mesures_refuse"] = llamacpp.SERVER["mesures_refuse"] - {model}
+
+
+def in_use(engine, model):
+    """Does the server take the options kept for this model? Not in router mode, nor once it refused to start with them."""
+    from .llamacpp_engine import llamacpp
+
+    return not engine.router_active() and model not in llamacpp.SERVER["mesures_refuse"]
 
 
 def better(change, now, before):
@@ -125,7 +139,7 @@ def better(change, now, before):
 def _run(engine, model, changes):
     from .llamacpp_engine import llamacpp
 
-    trials, best, kept = [], None, {}
+    trials, best, kept, applied = [], None, {}, options_kept(engine)
     llamacpp.SERVER["essai_fil"] = threading.get_ident()
     began, longest = time.monotonic(), 0.0
     try:
@@ -156,16 +170,20 @@ def _run(engine, model, changes):
         tuning.STATE.update(
             etat="arrete" if stopped else "fini",
             meilleur=None if stopped or not kept else {"options": kept, "avant": trials[0], "apres": best},
-            conseil=_advice(trials, kept, best, stopped, cut),
+            conseil=_advice(trials, kept, best, stopped, cut, model in applied),
             fin=time.time(),
         )
 
 
-def _advice(trials, kept, best, stopped, cut):
+def _advice(trials, kept, best, stopped, cut, applied=False):
     if cut or stopped:
         return tuning._summary([], 0, stopped, cut)[1]
     if best is None:
         return _t("Le modèle n'a pas démarré : {}").format(trials[0]["erreur"][:200] if trials else "")
+    if not kept and applied:
+        return _t(
+            "Les réglages de Lutin sont maintenant les meilleurs mesurés : reviens à eux, le réglage en service ne vaut plus la peine."
+        )
     if not kept:
         return _t("Les réglages de Lutin sont déjà les meilleurs mesurés pour ce modèle : rien à changer.")
     before, said = trials[0], []
@@ -183,7 +201,7 @@ def _times(ratio):
     return text if language() == "en" else text.replace(".", ",")
 
 
-def kept(engine):
+def options_kept(engine):
     """{model: entry} of the options the person applied."""
     entries = engine.config().get(SETTING)
     return {name: entry for name, entry in entries.items() if clean(entry)} if isinstance(entries, dict) else {}
@@ -205,7 +223,8 @@ def apply(engine):
         "date": time.strftime("%Y-%m-%d"),
         "version": str(engine.status().get("version") or ""),
     }
-    configure("llamacpp", **{SETTING: {**kept(engine), state["modele"]: entry}})
+    configure("llamacpp", **{SETTING: {**options_kept(engine), state["modele"]: entry}})
+    _allow(state["modele"])
     engine.stop()
 
 
@@ -213,7 +232,7 @@ def forget(engine, model):
     """Back to Lutin's own settings for this model."""
     from .llamacpp_engine import configure
 
-    entries = kept(engine)
+    entries = options_kept(engine)
     if entries.pop(model, None) is not None:
         configure("llamacpp", **{SETTING: entries})
         engine.stop()

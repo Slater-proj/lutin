@@ -75,7 +75,7 @@ def kept_models(sauf=None):
         except (urllib.error.URLError, OSError, ValueError):
             pass
     try:
-        from . import engines, llamacpp_engine
+        from . import engines, llamacpp_engine, optional_engines
 
         proc = llamacpp_engine.SERVER.get("proc")
         if proc is not None and proc.poll() is None:
@@ -84,6 +84,8 @@ def kept_models(sauf=None):
             managed = engines.ENGINES.get(i)
             if i != sauf and managed is not None and llamacpp_engine.OpenAIEngine.is_active(managed):
                 names.append(managed.name)
+        if here := optional_engines.running_here():  # Basalt, when Lutin started it (ADR 0060)
+            names.append(optional_engines.KNOWN[here]["name"])
     # A convenience list: never one more error.
     except Exception as e:  # noqa: BLE001
         _m.log_event(f"Liste des modèles retenus impossible : {e!r}")

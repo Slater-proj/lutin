@@ -30,13 +30,21 @@
 
   function follow(): void {
     clearTimeout(timer);
-    if (alive && limits?.running) timer = setTimeout(() => void read(), 1500);
+    // `busy`: another measure runs, and this one can begin once it ends
+    if (alive && (limits?.running || limits?.busy)) timer = setTimeout(() => void read(), 1500);
   }
 
   async function read(): Promise<void> {
-    const found = await api<Limits>("GET", `${path}?model=${encodeURIComponent(model)}`).catch(() => limits);
-    if (!alive) return;
-    limits = found;
+    const asked = model;
+    try {
+      const found = await api<Limits>("GET", `${path}?model=${encodeURIComponent(asked)}`);
+      if (!alive || asked !== model) return;
+      if (!limits) problem = "";
+      limits = found;
+    } catch (cause) {
+      if (!alive || asked !== model) return;
+      if (!limits) problem = explain(cause); // nothing to show yet: the button would stay grey without a word
+    }
     follow();
   }
 

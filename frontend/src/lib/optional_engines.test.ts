@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { answers, busy, offered, share, type OptionalEngine, type OptionalEngines } from "./optional_engines";
 
-const engine = (id: string, more: Partial<OptionalEngine> = {}): OptionalEngine => ({ id, name: id, site: "", own_format: id !== "strata", possible: true, reason: "", folder: "", packs: [], converts: false, started: false, ...more });
+const engine = (id: string, more: Partial<OptionalEngine> = {}): OptionalEngine => ({ id, name: id, site: "", own_format: id !== "strata", possible: true, reason: "", folder: "", packs: [], converts: false, ended: "", started: false, ...more });
 const seen = (more: Partial<OptionalEngines> = {}): OptionalEngines => ({
   detected: true,
   engines: [engine("strata"), engine("basalt"), engine("basalt-ada", { possible: false })],
