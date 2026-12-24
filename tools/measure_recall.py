@@ -1,20 +1,28 @@
 """Measure the quality of the word search (recall.py) on a small bilingual reference corpus.
 
     python tools/measure_recall.py
+    python tools/measure_recall.py --meaning [--model nomic-embed-text] [--url http://127.0.0.1:11434]
 
 Each question is a REWORDING of the expected passage (plurals, accents, conjugations, close synonyms, English): this is
 what makes a too literal search fail. For the word search, it prints: - recall@1: the right answer is ranked first; -
 recall@3: the right answer is among the first three; - MRR: mean of 1/rank of the right answer (1 = always first). The
-tests require a minimum (tests/test_recall_measure.py): a regression of the search shows up at once."""
+tests require a minimum (tests/test_recall_measure.py): a regression of the search shows up at once.
 
+`--meaning` asks a real embedding model of an Ollama that runs (nothing is downloaded; about a minute) and compares three
+searches: by words, by meaning, and the two merged as `rappeler` does. It adds questions that share no word with their
+answer, and questions that have none here: what those bring back says whether `embeddings.THRESHOLD` suits this model."""
+
+import argparse
 import collections
+import json
 import sys
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from lutin import core  # noqa: E402,F401  (load before recall: they import each other)
-from lutin import recall  # noqa: E402
+from lutin import embeddings, recall  # noqa: E402
 
 CORPUS = {
     "sauvegarde": "# Sauvegarde\nLes sauvegardes de la base de données sont faites chaque nuit à trois heures et conservées pendant trente jours sur le NAS du salon.",
@@ -60,6 +68,32 @@ QUESTIONS = [
 ]
 
 
+# No word in common with the expected passage: only the meaning finds it.
+WITHOUT_A_WORD = [
+    ("protection contre la perte de fichiers", "sauvegarde"),
+    ("allumer la machine depuis une autre pièce", "wol"),
+    ("santé des animaux de la maison", "chats"),
+    ("prix du courant consommé le mois dernier", "facture"),
+    ("relance du service après un plantage", "docker"),
+    ("séjour au Portugal", "voyage"),
+    ("plat provençal pour le dîner", "recette"),
+    ("wireless access code for visitors", "backup_en"),
+    ("instrument de musique que je pratique", "guitare"),
+    ("règles de qualité des développeurs", "code"),
+    ("se connecter chez soi quand on est dehors", "vpn"),
+    ("somme prévue pour partir en août", "budget"),
+]
+# Nothing in the corpus answers these: whatever comes back is wrong.
+WITHOUT_AN_ANSWER = [
+    "qui a gagné la coupe du monde de rugby ?",
+    "comment tailler un rosier au printemps ?",
+    "quelle est la capitale de la Mongolie ?",
+    "horaires de la piscine municipale",
+    "how do I file a patent application?",
+    "traduction du mot bonheur en japonais",
+]
+
+
 def indexer(corpus=None):
     """The chunks of the corpus with their word counts, the way recall.file_chunks builds them."""
     chunks = []
@@ -97,7 +131,82 @@ def mesurer(corpus=None, questions=None, rang_max=3):
     return {"rappel_1": first / n, "rappel_3": top3 / n, "mrr": reciprocal / n, "ratees": missed, "questions": n}
 
 
-if __name__ == "__main__":
+def ollama_vectors(url, model):
+    """What turns texts into vectors with an Ollama that runs: the call Lutin makes, without its settings."""
+
+    def vectors(texts):
+        body = json.dumps({"model": model, "input": [text[:1500] for text in texts]}).encode()
+        request = urllib.request.Request(url.rstrip("/") + "/api/embed", body, {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=120) as answer:
+            return [embeddings._normalize(vector) for vector in json.load(answer)["embeddings"]]
+
+    return vectors
+
+
+def _scores(ranked, questions):
+    """{first, top3}: the share of the questions whose passage is first, then among the first three."""
+    first = sum(sources[:1] == [expected] for sources, (_question, expected) in zip(ranked, questions, strict=True))
+    top3 = sum(expected in sources[:3] for sources, (_question, expected) in zip(ranked, questions, strict=True))
+    return {"first": first / len(questions), "top3": top3 / len(questions)}
+
+
+def measure_meaning(vectors, threshold=embeddings.THRESHOLD):
+    """The searches by words, by meaning and merged, on both sets of questions, with a real model behind `vectors(texts)`.
+
+    Returns {"rephrased", "no_word": {"words", "meaning", "merged": {"first", "top3"}}, "right": the similarities of the
+    right passages, "wrong": the best one of a wrong passage for each question without an answer, "intruders": how many of
+    those pass the threshold}."""
+    chunks, df, average = indexer()
+    passages = vectors([chunk["texte"] for chunk in chunks])
+
+    def close(question):
+        asked = vectors([question])[0]
+        near = [(sum(a * b for a, b in zip(asked, one, strict=True)), index) for index, one in enumerate(passages)]
+        return sorted(near, reverse=True)
+
+    report, right = {}, []
+    for name, questions in (("rephrased", QUESTIONS), ("no_word", WITHOUT_A_WORD)):
+        ranked = {"words": [], "meaning": [], "merged": []}
+        for question, expected in questions:
+            terms = set(recall.words(question))
+            by_words = recall.rank_chunks(chunks, df, average, len(chunks), terms, recall.POOL, 1)
+            near = close(question)
+            right += [similarity for similarity, index in near if chunks[index]["source"] == expected][:1]
+            kept = [(chunks[index], similarity) for similarity, index in near if similarity >= threshold]
+            ranked["words"].append([p["m"]["source"] for p in by_words])
+            ranked["meaning"].append([chunk["source"] for chunk, _ in kept])
+            ranked["merged"].append([p["m"]["source"] for p in recall.fused(by_words, kept, terms)])
+        report[name] = {search: _scores(found, questions) for search, found in ranked.items()}
+    wrong = [close(question)[0][0] for question in WITHOUT_AN_ANSWER]
+    return dict(report, right=sorted(right), wrong=sorted(wrong), intruders=sum(s >= threshold for s in wrong))
+
+
+def print_meaning(report):
+    print("%-34s %14s %14s %14s" % ("rappel@1 / rappel@3", "mots", "sens", "les deux"))
+    for name, title in (("rephrased", "questions reformulées"), ("no_word", "aucun mot commun")):
+        cells = ["{first:.0%} / {top3:.0%}".format(**report[name][search]) for search in ("words", "meaning", "merged")]
+        print("%-34s %14s %14s %14s" % (title, *cells))
+    right, wrong = report["right"], report["wrong"]
+    print(f"ressemblance des bons passages : {right[0]:.2f} à {right[-1]:.2f} (médiane {right[len(right) // 2]:.2f})")
+    print(
+        "questions sans réponse ici : {:.2f} à {:.2f} ; {} sur {} passent le seuil de {:.2f}".format(
+            wrong[0], wrong[-1], report["intruders"], len(wrong), embeddings.THRESHOLD
+        )
+    )
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--meaning", action="store_true")
+    parser.add_argument("--model", default=embeddings.DEFAULT_MODEL)
+    parser.add_argument("--url", default="http://127.0.0.1:11434")
+    asked = parser.parse_args()
+    if asked.meaning:
+        try:
+            return print_meaning(measure_meaning(ollama_vectors(asked.url, asked.model)))
+        except OSError as error:
+            raise SystemExit(f"Ollama ne répond pas avec « {asked.model} » ({asked.url}) : {error}") from None
     result = mesurer()
     print(
         "{} questions : rappel@1 {:.0%} · rappel@3 {:.0%} · MRR {:.2f}".format(
@@ -106,3 +215,8 @@ if __name__ == "__main__":
     )
     for question, expected, found in result["ratees"]:
         print("  manquée : « {} » (attendu : {}, trouvé : {})".format(question, expected, found or "rien"))
+    return None
+
+
+if __name__ == "__main__":
+    main()

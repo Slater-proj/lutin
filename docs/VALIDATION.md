@@ -68,6 +68,7 @@ Do this with two real PCs (A = where you work, B = the other one).
 | Recall | State a precise fact, chat for a long while, ask for it again in other words | The fact is found (plural, accents, rewording) |
 | By meaning | Turn on meaning search (embeddings model), ask again with a synonym | The fact is found; without the model, word search carries on with no error |
 | Measure | `python tools/measure_recall.py` | Recall@1 of at least 92% on the reference corpus |
+| Measure | `python tools/measure_recall.py --meaning` (Ollama running, embedding model installed) | The two searches merged at least as good as the words alone on the rephrased questions, and better without a common word; few questions without an answer above the threshold |
 
 ## 6. Security
 

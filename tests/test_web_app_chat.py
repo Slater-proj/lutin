@@ -3281,6 +3281,7 @@ class Chat(unittest.TestCase):
                 "titre": "contrat.pdf",
                 "extrait": "… le taux de TVA est de 20 % …",
                 "conversation": False,
+                "tier": "file",
             }
         ]
         state = {
@@ -3313,6 +3314,9 @@ class Chat(unittest.TestCase):
         )
         self.press("document.querySelector('#documents-search').closest('form').querySelector('button')")
         p.attendre("document.querySelector('.documents .passages')?.innerText.includes('20 %')")
+        self.assertIn(
+            "documents/contrat.pdf · fichier", p.evaluer("document.querySelector('.documents .passages').innerText")
+        )
         if AXE.is_file():
             self.axe("on the documents")
         p.evaluer("location.hash = '#/memory'")

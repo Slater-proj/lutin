@@ -99,9 +99,15 @@ def fill(project: str, stop=None, budget_s: float = RUN_S) -> dict:
     """Compute the vectors the chunks of `project` lack. Returns {"total", "missing"} as it stands at the end."""
     if not ready():
         return {"total": 0, "missing": 0}
-    stop = stop or threading.Event()
-    model, source, deadline = embeddings.model_name(), source_of(project), time.monotonic() + budget_s
     texts = {embeddings._key(text): text for _, text in _chunks(project)}
+    left = compute(source_of(project), project, texts, stop or threading.Event(), time.monotonic() + budget_s)
+    return {"total": len(texts), "missing": left}
+
+
+def compute(source: str, project: str | None, texts: dict, stop, deadline: float) -> int:
+    """Give each of `texts` ({key: text}, all of `project`) its vector under `source`, forget those of other texts, and
+    return how many are still missing when it stops: at `deadline`, on `stop`, or when the engine does not answer."""
+    model = embeddings.model_name()
     known = vector_store.keys(source, model)
     if known - set(texts):
         vector_store.drop(source, model, known - set(texts))
@@ -117,11 +123,24 @@ def fill(project: str, stop=None, budget_s: float = RUN_S) -> dict:
         try:
             found = embeddings.vectors([texts[key] for key in batch], model, project=project)
         except (OSError, ValueError) as error:  # URLError is an OSError
-            _m.log_event(f"vectors of the project files ({project}): {error}")
+            embeddings.FAILURE["jusqua"] = time.time() + embeddings.PAUSE_AFTER_FAILURE
+            _m.log_event(f"vectors of {source}: {error}")
             break
         vector_store.add(source, model, dict(zip(batch, found, strict=False)))
         done += len(batch)
-    return {"total": len(texts), "missing": len(missing) - done}
+    return len(missing) - done
+
+
+def asked(query: str, model: str, project: str | None):
+    """The vector of a question, or None when the engine does not answer (it is then left alone for a minute)."""
+    import numpy
+
+    try:
+        return numpy.asarray(embeddings.vectors([query[:900]], model, project=project)[0], dtype=numpy.float32)
+    except (OSError, ValueError, IndexError) as error:
+        embeddings.FAILURE["jusqua"] = time.time() + embeddings.PAUSE_AFTER_FAILURE
+        _m.log_event(f"meaning search ({project}): {error}")
+        return None
 
 
 def _matrix(project: str, model: str):
@@ -161,15 +180,10 @@ def ranked(project: str, query: str, limit: int) -> list[int]:
     ids, matrix = _matrix(project, model)
     if not ids:
         return []
-    try:
-        asked = numpy.asarray(embeddings.vectors([query[:900]], model, project=project)[0], dtype=numpy.float32)
-    except (OSError, ValueError, IndexError) as error:
-        embeddings.FAILURE["jusqua"] = time.time() + embeddings.PAUSE_AFTER_FAILURE
-        _m.log_event(f"meaning search in the project files ({project}): {error}")
-        return []
-    if asked.shape[0] != matrix.shape[1]:
-        return []  # another model answers under the same name
-    close = matrix @ asked
+    question = asked(query, model, project)
+    if question is None or question.shape[0] != matrix.shape[1]:
+        return []  # no answer, or another model answers under the same name
+    close = matrix @ question
     best = numpy.argsort(-close, kind="stable")[:limit]
     return [ids[place] for place in best if close[place] >= embeddings.THRESHOLD]
 

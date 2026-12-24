@@ -898,6 +898,10 @@
   "test_project_meaning": [
    "memory"
   ],
+  "test_recall_meaning": [
+   "memory",
+   "security"
+  ],
   "test_project_index": [
    "memory",
    "migration",

@@ -68,6 +68,7 @@ Réussi le 6 novembre 2026 (0.16.5, Windows, NVIDIA, version CUDA) : environ 247
 | Rappel | Dire un fait précis, bavarder longtemps, le redemander avec d'autres mots | Le fait est retrouvé (pluriel, accents, reformulation) |
 | Par le sens | Activer la recherche par le sens (modèle d'embeddings), redemander avec un synonyme | Le fait est retrouvé ; sans le modèle, la recherche par mots continue sans erreur |
 | Mesure | `python tools/measure_recall.py` | Rappel@1 d'au moins 92 % sur le corpus de référence |
+| Mesure | `python tools/measure_recall.py --meaning` (Ollama lancé, modèle d'embeddings installé) | Les deux recherches réunies au moins aussi bonnes que les mots seuls sur les questions reformulées, et meilleures sans mot commun ; peu de questions sans réponse au-dessus du seuil |
 
 ## 6. Sécurité
 

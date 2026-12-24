@@ -5,10 +5,10 @@
   import { api, ApiError } from "../lib/api";
   import { loadRights, may } from "../lib/rights.svelte";
   import { formatBytes, percent } from "../lib/format";
-  import { language, t } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
 
   type DocumentsView = { folders: string[]; formats: string[]; files: { name: string; passages: number }[]; errors: string[]; max: number };
-  type Passage = { source: string; title: string; extract: string; conversation: boolean };
+  type Passage = { source: string; title: string; extract: string; conversation: boolean; tier: string };
   type Meaning = { active: boolean; model: string; installed: boolean; installation: { state: string; done_bytes: number; total_bytes: number; error: string } };
 
   const lang = language();
@@ -101,7 +101,7 @@
   {#if passages}
     {#if passages.length === 0}<p class="muted">{t("olib.none")}</p>{/if}
     <ul class="passages">
-      {#each passages as passage, index (index)}<li><strong>{passage.title}</strong> <span class="muted">{passage.source}</span><p>{passage.extract}</p></li>{/each}
+      {#each passages as passage, index (index)}<li><strong>{passage.title}</strong> <span class="muted">{passage.source}{passage.tier ? " · " + t(("docs.tier." + passage.tier) as MessageKey) : ""}</span><p>{passage.extract}</p></li>{/each}
     </ul>
   {/if}
 

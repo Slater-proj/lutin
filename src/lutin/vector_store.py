@@ -88,6 +88,42 @@ def load(source: str, model: str) -> dict:
     return cache
 
 
+def _family(prefixes) -> tuple[str, list]:
+    """The condition that keeps the sources that start with one of `prefixes`, and its values."""
+    return " OR ".join("substr(source, 1, ?) = ?" for _ in prefixes), [v for p in prefixes for v in (len(p), p)]
+
+
+def stamp(prefixes, model: str) -> tuple[int, int]:
+    """What tells that the vectors of these families of sources changed."""
+    from . import store
+
+    condition, values = _family(prefixes)
+    with store.LOCK:
+        return tuple(
+            store.connection()
+            .execute(
+                f"SELECT count(*), coalesce(max(rowid), 0) FROM vectors WHERE model = ? AND ({condition})",
+                (model, *values),
+            )
+            .fetchone()
+        )
+
+
+def load_families(prefixes, model: str) -> dict:
+    """{key: array of float32} of every source that starts with one of `prefixes`: the same text has the same vector,
+    whatever its source."""
+    from . import store
+
+    condition, values = _family(prefixes)
+    with store.LOCK:
+        rows = (
+            store.connection()
+            .execute(f"SELECT key, vector FROM vectors WHERE model = ? AND ({condition})", (model, *values))
+            .fetchall()
+        )
+    return {key: array.array("f", blob) for key, blob in rows}
+
+
 def save(source: str, model: str, cache: dict, kept: set) -> None:
     """The vectors of these passages only: the rows of passages gone from the source are removed."""
     from . import store

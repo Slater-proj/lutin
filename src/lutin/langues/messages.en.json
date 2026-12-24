@@ -3689,5 +3689,9 @@
 "Tu peux revenir à la version d'avant dans Modèles › Moteurs.": "You can go back to the version before in Models › Engines.",
 "La carte graphique déborde de {} Go dans la mémoire vive : les réponses sont 5 à 20 fois plus lentes. Raccourcis la conversation, prends une précision plus légère ou ferme ce qui occupe la carte.": "The graphics card overflows by {} GB into the memory: answers are 5 to 20 times slower. Shorten the conversation, take a lighter precision or close what occupies the card.",
 "Pour que cela n'arrive plus : Panneau de configuration NVIDIA › Gérer les paramètres 3D › Paramètres de programme, ajoute {}, puis règle « CUDA - Sysmem Fallback Policy » sur « Prefer No Sysmem Fallback ».": "To prevent it: NVIDIA Control Panel › Manage 3D settings › Program Settings, add {}, then set « CUDA - Sysmem Fallback Policy » to « Prefer No Sysmem Fallback ».",
-" Quand ta réponse s'appuie sur un passage, écris son repère entre crochets juste après, tel quel.": " When your answer rests on a passage, write its mark in brackets right after, as it is."
+" Quand ta réponse s'appuie sur un passage, écris son repère entre crochets juste après, tel quel.": " When your answer rests on a passage, write its mark in brackets right after, as it is.",
+"écrit par l'utilisateur": "written by the user",
+"échange avec un modèle": "exchange with a model",
+"écrit par un modèle": "written by a model",
+" Si deux passages se contredisent : ce que l'utilisateur a écrit l'emporte sur un fichier, un fichier sur ce qu'un modèle a écrit ; à égalité, le plus récent.": " When two passages contradict each other: what the user wrote wins over a file, a file over what a model wrote; at the same level, the most recent one."
 }

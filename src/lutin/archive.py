@@ -121,8 +121,8 @@ def results_of(ident, strict=False):
     return out
 
 
-def text_of(ident, strict=False):
-    """Return the archived messages as readable text ("[moi] …", "[assistant] …").
+def messages_of(ident, strict=False):
+    """Return the archived messages as [(role, content)], the oldest first.
 
     Tools are left out: their output would only blur the search.
 
@@ -133,13 +133,13 @@ def text_of(ident, strict=False):
         f = path_of(ident)
         raw = f.read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
-        return ""
+        return []
     except ValueError:
-        return ""
+        return []
     except OSError:
         if strict:
             raise
-        return ""
+        return []
     out = []
     for line in raw.splitlines():
         try:
@@ -147,8 +147,16 @@ def text_of(ident, strict=False):
         except ValueError:
             continue
         if m.get("role") in ("user", "assistant") and m.get("content"):
-            out.append("[{}] {}".format("moi" if m["role"] == "user" else "assistant", m["content"]))
-    return "\n\n".join(out)
+            out.append((m["role"], m["content"]))
+    return out
+
+
+def text_of(ident, strict=False):
+    """Return the archived messages as readable text ("[moi] …", "[assistant] …"); `strict` as in `messages_of`."""
+    return "\n\n".join(
+        "[{}] {}".format("moi" if role == "user" else "assistant", content)
+        for role, content in messages_of(ident, strict)
+    )
 
 
 def remove(ident):

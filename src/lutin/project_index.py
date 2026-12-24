@@ -36,7 +36,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from . import app_context as _context
-from . import map_store, project_meaning, vector_store
+from . import map_store, project_meaning, provenance, recall_meaning, vector_store
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -440,6 +440,7 @@ def clear(project: str) -> None:
     _remove(project, paths)
     if vector_store.ready():
         vector_store.remove(project_meaning.source_of(project))
+        vector_store.remove(recall_meaning.source_of(project))
 
 
 # --------------------------------------------------------------------------------------------------------- search
@@ -543,6 +544,7 @@ def search(project: str, query: str, count: int = 5) -> list[dict]:
                     "first_line": first,
                     "last_line": last,
                     "cite": f"file:{path}:{first}-{last}",
+                    "tier": provenance.FILE,
                 },
             }
         )

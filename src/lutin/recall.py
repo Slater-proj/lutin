@@ -16,6 +16,7 @@ from . import archive
 from . import embeddings
 from . import text_extraction
 from . import modes
+from . import provenance, recall_meaning
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -186,24 +187,31 @@ class ConversationRef:
         return (entry["maj"], entry["messages"])
 
 
-def split_text(text, source, default_title=""):
-    """Pieces of about 800 characters, cut at the Markdown headings and at the paragraphs."""
+def split_text(text, source, default_title="", roles=None):
+    """Pieces of about 800 characters, cut at the Markdown headings and at the paragraphs. `roles`: who wrote each line
+    (one per line of `text`, None for a line of no one); each piece then says its tier (`provenance`)."""
     pieces, current, title = [], [], default_title
+    writers = set()
 
     def close_chunk():
         if current:
             body = "\n".join(current).strip()
             if len(body) > 40:
                 pieces.append({"source": source, "titre": title, "texte": body})
+                if roles is not None:
+                    pieces[-1]["tier"] = provenance.of_roles(writers)
             current.clear()
+        writers.clear()
 
     size = 0
-    for line in text.splitlines():
+    for number, line in enumerate(text.splitlines()):
         if line.startswith("#"):
             close_chunk()
             size = 0
             title = line.lstrip("# ").strip()[:80]
         current.append(line)
+        if roles is not None and number < len(roles) and line.strip():
+            writers.add(roles[number])
         size += len(line) + 1
         if size > 800 and not line.strip():
             close_chunk()
@@ -248,6 +256,36 @@ def recall_label(f):
             return Path(f).name
 
 
+def conversation_text(c):
+    """(the text of a conversation as it is searched, who wrote each of its lines): its summary, its messages, then the
+    beginning that the automatic summary removed. OSError when its archive is held by another program."""
+    parts = []
+    if c.get("resume"):
+        parts += [("assistant", "# Résumé\n" + c["resume"])]
+    said = [
+        (m["role"], m["content"])
+        for m in c.get("messages", [])
+        if m.get("role") in ("user", "assistant") and m.get("content")
+    ]
+    archived = archive.messages_of(c.get("id"), strict=True)
+
+    def marked(messages):
+        return [(role, "[{}] {}".format("moi" if role == "user" else "assistant", text)) for role, text in messages]
+
+    parts += marked(said)
+    if archived:
+        first, *others = marked(archived)
+        parts += [(None, "# Début de la conversation (avant le résumé)"), first, *others]
+    lines, roles = [], []
+    for index, (role, text) in enumerate(parts):
+        # the heading of the archive is followed by its first message at once, every other part by an empty line
+        end = "\n" if role is None else "\n\n" if index + 1 < len(parts) else ""
+        cut = (text + end).splitlines()
+        lines += cut
+        roles += [role] * len(cut)
+    return "\n".join(lines), roles
+
+
 def file_chunks(f):
     """The pieces of a file, with their word counts. Returns (pieces, error or None)."""
     pieces, error = [], None
@@ -262,20 +300,11 @@ def file_chunks(f):
             c = f.read()
             if c:
                 name = "conversation « {} »".format(c.get("titre", "")[:60])
-                text = "\n\n".join(
-                    "[{}] {}".format("moi" if m.get("role") == "user" else "assistant", m.get("content", ""))
-                    for m in c.get("messages", [])
-                    if m.get("role") in ("user", "assistant") and m.get("content")
-                )
-                if c.get("resume"):
-                    text = "# Résumé\n" + c["resume"] + "\n\n" + text
-                # what the automatic summary removed from the conversation
-                archived = archive.text_of(c.get("id"), strict=True)
-                if archived:
-                    text = text + "\n\n# Début de la conversation (avant le résumé)\n" + archived
-                for piece in split_text(text, name):
+                text, roles = conversation_text(c)
+                for piece in split_text(text, name, roles=roles):
                     piece["conv"] = c.get("id")
                     piece["cite"] = "conv:" + str(c.get("id"))
+                    piece["date"] = str(c.get("maj") or "")[:10]
                     pieces.append(piece)
         elif f.stat().st_size <= MAX_TEXT_SIZE:
             pieces += split_text(f.read_text(encoding="utf-8", errors="replace"), recall_label(f))
@@ -284,6 +313,7 @@ def file_chunks(f):
         # cache under the file's signature (before, the incomplete index stayed until the file changed again)
         error = {"nom": str(f) if isinstance(f, ConversationRef) else recall_label(f), "message": str(e), REREAD: True}
     for m in pieces:
+        m.setdefault("tier", provenance.FILE)
         m["tf"] = collections.Counter(words(m["titre"] + " " + m["texte"]))
         m["longueur"] = sum(m["tf"].values()) or 1
     return pieces, error
@@ -354,20 +384,48 @@ def _index_recall():
     )
 
 
-def recall_passages(query, count=5, exclude_conv="", min_terms=1, only_conv=""):
-    """The most relevant passages (BM25 method): list of {score, m, trouves}. exclude_conv: conversation to skip (the current
-    one); min_terms: minimal number of words of the query present in the passage (to keep only really linked passages).
-    only_conv: search only in this conversation (archived beginning included)."""
+def recall_passages(query, count=5, exclude_conv="", min_terms=1, only_conv="", project=""):
+    """The most relevant passages: list of {score, m, trouves}, by words (BM25) and, when the search by meaning is on, by
+    meaning. exclude_conv: conversation to skip (the current one); min_terms: minimal number of words of the query present
+    in the passage (to keep only really linked passages: above one, the meaning only changes their order). only_conv:
+    search only in this conversation (archived beginning included). project: the one that asks."""
     terms = set(words(query))
     if not terms:
         return []
     index_recall()
-    pieces = [
-        m
-        for m in RECALL["morceaux"]
-        if not (exclude_conv and m.get("conv") == exclude_conv) and not (only_conv and m.get("conv") != only_conv)
-    ]
-    return rank_chunks(pieces, RECALL["df"], RECALL["moyenne"], len(RECALL["morceaux"]), terms, count, min_terms)
+    every = RECALL["morceaux"]
+
+    def wanted(m):
+        return not (exclude_conv and m.get("conv") == exclude_conv) and not (only_conv and m.get("conv") != only_conv)
+
+    recall_meaning.start(every)
+    close = recall_meaning.ranked(every, query, max(count, POOL), wanted, project)
+    pieces = [m for m in every if wanted(m)]
+    by_words = rank_chunks(
+        pieces, RECALL["df"], RECALL["moyenne"], len(every), terms, max(count, POOL) if close else count, min_terms
+    )
+    if not close:
+        return by_words
+    by_meaning = [(every[place], similarity) for place, similarity in close]
+    if min_terms > 1:
+        linked = {id(p["m"]) for p in by_words}
+        by_meaning = [pair for pair in by_meaning if id(pair[0]) in linked]
+    return fused(by_words, by_meaning, terms)[:count]
+
+
+POOL = 20  # what each ranking brings to the merge
+
+
+def fused(by_words, by_meaning, terms):
+    """The passages found by words and [(piece, similarity)] found by meaning, merged by reciprocal ranks: a passage ranked
+    well by one OR by the other comes up. One found by meaning alone has « trouves » 0 and its similarity as score."""
+    ranks = {}
+    for r, p in enumerate(by_words):
+        ranks.setdefault(id(p["m"]), [p, 0.0])[1] += 1.0 / (60 + r)
+    for r, (m, similarity) in enumerate(by_meaning):
+        found = {"score": similarity, "m": m, "trouves": 0, "termes": terms}
+        ranks.setdefault(id(m), [found, 0.0])[1] += 1.0 / (60 + r)
+    return [passage for passage, _ in sorted(ranks.values(), key=lambda one: -one[1])]
 
 
 def rank_chunks(pieces, df, mean, n, terms, count, min_terms):
@@ -434,15 +492,7 @@ def thread_passages(ident, question, count=3, min_terms=1):
     if not sims:
         return by_words[:count]
     by_meaning = sorted(((s, i) for i, s in sims.items() if s >= embeddings.THRESHOLD), reverse=True)[:8]
-    ranks = {}
-    for r, p in enumerate(by_words):
-        ranks.setdefault(id(p["m"]), [p["m"], p, 0.0])[2] += 1.0 / (60 + r)
-    for r, (s, i) in enumerate(by_meaning):
-        m = pieces[i]
-        entry = ranks.setdefault(id(m), [m, {"score": s, "m": m, "trouves": 0, "termes": terms}, 0.0])
-        entry[2] += 1.0 / (60 + r)
-    ranked = sorted(ranks.values(), key=lambda e: -e[2])
-    return [e[1] for e in ranked[:count]]
+    return fused(by_words, [(pieces[i], s) for s, i in by_meaning], terms)[:count]
 
 
 RESULTS = {}  # conversation -> (signature, chunks, df, mean): the index of its tool results, rebuilt only when it changes
@@ -592,8 +642,8 @@ def thread_recall(conv, step_sheet="", budget=1800, seen=None):
 
 
 def format_passages(passages, size=600):
-    """Numbered excerpts, one per passage: source, title, the id to cite it by when it has one, and the text around the
-    first searched word."""
+    """Numbered excerpts, one per passage: source, title, the id to cite it by when it has one, who it comes from, and the
+    text around the first searched word."""
     lines = []
     for i, p in enumerate(passages, 1):
         m, terms = p["m"], p["termes"]
@@ -601,17 +651,24 @@ def format_passages(passages, size=600):
         pos = min((excerpt.lower().find(t) for t in terms if excerpt.lower().find(t) >= 0), default=0)
         start = max(0, pos - 150)
         lines.append(
-            "{}. {}{}{}\n   {}{}{}".format(
+            "{}. {}{}{}{}\n   {}{}{}".format(
                 i,
                 m["source"],
                 (" — " + m["titre"]) if m["titre"] else "",
                 f" [{m['cite']}]" if m.get("cite") and " " not in m["cite"] else "",
+                _origin(m),
                 "…" if start else "",
                 excerpt[start : start + size],
                 "…" if start + size < len(excerpt) else "",
             )
         )
     return "\n\n".join(lines)
+
+
+def _origin(m):
+    """« (écrit par un modèle, 2026-12-20) »: the tier of a passage and its day, when they are known."""
+    said = ", ".join(part for part in (provenance.label(m.get("tier", "")), m.get("date", "")) if part)
+    return f" ({said})" if said else ""
 
 
 def documents_state():
@@ -649,6 +706,7 @@ def search_documents(query, count=8):
                 + excerpt[start : start + 420]
                 + ("…" if start + 420 < len(excerpt) else ""),
                 "conversation": bool(m.get("conv")),
+                "tier": m.get("tier", ""),
             }
         )
     return out
@@ -676,7 +734,10 @@ def recall_tool(query, count=5, conv_id="", ici=False):
 
         # the files of the project's folder (setting index_fichiers_projet, after M-7), taken in turn with the rest
         files, pending = project_index.recall_passages(conv_id, query, count)
-        passages = project_index.merge(recall_passages(query, count), files, count)
+        from . import projects
+
+        asking = projects.of_conversation_id(conv_id)
+        passages = project_index.merge(recall_passages(query, count, project=asking), files, count)
     notes = "" if ici else _memory_notes(query, conv_id, count)
     if not passages:
         return (
@@ -696,6 +757,7 @@ def recall_tool(query, count=5, conv_id="", ici=False):
             if any(p["m"].get("cite") for p in passages)
             else ""
         )
+        + (provenance.rule() if len({p["m"].get("tier") for p in passages} - {None}) > 1 or notes else "")
         + pending
     )
 
@@ -703,12 +765,18 @@ def recall_tool(query, count=5, conv_id="", ici=False):
 def _memory_notes(query, conv_id, count):
     """The durable notes that hold the words (P-4): every note of the store, not only those the core reads at each
     request; the user's and those of the conversation's project."""
-    from . import memory_core, projects
+    from . import memory_core, memory_metadata, projects
 
     found = memory_core.recalled(query, projects.of_conversation_id(conv_id), count)
     if not found:
         return ""
-    return _t("Notes durables :\n") + "".join("- {} : {}\n".format(m["created"][:10], m["text"]) for m in found) + "\n"
+
+    def written_by(m):
+        known = memory_metadata.provenance_of(m["id"]) or {}
+        return provenance.label(provenance.of_author(known.get("author", "")))
+
+    lines = "".join("- {} ({}) : {}\n".format(m["created"][:10], written_by(m), m["text"]) for m in found)
+    return _t("Notes durables :\n") + lines + "\n"
 
 
 def automatic_recalls(conv, r, budget=2200):
@@ -729,7 +797,11 @@ def automatic_recalls(conv, r, budget=2200):
     )
     if len(question) < 15:
         return "", []
-    passages = recall_passages(question[:600], 4, exclude_conv=conv.get("id", ""), min_terms=2)
+    from . import projects
+
+    passages = recall_passages(
+        question[:600], 4, exclude_conv=conv.get("id", ""), min_terms=2, project=projects.of_conversation(conv)
+    )
     if not passages:
         return "", []
     sources = []

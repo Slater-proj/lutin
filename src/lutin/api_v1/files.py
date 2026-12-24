@@ -186,7 +186,7 @@ def documents(request):
 @route("GET", "/documents/search", SESSION)
 def search_documents(request):
     """`?q=words`: the passages of the documents, notes, skills and conversations that match, best first, each with its
-    `source`, `title` and an `extract`. 400 when the words are too vague."""
+    `source`, `title`, an `extract` and who wrote it (`tier`: person, file, exchange or model). 400 when the words are too vague."""
     from .. import recall
 
     words = request.query.get("q", "")[:300]
@@ -199,6 +199,7 @@ def search_documents(request):
                 "title": p["titre"],
                 "extract": p["extrait"],
                 "conversation": bool(p["conversation"]),
+                "tier": p["tier"],
             }
             for p in recall.search_documents(words)
         ]
