@@ -21,6 +21,13 @@
       "licence": "BSD-3-Clause",
       "adr": "0054",
       "admitted": "2026-12-23"
+    },
+    "numpy": {
+      "need": "The meaning search over the files of a project: tens of thousands of vectors compared in milliseconds, seconds in plain Python (F.2)",
+      "backing": "NumFOCUS project, many maintainers, releases every few months",
+      "licence": "BSD-3-Clause",
+      "adr": "0053",
+      "admitted": "2026-12-24"
     }
   },
   "npm": {

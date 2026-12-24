@@ -13,6 +13,7 @@ license-files = ["LICENSE"]
 keywords = ["llm", "local-ai", "ai-assistant", "ollama", "llama.cpp", "mcp", "agent", "offline", "privacy", "self-hosted"]
 dependencies = [                        # each one admitted in requirements/policy.json, pinned in src/lutin/data/requirements.txt (ADR 0053)
     "cryptography>=51,<52",
+    "numpy>=2.3,<3",
     "starlette>=1.10,<2",
     "uvicorn>=0.56,<1",
 ]
