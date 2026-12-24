@@ -18,7 +18,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 ## Areas
 
-386 test files. A file can carry several areas, so the counts add up to more than that.
+387 test files. A file can carry several areas, so the counts add up to more than that.
 
 | Area | Files | What it holds |
 |---|---|---|
@@ -29,12 +29,12 @@ of its section 5 (cross-cutting checks), numbered in table order.
 | security | 104 | rights, approvals, command decisions, secrets, outbound guards, signatures |
 | memory | 38 | notes, versions, recall, projects' notes, the context a turn is given |
 | learning | 13 | proposals, skills, versions of skills, the curator |
-| execution | 54 | tools, commands, followed jobs, missions, tasks, workspaces, undo |
+| execution | 55 | tools, commands, followed jobs, missions, tasks, workspaces, undo |
 | Docker | 5 | containers, Compose profiles, volumes, images |
 | API | 89 | the HTTP routes: contract, rights, errors, fields |
 | offline | 12 | strict offline mode and what never leaves the machine |
 | migration | 9 | data migrations, backups before them, updates and rollback |
-| recovery | 36 | a killed process, an interrupted migration, a restart: resume or report, never repeat |
+| recovery | 37 | a killed process, an interrupted migration, a restart: resume or report, never repeat |
 | stress | 12 | absurd or large inputs, long runs, benchmarks with a baseline |
 
 ## Test files by area
@@ -53,7 +53,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 **learning** (13): `test_api_v1_proposals`, `test_api_v1_recipes`, `test_curator`, `test_learning`, `test_proposals`, `test_recipes`, `test_recipes_steps`, `test_scheduled_recipes`, `test_skill_draft`, `test_skill_merge`, `test_skill_quarantine`, `test_skill_versions`, `test_trajectory`
 
-**execution** (54): `test_actions`, `test_agent_model_call`, `test_agent_turn`, `test_background_work`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_coverage_start`, `test_derived_files`, `test_docker_workspace`, `test_documents`, `test_engine`, `test_ephemeral`, `test_ephemeral_merge`, `test_false_claims`, `test_filesystem_guard`, `test_followed_jobs`, `test_git_safe`, `test_interrupted_call`, `test_long_reading`, `test_loops`, `test_mission`, `test_plan_step`, `test_process_limits`, `test_process_ownership`, `test_progress_guard`, `test_provider_retry`, `test_read_batches`, `test_rewind`, `test_run_command`, `test_safe_commands`, `test_scheduled_recipes`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_scheduler`, `test_self_check`, `test_snapshots`, `test_stop_levels`, `test_tasks`, `test_team`, `test_team_agents`, `test_team_gate`, `test_temporary_turn`, `test_tool_grammar`, `test_tool_settings`, `test_tool_table`, `test_tools`, `test_turn_queue`, `test_turn_root`, `test_turn_runner`, `test_turn_state`, `test_undo_turn`, `test_useful_tools`, `test_workspace_doctor`
+**execution** (55): `test_actions`, `test_agent_model_call`, `test_agent_turn`, `test_background_work`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_coverage_start`, `test_derived_files`, `test_docker_workspace`, `test_documents`, `test_engine`, `test_ephemeral`, `test_ephemeral_merge`, `test_false_claims`, `test_filesystem_guard`, `test_followed_jobs`, `test_git_safe`, `test_interrupted_call`, `test_llamacpp_sweep`, `test_long_reading`, `test_loops`, `test_mission`, `test_plan_step`, `test_process_limits`, `test_process_ownership`, `test_progress_guard`, `test_provider_retry`, `test_read_batches`, `test_rewind`, `test_run_command`, `test_safe_commands`, `test_scheduled_recipes`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_scheduler`, `test_self_check`, `test_snapshots`, `test_stop_levels`, `test_tasks`, `test_team`, `test_team_agents`, `test_team_gate`, `test_temporary_turn`, `test_tool_grammar`, `test_tool_settings`, `test_tool_table`, `test_tools`, `test_turn_queue`, `test_turn_root`, `test_turn_runner`, `test_turn_state`, `test_undo_turn`, `test_useful_tools`, `test_workspace_doctor`
 
 **Docker** (5): `test_api_v1_docker`, `test_docker_engines`, `test_docker_help`, `test_docker_workspace`, `test_image_cleanup`
 
@@ -63,7 +63,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 **migration** (9): `test_coverage_start`, `test_memory_portability`, `test_migration_m4`, `test_migration_m5`, `test_project_index`, `test_rollback`, `test_schema_migrations`, `test_takeover`, `test_tasks`
 
-**recovery** (36): `test_api_v1_snapshots`, `test_api_v1_trash`, `test_background_work`, `test_coverage_backups`, `test_ephemeral_merge`, `test_eval_suite`, `test_followed_jobs`, `test_goals`, `test_heartbeats`, `test_interrupted_call`, `test_long_reading`, `test_machine_no_fallback`, `test_memory_doctor`, `test_mission`, `test_provider_retry`, `test_replay`, `test_rewind`, `test_rollback`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_scheduler`, `test_schema_migrations`, `test_skill_merge`, `test_snapshots`, `test_storage_reads`, `test_store`, `test_structured_plan`, `test_task_board`, `test_task_tree`, `test_tasks`, `test_team`, `test_team_agents`, `test_team_gate`, `test_turn_state`, `test_workflows`, `test_workspace_doctor`
+**recovery** (37): `test_api_v1_snapshots`, `test_api_v1_trash`, `test_background_work`, `test_coverage_backups`, `test_ephemeral_merge`, `test_eval_suite`, `test_followed_jobs`, `test_goals`, `test_heartbeats`, `test_interrupted_call`, `test_llamacpp_sweep`, `test_long_reading`, `test_machine_no_fallback`, `test_memory_doctor`, `test_mission`, `test_provider_retry`, `test_replay`, `test_rewind`, `test_rollback`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_scheduler`, `test_schema_migrations`, `test_skill_merge`, `test_snapshots`, `test_storage_reads`, `test_store`, `test_structured_plan`, `test_task_board`, `test_task_tree`, `test_tasks`, `test_team`, `test_team_agents`, `test_team_gate`, `test_turn_state`, `test_workflows`, `test_workspace_doctor`
 
 **stress** (12): `test_engine_bench`, `test_gguf_model`, `test_memory_bench`, `test_memory_core`, `test_nightly`, `test_process_limits`, `test_recall_measure`, `test_robustness`, `test_robustness_engine_text`, `test_robustness_forms`, `test_robustness_gguf`, `test_store_threads`
 

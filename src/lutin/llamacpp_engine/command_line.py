@@ -122,11 +122,38 @@ def ngram_speculation(aide):
     already in the conversation, then checked by the model itself, so the text stays the same. Measured on a real
     machine: 1.68 times faster on an answer that repeats what it read, 1.1 times on an ordinary one. [] when this
     llama-server does not list that value for `--spec-type`."""
+    return ["--spec-type", NGRAM_TYPE] if lists_type(aide, NGRAM_TYPE) else []
+
+
+MTP_TYPE = "draft-mtp"  # the layers of the model trained to guess the next words, when its file holds them
+
+
+def lists_type(aide, wanted):
+    """True when this llama-server lists this value for `--spec-type`."""
     for line in str(aide).splitlines():
         if "--spec-type" in line:
             words = line.replace("|", " ").replace(",", " ").split()
-            return ["--spec-type", NGRAM_TYPE] if NGRAM_TYPE in {w.strip("[]{}(),'\"") for w in words} else []
-    return []
+            return wanted in {w.strip("[]{}(),'\"") for w in words}
+    return False
+
+
+def with_measured(command, options, aide):
+    """Return `command` with the options measured for its model (`llamacpp_sweep`) in place of the usual ones; the ones
+    this llama-server does not know are left out."""
+    chosen = {}
+    if options.get("ubatch") and "--ubatch-size" in aide:
+        chosen["--ubatch-size"] = str(options["ubatch"])
+    if options.get("mtp") and lists_type(aide, MTP_TYPE):
+        chosen["--spec-type"] = MTP_TYPE
+    kept, skip = [], False
+    for word in command:
+        if skip:
+            skip = False
+        elif word in chosen:
+            skip = True
+        else:
+            kept.append(word)
+    return kept + [word for pair in chosen.items() for word in pair]
 
 
 def places(aide, count, ctx):
@@ -140,7 +167,7 @@ def places(aide, count, ctx):
     return [*options, "--kv-unified-per-slot", str(ctx)] if "--kv-unified-per-slot" in aide else options
 
 
-def planned(aide, plan, margin, places=1):
+def planned(aide, plan, margin):
     """Return the options that put a model where the planner said (`lutin.placement`, ADR 0056): [(option, value)], the
     value None for a flag. [] when there is nothing to arbitrate (the whole model is at ease on the card) or when this
     llama-server does not know `--fit-target`: the start is then the usual one.
@@ -152,7 +179,8 @@ def planned(aide, plan, margin, places=1):
         return []
     options = [("--fit", "on"), ("--fit-target", str(max(1, margin >> 20)))]
     if "--fit-ctx" in aide:
-        options.append(("--fit-ctx", str(int(plan["context"]) * places)))
+        # the length of one conversation: llama-server multiplies it by its number of places itself
+        options.append(("--fit-ctx", str(int(plan["context"]))))
     disk = plan["disk"]
     if disk["lazy"] and "--lazy-mode" in aide:
         options.append(("--lazy-mode", "on"))

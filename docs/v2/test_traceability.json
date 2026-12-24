@@ -652,6 +652,10 @@
   "test_llamacpp_router": [
    "integration"
   ],
+  "test_llamacpp_sweep": [
+   "execution",
+   "recovery"
+  ],
   "test_llamacpp_tuning": [
    "unit",
    "integration"

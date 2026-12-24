@@ -176,6 +176,7 @@ def of_model(engine_id, model):
         "first_token_s": one.get("premier_jeton_s"),
         "when": one.get("date", ""),
         "reading": long_reading(one),
+        "least_free": tightest(one),
     }
 
 
@@ -191,6 +192,13 @@ def long_reading(one):
         return None
     longest = max(kept, key=lambda read: read["jetons"])
     return {"tokens": longest["jetons"], "seconds": round(longest["jetons"] / longest["tok_s"], 1)}
+
+
+def tightest(one):
+    """{"ram", "vram"}: the least memory (bytes) that stayed free while this measure ran, None when it was not read."""
+    seen = one.get("serre") if isinstance(one.get("serre"), dict) else {}
+    ram, vram = seen.get("ram_libre"), seen.get("vram_libre")
+    return {"ram": ram, "vram": vram} if ram is not None or vram is not None else None
 
 
 def too_slow(engine_id):

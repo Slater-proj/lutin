@@ -84,9 +84,15 @@ def _value(handle, kind, keep, budget):
     raise _Damaged()
 
 
-def layers_and_experts(path):
+def guesses_ahead(path):
+    """True when the model holds layers trained to guess its next words (multi-token prediction)."""
+    return bool(layers_and_experts(path, ahead=True).get("ahead"))
+
+
+def layers_and_experts(path, ahead=False):
     """{"architecture", "layers", "experts"} read in the header of the GGUF file at `path` (each present only when the
-    file says it), or {} when it is not a readable GGUF."""
+    file says it), or {} when it is not a readable GGUF. `ahead`: reads the whole header for "ahead" too, the number of
+    layers that guess the next words (many models say it after everything else)."""
     found = {}
     try:
         with open(path, "rb") as handle:
@@ -104,7 +110,9 @@ def layers_and_experts(path):
                 key = _string(handle)
                 (kind,) = struct.unpack("<I", _read(handle, 4))
                 wanted = key == "general.architecture" or (
-                    architecture and key in (architecture + ".block_count", architecture + ".expert_count")
+                    architecture
+                    and key.startswith(architecture + ".")
+                    and key.endswith((".block_count", ".expert_count", ".nextn_predict_layers"))
                 )
                 value = _value(handle, kind, wanted, budget)
                 if key == "general.architecture" and isinstance(value, str):
@@ -115,9 +123,12 @@ def layers_and_experts(path):
                     if key.endswith(".block_count"):
                         if 1 <= value <= MAX_LAYERS:
                             found["layers"] = value
+                    elif key.endswith(".nextn_predict_layers"):
+                        if ahead and 0 <= value <= MAX_LAYERS:
+                            found["ahead"] = value
                     elif 0 <= value <= MAX_EXPERTS:
                         found["experts"] = value
-                if "layers" in found and "experts" in found:
+                if "layers" in found and "experts" in found and (not ahead or "ahead" in found):
                     break
     except (OSError, ValueError, _Damaged, struct.error):
         # ValueError: a path with a NUL character (`open` refuses it).

@@ -3775,5 +3775,13 @@
 "La réponse est-elle juste ? OUI ou NON.": "Is the answer right? YES or NO.",
 "Aucun document n'est en cours de lecture.": "No document is being read.",
 "Une réponse est en cours dans cette conversation.": "An answer is being written in this conversation.",
-"ton modèle local a relu sa réponse et n'en est pas sûr": "your local model reread its answer and is not sure of it"
+"ton modèle local a relu sa réponse et n'en est pas sûr": "your local model reread its answer and is not sure of it",
+"Les réglages de Lutin sont déjà les meilleurs mesurés pour ce modèle : rien à changer.": "Lutin's settings are already the best ones measured for this model: nothing to change.",
+"Cette version de llama-server n'a rien à régler pour ce modèle : mets-la à jour.": "This version of llama-server has nothing to set for this model: update it.",
+"Ce serveur refuse ce réglage.": "This server refuses that setting.",
+"Mieux avec un autre réglage : {}.": "Better with another setting: {}.",
+"Il n'y a rien à appliquer : lance d'abord la recherche.": "There is nothing to apply: run the search first.",
+"Le modèle n'a pas démarré : {}": "The model did not start: {}",
+"un long texte est lu {} fois plus vite": "a long text is read {} times faster",
+"il écrit {} fois plus vite": "it writes {} times faster"
 }

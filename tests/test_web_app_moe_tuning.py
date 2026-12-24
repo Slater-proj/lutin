@@ -22,6 +22,7 @@ from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lo
 
 DONE = {
     "etat": "fini",
+    "genre": "experts",
     "modele": "qwen3-30b-a3b",
     "couches": 40,
     "actuel": 40,

@@ -27,6 +27,7 @@ export interface Measured {
   when: string;
   redo?: string; // the card, its driver or the engine changed since: one sentence, "" when nothing did
   slower?: string; // an update made it clearly slower: one sentence
+  least_free?: { ram: number | null; vram: number | null } | null; // bytes still free at the tightest moment of the measure
 }
 
 export interface Note {

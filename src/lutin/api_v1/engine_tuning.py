@@ -4,6 +4,8 @@ advice for a small machine, the benchmark and the comparison of engines."""
 
 from __future__ import annotations
 
+import time
+
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import engines as _engines
 from ..i18n import t as _t
@@ -189,6 +191,7 @@ def _engine_measure(entry):
         "reading": measured_speed.long_reading(entry),
         "ram_bytes": entry.get("ram"),
         "vram_bytes": entry.get("vram"),
+        "least_free": measured_speed.tightest(entry),
         "version": entry.get("version", ""),
         "rank": entry.get("rang"),
     }
@@ -239,6 +242,8 @@ def _tuning_view():
     from .. import llamacpp_tuning as _tuning
 
     state = _tuning.view()
+    if state["genre"] != "experts":  # the search of the options has its own route, below
+        state = _tuning._blank()
     return {
         "state": TUNING_STATES.get(state["etat"], state["etat"]),
         "model": state["modele"],
@@ -297,6 +302,104 @@ def llamacpp_tuning_start(request):
     except (_tuning.TuningError, EngineError) as error:
         raise ApiError(400, "invalid_request", str(error)) from None
     return 202, _tuning_view()
+
+
+def _sweep_view():
+    from .. import llamacpp_sweep as _sweep
+    from .. import llamacpp_tuning as _tuning
+
+    state = _tuning.view()
+    if state["genre"] != "options":
+        state = _tuning._blank()
+    engine = _known_engine("llamacpp")
+
+    def figures(entry):
+        return {"writing": entry.get("ecriture"), "reading": entry.get("lecture")}
+
+    def options(entry):
+        return {"batch": entry.get("ubatch"), "guess_ahead": bool(entry.get("mtp"))}
+
+    best = state["meilleur"]
+    return {
+        "state": TUNING_STATES.get(state["etat"], state["etat"]),
+        "model": state["modele"],
+        "seconds": round(time.time() - state["debut"]) if state["etat"] == "en cours" else 0,
+        "budget_s": _sweep.BUDGET_S,
+        "trials": [
+            {
+                **options(t["options"]),
+                **figures(t),
+                "least_free": {"ram": t.get("ram_libre"), "vram": t.get("vram_libre")},
+                "error": t["erreur"],
+                "kept": t["garde"],
+            }
+            for t in state["essais"]
+        ],
+        "best": best
+        and {**options(best["options"]), "before": figures(best["avant"]), "after": figures(best["apres"])},
+        "advice": state["conseil"],
+        "kept": {
+            name: {
+                **options(entry),
+                "before": figures(entry.get("avant") or {}),
+                "after": figures(entry.get("apres") or {}),
+                "date": entry.get("date", ""),
+            }
+            for name, entry in ({} if engine.is_external() else _sweep.kept(engine)).items()
+        },
+    }
+
+
+@route("GET", "/engines/llamacpp/sweep", SESSION)
+def llamacpp_sweep_state(request):
+    """« Optimise »: the search of the options of one model on llama.cpp (how much is read at once, the words guessed ahead).
+    `state` (idle, running, done, stopped), the `model`, the `seconds` spent of `budget_s`, each trial (`batch`,
+    `guess_ahead`, `writing` and `reading` in tokens/s, `least_free` bytes, `error`, `kept`), what is proposed (`best`, with
+    `before` and `after`), the `advice` in words, and the options `kept` per model."""
+    return _sweep_view()
+
+
+@route("POST", "/engines/llamacpp/sweep", CONFIGURATOR)
+def llamacpp_sweep_start(request):
+    """`{"model": "..."}` starts the search in the background (202, five minutes at most plus the trial under way),
+    `{"stop": true}` ends it after that trial, `{"apply": true}` keeps what it proposes for its model, `{"forget": "model"}`
+    goes back to Lutin's own settings. 400 when it cannot run (the message says why), 409 `busy` during an answer, a measure
+    or another search. Answers are refused with a message while it runs."""
+    from .. import engine_metrics as _metrics
+    from .. import llamacpp_sweep as _sweep
+    from .. import llamacpp_tuning as _tuning
+    from ..llamacpp_engine import EngineError
+
+    body = request.body
+    engine = _known_engine("llamacpp")
+    if body == {"stop": True}:
+        _tuning.stop()
+        return _sweep_view()
+    asked = next(iter(body.values()), None) if len(body) == 1 else None
+    if not (
+        body == {"apply": True} or (set(body) in ({"model"}, {"forget"}) and isinstance(asked, str) and asked.strip())
+    ):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Attendu : {}.").format('{"model": "…"} | {"stop": true} | {"apply": true} | {"forget": "…"}'),
+        )
+    busy = lambda: bool(_m.ACTIVE_TURNS or _metrics.STATE["en_cours"] or _m.BENCH["en_cours"])  # noqa: E731
+    try:
+        if "model" in body:
+            _sweep.check(engine, asked)
+        if busy() or _tuning.running():
+            raise ApiError(409, "busy", _t("Une réponse, une mesure ou une recherche est en cours : attends sa fin."))
+        if "model" in body:
+            _sweep.start(engine, asked, busy)
+            return 202, _sweep_view()
+        if "apply" in body:
+            _sweep.apply(engine)
+        else:
+            _sweep.forget(engine, asked)
+    except (_tuning.TuningError, EngineError) as error:
+        raise ApiError(400, "invalid_request", str(error)) from None
+    return _sweep_view()
 
 
 @route("POST", "/engines/{id}/measure", CONFIGURATOR)

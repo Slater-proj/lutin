@@ -6,6 +6,7 @@ Hermetic: a fictitious machine (`hardware.demo_profile`: a card of 12 GB, 32 GB 
 download. The figures themselves are tested in tests/test_placement.py and tests/test_fit_assistant.py.
 Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
 
+import base64
 import json
 import os
 import shutil
@@ -18,7 +19,8 @@ from unittest import mock
 import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
 
 import cdp  # noqa: E402
-from lutin import agent, engine_metrics, engines, hardware, model_fit, model_variants, offline, web_app  # noqa: E402
+from lutin import agent, engine_metrics, engines, hardware, llamacpp_engine, llamacpp_sweep, llamacpp_tuning  # noqa: E402
+from lutin import measured_speed, model_fit, model_variants, offline, web_app  # noqa: E402
 from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
 
 SHARES = (("q2_K", 0.55), ("q4_K_M", 1.0), ("q6_K", 1.35), ("q8_0", 1.75), ("fp16", 6.0))
@@ -196,13 +198,11 @@ class Placement(unittest.TestCase):
         self.assertIn("mesurés ici", self.js(PANEL + ".querySelector('.summary').innerText"))
         self.assertTrue(self.js("!!(%s)" % self.button("Mesurer de nouveau")))
         self.page.attendre("document.querySelector('.model-card .fit-bar .pace').innerText.includes('mesuré ici')")
-        if os.environ.get("LUTIN_SCREENSHOTS"):
-            import base64
-
+        if os.environ.get("LUTIN_SCREENLUTIN_SCREENSHOTS"):
             self.js(PANEL + ".querySelector('.speed').scrollIntoView({block: 'center'})")
 
             data = self.page.commande("Page.captureScreenshot", format="png")["data"]
-            Path(os.environ["LUTIN_SCREENSHOTS"], "measured.png").write_bytes(base64.b64decode(data))
+            Path(os.environ["LUTIN_SCREENLUTIN_SCREENSHOTS"], "measured.png").write_bytes(base64.b64decode(data))
         self.assertEqual(self.page.erreurs, [])
 
     def test_the_panel_passes_the_accessibility_checks(self):
@@ -218,6 +218,122 @@ class Placement(unittest.TestCase):
             )
             self.assertEqual(json.loads(found), [], theme)
         self.assertEqual(self.js("window.__violations"), [], "the content policy")
+        self.assertEqual(self.page.erreurs, [])
+
+
+class Optimise(unittest.TestCase):
+    """« Optimiser (5 min) » on an installed model of llama.cpp (the search itself: tests/test_llamacpp_sweep.py)."""
+
+    MODEL = "Qwen3-8B-Q4_K_M"
+    AT = "document.querySelector('.speed-search')"
+
+    @classmethod
+    def setUpClass(cls):
+        Placement.setUpClass.__func__(cls)
+
+    def setUp(self):
+        engine = llamacpp_engine.LlamaCppEngine
+        known = {"profil": hardware.demo_profile(), "quand": time.time() + 3600, "en_cours": False}
+        self.kept, self.asked = {}, []
+        self.state = {**llamacpp_tuning._blank(), "genre": "options"}
+        listed = {
+            "installes": [self.MODEL],
+            "courant": self.MODEL,
+            "actif": True,
+            "tailles": {self.MODEL: 5_030_000_000},
+        }
+        measured = {
+            "speed": 41.2,
+            "first_token_s": 0.3,
+            "when": "2026-01-10 10:00",
+            "reading": {"tokens": 12000, "seconds": 9.0},
+            "least_free": {"ram": 6_400_000_000, "vram": 1_200_000_000},
+        }
+
+        def start(_engine, model, _busy):
+            self.asked.append(model)
+            usual = {"options": {}, "ecriture": 41.0, "lecture": 1200, "ram_libre": 6e9, "vram_libre": 2e9}
+            self.state.update(
+                etat="en cours",
+                modele=model,
+                debut=time.time() - 140,
+                essais=[{**usual, "erreur": "", "garde": True}],
+            )
+
+        def apply(_engine):
+            best = self.state["meilleur"]
+            self.kept[self.MODEL] = {**best["options"], "avant": best["avant"], "apres": best["apres"], "date": ""}
+
+        for patch in (
+            mock.patch.dict(os.environ, {"LUTIN_TESTS": "1"}),
+            mock.patch.dict(model_fit._state, known),
+            mock.patch.object(offline, "is_active", lambda *a: False),
+            mock.patch.object(engine, "models", lambda self: listed),
+            mock.patch.object(measured_speed, "of_model", lambda *a: dict(measured)),
+            mock.patch.object(llamacpp_tuning, "view", lambda: json.loads(json.dumps(self.state))),
+            mock.patch.object(llamacpp_tuning, "running", lambda: self.state["etat"] == "en cours"),
+            mock.patch.object(llamacpp_sweep, "check", lambda *a: []),
+            mock.patch.object(llamacpp_sweep, "start", start),
+            mock.patch.object(llamacpp_sweep, "apply", apply),
+            mock.patch.object(llamacpp_sweep, "forget", lambda _engine, model: self.kept.pop(model)),
+            mock.patch.object(llamacpp_sweep, "kept", lambda _engine: dict(self.kept)),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        settings = T.A.DATA / "reglages.json"
+        before = settings.read_text(encoding="utf-8") if settings.exists() else None
+        self.addCleanup(
+            lambda: settings.unlink(missing_ok=True) if before is None else settings.write_text(before, "utf-8")
+        )
+        T.A.save_settings({"moteur": "llamacpp"})
+        self.page.aller(T.BASE + "/app/?again=%s#/models/installed" % time.time())
+        self.click(
+            "[...document.querySelectorAll('button[aria-expanded]')].find(b => b.innerText.includes('Où il se place'))"
+        )
+        self.page.attendre("!!%s" % self.AT)
+
+    js, click = Placement.js, Placement.click
+
+    def button(self, words):
+        return "[...%s.querySelectorAll('button')].find(b => b.innerText.includes(%s))" % (self.AT, json.dumps(words))
+
+    def picture(self, name):
+        if folder := os.environ.get("LUTIN_SCREENSHOTS"):
+            self.js("%s.scrollIntoView({block: 'end'})" % self.AT)
+            time.sleep(0.6)
+            data = self.page.commande("Page.captureScreenshot", format="png")["data"]
+            (Path(folder) / (name + ".png")).write_bytes(base64.b64decode(data))
+
+    def test_the_search_is_followed_applied_and_given_back(self):
+        self.assertIn("1,2 Go libres", self.js(PANEL + ".innerText"), "the tightest moment of the measure")
+        self.assertEqual(self.asked, [], "nothing is measured before the click")
+        self.click(self.button("Optimiser"))
+        self.page.attendre("!!%s.querySelector('[role=progressbar]')" % self.AT)
+        self.assertEqual(self.asked, [self.MODEL])
+        self.picture("sweep-running")
+        before = self.state["essais"][0]
+        after = {**before, "options": {"ubatch": 2048}, "lecture": 2100, "garde": True}
+        refused = {"options": {"ubatch": 2048, "mtp": True}, "ecriture": None, "lecture": None, "garde": False}
+        self.state.update(
+            etat="fini",
+            essais=[before, {**after, "options": {"ubatch": 1024}, "lecture": 1700}, after, {**refused, "erreur": "x"}],
+            meilleur={"options": {"ubatch": 2048}, "avant": before, "apres": after},
+            conseil="Mieux avec un autre réglage : un long texte est lu 1,8 fois plus vite.",
+        )
+        self.page.attendre("%s.querySelectorAll('.trials li').length === 4" % self.AT)
+        said = self.js(self.AT + ".innerText")
+        self.assertIn("1,8 fois plus vite", said)
+        self.assertIn("N'a pas démarré", said)
+        self.assertEqual(self.kept, {}, "nothing is applied before the click")
+        self.picture("sweep-done")
+        self.click(self.button("Appliquer"))
+        self.page.attendre("!!%s.querySelector('.in-use')" % self.AT)
+        self.assertIn("2048", self.js(self.AT + ".querySelector('.in-use').innerText"))
+        self.assertFalse(self.js("!!(%s)" % self.button("Appliquer")), "it is in use: nothing left to apply")
+        self.picture("sweep-applied")
+        self.click(self.button("Revenir"))
+        self.page.attendre("!%s.querySelector('.in-use')" % self.AT)
+        self.assertEqual(self.kept, {})
         self.assertEqual(self.page.erreurs, [])
 
 

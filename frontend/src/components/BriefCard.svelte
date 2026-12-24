@@ -77,7 +77,7 @@
     <div class="lines" aria-hidden="true"><span></span><span></span><span></span></div>
   {:else}
     <p class="muted" id="brief-help">{writer ? t("brief.help", writer) : t("brief.help_template")}</p>
-    {#if found}<p class="found"><Icon name="file" size={16} />{found.passages ? t("brief.found", found.passages, found.read) : t("brief.found_none", found.read)}{#if found.read < found.total} {t("brief.found_part", found.total)}{/if}</p>{/if}
+    {#if found}<p class="found"><Icon name="file" size={16} />{found.passages ? t("brief.found", found.passages, found.read) : t("brief.found_none", found.read)}{#if found.read < found.total}{" "}{t("brief.found_part", found.total)}{/if}</p>{/if}
     <textarea bind:this={box} bind:value={text} maxlength={LIMIT} rows="5" aria-label={t("brief.text")} aria-describedby="brief-help"></textarea>
     <div class="actions">
       <label>

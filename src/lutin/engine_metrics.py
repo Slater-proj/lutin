@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import engine_bench
+from . import engine_bench, memory_peak
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -68,6 +68,7 @@ def record(dossier, moteur, model, mesure, mode="rapide", date=None):
         "lectures": mesure.get("lectures") or [],  # how fast a long text is read (`engine_bench.reading`)
         "ram": mesure.get("ram"),
         "vram": mesure.get("vram"),
+        "serre": mesure.get("serre"),  # the least memory that stayed free while it ran (`memory_peak`)
         "version": mesure.get("version", ""),
         "machine": mesure.get("machine"),  # the card and its driver that day (`measured_speed.today`)
         "prevu": mesure.get("prevu"),  # what the planner said before the measure (`measured_speed`)
@@ -170,9 +171,11 @@ def launch(
 
     def work():
         try:
-            measurement = engine_bench.measure(moteur, model, mode, ctx, clock, memoire)
-            if measurement.get("ok"):
-                measurement["lectures"] = _said(engine_bench.reading, moteur, model, ctx, clock)
+            with memory_peak.Watch() as seen:
+                measurement = engine_bench.measure(moteur, model, mode, ctx, clock, memoire)
+                if measurement.get("ok"):
+                    measurement["lectures"] = _said(engine_bench.reading, moteur, model, ctx, clock)
+            measurement["serre"] = seen.result()
             measurement["prevu"] = _said(prevision, ctx)
             measurement["machine"] = _said(machine)
             record(dossier, moteur, model, measurement, mode)

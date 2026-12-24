@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import Reservoirs from "./Reservoirs.svelte";
   import SpeedGauge from "./SpeedGauge.svelte";
+  import SpeedSearch from "./SpeedSearch.svelte";
   import { api, ApiError } from "../lib/api";
   import { downloadLabel, variantsPath, type Entry } from "../lib/library";
   import { language, t, type MessageKey } from "../lib/messages";
@@ -181,6 +182,12 @@
     measuring = false;
   }
 
+  /** What stayed free at the tightest moment of the measure, in words. */
+  function tightest(free: { ram: number | null; vram: number | null }): string {
+    if (free.vram === null) return t("placement.tightest_ram", gb((free.ram ?? 0) / 1e9));
+    return free.ram === null ? t("placement.tightest_vram", gb(free.vram / 1e9)) : t("placement.tightest", gb(free.vram / 1e9), gb(free.ram / 1e9));
+  }
+
   const count = (value: number): string => new Intl.NumberFormat(lang).format(value);
 </script>
 
@@ -225,6 +232,7 @@
     </div>
     <!-- blocked: the first note says the same, in red -->
     <p class={blocked ? "visually-hidden" : "summary"} role="status">{plan.summary}</p>
+    {#if plan.measured?.least_free}<p class="muted">{tightest(plan.measured.least_free)}</p>{/if}
     {#if answer.model.mixture && !blocked}<p class="muted">{t("placement.mixture")}</p>{/if}
 
     {#if steps.length > 1}
@@ -281,6 +289,7 @@
         <span class="muted">{t("placement.verify_none")}</span>
       {/if}
     </div>
+    {#if engine === "llamacpp" && shown.installed && !blocked}<SpeedSearch model={shown.id} {canConfigure} onchanged={() => void ask()} />{/if}
   {:else if !problem}
     <p class="muted" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> {t("placement.working")}</p>
   {/if}

@@ -172,6 +172,12 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         """Tell whether the experts asked most often can be kept on the card (`--moe-cache-fit`, NVIDIA cards)."""
         return self.config().get("variante_installee") == "cuda" and self.option_available("--moe-cache-fit")
 
+    def _measured(self, model):
+        """The options a search measured for this model and the person kept (`llamacpp_sweep`)."""
+        from .. import llamacpp_sweep
+
+        return llamacpp_sweep.clean((self.config().get(llamacpp_sweep.SETTING) or {}).get(model))
+
     def _planned(self, help_text, variant, path, ctx, projector=None, places=1):
         """The options that put this model where the planner said (`command_line.planned`), [] for the usual start."""
         if variant not in ("cuda", "vulkan", "metal") or SERVER.get("plan_refuse"):
@@ -183,7 +189,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         try:
             size = Path(projector).stat().st_size if projector else 0
             plan = fit_assistant.launch_plan(self, path, ctx, size, places)
-            return command_line.planned(help_text, plan, plan["margin"], places) if plan else []
+            return command_line.planned(help_text, plan, plan["margin"]) if plan else []
         except Exception as error:  # noqa: BLE001  (a plan must never prevent a start)
             (engines.CONTEXT.get("journal") or (lambda text: None))(
                 f"Placement non calculé pour {Path(path).name} ({error}) : démarrage habituel."
@@ -630,6 +636,12 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 projector = "--mmproj" in command  # not measured with images: left out there
                 if self.config().get("speculation_ngram", True) and not projector and not SERVER.get("ngram_refuse"):
                     command += command_line.ngram_speculation(help_text)
+                tried = SERVER.get("essai_options")  # {}: the usual options, measured first
+                measured = self._measured(model) if tried is None else tried
+                usual = command
+                if measured and not SERVER.get("mesures_refuse"):
+                    command = command_line.with_measured(command, measured, help_text)
+                SERVER["mesures"] = command != usual
             log_path = self.folder() / "serveur.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
             # The process keeps its own copy of the log file, so it is closed here as soon as it has started.
@@ -669,6 +681,13 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     _t("Le serveur llama.cpp a été arrêté ou remplacé pendant son démarrage : relance la demande.")
                 )
             if started.poll() is not None:
+                if SERVER.get("mesures") and not SERVER.get("mesures_refuse"):
+                    # What a search measured is refused now (another version, less memory free): started without.
+                    SERVER["mesures_refuse"] = True
+                    (engines.CONTEXT.get("journal") or (lambda text: None))(
+                        f"llama-server s'est arrêté au démarrage avec les réglages mesurés ({self._log_tail()}) : relancé sans."
+                    )
+                    return self.start(model, ctx, wait, own)
                 if SERVER.get("plan") and not SERVER.get("plan_refuse"):
                     # Options this build or this card refuses: started the usual way, for the rest of the session.
                     SERVER["plan_refuse"] = True
