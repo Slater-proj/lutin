@@ -117,6 +117,23 @@ class Timeline(unittest.TestCase):
         self.assertEqual((failed["title"], failed["state"]), ("example.org", "failed"))
         self.assertEqual((sent["count"], sent["cost"], sent["send"], sent["place"]), (2, 0.03, "s2", "internet"))
 
+    def test_a_send_stopped_cut_or_under_way_is_not_said_done(self):
+        send = {"service": "Mistral", "place": "internet", "seconds": 1}
+        self.kept["sends"] = [
+            {**send, "id": status + str(ago), "at": at(ago, "%Y-%m-%dT%H:%M:%S"), "status": status}
+            for ago, status in ((30, "unfinished"), (3000, "stopped"), (9000, "unfinished"), (15000, "done"))
+        ]
+        self.assertEqual([b["state"] for b in self.lanes()["outside"]], ["done", "stopped", "stopped", "running"])
+
+    def test_a_record_cut_short_of_the_time_asked_for_says_where_it_begins(self):
+        call = {"type": "outil", "conv": "", "quand": at(500)}
+        self.kept["turns"] = [{**call, "quand": at(7200)}, *([call] * (timeline.ANSWERS_READ - 1))]
+        begins = {lane["id"]: lane["begins"] for lane in timeline.read(24, NOW)["lanes"]}
+        self.assertEqual(begins, {**dict.fromkeys(timeline.LANES), "answers": NOW - 7200})
+        self.assertIsNone(timeline.read(1, NOW)["lanes"][0]["begins"], "it covers the hour asked for")
+        self.kept["turns"].pop()
+        self.assertIsNone(timeline.read(24, NOW)["lanes"][0]["begins"], "a short record is whole")
+
     def test_the_most_recent_blocks_are_kept_and_the_rest_counted(self):
         self.kept["missions"] = [
             {"id": "a", "nom": str(n), "etat": "terminee", "debut": NOW - 10_000 + n, "fin": NOW - 5000}

@@ -7,6 +7,7 @@ from .. import model_router
 from .. import llamacpp_engine
 from .. import engines
 from .. import gate
+from .. import locality
 from .. import offline
 from .. import auxiliary_models
 from .. import provider_retry
@@ -97,7 +98,30 @@ def side_model(r, function=None):
 def side_chat(r, function, body, timeout):
     """One non-streaming request for a small task, answered by the auxiliary model of its function, and by the main model
     when that one cannot answer (an engine that is down, a model that fails). Raises what the last candidate raised."""
+    return _first_answer(side_choices(r, function), r, function, body, timeout)
+
+
+def near_chat(r, function, body, timeout):
+    """`side_chat` for a text the person was told does not leave: an auxiliary model that is on the Internet, or farther than the engine
+    in use (which already has the conversation), is not asked. ValueError when no model is near enough."""
     choices = side_choices(r, function)
+    here = gate.place_of(choices[-1].engine)
+    near = [
+        choice
+        for choice in choices
+        if is_near(choice.engine) and not locality.farther(gate.place_of(choice.engine), here)
+    ]
+    if not near:
+        raise ValueError(_t("Aucun modèle proche ne peut lire ce texte : il ne part pas."))
+    return _first_answer(near, r, function, body, timeout)
+
+
+def is_near(engine):
+    """Whether what this engine is given stays with the person: this machine, a paired one, or one of the local network."""
+    return gate.place_of(engine) != locality.INTERNET
+
+
+def _first_answer(choices, r, function, body, timeout):
     origin = gate.of_settings(r, function)
     for choice in choices[:-1]:
         try:

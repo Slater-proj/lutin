@@ -18,6 +18,7 @@
 
   let view = $state.raw<TimelineView | null>(null);
   let range = $state<Range>(24);
+  let shown = $state<Range>(24); // the one of what is on screen, until the one asked for is read
   let display = $state<"lanes" | "list">(matchMedia("(max-width: 44rem)").matches ? "list" : "lanes");
   let problem = $state("");
   let chosen = $state("");
@@ -25,17 +26,19 @@
   let drawn = $state(PAGE);
 
   const lanes = $derived(view ? view.lanes.map((lane) => ({ ...lane, list: placed(lane, view!.from, view!.to) })) : []);
-  const axis = $derived(view ? marks(view.from, view.to, range) : []);
+  const axis = $derived(view ? marks(view.from, view.to, shown) : []);
   const lines = $derived(view ? inOrder(view) : []);
   const opened = $derived(lines.find((line) => line.key === chosen));
 
   let asked = 0;
   async function load(): Promise<void> {
     const mine = ++asked;
+    const wanted = range;
     try {
-      const next = await api<TimelineView>("GET", "/timeline?hours=" + range);
+      const next = await api<TimelineView>("GET", "/timeline?hours=" + wanted);
       if (mine !== asked) return; // another range was chosen meanwhile
       view = next;
+      shown = wanted;
       problem = "";
     } catch (cause) {
       if (mine === asked) problem = explainError(cause);
@@ -145,7 +148,7 @@
   {:else if display === "lanes"}
     <div class="board">
       <div class="axis" aria-hidden="true">
-        {#each axis as mark (mark.at)}{#if mark.left < 90}<span style:left={mark.left + "%"}>{markLabel(mark.at, range, language())}</span>{/if}{/each}
+        {#each axis as mark (mark.at)}{#if mark.left < 90}<span style:left={mark.left + "%"}>{markLabel(mark.at, shown, language())}</span>{/if}{/each}
         <span class="now">{t("timeline.now")}</span>
       </div>
       {#each lanes as lane, laneIndex (lane.id)}
@@ -190,6 +193,9 @@
   {:else}
     <p class="empty">{t("timeline.nothing")}</p>
   {/if}
+  {#each view?.lanes ?? [] as lane (lane.id)}
+    {#if lane.begins}<p class="muted begins">{t("timeline.begins", t(("timeline.lane." + lane.id) as MessageKey), formatMoment(lane.begins, language()))}</p>{/if}
+  {/each}
 </section>
 
 <style>

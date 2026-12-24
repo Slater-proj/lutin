@@ -22,7 +22,27 @@ describe("where a block goes", () => {
   });
 });
 
+it("a block keeps its name when the oldest ones leave, and two of the same moment have two", () => {
+  const all = lane([block(1, 2, { conversation: "a" }), block(5, 6, { conversation: "b" }), block(5, 6, { conversation: "c" }), block(5, 6, { conversation: "c" })]);
+  const keys = placed(all, 0, 10).map((one) => one.key);
+  expect(new Set(keys).size).toBe(4);
+  expect(placed(lane(all.blocks.slice(1)), 0, 10).map((one) => one.key)).toEqual(keys.slice(1));
+  expect(inOrder({ from: 0, to: 10, lanes: [all] }).map((line) => line.key).sort()).toEqual([...keys].sort());
+});
+
 describe("the axis", () => {
+  it("stays on midnight the week the clock changes", () => {
+    const change = 1_774_746_000; // 29 March 2026, 01:00 UTC: Paris goes from +1 to +2
+    const paris = (at: number): number => (at < change ? 3600 : 7200);
+    const found = marks(change - 3 * 86400, change + 4 * 86400, 168, paris);
+    expect(found.length).toBeGreaterThanOrEqual(6);
+    expect(found.every((mark) => (mark.at + paris(mark.at)) % 86400 === 0)).toBe(true);
+    const back = (at: number): number => (at < change ? 7200 : 3600);
+    expect(marks(change - 3 * 86400, change + 4 * 86400, 168, back).every((mark) => (mark.at + back(mark.at)) % 86400 === 0)).toBe(true);
+    const hours = marks(change - 3 * 3600, change + 3 * 3600, 6, paris).map((mark) => mark.at);
+    expect(new Set(hours).size).toBe(hours.length);
+  });
+
   it("marks round hours of the person's clock", () => {
     const from = 1_766_600_000; // 18:13:20 UTC
     const found = marks(from, from + 24 * 3600, 24, () => 3600);

@@ -340,6 +340,8 @@ def text_diff(ident, path):
     for root, there in ((meta["original"], how != "added"), (meta["work"], how != "deleted")):
         file = Path(root) / path
         try:
+            if there and file.is_file() and file.stat().st_size > 4 * MAX_SHOWN:  # 4 bytes at most for a character
+                return {"path": path, "how": how, "text": "", "readable": False}
             data = file.read_bytes() if there and file.is_file() else b""
             text = data.decode("utf-8")
         except (OSError, UnicodeDecodeError):

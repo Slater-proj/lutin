@@ -146,7 +146,10 @@
   /** Reads the open conversation again from the machine that holds it: after an undo, or a produced file or image deleted from the thread. */
   async function reloadConversation(): Promise<void> {
     const id = conversation?.id;
-    if (id) conversation = await api<Conversation>("GET", conversationPath(where, id));
+    const machine = where;
+    if (!id) return;
+    const read = await api<Conversation>("GET", conversationPath(machine, id));
+    if (conversation?.id === id && where === machine) conversation = read; // not over another one opened meanwhile
   }
 
   const opening = latestOnly(); // two conversations clicked quickly: the slower answer of the first must not replace the second

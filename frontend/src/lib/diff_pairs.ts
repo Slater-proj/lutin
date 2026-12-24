@@ -56,7 +56,10 @@ export function pairs(diff: string): Row[] {
     } else if (!inside || line.startsWith("\\")) continue; // « \ No newline at end of file »
     else if (line.startsWith("-")) gone.push({ number: left++, text: line.slice(1) });
     else if (line.startsWith("+")) come.push({ number: right++, text: line.slice(1) });
-    else {
+    else if (line && !line.startsWith(" ")) {
+      flush();
+      rows.push({ gap: line }); // what the server says of a diff too long to be shown whole
+    } else {
       flush();
       const text = line.slice(1);
       rows.push({ kind: "same", before: { number: left++, text }, after: { number: right++, text } });

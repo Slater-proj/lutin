@@ -16,7 +16,7 @@ from ..core_proxy import lazy_core as _m  # core imports this module back: see c
 from ..i18n import t as _t
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .context import adjust_context
-from .engine import side_chat
+from .engine import near_chat
 from .model_call import _call_model, stamped
 from .turn import timestamp
 
@@ -116,7 +116,7 @@ def write(conv, r, extracts=None):
         ],
     }
     try:
-        said = side_chat(r, auxiliary_models.SUMMARIES, body, TIMEOUT_S).get("message", {}).get("content") or ""
+        said = near_chat(r, auxiliary_models.SUMMARIES, body, TIMEOUT_S).get("message", {}).get("content") or ""
     except (urllib.error.URLError, OSError, ValueError) as error:
         _m.log_event(f"Demande préparée sans modèle : {error!r}")
         said = ""

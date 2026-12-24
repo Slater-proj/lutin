@@ -478,6 +478,7 @@ from .tools import (  # noqa: F401, E402  (moved to tools.py: core re-exports it
     safe_path,
     safe_read_command,
     build_outside_project,
+    counted_difference,
     difference,
     write_and_check,
     write_exact,

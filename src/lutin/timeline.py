@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
+from . import observatory
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 LANES = ("answers", "agents", "automations", "changes", "outside")
@@ -19,6 +20,10 @@ MAX_BLOCKS = 300  # per lane, the latest ones
 GAP = 90  # seconds between two events of one block, at least
 GRAIN = 0.004  # and this share of the time shown: over a week, half an hour is a moment
 MAX_TARGETS = 8  # files and commands named in a block
+ANSWERS_READ = observatory.MAX_EVENTS
+ACTIONS_READ = 2000
+SENDS_READ = 1000
+AT_WORK = 15 * 60  # a send without an end is under way for that long, then it was cut (Lutin was stopped)
 STATES = {"ok": "done", "partiel": "done", "erreur": "failed", "arretee": "stopped", "interrompue": "stopped"}
 
 
@@ -47,16 +52,20 @@ def _blocks(events: list[dict], key, gap: float) -> list[dict]:
     return blocks
 
 
-def _answers(since: float, gap: float) -> list[dict]:
-    from . import observatory
+def _begins(moments: list[float], most: int, since: float) -> float | None:
+    """Since when a record of `most` lines at most knows what happened, or None when it covers all the time asked for."""
+    first = min((moment for moment in moments if moment), default=0.0)
+    return first if len(moments) >= most and first > since else None
 
-    events = []
-    for event in observatory.read(observatory.MAX_EVENTS):
+
+def _answers(since: float, gap: float) -> tuple[list[dict], float | None]:
+    events, read = [], observatory.read(ANSWERS_READ)
+    for event in read:
         end = when(event.get("quand"))
         if event["type"] != "tour" or end < since:
             continue
         events.append({"start": end - float(event.get("duree_s") or 0), "end": end, **event})
-    return [
+    found = [
         {
             "start": block["start"],
             "end": block["end"],
@@ -68,6 +77,7 @@ def _answers(since: float, gap: float) -> list[dict]:
         }
         for block in _blocks(events, lambda event: event.get("conv", ""), gap)
     ]
+    return found, _begins([when(event.get("quand")) for event in read], ANSWERS_READ, since)
 
 
 def _mission_state(mission, entry: dict) -> str:
@@ -110,10 +120,10 @@ def _automations(since: float, now: float) -> list[dict]:
     return found
 
 
-def _changes(since: float, gap: float) -> list[dict]:
-    events = []
-    for entry in _m.read_log(2000):
-        at = when(entry.get("ts")) if isinstance(entry, dict) else 0
+def _changes(since: float, gap: float) -> tuple[list[dict], float | None]:
+    events, read = [], [entry for entry in _m.read_log(ACTIONS_READ) if isinstance(entry, dict)]
+    for entry in read:
+        at = when(entry.get("ts"))
         if at >= since and at:
             events.append({"start": at, "end": at, **entry})
     found = []
@@ -132,14 +142,21 @@ def _changes(since: float, gap: float) -> list[dict]:
                 "more_targets": max(0, len(targets) - MAX_TARGETS),
             }
         )
-    return found
+    return found, _begins([when(entry.get("ts")) for entry in read], ACTIONS_READ, since)
 
 
-def _outside(since: float, gap: float) -> list[dict]:
+def _send_state(outbound_log, entry: dict, now: float) -> str:
+    status = entry.get("status")
+    if status == outbound_log.UNFINISHED:
+        return "running" if now - entry["start"] < AT_WORK else "stopped"
+    return {outbound_log.FAILED: "failed", outbound_log.STOPPED: "stopped"}.get(status, "done")
+
+
+def _outside(since: float, now: float, gap: float) -> tuple[list[dict], float | None]:
     from . import outbound_log
 
-    events = []
-    for entry in outbound_log.entries(1000):
+    events, read = [], outbound_log.entries(SENDS_READ)
+    for entry in read:
         start = when(entry.get("at"))
         if start >= since and start:
             events.append({"start": start, "end": start + float(entry.get("seconds") or 0), **entry})
@@ -153,7 +170,7 @@ def _outside(since: float, gap: float) -> list[dict]:
             {
                 "start": block["start"],
                 "end": block["end"],
-                "state": "failed" if last.get("status") == outbound_log.FAILED else "done",
+                "state": _send_state(outbound_log, last, now),
                 "title": str(first.get("service") or first.get("host") or ""),
                 "conversation": str(first.get("conversation") or ""),
                 "place": str(first.get("place") or ""),
@@ -162,7 +179,7 @@ def _outside(since: float, gap: float) -> list[dict]:
                 **({"cost": round(sum(costs), 6)} if costs else {}),
             }
         )
-    return found
+    return found, _begins([when(entry.get("at")) for entry in read], SENDS_READ, since)
 
 
 def _titles(idents: set) -> dict:
@@ -177,16 +194,21 @@ def _titles(idents: set) -> dict:
 
 
 def read(hours: float, now: float | None = None) -> dict:
-    """The last `hours`: `{from, to, lanes: [{id, blocks, more}]}`, the blocks oldest first, their times in seconds."""
+    """The last `hours`: `{from, to, lanes: [{id, blocks, more, begins}]}`, the blocks oldest first, their times in seconds. `begins` is null, or since
+    when the record of the lane knows what happened, when it was cut short of the time asked for."""
     now = time.time() if now is None else now
     since = now - hours * 3600
     gap = max(GAP, hours * 3600 * GRAIN)
+    answers, answers_begin = _answers(since, gap)
+    changes, changes_begin = _changes(since, gap)
+    outside, outside_begin = _outside(since, now, gap)
+    begins = {"answers": answers_begin, "changes": changes_begin, "outside": outside_begin}
     lanes = {
-        "answers": _answers(since, gap),
+        "answers": answers,
         "agents": _agents(since, now),
         "automations": _automations(since, now),
-        "changes": _changes(since, gap),
-        "outside": _outside(since, gap),
+        "changes": changes,
+        "outside": outside,
     }
     kept = {name: sorted(blocks, key=lambda b: b["start"])[-MAX_BLOCKS:] for name, blocks in lanes.items()}
     names = _titles({b.get("conversation", "") for blocks in kept.values() for b in blocks})
@@ -199,5 +221,8 @@ def read(hours: float, now: float | None = None) -> dict:
     return {
         "from": since,
         "to": now,
-        "lanes": [{"id": name, "blocks": kept[name], "more": len(lanes[name]) - len(kept[name])} for name in LANES],
+        "lanes": [
+            {"id": name, "blocks": kept[name], "more": len(lanes[name]) - len(kept[name]), "begins": begins.get(name)}
+            for name in LANES
+        ],
     }

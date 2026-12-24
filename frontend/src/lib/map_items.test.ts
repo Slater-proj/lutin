@@ -142,6 +142,9 @@ describe("the changed files on the map", () => {
       ["file:notes.md", "notes.md", "project:p"],
     ]);
     expect(files[1].updated).toBe("");
+    const late = new Date(2026, 5, 10, 0, 30); // half past midnight here, whatever the machine's zone
+    const [file] = fileNodes("p", [{ path: "a", date: late.getTime() / 1000, changed_by: [] }], MAP);
+    expect(file.updated).toBe("2026-06-10T00:30:00");
   });
 
   it("are tied to every conversation that changed them, both ways", () => {

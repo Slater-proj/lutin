@@ -55,17 +55,18 @@ class Settings:
     def from_env(cls, environ=None, cwd=None, home=None):
         """Reads the settings from `environ` (default: the process environment), with the defaults of each setting."""
         env = os.environ if environ is None else environ
-        named = env.get("LUTIN_DONNEES") or (Path(env["LUTIN_HOME"]) / "donnees" if env.get("LUTIN_HOME") else None)
+        # LUTIN_HOME puts everything under one folder and wins, as in `config.folders`: a LUTIN_DONNEES inherited from the
+        # program that started this one must not move it, nor a script write in the person's own folder.
+        portable = Path(env["LUTIN_HOME"]) if env.get("LUTIN_HOME") else None
+        named = portable / "donnees" if portable else env.get("LUTIN_DONNEES")
         if environ is None and home is None and env.get("LUTIN_TESTS") and not named:
             # A test that names no folder must not write in the person's own.
             home = tempfile.mkdtemp(prefix="lutin-tests-home-")
-        # LUTIN_HOME puts everything under one folder (config.folders): a script that imports Lutin with it set must not
-        # write in the person's own folder because the command line was not there to set LUTIN_DONNEES.
         data = Path(named or Path(home or Path.home()) / ".lutin" / "donnees")
         return cls(
             root=Path(env.get("LUTIN_RACINE") or cwd or Path.cwd()).resolve(),
             data=data,
-            memory=Path(env.get("LUTIN_MEMOIRE") or data.parent / "memoire"),
+            memory=portable / "memoire" if portable else Path(env.get("LUTIN_MEMOIRE") or data.parent / "memoire"),
             ollama_url=env.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/"),
             tool_url=env.get("LUTIN_OUTIL_URL", "").rstrip("/"),
             port=int(env.get("LUTIN_PORT", "8777")),

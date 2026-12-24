@@ -15,6 +15,7 @@ from .. import attachments, gate
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .context import adjust_context, compute_speed
+from .engine import is_near
 
 TIMEOUT_S = 300  # the first piece can wait for the model to be loaded
 MAX_CHARS = 200_000
@@ -62,6 +63,8 @@ def _without_thinking(text: str) -> str:
 def start(ident, conv, r, model):
     """Asks `model` in the background; `state` follows it."""
     asked, said = _place(conv)
+    if not is_near(agent.current_engine(dict(r, machine=""))):
+        raise ValueError(_t("La comparaison demande un modèle de cette machine : le moteur choisi est en ligne."))
     r = dict(r, modele=model, machine="")
     entry = {
         "model": model,
@@ -94,8 +97,11 @@ def start(ident, conv, r, model):
             cancel(old)
 
     def work():
-        raw = ""
+        raw, told = "", []
         try:
+            # another model to load beside the first one: the same guard as before any answer
+            if not _m.check_before_request(r, lambda event: told.append(str(event.get("texte") or "")), ident):
+                raise ValueError(" ".join(told) or _t("Pas assez de mémoire pour ce modèle."))
             with gate.chat_stream(engine, body, TIMEOUT_S, origin) as stream:
                 for piece in stream:
                     if entry["stop"].is_set():
@@ -133,9 +139,13 @@ def state(ident):
     return {**{key: entry[key] for key in keys}, "seconds": seconds}
 
 
+# What a message says of the answer it holds, and that would be false of another one: its thinking, and where its request went.
+OF_THE_ANSWER = ("reflexion", "sent_to")
+
+
 def keep(ident, conv, second=True):
-    """Puts the second answer in the place of the first one (`second` false: the first one back) and saves the conversation. ValueError when it is not
-    written, or when the conversation went on since."""
+    """Puts the second answer in the place of the first one (`second` false: the first one back) and saves the conversation, whose seat the caller
+    holds. ValueError when it is not written, or when the conversation went on since."""
     entry = HELD.get(ident)
     if entry is None or entry["state"] == "running" or not entry["text"].strip():
         raise ValueError(_t("Cette réponse n'est pas encore écrite."))
@@ -144,9 +154,10 @@ def keep(ident, conv, second=True):
     if len(messages) != entry["count"] or str(messages[entry["at"]].get("content") or "") != now:
         raise ValueError(_t("La conversation a continué depuis : la réponse n'est plus à remplacer."))
     message = messages[entry["at"]]
-    entry.setdefault("aside", {key: message[key] for key in ("reflexion",) if key in message})
+    entry.setdefault("aside", {key: message[key] for key in OF_THE_ANSWER if key in message})
     message["content"] = entry["text"] if second else entry["first"]
-    message.pop("reflexion", None)  # the thinking of the other answer says nothing of this one
+    for key in OF_THE_ANSWER:
+        message.pop(key, None)
     if not second:
         message.update(entry["aside"])
     entry["kept"] = second

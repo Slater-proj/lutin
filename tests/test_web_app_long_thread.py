@@ -78,6 +78,29 @@ class LongThread(unittest.TestCase):
         self.assertIn("Question 0", p.evaluer("document.querySelector('.thread > li').innerText"))
         self.assertEqual(p.erreurs, [])
 
+    def test_going_straight_to_the_top_does_not_draw_everything(self):
+        p = self.page
+        self.open(MESSAGES * 2)
+        p.attendre("%s === 60" % ROWS)
+        self.assertLessEqual(
+            p.evaluer(
+                "(async () => { const s = %s, frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));"
+                " const seen = document.querySelector('.thread > li:not(.older)'); s.scrollTop = 0; const at = seen.getBoundingClientRect().top;"
+                " for (let n = 0; n < 40; n++) await frame(); return Math.abs(seen.getBoundingClientRect().top - at); })()"
+                % TOP
+            ),
+            2,
+            "what is read stays in its place",
+        )
+        drawn = p.evaluer(ROWS)
+        self.assertGreater(drawn, 60)
+        self.assertLess(drawn, MESSAGES * 2)
+        # with the keyboard: the button keeps the focus from one press to the next
+        p.evaluer("document.querySelector('.thread > li.older button').focus(); document.activeElement.click()")
+        p.attendre("%s > %d" % (ROWS, drawn))
+        self.assertTrue(p.evaluer("!!document.activeElement.closest('.older')"))
+        self.assertEqual(p.erreurs, [])
+
     def test_the_button_works_without_scrolling_and_another_conversation_starts_from_its_end(self):
         p = self.page
         # nothing is watched: only the button brings the older messages

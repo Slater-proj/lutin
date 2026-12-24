@@ -18,7 +18,8 @@ What changes for you; the state of each step, with what was tried only with fake
 - **Safety**: an encrypted store of secrets; nothing of 2.2 is rewritten before you say so (Settings › Safety).
 - **Needs Python 3.12** at least; five Python packages, pinned with their hashes (ADR 0053).
 - **Fixed**: the precisions of a model of experts (`qwen4:35b-a3b`) are offered; dates and numbers follow the language of the interface, not of the
-  browser; two pages no longer scroll sideways on a phone; `LUTIN_HOME` holds the data even for a script that imports Lutin.
+  browser; two pages no longer scroll sideways on a phone; `LUTIN_HOME` holds the data even for a script that imports Lutin; a last line without
+  an end no longer runs into the next one in the differences of a file.
 
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 

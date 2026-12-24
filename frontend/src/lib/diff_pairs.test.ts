@@ -24,6 +24,11 @@ describe("the two sides of a diff", () => {
     expect(difference("abc def", "abc def")).toEqual({ before: [7, 7], after: [7, 7] });
   });
 
+  it("draws the notice of a diff too long to be shown as a notice, not as a line of the file", () => {
+    const rows = pairs("--- a\n+++ b\n@@ -1 +1,2 @@\n one\n+two\n[... 900 more characters are not shown]");
+    expect(rows.map((row) => ("gap" in row ? row.gap : row.kind))).toEqual(["same", "added", "[... 900 more characters are not shown]"]);
+  });
+
   it("reads a new file, a removed one and nothing", () => {
     expect(pairs("--- /dev/null\n+++ b\n@@ -0,0 +1,2 @@\n+a\n+b\n").map((row) => "kind" in row && row.kind)).toEqual(["added", "added"]);
     expect(pairs("--- a\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n").map((row) => "kind" in row && row.kind)).toEqual(["removed"]);

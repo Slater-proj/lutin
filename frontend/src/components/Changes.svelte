@@ -79,8 +79,10 @@
   async function decide(action: () => void | Promise<void>): Promise<void> {
     const paths = comparable.map((file) => file.path);
     const here = compared;
+    const turn = changes?.turn;
+    problem = "";
     await action();
-    if (problem) return closeCompare();
+    if (problem || changes?.turn !== turn) return closeCompare(); // what is shown now is another request: its files were not being read
     const next = [...paths.slice(here + 1), ...paths.slice(0, here)].find((path) => !kept.includes(path) && comparable.some((file) => file.path === path));
     if (next) comparing = next;
     else closeCompare();
@@ -124,7 +126,7 @@
   <div class="changes" role="region" aria-label={t("changes.title")}>
     {#if changes?.undoable}
       <div class="line">
-        <span>{allKept ? t("changes.all_kept", changes.files.length) : latest ? t("changes.summary", changes.files.length) : t("changes.summary_older", changes.files.length)}</span>
+        <span>{allKept ? t(latest ? "changes.all_kept" : "changes.all_kept_older", changes.files.length) : latest ? t("changes.summary", changes.files.length) : t("changes.summary_older", changes.files.length)}</span>
         {#if changes.turns.length > 1}
           <label class="chooser">
             <span class="visually-hidden">{t("changes.choose")}</span>

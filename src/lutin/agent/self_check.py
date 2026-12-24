@@ -11,7 +11,7 @@ import re
 from .. import auxiliary_models
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
-from .engine import side_chat
+from .engine import near_chat
 
 TIMES = 3  # asked this many times: the share of « yes » says more than one word
 SURE = 0.6  # under this share, an online model is offered; a choice, not a measure
@@ -41,7 +41,7 @@ def _messages(request, answer):
     ]
 
 
-def share(request, answer, r, ask=side_chat):
+def share(request, answer, r, ask=near_chat):
     """The share (0 to 1) of « yes » to « is this answer right? », None when the model said neither yes nor no. Raises what
     the engine raises."""
     said = []

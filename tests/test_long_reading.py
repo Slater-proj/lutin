@@ -101,8 +101,8 @@ class Reading(B.Brief):
 
     def test_the_document_is_read_whole_and_only_exact_passages_are_in_the_brief(self):
         with (
-            mock.patch.object(long_reading, "side_chat", self.chat),
-            mock.patch.object(B.brief, "side_chat", self.chat),
+            mock.patch.object(long_reading, "near_chat", self.chat),
+            mock.patch.object(B.brief, "near_chat", self.chat),
         ):
             status, answer = api("POST", self.path + "/brief", {})[:2]
             self.assertEqual((status, set(answer["reading"])), (202, {"done", "total"}))
@@ -127,7 +127,7 @@ class Reading(B.Brief):
             gate.wait(5)
             return self.chat(*asked)
 
-        with mock.patch.object(long_reading, "side_chat", slow):
+        with mock.patch.object(long_reading, "near_chat", slow):
             api("POST", self.path + "/brief", {})
             self.assertTrue(began.wait(5))
             self.assertEqual(api("DELETE", self.path + "/brief")[0], 200)
@@ -137,7 +137,7 @@ class Reading(B.Brief):
         self.assertEqual(api("GET", self.path + "/brief")[0], 404)
 
     def test_an_engine_that_does_not_answer_is_said(self):
-        with mock.patch.object(long_reading, "side_chat", side_effect=OSError("stopped")):
+        with mock.patch.object(long_reading, "near_chat", side_effect=OSError("stopped")):
             api("POST", self.path + "/brief", {})
             status, answer = self.finished()
         self.assertEqual((status, answer["error"]["code"]), (502, "engine_failed"))

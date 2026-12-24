@@ -898,6 +898,12 @@ def options_clean_orphans(ids):
 def conv_delete(ident):
     conv_path(ident)
     _m.cancel_scribe(ident)  # the background scribe must not rebuild the sheet of a deleted conversation
+    from .agent import long_reading, second_answer
+
+    second_answer.cancel(
+        ident
+    )  # another model still answering it, and its document still being read: both hold its text
+    long_reading.cancel(ident)
     with TEMPORARY_LOCK:
         if TEMPORARY.pop(ident, None) is not None:
             return  # a temporary chat left nothing anywhere else

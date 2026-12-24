@@ -55,6 +55,7 @@ from .ollama import (  # noqa: F401
 from .engine import (  # noqa: F401
     side_model,
     side_choices,
+    near_chat,
     side_chat,
     CARD_WARNED,
     CARD_WARNING_DELAY,

@@ -58,6 +58,13 @@ export function decisionNodes(project: string, current: Decision[], replaced: De
   ];
 }
 
+/** A moment as the server writes one, in this machine's time: the day read from it is the person's, not that of Greenwich. */
+function localStamp(seconds: number): string {
+  const at = new Date(seconds * 1000);
+  const two = (value: number): string => String(value).padStart(2, "0");
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
+}
+
 /** The changed files as nodes of the map: each hangs from the last conversation the map has that changed it, else from the project. */
 export function fileNodes(project: string, files: ChangedFile[], nodes: MapNode[]): MapNode[] {
   const known = new Set(nodes.map((node) => node.id));
@@ -72,7 +79,7 @@ export function fileNodes(project: string, files: ChangedFile[], nodes: MapNode[
       summary: file.path,
       sources: file.changed_by.map((one) => ({ conversation: one.conversation })),
       model: "",
-      updated: file.date ? new Date(file.date * 1000).toISOString() : "",
+      updated: file.date ? localStamp(file.date) : "",
       fresh: true,
     };
   });

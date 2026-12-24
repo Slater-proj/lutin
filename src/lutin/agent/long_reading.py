@@ -17,7 +17,7 @@ from .. import attachments, auxiliary_models, text_extraction
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from . import brief
-from .engine import side_chat
+from .engine import near_chat
 
 PART = 9000  # characters read at once (about 2,500 tokens): a small window holds them with the instruction
 OVERLAP = 400  # a passage cut by the end of a part is whole in the next one
@@ -114,7 +114,7 @@ def _asked(request, part, r):
             },
         ],
     }
-    said = (side_chat(r, auxiliary_models.EXTRACTION, body, TIMEOUT_S).get("message") or {}).get("content") or ""
+    said = (near_chat(r, auxiliary_models.EXTRACTION, body, TIMEOUT_S).get("message") or {}).get("content") or ""
     return re.sub(r"(?s)<think>.*?(?:</think>|$)", "", said)
 
 

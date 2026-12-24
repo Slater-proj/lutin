@@ -206,6 +206,34 @@ class NoAuxiliaryCallLeavesTheMachineOffline(Base):
         self.assertEqual(reply["message"]["content"], "cloud answer")
 
 
+class WhatDoesNotLeaveIsNotSentToAnAuxiliaryModel(Base):
+    """A long document, an answer reread and a request being prepared are said not to leave: an online auxiliary model does not get them."""
+
+    def asked(self, **extra):
+        return agent.near_chat(self.settings(**extra), "extraction", {"messages": []}, 5)["message"]["content"]
+
+    def test_an_online_model_is_passed_over_even_when_the_project_allows_it(self):
+        allowing(self, "open", internet=True)
+        online = {"modeles_annexes": {"extraction": "aux-cloud:big:1"}, "_project": "open"}
+        self.assertEqual(
+            agent.side_chat(self.settings(**online), "extraction", {"messages": []}, 5)["message"]["content"],
+            "cloud answer",
+        )
+        self.cloud.bodies.clear()
+        self.assertEqual(self.asked(**online), "main answer")
+        self.assertEqual(self.cloud.bodies, [])
+
+    def test_a_model_of_this_machine_still_serves(self):
+        self.assertEqual(self.asked(modeles_annexes={"extraction": "aux-local:small:1b"}), "local answer")
+
+    def test_with_an_online_engine_in_use_nobody_is_asked(self):
+        allowing(self, "open", internet=True)
+        self.main = self.cloud
+        with self.assertRaises(ValueError):
+            self.asked(modele="big:1", moteur="aux-cloud", _project="open")
+        self.assertEqual(self.cloud.bodies, [])
+
+
 class TheMainModelIsTheFallback(Base):
     def test_the_request_goes_to_the_model_of_the_function(self):
         settings = self.settings(modeles_annexes={"judge": "tiny:1b"})

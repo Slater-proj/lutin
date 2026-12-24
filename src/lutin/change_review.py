@@ -168,15 +168,16 @@ def turn_review(ident, turn=None):
         avant = read_utf8(folder / path) if e.get("avant") and not e.get("trop_gros") else ""
         apres = read_utf8(f) if f.is_file() else ""
         binaire = avant is None or apres is None
-        diff = "" if binaire or e.get("trop_gros") else _m.difference(avant, apres, path)
+        hidden = binaire or e.get("trop_gros")
+        diff, added, removed = ("", 0, 0) if hidden else _m.counted_difference(avant, apres, path)
         out.append(
             {
                 "chemin": path,
                 "etat": "créé" if not e.get("avant") else ("supprimé" if not f.is_file() else "modifié"),
                 "binaire": binaire,
                 "diff": diff,
-                "plus": sum(1 for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")),
-                "moins": sum(1 for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")),
+                "plus": added,
+                "moins": removed,
                 "modifie_depuis": bool(e.get("apres")) and _m.file_sha(f) != e["apres"],
                 "trop_gros": bool(e.get("trop_gros")),
             }

@@ -41,7 +41,9 @@
   let answer = $state("");
   let confirming = $state(""); // "stop:<id>" or "discard:<id>": the action waiting for its second click
   let busy = $state(false);
-  let problem = $state("");
+  let problem = $state(""); // why the last action was refused: it stays until the next one
+  let unread = $state(""); // why the runs could not be read: gone with the next reading
+  let left = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   async function load(): Promise<void> {
@@ -49,13 +51,14 @@
     try {
       runs = (await api<{ teams: TeamRun[] }>("GET", "/team")).teams;
       off = false;
-      problem = "";
+      unread = "";
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "team_mode_off") {
         off = true;
         runs = [];
-      } else problem = explainError(cause);
+      } else unread = explainError(cause);
     }
+    if (left) return; // the screen was closed while the runs were read
     timer = setTimeout(() => void load(), teamDelay(runs ?? []));
   }
 
@@ -140,7 +143,10 @@
       })
       .catch(() => undefined);
   });
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => {
+    left = true;
+    clearTimeout(timer);
+  });
 </script>
 
 {#snippet leaves(id: string)}
@@ -162,7 +168,7 @@
   <h2 id="team-title">{t("team.title")}</h2>
   <p class="muted">{t("team.intro")}</p>
   <p class="unmeasured"><Icon name="info" size={16} />{t("team.not_measured")}</p>
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if problem || unread}<p class="problem" role="alert">{problem || unread}</p>{/if}
 
   {#if runs === null}
     <p class="muted">{t("diag.loading")}</p>
@@ -250,7 +256,7 @@
               <p><button type="button" class="button" disabled={busy} onclick={() => editBudget(run)}>{t("team.budget_change")}</button></p>
             {/if}
           {/if}
-          {#each run.notices as notice (notice)}<p class="warn">{notice}</p>{/each}
+          {#each run.notices as notice, index (index)}<p class="warn">{notice}</p>{/each}
 
           {#if run.phase === "waiting_plan"}
             <h3>{t("team.plan")}</h3>

@@ -76,14 +76,18 @@ def _picture(text):
 
 
 def begin(fields: dict, wire: dict) -> str:
-    """Write the first line of a send and keep its text. `wire` is the JSON body as it is about to leave. Returns the id.
+    """Write the first line of a send and keep its text, except that of a temporary chat, which is written nowhere. `wire` is the JSON
+    body as it is about to leave. Returns the id.
 
     Raises OSError when it cannot be written: what cannot be logged is not sent."""
+    from . import storage
+
     ident = _new_id()
     data = json.dumps(wire).encode("utf-8")  # as the engines encode it: the fingerprint is the one of the bytes sent
     _payloads().mkdir(parents=True, exist_ok=True)
-    kept = json.dumps(without_pictures(wire), ensure_ascii=False, indent=1).encode("utf-8")
-    (_payloads() / (ident + ".json.gz")).write_bytes(gzip.compress(kept))
+    if not storage.is_temporary(fields.get("conversation")):
+        kept = json.dumps(without_pictures(wire), ensure_ascii=False, indent=1).encode("utf-8")
+        (_payloads() / (ident + ".json.gz")).write_bytes(gzip.compress(kept))
     _append(
         {
             "id": ident,

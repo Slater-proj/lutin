@@ -20,6 +20,7 @@ from .. import prompt_library
 from .. import rewind as _rewind
 from .. import produced_files
 from .. import storage
+from .. import turn_runner
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 from .configuration import KINDS, SETTING_WORDS
@@ -908,12 +909,17 @@ def second_answer_keep(request):
     back. 409 `turn_running` during an answer, 409 `conflict` when the conversation went on since."""
     identifier = request.params["id"]
     conversation = _read(identifier)
-    _not_running(identifier)
     second = request.body.get("second", True)
     if not isinstance(second, bool):
         raise ApiError(400, "invalid_request", _t("« second » vaut true ou false."))
     try:
-        return second_answer.keep(identifier, conversation, second)
+        # the seat of the conversation: no answer begins between the reading and the writing
+        with turn_runner.reserve(conversation):
+            return second_answer.keep(identifier, _read(identifier), second)
+    except turn_runner.TurnRefused:
+        raise ApiError(
+            409, "turn_running", _t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la.")
+        ) from None
     except ValueError as refused:
         raise ApiError(409, "conflict", str(refused)) from None
 

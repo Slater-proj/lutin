@@ -311,7 +311,7 @@ class Online(unittest.TestCase):
                 gate.wait(8)
             return {"message": {"content": "> " + fact if fact in asked else "RIEN"}}
 
-        with mock.patch.object(long_reading, "side_chat", reads):
+        with mock.patch.object(long_reading, "near_chat", reads):
             self.click("document.querySelector('.thread .redo')")
             self.click("[...document.querySelectorAll('[role=menuitem]')].find(e => e.innerText.includes('Préparer'))")
             self.page.attendre("!!document.querySelector('.brief progress')")

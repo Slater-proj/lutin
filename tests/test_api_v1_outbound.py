@@ -12,7 +12,7 @@ from outbound_rules import allowing
 
 from lutin import core as _m  # noqa: E402
 from lutin import engines, failures, gate, locality, mcp, notifications, offline  # noqa: E402
-from lutin import outbound, outbound_log, outbound_policy, web  # noqa: E402
+from lutin import outbound, outbound_log, outbound_policy, storage, web  # noqa: E402
 from lutin.agent import model_call  # noqa: E402
 from lutin.api_v1 import events  # noqa: E402
 
@@ -70,6 +70,14 @@ class TheLog(unittest.TestCase):
         self.assertEqual((entry["id"], entry["text"], entry["status"]), (ident, False, "done"))
         self.assertEqual(V.call("DELETE", LOG, V.OWNER)[0], 200)
         self.assertEqual(self.entries(), [])
+
+    def test_a_temporary_chat_leaves_a_line_without_its_text(self):
+        with mock.patch.dict(storage.TEMPORARY, {"0000beef": {}}):
+            ident = outbound_log.begin({"conversation": "0000beef", "service": "Cloud"}, {"messages": ["said once"]})
+        self.assertIsNone(outbound_log.payload(ident))
+        (entry,) = [one for one in outbound_log.entries() if one["id"] == ident]
+        self.assertEqual((entry["service"], entry["text"], entry["bytes"] > 0), ("Cloud", False, True))
+        self.assertNotIn("said once", json.dumps(entry))
 
     def test_an_identifier_is_never_a_path(self):
         for ident in ("..%2F..%2Freglages", "20260101-000000-zzzzzzzz", "x"):

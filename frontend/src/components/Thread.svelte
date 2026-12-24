@@ -60,6 +60,7 @@
   // froze the page for seconds. What is drawn is never taken away while the conversation is open: the reader may be on it.
   const DRAWN = 60;
   const STEP = 20;
+  let list = $state<HTMLElement | null>(null);
   let first = $state(untrack(() => Math.max(0, items.length - DRAWN)));
   let known = untrack(() => ({ conversation, length: items.length }));
   $effect.pre(() => {
@@ -74,19 +75,25 @@
 
   async function drawOlder(scroller: Element | null): Promise<void> {
     const before = scroller ? { height: scroller.scrollHeight, top: scroller.scrollTop } : null;
+    const asked = document.activeElement?.closest(".older") ?? null;
     first = Math.max(0, first - STEP);
-    // the browser keeps what one reads in its place, except those that do not know how (Safari)
-    if (!scroller || !before?.top || CSS.supports("overflow-anchor", "auto")) return;
     await tick();
+    if (asked && !asked.isConnected) list?.focus({ preventScroll: true }); // the button left with the last of them
+    // the browser keeps what one reads in its place, except at the very top, and except those that do not know how (Safari)
+    if (!scroller || !before || (before.top > 0 && CSS.supports("overflow-anchor", "auto"))) return;
     scroller.scrollTop = before.top + scroller.scrollHeight - before.height;
   }
 
-  /** Older messages come before one reaches them: a screen and a half ahead. */
-  function ahead(row: HTMLElement): { destroy: () => void } {
+  /** Older messages come before one reaches them: a screen and a half ahead. Watched anew after each batch (`_from`), as one that stays in sight says nothing. */
+  function ahead(row: HTMLElement, _from: number): { update: () => void; destroy: () => void } {
     const scroller = row.closest(".scroll");
     const watcher = new IntersectionObserver((seen) => seen.some((one) => one.isIntersecting) && void drawOlder(scroller), { root: scroller, rootMargin: "150% 0px 0px 0px" });
     watcher.observe(row);
-    return { destroy: () => watcher.disconnect() };
+    const update = (): void => {
+      watcher.unobserve(row);
+      watcher.observe(row);
+    };
+    return { update, destroy: () => watcher.disconnect() };
   }
 
   /** The text of an answer, without its thinking and its tools: what « Copy » puts on the clipboard. */
@@ -184,9 +191,9 @@
   {/each}
 {/snippet}
 
-<ol class="thread">
+<ol class="thread" tabindex="-1" bind:this={list}>
   {#if first > 0}
-    {#key first}<li class="older" use:ahead><button type="button" class="quiet-action" onclick={(event) => void drawOlder(event.currentTarget.closest(".scroll"))}>{t("thread.older", first)}</button></li>{/key}
+    <li class="older" use:ahead={first}><button type="button" class="quiet-action" onclick={(event) => void drawOlder(event.currentTarget.closest(".scroll"))}>{t("thread.older", first)}</button></li>
   {/if}
   {#each items.slice(first) as item, offset (first + offset)}
     {@const index = first + offset}
@@ -277,6 +284,10 @@
 
   .error p {
     margin: 0;
+  }
+
+  .thread:focus {
+    outline: none;
   }
 
   .thread {

@@ -78,7 +78,9 @@ class ReadOnce(unittest.TestCase):
         s = app_context.Settings.from_env({"LUTIN_HOME": "/x/home"})
         self.assertEqual((s.data, s.memory), (Path("/x/home/donnees"), Path("/x/home/memoire")))
         s = app_context.Settings.from_env({"LUTIN_HOME": "/x/home", "LUTIN_DONNEES": "/y/donnees"})
-        self.assertEqual(s.data, Path("/y/donnees"))
+        self.assertEqual(s.data, Path("/x/home/donnees"), "as config.folders: an inherited folder does not move it")
+        s = app_context.Settings.from_env({"LUTIN_HOME": "/x/home", "LUTIN_MEMOIRE": "/y/memoire"})
+        self.assertEqual(s.memory, Path("/x/home/memoire"))
 
     def test_the_memory_folder_follows_the_data_folder_when_it_is_not_given(self):
         self.assertEqual(app_context.Settings.from_env({"LUTIN_DONNEES": "/x/donnees"}).memory, Path("/x/memoire"))

@@ -14,18 +14,20 @@ chosen by default, as before: two loaded models need memory.
 
 import re
 
-# The functions an auxiliary model can serve, with where they are used. `memory`, `curation`, `judge`, `ranking` and
-# `extraction` have no model call in Lutin yet: the entry is kept and resolved so that the code that adds one takes the
-# person's choice from `side_chat` instead of the main model.
+# The functions an auxiliary model can serve, with where they are used. `memory`, `curation` and `ranking` have no model
+# call in Lutin yet: the entry is kept and resolved so that the code that adds one takes the person's choice from
+# `side_chat` instead of the main model. `judge` and `extraction` read what the person was told does not leave: they go
+# through `near_chat`, which asks no model of the Internet, and so does the request prepared for an online model
+# (`summaries`, agent/brief.py).
 COMPRESSION = "compression"  # the scribe that keeps the progress sheet (what lets old messages be removed)
 SUMMARIES = "summaries"  # the handover document and the proposed title
 SEARCH = "search"  # the request turned into a web search query
 VISION = "vision"  # a model that reads images, used when the main model cannot
 MEMORY = "memory"  # memory consolidation
 CURATION = "curation"  # the curator's proposals
-JUDGE = "judge"  # checking an answer or a result
+JUDGE = "judge"  # rereading an answer (agent/self_check.py)
 RANKING = "ranking"  # ordering candidates (notes, files, results)
-EXTRACTION = "extraction"  # pulling facts out of a text
+EXTRACTION = "extraction"  # the useful passages of a long document (agent/long_reading.py)
 FUNCTIONS = (COMPRESSION, SUMMARIES, SEARCH, VISION, MEMORY, CURATION, JUDGE, RANKING, EXTRACTION)
 
 SETTING = "modeles_annexes"

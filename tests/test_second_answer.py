@@ -6,10 +6,12 @@ import json
 import threading
 import time
 import unittest
+from unittest import mock
 
 import test_api_v1_turns as U  # its callers and the fake engine (imported as a module: its tests do not run here)
 import test_web_app_online as W  # the helpers of a page, on the same server
 
+from lutin import turn_runner  # noqa: E402
 from lutin.agent import second_answer  # noqa: E402
 
 T, A, api = U.T, U.A, U.api
@@ -78,6 +80,58 @@ class SecondAnswer(WithTwoModels):
         status, refused = api("POST", self.path + "/second-answer/keep", {"second": False})[:2]
         self.assertEqual((status, refused["error"]["code"]), (409, "conflict"), "the conversation went on")
         self.assertEqual(self.said(), [SECOND, FIRST])
+
+    def test_the_kept_one_is_not_said_to_come_from_elsewhere(self):
+        stored = A.conv_read(self.id)
+        sent = {"place": "internet", "host": "example.org", "model": "big"}
+        stored["messages"][-1].update(sent_to=sent, reflexion="hmm")
+        A.conv_write(stored)
+        api("POST", self.path + "/second-answer", {"model": OTHER})
+        self.ended()
+        api("POST", self.path + "/second-answer/keep", {"second": True})
+        self.assertFalse({"sent_to", "reflexion"} & set(A.conv_read(self.id)["messages"][-1]))
+        api("POST", self.path + "/second-answer/keep", {"second": False})
+        last = A.conv_read(self.id)["messages"][-1]
+        self.assertEqual((last["sent_to"], last["reflexion"]), (sent, "hmm"))
+
+    def test_an_online_engine_is_not_asked_to_compare(self):
+        T.RECUES.clear()
+        with mock.patch.object(second_answer, "is_near", lambda engine: False):
+            status, refused = api("POST", self.path + "/second-answer", {"model": OTHER})[:2]
+        self.assertEqual((status, refused["error"]["code"]), (400, "invalid_request"))
+        self.assertEqual([body for body in T.RECUES if body.get("model") == OTHER], [])
+
+    def test_without_the_memory_for_it_the_model_is_not_loaded(self):
+        def guard(r, emit, conv_id="", stop=None):
+            emit({"type": "info", "texte": "Not enough memory for %s" % r["modele"]})
+            return False
+
+        T.RECUES.clear()
+        with mock.patch.object(A, "check_before_request", guard):
+            api("POST", self.path + "/second-answer", {"model": OTHER})
+            _status, view = self.ended()
+        self.assertEqual((view["state"], view["error"]), ("failed", "Not enough memory for " + OTHER))
+        self.assertEqual([body for body in T.RECUES if body.get("model") == OTHER], [])
+
+    def test_nothing_is_replaced_while_an_answer_is_written(self):
+        api("POST", self.path + "/second-answer", {"model": OTHER})
+        self.ended()
+        with turn_runner.reserve(A.conv_read(self.id)):
+            status, refused = api("POST", self.path + "/second-answer/keep", {"second": True})[:2]
+        self.assertEqual((status, refused["error"]["code"]), (409, "turn_running"))
+        self.assertEqual(self.said(), [FIRST])
+        self.assertEqual(api("POST", self.path + "/second-answer/keep", {"second": True})[0], 200)
+        self.assertNotIn(self.id, A.ACTIVE_TURNS, "its seat is given back")
+
+    def test_a_deleted_conversation_leaves_nothing_behind(self):
+        api("POST", self.path + "/second-answer", {"model": OTHER})
+        self.ended()
+        A.conv_delete(self.id)
+        self.assertNotIn(self.id, second_answer.HELD)
+        temporary = api("POST", "/api/v1/conversations", {"temporary": True})[1]["id"]
+        second_answer.HELD[temporary] = {"state": "running", "stop": threading.Event()}
+        A.conv_delete(temporary)
+        self.assertNotIn(temporary, second_answer.HELD)
 
     def test_what_cannot_be_compared_is_said(self):
         self.assertEqual(api("GET", self.path + "/second-answer")[0], 404)

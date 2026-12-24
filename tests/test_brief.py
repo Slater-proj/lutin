@@ -71,7 +71,7 @@ class Brief(unittest.TestCase):
 
     def test_without_a_model_the_parts_hold_what_was_said(self):
         self.turn("Bonjour !", message="Explique les index")
-        with mock.patch.object(brief, "side_chat", side_effect=OSError("stopped")):
+        with mock.patch.object(brief, "near_chat", side_effect=OSError("stopped")):
             _status, answer = api("POST", self.path + "/brief", {})[:2]
         self.assertEqual(answer["model"], "")
         self.assertIn("## But\nExplique les index", answer["brief"])

@@ -2,6 +2,7 @@
 when an action did not happen."""
 
 import difflib
+import re
 import secrets
 import threading
 import time
@@ -14,19 +15,35 @@ from ..i18n import t as _t
 DIFF_LIMIT = 12000
 
 
-def difference(avant, apres, nom):
-    """The diff shown to the user before they accept.
+def _lines(text):
+    """The lines of a file, each with its end: only a line feed ends one (a form feed or a lone carriage return is text)."""
+    return [line for line in re.split(r"(?<=\n)", text) if line]
 
-    When it is cut, a marker says so: the user must not agree, without knowing it, to what they cannot see.
-    """
-    full_diff = "".join(
-        difflib.unified_diff(avant.splitlines(True), apres.splitlines(True), "avant/" + nom, "après/" + nom, n=2)
-    )
+
+def counted_difference(avant, apres, nom):
+    """(the diff shown to the user, how many lines were added, how many were removed): the counts are those of the whole diff, even when it is cut."""
+    lines = list(difflib.unified_diff(_lines(avant), _lines(apres), "avant/" + nom, "après/" + nom, n=2))
+    added = sum(1 for line in lines[2:] if line.startswith("+"))
+    removed = sum(1 for line in lines[2:] if line.startswith("-"))
+    # a last line without an end would run into the next one: said as git says it
+    full_diff = "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
+    return _cut(full_diff), added, removed
+
+
+def difference(avant, apres, nom):
+    """The diff shown to the user before they accept."""
+    return counted_difference(avant, apres, nom)[0]
+
+
+def _cut(full_diff):
+    """The diff, up to what is shown. When it is cut, a marker says so: the user must not agree, without knowing it, to what they cannot see."""
     if len(full_diff) <= DIFF_LIMIT:
         return full_diff
-    return full_diff[:DIFF_LIMIT] + _t(
+    end = full_diff.rfind("\n", 0, DIFF_LIMIT)  # between two lines, unless one line is enormous
+    end = end if end > DIFF_LIMIT // 2 else DIFF_LIMIT
+    return full_diff[:end] + _t(
         "\n[... différences coupées : {} caractères de plus ne sont pas affichés ; le fichier sera tout de même modifié en entier]"
-    ).format(len(full_diff) - DIFF_LIMIT)
+    ).format(len(full_diff) - end)
 
 
 class PendingApproval:
