@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import context  # noqa: F401
@@ -131,6 +132,14 @@ class Measures(unittest.TestCase):
         self.assertEqual(kept["lectures"], [{"jetons": 500, "tok_s": 100.0}, {"jetons": 3000, "tok_s": 100.0}])
         self.assertEqual(measured_speed.long_reading(kept), {"tokens": 3000, "seconds": 30.0})
         self.assertNotEqual(texts[0][:200], texts[1][:200], "a text read before would come from the engine's cache")
+
+    def test_two_texts_differ_from_their_first_words_even_at_the_same_instant(self):
+        with (
+            mock.patch.object(MM.engine_bench.time, "time_ns", return_value=1),
+            mock.patch.object(MM.engine_bench.time, "time", return_value=1.0),
+        ):
+            starts = {MM.engine_bench._long_text(400)[:200] for _ in range(20)}
+        self.assertEqual(len(starts), 20)
 
     def test_what_comes_from_the_cache_is_not_counted_as_read(self):
         self.assertEqual(self.read_at(100, cached=40)[0]["lectures"][0], {"jetons": 460, "tok_s": 100.0})

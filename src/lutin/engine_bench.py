@@ -181,7 +181,7 @@ _WORDS = [
 
 def _long_text(words):
     """A text of plain words that no engine has read before: a text already read comes from its cache, in no time."""
-    chosen = random.Random(time.time_ns())
+    chosen = random.Random()  # seeded by the system: the clock gives the same value twice in a row on Windows
     return " ".join(chosen.choice(_WORDS) for _ in range(words))
 
 
