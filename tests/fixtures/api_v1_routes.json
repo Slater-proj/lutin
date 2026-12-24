@@ -630,6 +630,16 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/engines/{id}/limits",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/engines/{id}/limits",
+  "right": "configurator"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/engines/{id}/measure",
   "right": "configurator"

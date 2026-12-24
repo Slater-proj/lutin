@@ -20,7 +20,7 @@ import test_engine as T  # the fake engine and a server at the " this machine " 
 
 import cdp  # noqa: E402
 from lutin import agent, engine_metrics, engines, hardware, llamacpp_engine, llamacpp_sweep, llamacpp_tuning  # noqa: E402
-from lutin import measured_speed, model_fit, model_variants, offline, web_app  # noqa: E402
+from lutin import measured_speed, model_fit, model_limits, model_variants, offline, web_app  # noqa: E402
 from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
 
 SHARES = (("q2_K", 0.55), ("q4_K_M", 1.0), ("q6_K", 1.35), ("q8_0", 1.75), ("fp16", 6.0))
@@ -297,9 +297,9 @@ class Optimise(unittest.TestCase):
     def button(self, words):
         return "[...%s.querySelectorAll('button')].find(b => b.innerText.includes(%s))" % (self.AT, json.dumps(words))
 
-    def picture(self, name):
+    def picture(self, name, at=AT):
         if folder := os.environ.get("LUTIN_SCREENSHOTS"):
-            self.js("%s.scrollIntoView({block: 'end'})" % self.AT)
+            self.js("%s.scrollIntoView({block: 'end'})" % at)
             time.sleep(0.6)
             data = self.page.commande("Page.captureScreenshot", format="png")["data"]
             (Path(folder) / (name + ".png")).write_bytes(base64.b64decode(data))
@@ -334,6 +334,44 @@ class Optimise(unittest.TestCase):
         self.click(self.button("Revenir"))
         self.page.attendre("!%s.querySelector('.in-use')" % self.AT)
         self.assertEqual(self.kept, {})
+        self.assertEqual(self.page.erreurs, [])
+
+    def test_how_far_the_model_follows_is_shown_and_can_be_ignored(self):
+        at = "document.querySelector('.model-limits')"
+        words = "[...%s.querySelectorAll('button')].find(b => b.innerText.includes(%s))"
+        self.addCleanup((T.A.DATA / model_limits.FILE).unlink, missing_ok=True)
+        self.addCleanup(engine_metrics.STATE.update, en_cours=False)
+
+        def launch(engine, model, _window, _thinks):
+            engine_metrics.STATE.update(en_cours=True)
+            held = [{"jetons": 4100, "trouves": 3, "s": 2.0}, {"jetons": 8200, "trouves": 3, "s": 4.0}]
+            model_limits.PROGRESS.update(
+                moteur=engine.id, modele=model, etape="longueur", essais=held, arret=False, termine=False
+            )
+
+        with mock.patch.object(model_limits, "launch", launch):
+            self.click(words % (at, json.dumps("Mesurer")))
+            self.page.attendre("!!%s.querySelector('.scale .next')" % at)
+        self.assertEqual(self.js(at + ".querySelectorAll('.scale .held').length"), 2)
+        self.picture("limits-running", at)
+        trials = [*model_limits.PROGRESS["essais"], {"jetons": 16100, "trouves": 1, "s": 9.0}]
+        thinking = {"questions": 8, "sans": 4, "avec": 7, "sans_s": 12.0, "avec_s": 95.0}
+        entry = {"date": "2026-01-10", "essais": trials, "fenetre": 11776, "reflexion": thinking}
+        model_limits._write(lambda entries: entries.update({"llamacpp|" + self.MODEL: entry}))
+        model_limits.PROGRESS.update(termine=True)
+        engine_metrics.STATE.update(en_cours=False)
+        self.page.attendre("!!%s.querySelector('.scale .lost')" % at)
+        said = self.js(at + ".innerText")
+        self.assertIn("puis il oublie", said)
+        self.assertIn("7 bonnes réponses sur 8 au lieu de 4", said)
+        self.picture("limits-done", at)
+        self.assertFalse(T.A.settings()["reflexion"], "nothing is switched before the click")
+        self.click(words % (at, json.dumps("Allumer la réflexion")))
+        self.page.attendre("!(%s)" % (words % (at, json.dumps("Allumer la réflexion"))))
+        self.assertTrue(T.A.settings()["reflexion"])
+        self.click(at + ".querySelector('input[type=checkbox]')")
+        self.page.attendre("!!%s.querySelector('.scale.ignored')" % at)
+        self.assertIsNone(model_limits.window_of("llamacpp", self.MODEL))
         self.assertEqual(self.page.erreurs, [])
 
 

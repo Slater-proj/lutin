@@ -790,6 +790,9 @@
   "test_model_info": [
    "unit"
   ],
+  "test_model_limits": [
+   "execution"
+  ],
   "test_model_selection": [
    "unit"
   ],

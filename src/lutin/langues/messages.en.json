@@ -3783,5 +3783,13 @@
 "Il n'y a rien à appliquer : lance d'abord la recherche.": "There is nothing to apply: run the search first.",
 "Le modèle n'a pas démarré : {}": "The model did not start: {}",
 "un long texte est lu {} fois plus vite": "a long text is read {} times faster",
-"il écrit {} fois plus vite": "it writes {} times faster"
+"il écrit {} fois plus vite": "it writes {} times faster",
+"Mesuré ici : ce modèle suit bien une conversation de {} jetons (le réglage en demande {}), au-delà il oublie : j'ajuste la conversation à cette taille.": "Measured here: this model follows a conversation of {} tokens well (the setting asks for {}), beyond that it forgets: I fit the conversation to that size.",
+"Ce modèle n'a pas encore été mesuré.": "This model has not been measured yet.",
+"Il retrouve tout jusqu'à {} jetons, puis il oublie. Les conversations sont résumées avant ce point.": "It finds everything up to {} tokens, then it forgets. Conversations are summarised before that point.",
+"Réfléchir l'aide : {} bonnes réponses sur {} au lieu de {}.": "Thinking helps it: {} right answers out of {} instead of {}.",
+"Trop peu d'écart pour dire si réfléchir l'aide.": "Too small a gap to say whether thinking helps it.",
+"Il retrouve tout jusqu'à {} jetons, la plus grande longueur essayée.": "It finds everything up to {} tokens, the longest length tried.",
+"Réfléchir ne l'aide pas sur ces questions ({} bonnes réponses sur {} sans, {} avec) et prend plus de temps.": "Thinking does not help it on these questions ({} right answers out of {} without, {} with) and takes more time.",
+"Il perd déjà le fil d'un texte de {} jetons : pour les longs échanges, prends un autre modèle.": "It already loses the thread of a text of {} tokens: for long exchanges, take another model."
 }

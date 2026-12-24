@@ -432,6 +432,96 @@ def engine_measure(request):
     return 202, {"started": True}
 
 
+def _limits_view(engine, model):
+    from .. import engine_metrics as _metrics
+    from .. import model_limits as _limits
+
+    entry, progress = _limits.of_model(engine.id, model), _limits.PROGRESS
+    mine = progress["moteur"] == engine.id and progress["modele"] == model
+    running = mine and _metrics.STATE["en_cours"] and not progress["termine"]
+
+    def trials(kept):
+        return [{"tokens": t["jetons"], "found": t["trouves"], "seconds": t["s"]} for t in kept]
+
+    thinking = (entry or {}).get("reflexion")
+    return {
+        "running": running,
+        "busy": bool(_metrics.STATE["en_cours"]),
+        "step": {"longueur": "length", "reflexion": "thinking"}.get(progress["etape"], "") if running else "",
+        "trials": trials(progress["essais"]) if running else [],
+        "error": _metrics.STATE["erreur"] if mine and not running else "",
+        "sizes": list(_limits.SIZES),
+        "codes": len(_limits.CODES),
+        "measure": entry
+        and {
+            "date": entry.get("date", ""),
+            "trials": trials(entry.get("essais") or []),
+            "window": entry.get("fenetre"),
+            "ignored": entry.get("ignore") is True,
+            "thinking": thinking
+            and {
+                "questions": thinking["questions"],
+                "without": {"right": thinking["sans"], "seconds": thinking["sans_s"]},
+                "with": {"right": thinking["avec"], "seconds": thinking["avec_s"]},
+                "advised": _limits.verdict(thinking),
+            },
+            "advice": _limits.advice(entry),
+        },
+        "thinking_default": bool(_m.settings().get("reflexion")),
+    }
+
+
+@route("GET", "/engines/{id}/limits", SESSION)
+def engine_limits(request):
+    """How far one model really follows here: `?model=` gives `{running, busy, step, trials, error, sizes, codes, measure,
+    thinking_default}`. A trial: a text of `tokens` that hides `codes` codes, how many it `found`. `measure.window`: the
+    conversation of this model is kept to it (null: no limit was found), unless `ignored`; `measure.thinking`: right
+    answers and seconds with and without, and what is `advised` (`on`, `off` or empty)."""
+    engine, model = _known_engine(request.params["id"]), request.query.get("model", "").strip()[:200]
+    if not model:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("model"))
+    return _limits_view(engine, model)
+
+
+@route("POST", "/engines/{id}/limits", CONFIGURATOR)
+def engine_limits_change(request):
+    """`{"model": "..."}` measures in the background how far this model follows and whether thinking helps it (202, a few
+    minutes); `{"model", "stop": true}` ends it, nothing is kept; `{"model", "ignore": true | false}` stops or resumes
+    keeping its conversations to the measured length (404 `not_found` without a measure). 409 `busy` during an answer or
+    another measure."""
+    from .. import engine_metrics as _metrics
+    from .. import model_limits as _limits
+    from ..agent import context as _context_window
+
+    engine, body = _known_engine(request.params["id"]), request.body
+    model = body.get("model")
+    if (
+        not (isinstance(model, str) and model.strip())
+        or set(body) not in ({"model"}, {"model", "stop"}, {"model", "ignore"})
+        or not all(isinstance(body.get(name, False), bool) for name in ("stop", "ignore"))
+    ):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("model, stop, ignore"))
+    if body.get("stop"):
+        _limits.stop()
+        return _limits_view(engine, model)
+    if "ignore" in body:
+        try:
+            _limits.ignore(engine.id, model, body["ignore"])
+        except LookupError:
+            raise ApiError(404, "not_found", _t("Ce modèle n'a pas encore été mesuré.")) from None
+        return _limits_view(engine, model)
+    _refused_during_tuning()
+    if _m.ACTIVE_TURNS or _metrics.STATE["en_cours"]:
+        raise ApiError(409, "busy", _t("Une réponse ou une autre mesure est en cours : attends sa fin."))
+    r = dict(_m.settings(), moteur=engine.id, modele=model, machine="")
+    window = _context_window.effective_window(r, measured=False)[0]
+    try:
+        _limits.launch(engine, model, window, "thinking" in (engine.model_capabilities(model) or ()))
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
+    return 202, _limits_view(engine, model)
+
+
 def _models_folder_view():
     from .. import locations as _locations
 

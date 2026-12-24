@@ -77,7 +77,7 @@ def start(engine, model, busy):
 
 def _figures(engine, model, options):
     """{"ecriture", "lecture", "ram_libre", "vram_libre"} of the server started with these options."""
-    from .engine_bench import _long_text
+    from .engine_bench import random_words
     from .llamacpp_engine import llamacpp
     from .openai_engine import OpenAIEngine
 
@@ -102,7 +102,7 @@ def _figures(engine, model, options):
             count, seconds = int(answer.get("eval_count") or 0), (answer.get("eval_duration") or 0) / 1e9
             if count and seconds > 0:
                 written.append(count / seconds)
-        answer = ask(_long_text(READ_WORDS), 4)
+        answer = ask(random_words(READ_WORDS), 4)
         count, seconds = int(answer.get("prompt_eval_count") or 0), (answer.get("prompt_eval_duration") or 0) / 1e9
     if refused and options:
         llamacpp.SERVER["mesures_refuse"] = False

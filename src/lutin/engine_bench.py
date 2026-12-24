@@ -179,7 +179,7 @@ _WORDS = [
 ]
 
 
-def _long_text(words):
+def random_words(words):
     """A text of plain words that no engine has read before: a text already read comes from its cache, in no time."""
     chosen = random.Random()  # seeded by the system: the clock gives the same value twice in a row on Windows
     return " ".join(chosen.choice(_WORDS) for _ in range(words))
@@ -195,7 +195,7 @@ def reading(moteur, model, ctx, clock=time.monotonic):
             break
         body = {
             "model": model,
-            "messages": [{"role": "user", "content": _long_text(words)}],
+            "messages": [{"role": "user", "content": random_words(words)}],
             "stream": True,
             "options": {"temperature": 0, "num_predict": 4, "num_ctx": ctx},
         }

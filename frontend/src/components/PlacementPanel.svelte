@@ -4,6 +4,7 @@
   // this panel asks again when a choice changes and draws the answer. The plan before stays while the next one comes.
   import { onDestroy, untrack } from "svelte";
   import Icon from "./Icon.svelte";
+  import ModelLimits from "./ModelLimits.svelte";
   import Reservoirs from "./Reservoirs.svelte";
   import SpeedGauge from "./SpeedGauge.svelte";
   import SpeedSearch from "./SpeedSearch.svelte";
@@ -290,6 +291,7 @@
       {/if}
     </div>
     {#if engine === "llamacpp" && shown.installed && !blocked}<SpeedSearch model={shown.id} {canConfigure} onchanged={() => void ask()} />{/if}
+    {#if shown.installed && !blocked}<ModelLimits {engine} model={shown.id} {canConfigure} />{/if}
   {:else if !problem}
     <p class="muted" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> {t("placement.working")}</p>
   {/if}

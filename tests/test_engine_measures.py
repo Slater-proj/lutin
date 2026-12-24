@@ -138,7 +138,7 @@ class Measures(unittest.TestCase):
             mock.patch.object(MM.engine_bench.time, "time_ns", return_value=1),
             mock.patch.object(MM.engine_bench.time, "time", return_value=1.0),
         ):
-            starts = {MM.engine_bench._long_text(400)[:200] for _ in range(20)}
+            starts = {MM.engine_bench.random_words(400)[:200] for _ in range(20)}
         self.assertEqual(len(starts), 20)
 
     def test_what_comes_from_the_cache_is_not_counted_as_read(self):
