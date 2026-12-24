@@ -297,6 +297,56 @@ def conversation_demo(ident, titre, minutes, langue="fr"):
     }
 
 
+def seed_the_day(texts):
+    """What happened these last hours, in the records Lutin keeps: the timeline of the Log."""
+    from lutin import action_log, observatory, outbound_log, scheduled_tasks
+
+    now = time.time()
+
+    def date(seconds, form="%Y-%m-%dT%H:%M:%S"):
+        return time.strftime(form, time.localtime(now - seconds))
+
+    hour = 3600
+    turns, actions = [], []
+    for number, (hours, calls) in enumerate(
+        ((21, 4), (20.2, 2), (17, 7), (9.5, 3), (8.8, 9), (6.1, 2), (4, 5), (1.7, 6), (0.4, 3))
+    ):
+        conversation = "d0c0%04x" % (number % len(texts["carte"]))
+        for call in range(calls):
+            end = hours * hour - call * 80
+            turns.append(
+                {
+                    "type": "tour",
+                    "conv": conversation,
+                    "modele": "qwen3.6:27b",
+                    "jetons": 420 + 60 * call,
+                    "duree_s": 55,
+                }
+                | {"quand": date(end, "%Y-%m-%d %H:%M:%S")}
+            )
+            if call % 2:
+                name = FILES[(number + call) % len(FILES)]
+                actions.append(
+                    {"ts": date(end), "conversation": conversation, "outil": "modifier", "cible": name, "issue": "ok"}
+                )
+    for path, lines in ((observatory._path(), turns), (action_log.log_path(), actions)):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines.sort(key=lambda line: line.get("quand") or line["ts"])
+        path.write_text("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines), encoding="utf-8")
+    for hours, status in ((8.7, "done"), (4, "done"), (3.9, "failed"), (1.6, "done")):
+        sent = {"kind": "model", "service": "Mistral", "place": "internet", "host": "api.mistral.ai", "cost": 0.0042}
+        outbound_log._append(
+            {"id": outbound_log._new_id(), "at": date(hours * hour), **sent, "status": status, "seconds": 9}
+        )
+    for name, at, minutes in ((texts["taches"][0], "07:30", 6), (texts["taches"][1], "12:00", 14)):
+        task = scheduled_tasks.add(name, name, at, [0, 1, 2, 3, 4])
+        runs = [
+            {"date": date(h * hour), "etat": state, "duree_s": minutes * 60, "erreur": ""}
+            for h, state in ((2.6, "ok"), (14, "ok" if minutes < 10 else "erreur"))
+        ]
+        scheduled_tasks.modify(task["id"], historique=runs, actif=False)
+
+
 # what the conversations of the sample project changed: the files of its map
 FILES = ["src/exif.py", "src/tri.py", "src/doublons.py", "tests/test_tri.py", "README.md", "config.toml", "src/cli.py"]
 
@@ -339,6 +389,7 @@ def seed(language):
         topic = found[0][1] if found else next((t for t in by_text.values() if t in content), "exif")
         return "%s\n%s : %s" % (" ".join(t for t, _topic in found[:3]) or topic, word, topic)
 
+    seed_the_day(texts)
     map_jobs.set_state("photos", map_jobs.ON)
     while map_jobs.run_one("photos", summarise) is not None:
         pass
@@ -504,6 +555,7 @@ READY = (
 SCREENS = (
     "chat",
     "map/photos",
+    "journal/timeline",
     "projects",
     *(
         "projects/%s/photos" % p

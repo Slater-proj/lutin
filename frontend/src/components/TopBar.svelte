@@ -76,7 +76,7 @@
     {#if away}
       <a class={"segment away " + away} href="#/journal/permissions" title={t("trust.away_hint", onlineNow.name || (status?.engine.name ?? ""))}><i aria-hidden="true"></i><span>{t(`trust.${away}`)}</span></a>
     {:else}
-      <a class="segment local" href="#/journal" title={t("trust.local_hint")}><i aria-hidden="true"></i><span>{t("trust.local")}</span></a>
+      <a class="segment local" href="#/journal/sends" title={t("trust.local_hint")}><i aria-hidden="true"></i><span>{t("trust.local")}</span></a>
     {/if}
     {#if status?.offline}<a class="segment offline-mark" href="#/settings/safety" title={t("offline.mark_title")}><i aria-hidden="true"></i><span>{t("offline.mark")}</span></a>{/if}
     <ApprovalTray {status} {nodeWaiting} triggerClass="segment waiting">

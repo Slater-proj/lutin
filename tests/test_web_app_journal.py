@@ -18,7 +18,7 @@ from unittest import mock
 import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
 
 import cdp  # noqa: E402
-from lutin import gate, locality, offline, outbound, outbound_log, outbound_policy, web_app  # noqa: E402
+from lutin import gate, locality, observatory, offline, outbound, outbound_log, outbound_policy, store, web_app  # noqa: E402
 from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
 
 ROWS = "[...document.querySelectorAll('.sends tbody tr')]"
@@ -121,7 +121,7 @@ class Journal(unittest.TestCase):
         return sends
 
     def test_nothing_left(self):
-        self.open("/journal", ".rings")
+        self.open("/journal/sends", ".rings")
         self.assertIn("Rien n'est sorti", self.js("document.querySelector('.rings .headline').innerText"))
         self.assertEqual(self.js("document.querySelectorAll('.rings .dot, .sends table').length"), 0)
         self.assertTrue(self.js("!!document.querySelector('nav.rail [data-area=journal] a[aria-current=page]')"))
@@ -212,19 +212,77 @@ class Journal(unittest.TestCase):
 
     def test_the_bar_says_when_the_engine_answers_elsewhere(self):
         bar = "document.querySelector('.trust .segment').innerText"
-        self.open("/journal", ".rings")
+        self.open("/journal/sends", ".rings")
         self.assertIn("Local", self.js(bar))
         with mock.patch.object(gate, "place_shown", return_value=locality.INTERNET):
-            self.open("/journal", ".trust .away")
+            self.open("/journal/sends", ".trust .away")
             self.assertIn("En ligne", self.js(bar))
             self.clean("away")
+
+    def test_what_happened_is_told_in_lanes_and_in_a_list(self):
+        """3.0 C.5: the first part of the Log; a block opens with what it holds and leads to its place, the arrows go from one to the next."""
+        ident = "0000c5a1"
+        store.write({"id": ident, "titre": "Tri des photos", "messages": [{"role": "user", "content": "x"}]})
+        self.addCleanup(store.delete, ident)
+        now = time.time()
+
+        def date(ago, form):
+            return STRFTIME(form, time.localtime(now - ago))
+
+        call = {"type": "tour", "conv": ident, "modele": "qwen", "jetons": 1200, "duree_s": 40}
+        turns = [{**call, "quand": date(ago, "%Y-%m-%d %H:%M:%S")} for ago in (7200, 18000)]
+        change = {"conversation": ident, "outil": "modifier", "cible": "src/tri.py", "issue": "ok"}
+        actions = [{**change, "ts": date(7000, "%Y-%m-%dT%H:%M:%S")}]
+        for target, name, value in (
+            (observatory, "read", lambda n=400: turns),
+            (T.A, "read_log", lambda n=200: actions),
+        ):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        sent = send(0.1, locality.INTERNET, "Mistral", "small")
+        self.open("/journal", ".timeline .block")
+        blocks = "[...document.querySelectorAll('[data-lane=%s] .block')]"
+        self.assertEqual(self.js((blocks % "answers") + ".length"), 2)
+        self.assertEqual(self.js((blocks % "outside") + ".length"), 1)
+        self.assertIn(
+            "Aucun agent n'a travaillé", self.js("document.querySelector('.lane[data-lane=agents]').innerText")
+        )
+        self.clean("timeline")
+        # Tab stops once in a lane, on its last block; the arrows do the rest
+        self.assertEqual(self.js((blocks % "answers") + ".map(b => b.tabIndex)"), [-1, 0])
+        press = "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: '%s', bubbles: true}))"
+        self.js((blocks % "answers") + "[1].focus()")
+        self.js(press % "ArrowLeft")
+        self.page.attendre("document.activeElement === %s[0]" % (blocks % "answers"))
+        self.js(press % "ArrowDown")
+        self.page.attendre("document.activeElement === %s[0]" % (blocks % "changes"))
+        self.js("document.activeElement.click()")
+        card = "document.querySelector('.timeline .card')"
+        self.page.attendre("(%s)?.innerText.includes('src/tri.py')" % card)
+        self.assertEqual(self.js("%s.querySelector('a').getAttribute('href')" % card), "#/chat/" + ident)
+        self.clean("timeline-card")
+        self.click((blocks % "outside") + "[0]")
+        self.page.attendre("!!(%s)?.querySelector('a[href$=\"%s\"]')" % (card, sent))
+        # the same things to read, the latest first
+        self.click("document.querySelector('input[name=timeline-display][value=list]')")
+        self.page.attendre("document.querySelectorAll('.timeline .lines > li').length === 4")
+        self.assertIn("Tri des photos", self.js("document.querySelector('.timeline .lines strong').innerText"))
+        self.clean("timeline-list")
+        self.click("document.querySelector('input[name=timeline-range][value=\"1\"]')")
+        self.page.attendre("!!document.querySelector('.timeline .empty')")
+        self.assertEqual(self.page.erreurs, [])
 
     def test_on_a_phone_nothing_overflows(self):
         self.seed()
         self.page.commande(
             "Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True
         )
-        for address, ready in (("/journal/sends", ".sends tbody tr"), ("/journal/permissions", ".policy")):
+        for address, ready in (
+            ("/journal/timeline", ".timeline .lines"),
+            ("/journal/sends", ".sends tbody tr"),
+            ("/journal/permissions", ".policy"),
+        ):
             self.open(address, ready)
             self.assertLessEqual(self.js("document.documentElement.scrollWidth"), 390, address)
             self.shot("phone" + address.replace("/", "-"))

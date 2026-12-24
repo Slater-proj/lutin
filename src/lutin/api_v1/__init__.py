@@ -52,6 +52,7 @@ from .memory_health import *  # noqa: F403
 from .proposals import *  # noqa: F403
 from .learning import *  # noqa: F403
 from .recipes import *  # noqa: F403
+from .timeline import *  # noqa: F403
 from .ephemeral import *  # noqa: F403
 from .docker_workspaces import *  # noqa: F403
 from .followed_jobs import *  # noqa: F403

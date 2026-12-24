@@ -37,7 +37,7 @@ export const AUTOMATIONS_GROUPS = [{ id: "all", ids: ["automation", "tasks", "re
 export const EXTENSIONS_GROUPS = [{ id: "all", ids: ["store", "skills", "connectors", "addons", "prompts"] }] as const satisfies readonly MenuGroup[];
 
 /** Log: what left this machine, what may leave, then what it costs. */
-export const JOURNAL_GROUPS = [{ id: "all", ids: ["sends", "permissions", "budget"] }] as const satisfies readonly MenuGroup[];
+export const JOURNAL_GROUPS = [{ id: "all", ids: ["timeline", "sends", "permissions", "budget"] }] as const satisfies readonly MenuGroup[];
 
 /** Models: those of this machine, what they run on, then those of a provider: this machine always comes first. */
 export const MODELS_GROUPS = [

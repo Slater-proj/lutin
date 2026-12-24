@@ -9,6 +9,7 @@ What changes for you; the state of each step, with what was tried only with fake
 - **New interface**: areas in a rail, one queue of approvals, a page per project, panels whose width the server keeps for each device, a map with
   decisions, changed files and menus, changed files kept, put back or compared side by side, six recipes ready to use; a conversation of
   thousands of messages opens at once.
+- **The Log says what happened**: answers, agents, tasks, changes and sends on one timeline, over an hour or a week.
 - **Models**: a plan of where a model goes before any download, the settings of llama.cpp taken from it, measures that correct the estimates, trust
   per model, « Optimise » and « How far it follows » (to be tried on real cards), Strata, Basalt and Basalt-Ada for very large models.
 - **Online models by choice**: five providers with your key, a consent card, masked secrets and replaced personal data, budgets, a log of what left.

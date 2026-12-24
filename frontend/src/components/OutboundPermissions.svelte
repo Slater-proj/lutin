@@ -33,7 +33,7 @@
   {#if only}
     <section class="alone" aria-labelledby="outbound-only-title">
       <h3 id="outbound-only-title">{t("journal.may_leave")}</h3>
-      <p class="muted">{t("journal.may_leave_help")} <a href="#/journal">{t("journal.see_log")}</a></p>
+      <p class="muted">{t("journal.may_leave_help")} <a href="#/journal/sends">{t("journal.see_log")}</a></p>
       {#each shown as policy (policy.project)}<OutboundPolicy {policy} canConfigure={may()} onchanged={changed} />{:else}<p class="muted">{t("journal.not_found_project")}</p>{/each}
     </section>
   {:else}

@@ -1304,6 +1304,10 @@
    "end to end",
    "security"
   ],
+  "test_timeline": [
+   "integration",
+   "API"
+  ],
   "test_web_app_long_thread": [
    "end to end",
    "stress"

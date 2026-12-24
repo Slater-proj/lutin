@@ -251,7 +251,7 @@
 
     <div class="part">
       <h3>{t("health.outbound")}</h3>
-      <p class="muted">{t("health.outbound_help")} <a href="#/journal">{t("journal.see_log")}</a></p>
+      <p class="muted">{t("health.outbound_help")} <a href="#/journal/sends">{t("journal.see_log")}</a></p>
     </div>
   {/if}
 </section>

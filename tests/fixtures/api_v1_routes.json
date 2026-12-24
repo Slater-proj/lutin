@@ -2210,6 +2210,11 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/timeline",
+  "right": "session"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/translate",
   "right": "session"
