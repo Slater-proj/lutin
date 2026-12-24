@@ -127,11 +127,15 @@ The **task tree** gives a task a parent, dependencies (it waits for those it nee
 
 ## Team mode (experimental, off by default)
 
-For a big task that splits into independent parts. Whoever can configure Lutin turns it on (Agents > Team). A **planner** reads the project and proposes a plan, never writing anything; you approve the plan and its check commands exactly as written. **Workers** then each write in an ephemeral workspace of their own, one after the other, with no memory, web, connector or command autonomy. The project's **checks** judge their work. Nothing reaches your project before you **merge**; what the merge replaces is saved first. Hours and steps budgets stop the run as blocked, never as done.
+For a big task that splits into independent parts. Whoever can configure Lutin turns it on (Agents > Team). A **planner** reads the project and proposes a plan, never writing anything; you approve the plan and its check commands exactly as written. You can edit the plan first: the brief of an agent, its profile, or take an agent out. **Agents** then each write in an ephemeral workspace of their own, with no memory, web, connector or command autonomy. The project's **checks** judge their work. Nothing reaches your project before you **merge**; what the merge replaces is saved first. Hours and steps budgets stop the run as blocked, never as done.
+
+**Several agents at once.** One agent works at a time; you can ask for up to 4. The model is loaded once for the whole team, and one more agent costs the memory of one more conversation. Lutin adds an agent only when there is room for it without shortening the conversations, moving the model off the graphics card or slowing the others down much; otherwise the next one waits, and the page says why. Two different models are never loaded together. With Ollama, several conversations at once need the setting `OLLAMA_NUM_PARALLEL` of its server; with llama.cpp, Lutin sets it itself.
+
+**Profiles** say what an agent does, what it may use (read, write files, run commands) and the model it prefers: general, code, debugging, documentation, data, research, review, and your own. You can also let an agent hand parts of its work to **helpers** (none by default), read the work of each agent before it joins the result, and pause one agent or the whole team. Each agent shows its time, the tokens it wrote, its context, its actions and its last steps.
 
 The **task board** shows the tasks by column; a worker claims a card for a while and keeps it alive, a card whose worker crashed is taken back as a failed attempt, and a result is reviewed by someone other than its worker. **Workflows** are written as dependencies of the task tree: in sequence, in parallel, fan-out and fan-in, conditions and checkpoints that wait for you.
 
-Not done: workers in parallel on paired machines, a review turn, replanning, secrets per worker; no measure yet that a team does better than one agent.
+Not done: replanning, secrets per agent, online models in a team; no measure yet that a team does better than one agent.
 
 ## Diagnostics: replay and measures
 

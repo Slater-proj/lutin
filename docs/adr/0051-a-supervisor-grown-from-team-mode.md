@@ -1,7 +1,12 @@
 # ADR 0051: a supervisor of agents grown from team mode
 
-Status: **proposed** (3.0, phase 0, 2026-12-19). Nothing is built. Settles nothing until the maintainer accepts it.
-Builds on ADR 0028 (team mode), which stays proposed and experimental.
+Status: **accepted** on 2026-12-24 (proposed 2026-12-19). Built the same day, except the single scheduler. Not measured:
+team mode stays off by default and experimental, and its page says that nothing proves yet that a team does better.
+Builds on ADR 0028 (team mode).
+
+What the maintainer settled when accepting it: one agent at a time by default, up to 4 on request; the eight loops are merged
+after the supervisor, one at a time, and the merge stops at the first that causes a problem; and the memory of the machine is
+managed closely, because the chosen model often fills almost all of it ("Room on the machine" below).
 
 ## Context
 
@@ -35,7 +40,28 @@ and the work loop is duplicated across four planners, three judges, six retry co
 - **One scheduler**: the eight loops become clients of one scheduler of the task tree, one retry policy and one judge
   interface (checks first; a model judge only with evidence, as `goals.py` does). Merged one loop at a time, each with
   the tests of the loop it absorbs.
+- **Room on the machine** (`team_room.py`). The number asked for is a maximum; what runs is what the machine holds:
+  - one model for the whole team, loaded once. One more agent costs one more conversation, not one more model;
+  - the placement planner (ADR 0056) is asked again with that many conversations. An agent is added only when the length
+    of the conversations stays the same, no layer of the model leaves the card, no expert goes to the disk, and the
+    predicted speed of one agent stays at 80 % or more;
+  - two different models are never loaded together. An agent whose profile wants another model waits, and the agents that
+    share the loaded model go first; a model that does not fit is replaced by the team's, and the page says so;
+  - llama.cpp is started with as many places over one shared reserve, and only restarted to hold more, never to hold fewer.
+    Ollama keeps one conversation at a time unless its server is set otherwise (`OLLAMA_NUM_PARALLEL`), and the page says it;
+  - before each start, the memory really free is read again. Short of it, the next agent waits and the page says why;
+  - an agent that waits for its helpers holds no place.
 - **What does not change**: the planner never edits; workers never merge into the original; the person merges.
+
+## What was built, and where it differs
+
+- Limits: at most 4 agents at once, 4 helpers per agent, depth 2, 12 agents in a run. Helpers are 0 by default.
+- A profile has no money budget and no provider of its own: a team works with the local model, or with paired machines. The
+  rules of ADR 0057 for online models are not connected to it.
+- The person may ask to read the work of each agent before it joins the result (`review`); it is not the default.
+- The person edits the plan before approving it, pauses one agent or all, and sees for each its time, tokens, context,
+  actions and last steps.
+- When one agent asks a question, no new step starts until it is answered; the turns already running end.
 
 ## Consequences
 

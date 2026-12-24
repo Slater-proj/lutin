@@ -121,9 +121,10 @@ reserve chosen at first launch                                    ─┘        
 - **Supervisor = team mode extended** (D-9, ADR 0051). `team.py` keeps its phase machine, plan validation, judge by the
   project's checks and merge by the person. It gains: agent profiles (identity, instructions, preferred provider and
   model, tool set from the tool table, never all the person's rights, token and money budget, time and step limits,
-  success criteria); bounded sub-agents (depth 2, fan-out 4, both settings with hard maxima); parallel workers (today
-  `_work_phase` advances `running[0]` only), bounded by `CONCURRENT_TURNS` and the machine; pause and resume per worker;
-  a supervision view with tokens, cost, logs per worker and the dependency graph.
+  success criteria); bounded sub-agents (depth 2, fan-out 4, both settings with hard maxima); parallel workers (as many
+  as the machine holds with one model loaded once, `team_room.py`), bounded by `CONCURRENT_TURNS` and the machine; pause and resume per worker;
+  a supervision view with tokens, cost, logs per worker and the dependency graph. **Built** on 2026-12-24
+  (`agent_profiles.py`, `team_helpers.py`, `team_room.py`), without the cost: a team uses no online model yet.
 - **Before the supervisor is called finished**: the gate of ADR 0028 §8 is built (harness, frozen task set) and run on a
   small local model, or the supervisor ships "cloud only" and says so (workstream F.1, [ROADMAP_V3.md](ROADMAP_V3.md) §4).
 - **One loop instead of eight**: missions, goals, team, scheduled tasks, background jobs, heartbeats, map jobs and

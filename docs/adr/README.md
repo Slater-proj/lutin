@@ -57,7 +57,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0048](0048-one-outbound-gate-and-a-privacy-policy-per-project.md) | One outbound gate and a privacy policy per project | Accepted (3.0), built except `hybrid` and budgets |
 | [0049](0049-a-router-that-proposes-and-says-why.md) | A router that chooses among allowed models and says why | Proposed (3.0, phase 0) |
 | [0050](0050-money-budgets-that-block.md) | Money budgets that block | Built (3.0, 2026-12-23) |
-| [0051](0051-a-supervisor-grown-from-team-mode.md) | A supervisor of agents grown from team mode | Proposed (3.0, phase 0) |
+| [0051](0051-a-supervisor-grown-from-team-mode.md) | A supervisor of agents grown from team mode | Accepted (3.0, 2026-12-24), experimental until measured |
 | [0052](0052-a-navigation-of-spaces-that-appear-when-they-work.md) | A navigation of spaces that appear when they work | Proposed (3.0, phase 0) |
 | [0053](0053-a-dependency-policy.md) | A dependency policy instead of no dependency | Accepted (3.0, 2026-12-22) |
 | [0054](0054-an-asgi-server-behind-an-adapter.md) | An ASGI server (Starlette and uvicorn) behind an adapter | Accepted (3.0, 2026-12-22) |
