@@ -130,7 +130,7 @@ reserve chosen at first launch                                    ─┘        
 - **One loop instead of eight**: missions, goals, team, scheduled tasks, background jobs, heartbeats, map jobs and
   followed jobs each own a thread today. They become clients of one scheduler of the task tree (`task_tree.py`, the
   task model of ADR 0025), one retry policy and one judge interface (checks first, a model judge only with evidence ids).
-  This merge is done step by step, each step with the tests of the loop it absorbs.
+  **Built** on 2026-12-24 (`scheduler.py`) for the clock and the retry of a failed step; the judges stay three (ADR 0051).
 - **External coding agents** (D-5, workstream F.3): an agent profile of kind "external program" whose worker is a
   followed job running the user-installed CLI (`aider --message`, `claude -p --bare` with an API key only, `codex exec`,
   `openhands --headless`) in

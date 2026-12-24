@@ -33,7 +33,7 @@ import time
 from datetime import datetime
 
 from . import app_context as _context
-from . import storage, tasks, turn_runner
+from . import scheduler, storage, tasks, turn_runner
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -436,16 +436,6 @@ def one_step():
 
 
 # --- The thread
-def loop():
-    while not ALIVE["stop"].is_set():
-        try:
-            if not one_step():
-                ALIVE["stop"].wait(PERIOD)
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Battements : {error!r}")
-            ALIVE["stop"].wait(PERIOD)
-
-
 def recover():
     """At start-up: a tick that was running when Lutin stopped did not finish (its exchange may be in the conversation: the
     person reads it, nothing is guessed). The heartbeat goes back to `pending` and is armed a full period away: Lutin being
@@ -470,8 +460,13 @@ def start():
         return
     recover()
     ALIVE["stop"].clear()
-    ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="heartbeats")
-    ALIVE["fil"].start()
+    ALIVE["fil"] = scheduler.join(
+        "heartbeats",
+        lambda: one_step(),
+        PERIOD,
+        ALIVE["stop"],
+        lambda error: _m.log_event(f"Battements : {error!r}"),
+    )
 
 
 def stop_heartbeats():

@@ -44,7 +44,7 @@ import urllib.error
 from datetime import datetime
 
 from . import app_context as _context
-from . import budgets, gate, progress_sheet, storage, task_tree, tasks, turn_runner, workspaces
+from . import budgets, gate, progress_sheet, scheduler, storage, task_tree, tasks, turn_runner, workspaces
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -188,6 +188,7 @@ def _decided_checks(checks, root, approve):
     return recipes.decide_checks(recipes.normalize_checks(checks), root, approve is True)
 
 
+@scheduler.wakes("goals")
 def create(
     title,
     goal,
@@ -806,6 +807,7 @@ def one_step():
 
 
 # --- The person's actions
+@scheduler.wakes("goals")
 def action(ident, name, data=None):
     """pause, resume, continue (a `note` and more `add_hours` or `add_cycles` may come with it), accept (the person says it
     is done: the way out of a review or a budget), cancel, message (a `text` for the next cycle). Returns the view."""
@@ -859,17 +861,6 @@ def remove(ident):
 
 
 # --- The thread
-def loop():
-    """The goal loop. A failure is logged and the loop goes on."""
-    while not ALIVE["stop"].is_set():
-        try:
-            if not one_step():
-                ALIVE["stop"].wait(PERIOD)
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Objectifs : {error!r}")
-            ALIVE["stop"].wait(PERIOD)
-
-
 def recover():
     """At the start of the thread, after Lutin stopped: a goal that was running did not finish its cycle. Its last turn may
     have left a tool call without its result: nobody knows whether that action happened, so it asks the person (`blocked`,
@@ -908,8 +899,13 @@ def start():
         return
     recover()
     ALIVE["stop"].clear()
-    ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="goals")
-    ALIVE["fil"].start()
+    ALIVE["fil"] = scheduler.join(
+        "goals",
+        lambda: one_step(),
+        PERIOD,
+        ALIVE["stop"],
+        lambda error: _m.log_event(f"Objectifs : {error!r}"),
+    )
 
 
 def stop_goals():

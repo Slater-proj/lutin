@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import app_context as _context
-from . import map_tree, turn_secrets
+from . import map_tree, scheduler, turn_secrets
 from .core_proxy import lazy_core as _m
 from .i18n import t as _t
 
@@ -660,17 +660,14 @@ def start() -> None:
         return
     RUNNER["runner"] = Runner()
     stop = RUNNER["stop"] = threading.Event()
-
-    def loop():
-        while not stop.wait(TICK_S):
-            try:
-                while RUNNER["runner"].tick() is not None and not stop.is_set():
-                    pass
-            except Exception as error:  # noqa: BLE001 — the runner never stops Lutin
-                _m.log_event(_t("Carte des projets : {}").format(repr(error)))
-
-    RUNNER["thread"] = threading.Thread(target=loop, daemon=True, name="carte-projets")
-    RUNNER["thread"].start()
+    RUNNER["thread"] = scheduler.join(
+        "maps",
+        lambda: RUNNER["runner"].tick() is not None,
+        TICK_S,
+        stop,
+        lambda error: _m.log_event(_t("Carte des projets : {}").format(repr(error))),
+        first=TICK_S,
+    )
 
 
 def _close():

@@ -253,7 +253,7 @@ class MissedWhileOff(Base):
     def test_starting_lutin_looks_for_the_missed_runs_before_the_loop_runs_anything(self):
         t = self.planned_three_times()
         self.now = MONDAY.replace(minute=10)
-        with mock.patch.object(tasks, "loop", lambda: None):
+        with mock.patch.object(tasks, "_look", lambda: False):
             tasks.start()
         self.assertEqual(self.stored(t["id"])["derniere_etat"], "manquee")
 
@@ -351,7 +351,7 @@ class Retries(Base):
             tasks.run_first_due(MONDAY)
         at = datetime.fromisoformat(self.stored(t["id"])["essai_a"])
         self.assertEqual(self.stored(t["id"])["derniere_etat"], "nouvel_essai")
-        with mock.patch.object(tasks, "loop", lambda: None):
+        with mock.patch.object(tasks, "_look", lambda: False):
             tasks.start()
         self.assertEqual(self.stored(t["id"])["essai_a"], at.isoformat(timespec="seconds"), "kept")
         tasks.modify(t["id"], actif=False)

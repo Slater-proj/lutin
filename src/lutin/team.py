@@ -53,6 +53,7 @@ from . import (
     ephemeral,
     mission,
     recipes,
+    scheduler,
     task_tree,
     tasks,
     team_room,
@@ -341,7 +342,9 @@ def _serialised(function):
     @functools.wraps(function)
     def run(*args, **kwargs):
         with LOCK:
-            return function(*args, **kwargs)
+            result = function(*args, **kwargs)
+        scheduler.wake("team")
+        return result
 
     return run
 
@@ -410,6 +413,7 @@ def _checks(items):
     return out
 
 
+@scheduler.wakes("team")
 def start(
     project,
     goal,
@@ -487,6 +491,7 @@ def _propose(node, plan):
     _note(node, "plan_proposed", hash=plan_hash(plan), workers=[w["id"] for w in plan["workers"]])
 
 
+@scheduler.wakes("team")
 def approve_plan(ident, edits=None):
     """The person approves the plan, as proposed or as edited (`edits`: a plan). Stores its exact text and hash, opens the
     integration workspace and creates the worker nodes. A check or command the rules refuse refuses the plan."""
@@ -1067,6 +1072,7 @@ class _Turn:
         except Exception as error:  # noqa: BLE001 - said in the journal; the agent is asked again at the next step
             _m.log_event(f"Équipe : tour d'un agent en erreur ({error!r}).")
             self.moved = False
+        scheduler.wake("team")  # its place is free: the loop reads the result without waiting for its next look
 
 
 def _counted(node, wid):
@@ -1607,16 +1613,6 @@ def listing():
 
 
 # --- The loop and the restart
-def loop():
-    while not ALIVE["stop"].is_set():
-        try:
-            if not step():
-                ALIVE["stop"].wait(PERIOD)
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Équipe : {error!r}")
-            ALIVE["stop"].wait(PERIOD)
-
-
 def recover():
     """At start-up (after the missions and the task tree recovered): a worker whose node was paused by the restart goes on
     when its mission can (no call without a result); a merge into the original that was cut short is offered again, never
@@ -1675,8 +1671,13 @@ def ensure_loop():
     if ALIVE["fil"] and ALIVE["fil"].is_alive():
         return
     ALIVE["stop"].clear()
-    ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="team")
-    ALIVE["fil"].start()
+    ALIVE["fil"] = scheduler.join(
+        "team",
+        lambda: step(),
+        PERIOD,
+        ALIVE["stop"],
+        lambda error: _m.log_event(f"Équipe : {error!r}"),
+    )
 
 
 def start_loop():

@@ -1,6 +1,6 @@
 # ADR 0051: a supervisor of agents grown from team mode
 
-Status: **accepted** on 2026-12-24 (proposed 2026-12-19). Built the same day, except the single scheduler. Not measured:
+Status: **accepted** on 2026-12-24 (proposed 2026-12-19). Built the same day. Not measured:
 team mode stays off by default and experimental, and its page says that nothing proves yet that a team does better.
 Builds on ADR 0028 (team mode).
 
@@ -61,6 +61,12 @@ and the work loop is duplicated across four planners, three judges, six retry co
 - The person may ask to read the work of each agent before it joins the result (`review`); it is not the default.
 - The person edits the plan before approving it, pauses one agent or all, and sees for each its time, tokens, context,
   actions and last steps.
+- **The scheduler** (`scheduler.py`): missions, goals, the team, scheduled tasks, heartbeats, documents in the background and
+  the project maps are its clients. One clock, one retry policy for a step that fails (twice the wait each time, five
+  minutes at most), one step of a client at a time, and no client waits for another. What a person starts begins at once
+  instead of at the next look, up to 5 seconds later before. The followed jobs had no loop: each has a thread for its program.
+  Each client keeps its own rules for what it does next, its own attempts and its own judge: the three judges answer
+  different questions, and one interface over them would have changed no behaviour.
 - When one agent asks a question, no new step starts until it is answered; the turns already running end.
 
 ## Consequences

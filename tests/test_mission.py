@@ -552,8 +552,10 @@ class Mission(unittest.TestCase):
         self.assertEqual(mission.find(uncertain["id"])["etat"], "en_cours")
 
     def test_the_mission_thread_recovers_once_at_its_start(self):
-        with mock.patch.object(mission, "recover") as recover, mock.patch.object(mission, "loop", lambda: None):
+        with mock.patch.object(mission, "recover") as recover, mock.patch.object(mission, "one_step", lambda: False):
             mission.start()
+            mission.start()
+            mission.stop_mission()
             mission.ALIVE["fil"].join(5)
         recover.assert_called_once_with()
 

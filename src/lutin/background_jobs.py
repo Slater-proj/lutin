@@ -32,6 +32,7 @@ from pathlib import Path
 from . import batches
 from . import budgets
 from . import gate
+from . import scheduler
 from . import tasks
 from . import text_extraction
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -125,6 +126,7 @@ def allowed_folder(path):
 
 
 # --- Managing the works
+@scheduler.wakes("documents")
 def create(nom, path, motifs, consigne, regulier=False, intervalle_h=24, trial=False):
     """Creates a work and returns it.
 
@@ -185,6 +187,7 @@ def find(ident):
     return t
 
 
+@scheduler.wakes("documents")
 def action(ident, operation):
     """Applies an operation to a work: pause, reprendre (resume), relancer (do everything again), valider (validate),
     supprimer (delete)."""
@@ -539,17 +542,6 @@ def interrupt_for_user(wait=8):
     return ALIVE["document"] is None
 
 
-def loop():
-    """The background loop. A failure is logged and never stops it."""
-    while not ALIVE["stop"].is_set():
-        try:
-            did_work = one_step()
-        except Exception as error:  # noqa: BLE001 (a failure must never stop the loop)
-            _m.log_event(f"Travail de fond : {error!r}")
-            did_work = False
-        ALIVE["stop"].wait(0.2 if did_work else PERIOD)
-
-
 def start():
     """Starts the background thread, unless it runs already. A job that was on a document when Lutin stopped does that
     document again: its result is written only once it is complete, so nothing is done twice (RUNTIME-009)."""
@@ -560,8 +552,14 @@ def start():
             tasks.note("job", t["id"], "recovered", {"resumed": True, "document": "done again"})
     ALIVE["stop"].clear()
     ALIVE["interrompre"].clear()
-    ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="travail-de-fond")
-    ALIVE["fil"].start()
+    ALIVE["fil"] = scheduler.join(
+        "documents",
+        lambda: one_step(),
+        PERIOD,
+        ALIVE["stop"],
+        lambda error: _m.log_event(f"Travail de fond : {error!r}"),
+        after=0.2,
+    )
 
 
 def stop():

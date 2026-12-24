@@ -381,6 +381,16 @@ def _empty(obj):
         obj.clear()
 
 
+def fresh_thread():
+    """Forget what the calling thread holds for itself (its work folder, the turn it runs), as in a new thread: a thread
+    that serves one piece of work after another (`scheduler`) never hands the folder of one to the next."""
+    _THREAD.__dict__.clear()
+    for part in registered():
+        for obj in part.objects:
+            if isinstance(obj, threading.local):
+                obj.__dict__.clear()
+
+
 def close_parts(timeout=5.0):
     """Stop the threads of every part: each is asked to stop first, the last registered first, then all are waited for
     within `timeout` seconds in all, so one slow thread does not use up the time of the others. Returns the names of the

@@ -49,6 +49,7 @@ from lutin import (  # noqa: E402
     mcp,
     mission,
     scheduled_tasks,
+    scheduler,
     team,
 )
 
@@ -61,15 +62,10 @@ STARTS = {
     "addons_mail.py::start::loop": SERVICE,
     "addons_telegram.py::start::loop": SERVICE,
     "addons_x.py::start::loop": SERVICE,
-    "background_jobs.py::start::loop": SERVICE,
     "mcp.py::_watch::loop": SERVICE,
-    "goals.py::start::loop": SERVICE,
-    "heartbeats.py::start::loop": SERVICE,
-    "map_jobs.py::start::loop": SERVICE,  # the project maps at rest (ADR 0038), closed with the context
     "team.py::__init__::self._run": WORK,  # one step of an agent, when several work together: the loop takes its result
-    "team.py::ensure_loop::loop": SERVICE,  # team mode (ADR 0028): started when its switch is on, closed with the context
-    "mission.py::start::loop": SERVICE,
-    "scheduled_tasks.py::start::loop": SERVICE,
+    "scheduler.py::add::self._tick": SERVICE,  # the one clock of the clients below (ADR 0051)
+    "scheduler.py::_tick::self._lend": SERVICE,  # the threads it lends them, ended with it
     # work: each ends with its job
     "access.py::update::work": WORK,
     "asgi/adapter.py::_in_thread::target": WORK,  # one request (ADR 0054), as socketserver did for the server of 2.x
@@ -145,15 +141,11 @@ SERVICE_MODULES = {
     "addons_mail.py": addons_mail,
     "addons_telegram.py": addons_telegram,
     "addons_x.py": addons_x,
-    "background_jobs.py": background_jobs,
-    "goals.py": goals,
-    "heartbeats.py": heartbeats,
-    "map_jobs.py": map_jobs,
     "mcp.py": mcp,
-    "mission.py": mission,
-    "team.py": team,
-    "scheduled_tasks.py": scheduled_tasks,
+    "scheduler.py": scheduler,
 }
+# The clients of the scheduler: they have no thread of their own, and still say how their work in progress is stopped.
+CLIENTS = (background_jobs, goals, heartbeats, map_jobs, mission, scheduled_tasks, team)
 
 
 def thread_starts():
@@ -196,6 +188,14 @@ class ThreadStarts(unittest.TestCase):
             if kind == SERVICE:
                 module = SERVICE_MODULES[key.split("::")[0]]
                 self.assertIn(module.__name__, closes, f"{key}: register(__name__, ..., close=...) in its module")
+
+    def test_each_client_of_the_scheduler_declares_its_close(self):
+        joined = {p.name for p in SRC.rglob("*.py") if "scheduler.join(" in p.read_text(encoding="utf-8")}
+        self.assertEqual(
+            joined, {m.__name__.split(".")[-1] + ".py" for m in CLIENTS}, "a new client: list it in CLIENTS"
+        )
+        closes = {part.name for part in app_context.registered() if part.close is not None}
+        self.assertEqual([m.__name__ for m in CLIENTS if m.__name__ not in closes], [])
 
     def test_the_process_threads_stay_in_the_entry_points(self):
         # mcp_servers/comfyui.py is the entry point of a program of its own (ADR 0034), never imported by Lutin

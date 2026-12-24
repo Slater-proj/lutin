@@ -31,6 +31,7 @@ import time
 
 from . import budgets
 from . import progress_sheet
+from . import scheduler
 from . import secret_detector
 from . import storage
 from . import tasks
@@ -102,6 +103,7 @@ def modify(ident, **fields):
     raise ValueError(_t("Cette mission n'existe plus."))
 
 
+@scheduler.wakes("missions")
 def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv_id="", extra=None):
     """Creates a mission, in the working folder `travail` (an id), and returns it.
 
@@ -707,17 +709,6 @@ def one_step():
     return False  # (a busy folder does not stop it from trying the next mission)
 
 
-def loop():
-    """The mission loop. A failure is logged and the loop goes on."""
-    while not ALIVE["stop"].is_set():
-        try:
-            if not one_step():
-                ALIVE["stop"].wait(PERIOD)
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Missions : {error!r}")
-            ALIVE["stop"].wait(PERIOD)
-
-
 def recover():
     """At the start of the mission thread, after Lutin stopped (ADR 0025, RUNTIME-009): a running mission whose last
     turn left a tool call without its result does not know whether that action happened. It asks the person instead of
@@ -751,8 +742,13 @@ def start():
         return
     recover()
     ALIVE["stop"].clear()
-    ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="missions")
-    ALIVE["fil"].start()
+    ALIVE["fil"] = scheduler.join(
+        "missions",
+        lambda: one_step(),
+        PERIOD,
+        ALIVE["stop"],
+        lambda error: _m.log_event(f"Missions : {error!r}"),
+    )
 
 
 def stop_mission():
@@ -763,6 +759,7 @@ def stop_mission():
 
 
 # --- The panel's actions
+@scheduler.wakes("missions")
 def action(nom, data):
     """Applies an action of the panel: creer, pause, reprendre, repondre, arreter, supprimer. Returns the state."""
     ident = str(data.get("id", ""))

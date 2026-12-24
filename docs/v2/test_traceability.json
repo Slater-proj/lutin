@@ -1136,6 +1136,11 @@
    "recovery",
    "security"
   ],
+  "test_scheduler": [
+   "execution",
+   "concurrency",
+   "recovery"
+  ],
   "test_team_agents": [
    "execution",
    "concurrency",

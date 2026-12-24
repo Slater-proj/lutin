@@ -37,7 +37,7 @@ import secrets
 import threading
 from datetime import datetime, timedelta
 
-from . import cron, secret_detector, storage
+from . import cron, scheduler, secret_detector, storage
 from . import tasks as _tasks
 from .i18n import t as _t
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -923,20 +923,20 @@ def run_first_due(now=None):
     return None
 
 
-def loop():
-    """The scheduler's loop: checks for a due task every PERIOD seconds. Runs in a daemon thread."""
-    while not LOOP["stop"].is_set():
-        try:
-            run_first_due()
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Planification : {error!r}")
-        try:
-            from . import curator
+def _look():
+    """One look at the clock, every PERIOD seconds: the first task that is due, then the curator once a day. False: a task
+    that follows another one waits for the next look, so that the person's own turns pass first."""
+    try:
+        run_first_due()
+    except Exception as error:  # noqa: BLE001 — the curator has its turn whatever a task did
+        _m.log_event(f"Planification : {error!r}")
+    try:
+        from . import curator
 
-            curator.daily()  # once a day when the person turned it on (A-3)
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Curateur : {error!r}")
-        LOOP["stop"].wait(PERIOD)
+        curator.daily()  # once a day when the person turned it on (A-3)
+    except Exception as error:  # noqa: BLE001
+        _m.log_event(f"Curateur : {error!r}")
+    return False
 
 
 def start():
@@ -954,8 +954,9 @@ def start():
     if LOOP["fil"] is not None and LOOP["fil"].is_alive():
         return
     LOOP["stop"].clear()
-    LOOP["fil"] = threading.Thread(target=loop, daemon=True, name="planification")
-    LOOP["fil"].start()
+    LOOP["fil"] = scheduler.join(
+        "scheduled", _look, PERIOD, LOOP["stop"], lambda error: _m.log_event(f"Planification : {error!r}")
+    )
 
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
