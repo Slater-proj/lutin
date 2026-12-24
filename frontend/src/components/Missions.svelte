@@ -1,6 +1,7 @@
 <script lang="ts">
   // The missions: a long job given to Lutin, carried on by itself in a conversation of its own, in a project. Following one, pausing it, answering its question and stopping it
   // are open to any paired device; starting one (it writes in a project) and deleting one are for the machine itself (the server refuses a paired device and says so).
+  import { seenInterval } from "../lib/seen_interval";
   import NewForm from "./NewForm.svelte";
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
@@ -139,7 +140,7 @@
       .catch(() => {
         /* without the list, the form cannot start anything: it says so below */
       });
-    timer = setInterval(() => void follow(), 5000);
+    timer = seenInterval(() => void follow(), 5000);
   });
   onDestroy(() => clearInterval(timer));
 </script>

@@ -16,7 +16,7 @@ from ..i18n import t as _t
 from .arguments import COMMAND_ALIASES, HELP_COMMANDS, HELP_GENERAL, parser, values  # noqa: F401
 from .batch import command_batch, command_batch_status
 from .data import command_backup, command_export, command_import, command_log, command_restore, command_takeover
-from .doctor import command_doctor, diagnostic, diagnostic_base, diagnostic_workspaces  # noqa: F401
+from .doctor import command_doctor, diagnostic, diagnostic_base, diagnostic_secrets, diagnostic_workspaces  # noqa: F401
 from .installation import context, ready_client  # noqa: F401
 from .observability import command_metrics, command_replay
 from .models import command_bench, command_bench_engines, command_colibri, command_models, command_trial_engine

@@ -75,7 +75,10 @@ when a package is missing. Its removal (« Way back ») waits for the maintainer
   able to replace.
 - **OpenAPI**: `GET /api/v1/openapi`, made from the route table; `tests/test_openapi.py` fails if it misses a route or says
   another right. It describes addresses, rights and bodies; it does not invent schemas the table does not hold.
-- **Not built yet**: the single event stream (`/api/v1/events`).
+- **Not built**: the single event stream (`/api/v1/events`). A browser allows six connections to one address over HTTP/1.1,
+  all its tabs together: a stream that stays open in each tab, beside the stream of a conversation, would leave none for
+  the fourth tab. The readings it would replace cost a few milliseconds each and, since 2026-12-24, stop while a tab is
+  hidden (`lib/seen_interval.ts`). Proposed: leave it out of 3.0.
 - **Measured** on one Windows machine, old then new: a small request 1.6 then 3.1 ms on a new connection, 1.8 ms on one
   that is kept; twenty callers at once, 740 then 440 requests per second; a line of a stream 0.03 then 0.2 ms; an upload of
   100 MiB 0.1 then 0.26 s. Slower per call, far under what a person or a model notices.

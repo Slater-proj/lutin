@@ -1,5 +1,6 @@
 <script lang="ts">
   // The Chat screen: the conversations, the one that is open, the answer as it is written, and what Lutin asks before it acts.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount, tick, untrack } from "svelte";
   import ChatThread from "../components/ChatThread.svelte";
   import Composer from "../components/Composer.svelte";
@@ -849,7 +850,7 @@
       if (wanted && wanted !== conversation?.id) void open(wanted);
     };
     addEventListener("hashchange", onHash);
-    const marks = setInterval(() => void modelList.readLoaded(), 5000);
+    const marks = seenInterval(() => void modelList.readLoaded(), 5000);
     return () => {
       gone = true;
       removeEventListener("lutin-new-conversation", onNew);

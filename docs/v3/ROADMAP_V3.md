@@ -165,9 +165,9 @@ chosen.
 
 | Step | Content | Exit proof |
 |---|---|---|
-| G.1 | **Migrations** M-8 to M-11 and S-1 (MIGRATION_V3.md) with backup and diagnosis | **stop**: a real copy of 2.2 data migrated and read back without loss, rollback tried, by the maintainer |
+| G.1 | **Ready to be tried** (2026-12-24, `tools/try_migration.py`): no migration of the database is left to do, S-1 passes on data written by 2.2.0, there and back. **Migrations** M-8 to M-11 and S-1 (MIGRATION_V3.md) with backup and diagnosis | **stop**: a real copy of 2.2 data migrated and read back without loss, rollback tried, by the maintainer |
 | G.2 | **Installers**: Windows (embedded Python 3.12 + hashed wheelhouse), Linux, Docker; SBOM attached | CI builds; an install trial on Windows |
-| G.3 | **Docs**: README, guides FR/EN, screenshots of the new interface | doc tests |
+| G.3 | **Built** (2026-12-24, `tools/captures.py`). **Docs**: README, guides FR/EN, screenshots of the new interface | doc tests |
 | G.4 | **3.0.0rc**: the full suite, the CI, the trials of §2.2 #18 | the maintainer's decision to publish |
 
 **3.0 exit = 3.0.0rc** (first publication of 3.0, D-14), then the maintainer's trials, then the decision to publish.

@@ -1282,6 +1282,10 @@
   "test_wake": [
    "integration"
   ],
+  "test_try_migration": [
+   "migration",
+   "recovery"
+  ],
   "test_web_app": [
    "integration",
    "end to end",

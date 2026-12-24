@@ -2,6 +2,7 @@
   // The ComfyUI panel: where it is installed, the models it holds, what Lutin can make with them, and the download of a model. It is read when opened, then again every few seconds
   // while it stays open (ComfyUI is asked each time, so a closed panel asks nothing). A download weighs gigabytes and only Hugging Face and Civitai are allowed: it waits for a second
   // click and the server says no to anything else. For the machine itself only.
+  import { seenInterval } from "../lib/seen_interval";
   import { onDestroy } from "svelte";
   import { ApiError, api } from "../lib/api";
   import { canAskDownload, downloadBody, downloadShare, kindCounts, type ComfyPanel } from "../lib/comfy";
@@ -61,7 +62,7 @@
     stop();
     if (!open) return;
     void act(read);
-    timer = setInterval(() => void read().catch(stop), 4000);
+    timer = seenInterval(() => void read().catch(stop), 4000);
   }
 
   const send = (action: string, body: Record<string, unknown> = {}): Promise<boolean> =>

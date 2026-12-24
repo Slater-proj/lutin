@@ -3,6 +3,7 @@
   // per machine (its state and wake sequence, what it allows, the rights one may ask for, its details), the form to pair one, and the log.
   // GET /machines never waits for the network (a stale machine is probed in the background): the list is read again every few seconds.
   // What stops or changes another machine (shut down, update, unpair) says what it does and waits for a second click.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
@@ -112,7 +113,7 @@
 
   onMount(() => {
     void load().catch((cause) => (problem = explain(cause)));
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (alive && !busy) void load().catch(() => undefined);
     }, 4000);
     return () => {

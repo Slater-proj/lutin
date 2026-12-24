@@ -189,6 +189,21 @@ class Migration(Folder):
         self.assertEqual((kept["searxng"], kept["tavily_cle"]), ("http://127.0.0.1:8080", ""), "the rest is as it was")
         self.assertEqual(kept["brave_cle"], "lutin-secret:web_search/brave_cle", "the file keeps the name")
 
+    def test_the_diagnostic_says_what_waits_then_what_reads_back(self):
+        """`lutin doctor` (docs/v3/MIGRATION_V3.md, section 4): counts, never a name nor a value."""
+        from lutin.cli import diagnostic_secrets
+
+        self.assertEqual(diagnostic_secrets(self.folder), [], "nothing to say of an empty folder")
+        self.fill()
+        [(level, text)] = diagnostic_secrets(self.folder)
+        self.assertEqual((level, text.split()[0]), ("attention", str(secret_migration.preview(self.folder)["secrets"])))
+        secret_migration.run(self.folder)
+        [(level, text)] = diagnostic_secrets(self.folder)
+        self.assertEqual(level, "ok", text)
+        self.assertFalse(any(value in text for value in self.values.values()))
+        with mock.patch.object(sealed_store.Store, "value", lambda self, name: None):
+            self.assertEqual([found[0] for found in diagnostic_secrets(self.folder)], ["ok", "erreur"])
+
     def test_a_second_run_changes_nothing(self):
         self.fill()
         secret_migration.run(self.folder)

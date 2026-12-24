@@ -2,6 +2,7 @@
   // The health of this machine for the models (docs/modernization/PARITY.md, item 2), in the section « Health » of Settings: memory, graphics card
   // and disk with their advice, what is loaded and what occupies the machine, unloading, the self-test, what the models and tools did, and what
   // left this machine. Read again every 10 s while it is shown.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { checkTone, decimal, itemTally, selfTestVerdict, outcomeSegments, summary, TONE_ORDER, type Tone } from "../lib/charts";
@@ -127,7 +128,7 @@
 
   onMount(() => {
     void load().catch((cause) => (problem = explain(cause)));
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (alive && !busy) void load().catch(() => undefined);
     }, 10000);
     return () => {

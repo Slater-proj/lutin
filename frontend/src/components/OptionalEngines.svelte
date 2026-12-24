@@ -1,6 +1,7 @@
 <script lang="ts">
   // The engines for very large models (ADR 0060): Strata, Basalt and Basalt-Ada. The person installs them; Lutin says what this machine's card allows, starts and
   // stops Basalt, converts a GGUF into a separate file once its size was shown, and answers through the server found at the usual address.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { explainError } from "../lib/session_rights";
@@ -60,7 +61,7 @@
 
   onMount(() => {
     void load().catch((cause) => (problem = explainError(cause)));
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (!sending && seen && (working(seen) || !seen.detected)) void load().catch(() => undefined);
     }, 1500);
     return () => clearInterval(timer);

@@ -1,5 +1,6 @@
 <script lang="ts">
   // The shell (Atelier, 3.0): the rail of the areas (lib/areas.ts), the bar at the top, and the screen of the area, each under screens/.
+  import { seenInterval } from "./lib/seen_interval";
   import { onMount } from "svelte";
   import ActivityBar from "./components/ActivityBar.svelte";
   import Rail from "./components/Rail.svelte";
@@ -111,7 +112,7 @@
     const onTheme = (event: Event): void => void (theme = (event as CustomEvent<Theme>).detail); // chosen in Settings > Display
     addEventListener("lutin-theme", onTheme);
     readHealth();
-    const lively = setInterval(() => readHealth(), 15000);
+    const lively = seenInterval(() => readHealth(), 15000);
     const running = setInterval(() => void refreshStatus(), 5000); // what runs: the tab, the marks of the conversations (the same reading every screen uses)
     const onVisible = (): void => {
       if (!document.hidden) tabMark.doneUnseen = false;
@@ -135,7 +136,7 @@
     addEventListener("lutin-status", onStatus);
     void refreshStatus();
     void refreshNode();
-    const timer = setInterval(() => void refreshNode(), 15000);
+    const timer = seenInterval(() => void refreshNode(), 15000);
     api<{ needed: boolean }>("GET", "/setup").then((answer) => (setupNeeded = answer.needed), () => (setupNeeded = false)); // a server that does not answer must not trap the person in a guide
     return () => {
       removeEventListener("hashchange", onHash);

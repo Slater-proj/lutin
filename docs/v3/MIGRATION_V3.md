@@ -1,7 +1,8 @@
 # Lutin 3.0 — migration from 2.2
 
-> **Design page, phase 0.** Written on 2026-12-19 on `lutin/v3.0` (base `23aaa17a`, release 2.2.0). Nothing here is
-> built. It follows the rules of the 2.x migrations (`docs/v2/MIGRATION_AND_ROLLBACK.md`, `src/lutin/schema_migrations.py`)
+> **Design page, phase 0**, written on 2026-12-19 and kept up to date. **State on 2026-12-24**: 3.0 adds no migration to the
+> database (what M-8 to M-12 planned lives in files of its own, or is not built: M-10). The only change to the data of
+> 2.2 is S-1, when the person asks. It follows the rules of the 2.x migrations (`docs/v2/MIGRATION_AND_ROLLBACK.md`, `src/lutin/schema_migrations.py`)
 > and the mission's rule: versioned, reversible, with a backup, never an automatic deletion of data.
 
 ## 1. What 2.2 gives
@@ -20,12 +21,12 @@
 
 | # | Change | Kind | Needs |
 |---|---|---|---|
-| M-8 | New table `agent_profiles`, with an `owner` column (D-8). The budget and the spending were **built without a migration** (2026-12-23): `online_budget.json`, `online_spending.json` and `online_prices.json` | additive, in `lutin.db` | the usual backup; 2.2 ignores them |
+| M-8 | **Built without a migration**: the agent profiles are files, `agent_profiles.py`. New table `agent_profiles`, with an `owner` column (D-8). The budget and the spending were **built without a migration** (2026-12-23): `online_budget.json`, `online_spending.json` and `online_prices.json` | additive, in `lutin.db` | the usual backup; 2.2 ignores them |
 | M-9 | **Built without a migration** (2026-12-23). Answer stamp: `sent_to` (the line of the log, provider, model, place, host), a field of the stored message, only on an answer that came from elsewhere | additive, in the JSON of the message | 2.2 ignores the field |
-| M-10 | Map nodes for files and decisions, and the stored layout the paginated map route reads (D-22) | additive in `map_*` | the map of 2.2 keeps working on its own rows |
+| M-10 | **Not built** (roadmap C.3). Map nodes for files and decisions, and the stored layout the paginated map route reads (D-22) | additive in `map_*` | the map of 2.2 keeps working on its own rows |
 | M-11 | **Built without a migration** (2026-12-24), smaller than planned: `recall_cache.db`, a file of its own, keeps what the recall cut and counted of the documents and conversations, so that the first recall after a start does not read them all again (made-up data on the work machine: 300 conversations 1.2 s then 0.2 s, same index; on a busy machine, 2,000 conversations 19.5 s then 3.0 s). Derived data: not in the backups, deleted at any time, left by a deleted conversation at once. `map_chunks` and `vectors` stay as they are. Planned: One chunk table with words, trigrams and vectors for memory and project files (audit E7) | additive; old indexes kept until the new one is complete, then left unused (never dropped by a migration) | rebuilt in the background, the old path answering meanwhile |
 | S-1 | **Secrets into one encrypted store** (D-6): the values of `secret_vault.json`, `addons/secrets.json`, `mcp.json` (environment values and headers), `github.json`, `recherche.json`, `moteurs.json` (its keys), `notifications.json` and `machines.json` (both missed by the audit) move into the new store; each file keeps the secret's **name** where the value was | **not additive**: it rewrites JSON files | its own backup and rollback, below |
-| M-12 | Hybrid and engine records (2026-12-22 answers): `consent_grants` (project, provider, granted at, revoked at), `machine_measures` (machine, model, quant, engine and version, pp / tg / TTFT cold and warm, cache hit rate, VRAM and RAM peaks), `model_settings` (trust per model, ADR 0059; saved context), each with `owner` | additive, in `lutin.db` | 2.2 ignores them |
+| M-12 | **Built without a migration**: `outbound_policy.json`, `model_trust.json`, the measures and the limits of the models in files of their own. Hybrid and engine records (2026-12-22 answers): `consent_grants` (project, provider, granted at, revoked at), `machine_measures` (machine, model, quant, engine and version, pp / tg / TTFT cold and warm, cache hit rate, VRAM and RAM peaks), `model_settings` (trust per model, ADR 0059; saved context), each with `owner` | additive, in `lutin.db` | 2.2 ignores them |
 | S-2 | Settings for providers, router, budgets, the default mode, **the memory reserve** chosen at first launch and the hybrid preset | additive keys in the settings JSON, with defaults equal to 2.2's behaviour (local only, router off, no hybrid proposal until a provider exists) | none |
 | S-3 | **Outbound log**: an append-only JSONL file per month in the data folder, and the redacted payloads beside it, purgeable from the Log screen (ADR 0057). **Built** (2026-12-23): `outbound/<year>-<month>.jsonl`, `outbound/payloads/`; and `outbound_policy.json`, what each project lets leave, closed by default | new files | none; 2.2 ignores them |
 
@@ -61,11 +62,19 @@ encrypted zip gives the files back as they were (`lutin secrets restore`).
   the return to 3.0, a check fills what it can (the answer stamp stays empty for those rows, and says "unknown").
 - **Rollback of the data**: restore the `avant-v3` zip with the existing restore (`backup.py`: allow-list, a
   before-restore zip, full check of the archive first).
-- **Diagnosis after migration**: `lutin doctor` and the data-migration screen gain a 3.0 section: database integrity
+- **Diagnosis after migration** (`lutin doctor` checks the database, and since 2026-12-24 the store of secrets: how many read
+  back, how many wait): planned as a 3.0 section with database integrity
   (`PRAGMA integrity_check`), counts of conversations, messages, memories and projects before and after, each secret
   name present in the store and readable, the chunk index complete or still building.
 
 ## 5. Proof before the migration step (roadmap G.1)
+
+**`python tools/try_migration.py`** (2026-12-24) does the trial: Lutin closed, it copies the data into a temporary folder,
+runs on the copy what waits and S-1, compares every row and every secret, goes back, compares again, says that the
+original did not move and deletes the copy. It prints counts, never a text or a secret, and starts no server: a scheduled
+task or an add-on would run for real. Tried on data written by the code of 2.2.0 (120 conversations, 30 memories, 3
+secrets, made up): passed; and 2.2.0 then read the database 3.0 had written in, new conversation and new memory included.
+**Left**: the same on a real copy, by the maintainer.
 
 - A **real copy of 2.2 data** (conversations, memory, projects, settings, secrets) migrated, read back with no loss, and
   the rollback tried, by the maintainer on their machine; the result noted with the machine and the data size, never the

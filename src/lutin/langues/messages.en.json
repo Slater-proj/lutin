@@ -3830,5 +3830,8 @@
 "Un serveur répond déjà sur le port {} : arrête-le d'abord.": "A server already answers on port {}: stop it first.",
 "{} s'est arrêté au démarrage. Fin de son journal :\n{}": "{} stopped while starting. End of its log:\n{}",
 "Converti : {}": "Converted: {}",
-"Panneau ou largeur hors des limites.": "Panel or width out of bounds."
+"Panneau ou largeur hors des limites.": "Panel or width out of bounds.",
+"{} secret(s) de la version précédente encore lisible(s) : « lutin secrets migrate » les chiffre.": "{} secret(s) of the previous version can still be read: “lutin secrets migrate” encrypts them.",
+"{} secret(s) du coffre ne se relisent pas : à saisir à nouveau.": "{} secret(s) of the store cannot be read back: type them again.",
+"Coffre des secrets : {} secret(s) chiffré(s), relus": "Store of secrets: {} encrypted secret(s), read back"
 }

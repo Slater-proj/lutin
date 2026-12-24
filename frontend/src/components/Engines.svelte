@@ -2,6 +2,7 @@
   // The engines: the programs that run the models, one card each (ADR 0020). Which one is in use, what each one allows right now (start, stop, install, update…), and the task it is
   // carrying out. An engine that cannot run on this machine is folded under « Other engines », with the reason on its card.
   // What changes the machine (install, uninstall, reinstall, update) says what it does and waits for a click before it is sent with `confirm`; the server refuses it otherwise.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes, percent } from "../lib/format";
@@ -71,7 +72,7 @@
 
   onMount(() => {
     void load().catch((cause) => (problem = explain(cause)));
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (alive && !busy && engines?.some((engine) => working(engine))) void load().catch(() => undefined);
     }, 1000);
     return () => {

@@ -2,6 +2,7 @@
   // Skills published on GitHub: find them, look inside, copy one into a project, update it, remove it. A skill is text the model follows, so the page shows what the server found in it
   // (hidden orders, downloads, scripts) before anything is copied, asks for each risk to be accepted on its own, and asks once more before copying. Nothing is ever run.
   // Everything that reads GitHub is for the machine itself; in strict offline mode the page says so and does not try.
+  import { seenInterval } from "../lib/seen_interval";
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
@@ -113,7 +114,7 @@
 
   function poll(): void {
     if (timer) return;
-    timer = setInterval(() => {
+    timer = seenInterval(() => {
       void api<Page>("GET", base).then((answer) => {
         page = answer;
         if (!indexingProgress(answer.indexing).running) stopPolling();

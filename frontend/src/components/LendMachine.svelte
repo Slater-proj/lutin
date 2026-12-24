@@ -4,6 +4,7 @@
   // use this one (revoked with a second click), what it shares and allows, and autostart. Read again every 5 s; after each reading the number of
   // things waiting is announced (event `lutin-node`) for the badge of Settings in the navigation.
   // The server has the last word on rights: what may only be changed from this machine itself answers 403 elsewhere, and that answer is shown.
+  import { seenInterval } from "../lib/seen_interval";
   import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
@@ -103,7 +104,7 @@
     void load().catch((cause) => (problem = explain(cause)));
     api<Status>("GET", "/status").then((status) => (level = status.access.level), () => undefined);
     api<{ address: string }>("GET", "/devices").then((devices) => (address = devices.address), () => undefined);
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (alive && !busy) void load().catch(() => undefined);
     }, 5000);
     return () => {

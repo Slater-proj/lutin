@@ -3,6 +3,7 @@
   // EngineModels), the downloads of Ollama with their progress, the measures, the engines and the other machines. One presentation whatever the engine
   // (maintainer, 2026-11-22: « je veux quelque chose d'unifié en front, pareil peu importe le moteur et la source »): the guide by roles and the catalogue by
   // family that only Ollama and llama.cpp had here are gone from this screen (the guide stays in the first launch); a model by its name is in Search.
+  import { seenInterval } from "../lib/seen_interval";
   import DownloadRing from "../components/DownloadRing.svelte";
   import { onMount } from "svelte";
   import Sections from "../components/Sections.svelte";
@@ -107,7 +108,7 @@
     // While something downloads, the list is read again every second; otherwise it is left alone. One more read follows the end of the downloads:
     // the server lists the models, then the downloads, so a read that falls on the very end can show the download done and the model still missing.
     let settling = false;
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (downloading || settling) void load().catch(() => undefined);
       settling = downloading;
     }, 1000);

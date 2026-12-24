@@ -1,6 +1,7 @@
 <script lang="ts">
   // The guide of the first launch: welcome, the engine (started or installed with a confirmation), the choice of a model (the guide of the Models screen), and the end.
   // Nothing is installed or downloaded without a click that says what it does and how big it is; the guide can be left at any step (the downloads go on without the page).
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import Devices from "../components/Devices.svelte";
   import DownloadRing from "../components/DownloadRing.svelte";
@@ -131,7 +132,7 @@
     // While something installs or downloads, the state is read again every second; while the engine does not run, every
     // third second (it may still be starting, or be started by hand); otherwise it is left alone.
     let tick = 0;
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (!alive) return;
       tick += 1;
       if (step === "engine" && readEnginesAgain(engine, tick)) void loadEngines().catch(() => undefined);

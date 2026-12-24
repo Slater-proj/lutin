@@ -1,6 +1,7 @@
 <script lang="ts">
   // The scheduled tasks: a request carried out at a time of the week, or once on a date, always in the same conversation. Managing them is for the
   // machine itself (the server refuses a paired device and says so). Nothing runs because a form was opened.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import NewForm from "./NewForm.svelte";
   import RightsNote from "./RightsNote.svelte";
@@ -142,7 +143,7 @@
       .then((answer) => (channels = answer.channels))
       .catch(() => undefined);
     // A task at work changes state without anyone asking: the list is read again every few seconds while the screen is open.
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (!busy && data) void reload().catch(() => undefined);
     }, 5000);
     return () => clearInterval(timer);

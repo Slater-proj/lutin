@@ -4,6 +4,7 @@
   // Each block is short and leads to the page where it is managed (nothing is duplicated). The one thing that was missing is here: a form that sets a
   // scheduled task off at an interval, by a cron rule or through a recipe, for a session with the configurator right. The checks of a recipe are
   // shown and approved before the task is created (the server answers 409 `checks_need_approval`). Read again every 15 s.
+  import { seenInterval } from "../lib/seen_interval";
   import { onDestroy, onMount } from "svelte";
   import StartHere from "./StartHere.svelte";
   import { api, ApiError } from "../lib/api";
@@ -93,7 +94,7 @@
     api<{ channels: { id: string; name: string }[] }>("GET", "/notification-channels")
       .then((answer) => (channels = answer.channels))
       .catch(() => undefined);
-    timer = setInterval(() => {
+    timer = seenInterval(() => {
       if (!busy) void load();
     }, 15000);
   });

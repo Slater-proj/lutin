@@ -2,6 +2,7 @@
   // « Background work » on the Agents screen (docs/modernization/PARITY.md, item 13): a folder of documents, the kinds of files, an instruction applied
   // to each document while nobody talks to Lutin (it gives way as soon as someone writes). A trial stops after the first documents until they are
   // validated. Creating and acting need the configurator right; the report of a job is read here.
+  import { seenInterval } from "../lib/seen_interval";
   import NewForm from "./NewForm.svelte";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
@@ -51,7 +52,7 @@
 
   onMount(() => {
     api<{ jobs: Job[] }>("GET", "/background-jobs").then(set, (cause) => (problem = explain(cause)));
-    timer = setInterval(() => {
+    timer = seenInterval(() => {
       // a job waiting for its turn starts by itself: the screen follows it as it does a running one
       if (jobs?.some((job) => job.state === "running" || (job.state === "waiting" && !job.paused))) api<{ jobs: Job[] }>("GET", "/background-jobs").then(set, () => undefined);
     }, 3000);

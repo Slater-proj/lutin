@@ -1,6 +1,7 @@
 <script lang="ts">
   // The live panel of a running add-on: the pairing code and the paired phones of Telegram, the replies drafted for you to read before they leave (Telegram, mail, X), and the posts of X.
   // Nothing leaves without a click here: a draft is sent with the text as it is in its box, or thrown away. For the machine itself only (the pairing code is the key to the add-on).
+  import { seenInterval } from "../lib/seen_interval";
   import { formatMoment } from "../lib/format";
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
@@ -92,7 +93,7 @@
 
   onMount(() => {
     void load();
-    timer = setInterval(() => void follow(), 5000);
+    timer = seenInterval(() => void follow(), 5000);
   });
   onDestroy(() => clearInterval(timer));
 </script>

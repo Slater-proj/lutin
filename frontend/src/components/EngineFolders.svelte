@@ -2,6 +2,7 @@
   // Two folders of the Engines tab (docs/modernization/PARITY.md, item 11): where every engine installs (it changes once none is installed in the
   // current one: nothing is moved behind the person's back), and where Ollama keeps its models: analysed first (network or local disk, speed, room),
   // the models already downloaded copied in the background (the source is never deleted), then chosen, then Ollama restarted.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes, percent } from "../lib/format";
@@ -43,7 +44,7 @@
 
   const follow = (): void => {
     clearInterval(timer);
-    timer = setInterval(async () => {
+    timer = seenInterval(async () => {
       models = await api<ModelsFolder>("GET", "/models/folder").catch(() => models);
       if (models?.copy.state !== "running") clearInterval(timer);
     }, 1500);

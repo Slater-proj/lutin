@@ -121,6 +121,30 @@ def diagnostic_base(dossier_donnees):
     return lines
 
 
+def diagnostic_secrets(data_folder):
+    """Return [(level, text)] about the store of secrets (ADR 0061): counts only, never a name nor a value."""
+    from .. import sealed_store, secret_files, secret_migration
+
+    try:
+        store = secret_files.store(data_folder)
+        view, waiting = store.view(), secret_migration.preview(data_folder)["secrets"]
+        names = store.names() if view["in_use"] and view["state"] == "ready" else []
+        unread = sum(store.value(name) is None for name in names)
+    except (sealed_store.SealedError, OSError) as error:
+        return [("erreur", str(error))]
+    lines = []
+    if view["in_use"] and view["state"] != "ready":
+        lines.append(("erreur" if view["state"] == "damaged" else "attention", store.explain()))
+    elif view["in_use"]:
+        lines.append(("ok", _t("Coffre des secrets : {} secret(s) chiffré(s), relus").format(len(names) - unread)))
+    if unread:
+        lines.append(("erreur", _t("{} secret(s) du coffre ne se relisent pas : à saisir à nouveau.").format(unread)))
+    if waiting:
+        text = _t("{} secret(s) de la version précédente encore lisible(s) : « lutin secrets migrate » les chiffre.")
+        lines.append(("attention", text.format(waiting)))
+    return lines
+
+
 def diagnostic_workspaces():
     """Return [(level, text)] about the followed jobs, the ephemeral workspaces and the Docker workspaces (OBS-004): their
     state and size, and what a crash or a deletion left behind. Read-only; no command, folder or name."""
@@ -137,6 +161,7 @@ def command_doctor(args):
     for level, text in (
         diagnostic(cfg, folders, hardware.detect(), ollama_client.Ollama())
         + diagnostic_base(folders["donnees"])
+        + diagnostic_secrets(folders["donnees"])
         + docker_doctor.diagnose()
         + diagnostic_workspaces()
     ):

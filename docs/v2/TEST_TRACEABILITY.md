@@ -18,7 +18,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 ## Areas
 
-393 test files. A file can carry several areas, so the counts add up to more than that.
+394 test files. A file can carry several areas, so the counts add up to more than that.
 
 | Area | Files | What it holds |
 |---|---|---|
@@ -33,8 +33,8 @@ of its section 5 (cross-cutting checks), numbered in table order.
 | Docker | 5 | containers, Compose profiles, volumes, images |
 | API | 91 | the HTTP routes: contract, rights, errors, fields |
 | offline | 12 | strict offline mode and what never leaves the machine |
-| migration | 9 | data migrations, backups before them, updates and rollback |
-| recovery | 37 | a killed process, an interrupted migration, a restart: resume or report, never repeat |
+| migration | 10 | data migrations, backups before them, updates and rollback |
+| recovery | 38 | a killed process, an interrupted migration, a restart: resume or report, never repeat |
 | stress | 12 | absurd or large inputs, long runs, benchmarks with a baseline |
 
 ## Test files by area
@@ -61,9 +61,9 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 **offline** (12): `test_api_v1_message_search`, `test_api_v1_offline`, `test_auxiliary_models`, `test_capability_bench`, `test_engine_updates`, `test_new_version`, `test_offline`, `test_offline_v2`, `test_otlp_export`, `test_session_search`, `test_trajectory`, `test_web_search`
 
-**migration** (9): `test_coverage_start`, `test_memory_portability`, `test_migration_m4`, `test_migration_m5`, `test_project_index`, `test_rollback`, `test_schema_migrations`, `test_takeover`, `test_tasks`
+**migration** (10): `test_coverage_start`, `test_memory_portability`, `test_migration_m4`, `test_migration_m5`, `test_project_index`, `test_rollback`, `test_schema_migrations`, `test_takeover`, `test_tasks`, `test_try_migration`
 
-**recovery** (37): `test_api_v1_snapshots`, `test_api_v1_trash`, `test_background_work`, `test_coverage_backups`, `test_ephemeral_merge`, `test_eval_suite`, `test_followed_jobs`, `test_goals`, `test_heartbeats`, `test_interrupted_call`, `test_llamacpp_sweep`, `test_long_reading`, `test_machine_no_fallback`, `test_memory_doctor`, `test_mission`, `test_provider_retry`, `test_replay`, `test_rewind`, `test_rollback`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_scheduler`, `test_schema_migrations`, `test_skill_merge`, `test_snapshots`, `test_storage_reads`, `test_store`, `test_structured_plan`, `test_task_board`, `test_task_tree`, `test_tasks`, `test_team`, `test_team_agents`, `test_team_gate`, `test_turn_state`, `test_workflows`, `test_workspace_doctor`
+**recovery** (38): `test_api_v1_snapshots`, `test_api_v1_trash`, `test_background_work`, `test_coverage_backups`, `test_ephemeral_merge`, `test_eval_suite`, `test_followed_jobs`, `test_goals`, `test_heartbeats`, `test_interrupted_call`, `test_llamacpp_sweep`, `test_long_reading`, `test_machine_no_fallback`, `test_memory_doctor`, `test_mission`, `test_provider_retry`, `test_replay`, `test_rewind`, `test_rollback`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_scheduler`, `test_schema_migrations`, `test_skill_merge`, `test_snapshots`, `test_storage_reads`, `test_store`, `test_structured_plan`, `test_task_board`, `test_task_tree`, `test_tasks`, `test_team`, `test_team_agents`, `test_team_gate`, `test_try_migration`, `test_turn_state`, `test_workflows`, `test_workspace_doctor`
 
 **stress** (12): `test_engine_bench`, `test_gguf_model`, `test_memory_bench`, `test_memory_core`, `test_nightly`, `test_process_limits`, `test_recall_measure`, `test_robustness`, `test_robustness_engine_text`, `test_robustness_forms`, `test_robustness_gguf`, `test_store_threads`
 

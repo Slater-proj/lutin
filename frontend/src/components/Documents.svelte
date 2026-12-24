@@ -1,6 +1,7 @@
 <script lang="ts">
   // The documents of Memory (docs/modernization/PARITY.md, item 14): those Lutin reads in the work folder and a search in them (with the notes, skills
   // and conversations); and the small model of the search by meaning, installed with one click from this machine.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { loadRights, may } from "../lib/rights.svelte";
@@ -45,7 +46,7 @@
   function follow(): void {
     clearInterval(timer);
     let misses = 0;
-    timer = setInterval(async () => {
+    timer = seenInterval(async () => {
       try {
         meaning = await api<Meaning>("GET", "/search-by-meaning");
         misses = 0;
