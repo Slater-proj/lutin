@@ -300,9 +300,14 @@ def _settled(facts):
     return dict(facts, memory=memory, cards=[dict(card, vram_free=None) for card in facts["cards"]])
 
 
+def _card_name(on):
+    cards = [card for card in on["cards"] if not card["integrated"]]
+    return max(cards, key=lambda card: card["vram_total"])["name"] if cards else ""
+
+
 def _plan(engine, facts, on, profile, **options):
     options.setdefault("context", int(_m.settings().get("num_ctx") or placement.WANTED_CONTEXT))
-    known = {**_options(engine), **measured_speed.correction(engine.id)}
+    known = {**_options(engine), **measured_speed.correction(engine.id, _card_name(on))}
     return placement.plan(facts, on, reserve(on), limit=_limit(profile), **{**known, **options})
 
 
@@ -484,6 +489,10 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
     busy = engine_loaded(engine)
     plan = _plan(engine, facts, _settled(on) if busy else on, profile, **options)
     plan["measured"] = measured_speed.of_model(engine.id, ref) if installed else None
+    if plan["measured"]:
+        plan["measured"].update(
+            redo=measured_speed.to_redo(engine, ref), slower=measured_speed.slower(engine.id, ref)
+        )  # for the open model alone: asking the engine its version for each line of a list would take long
     return {
         "model": {
             "ref": ref,

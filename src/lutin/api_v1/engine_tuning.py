@@ -321,6 +321,7 @@ def engine_measure(request):
         mode,
         memoire=lambda: _engine_bench.memory_of_engine(engine.id, model),
         prevision=lambda context: _measured_speed.predict(engine, model, context),
+        machine=_measured_speed.today,
     )
     return 202, {"started": True}
 

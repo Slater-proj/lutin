@@ -15,9 +15,9 @@ from lutin import hardware, machine_probe as probe
 
 GIB = 1 << 30
 
-SMI = """NVIDIA GeForce RTX 4090, 24564, 22310, 4, 16
-Quadro P1000, 4096, 3161, 3, 16
-NVIDIA H100, 80 GB, 81559, [N/A], [N/A], [N/A]
+SMI = """NVIDIA GeForce RTX 4090, 24564, 22310, 4, 16, 581.29
+Quadro P1000, 4096, 3161, 3, 16, 581.29
+NVIDIA H100, 80 GB, 81559, [N/A], [N/A], [N/A], [N/A]
 broken line
 """
 DESKTOP = {
@@ -72,6 +72,7 @@ class Cards(unittest.TestCase):
         self.assertEqual(cards[1]["vram_free"], 3161 << 20)
         self.assertAlmostEqual(cards[0]["link_speed"] / 1e9, 25.2, delta=0.1)
         self.assertEqual((cards[2]["vram_free"], cards[2]["link_speed"]), (None, None), "[N/A] is not a figure")
+        self.assertEqual([card["driver"] for card in cards], ["581.29", "581.29", ""])
         self.assertEqual(probe.parse_nvidia(""), [])
 
     def test_the_cards_the_linux_kernel_shows(self):

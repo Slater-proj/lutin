@@ -24,6 +24,8 @@ export interface Measured {
   speed: number;
   first_token_s: number | null;
   when: string;
+  redo?: string; // the card, its driver or the engine changed since: one sentence, "" when nothing did
+  slower?: string; // an update made it clearly slower: one sentence
 }
 
 export interface Note {

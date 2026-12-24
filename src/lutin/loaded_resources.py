@@ -297,8 +297,9 @@ PATTERN_ORPHAN = re.compile(r"^(llama|lm[ _-]?studio|vllm|coli)", re.I)
 PROCESS_SCRIPT = (
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $v=@{}; "
     "try { foreach($s in (Get-Counter '\\GPU Process Memory(*)\\Dedicated Usage' -ErrorAction Stop).CounterSamples) { if($s.InstanceName -match '^pid_(\\d+)_') { $k=[int]$Matches[1]; if($v.ContainsKey($k)){$v[$k]+=[long]$s.CookedValue}else{$v[$k]=[long]$s.CookedValue} } } } catch {}; "
+    "$h=@{}; try { foreach($s in (Get-Counter '\\GPU Process Memory(*)\\Shared Usage' -ErrorAction Stop).CounterSamples) { if($s.InstanceName -match '^pid_(\\d+)_') { $k=[int]$Matches[1]; if($h.ContainsKey($k)){$h[$k]+=[long]$s.CookedValue}else{$h[$k]=[long]$s.CookedValue} } } } catch {}; "
     "$r=@(Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(llama|ollama|lm[ _-]?studio|vllm|coli)' } | ForEach-Object { "
-    "[pscustomobject]@{pid=[int]$_.ProcessId; ppid=[int]$_.ParentProcessId; nom=$_.Name; exe=$_.ExecutablePath; cmd=$_.CommandLine; ram=[long]$_.WorkingSetSize; vram=$(if($v.Count -gt 0){[long]$v[[int]$_.ProcessId]}else{$null})} }); "
+    "[pscustomobject]@{pid=[int]$_.ProcessId; ppid=[int]$_.ParentProcessId; nom=$_.Name; exe=$_.ExecutablePath; cmd=$_.CommandLine; ram=[long]$_.WorkingSetSize; vram=$(if($v.Count -gt 0){[long]$v[[int]$_.ProcessId]}else{$null}); shared=$(if($h.Count -gt 0){[long]$h[[int]$_.ProcessId]}else{$null})} }); "
     "ConvertTo-Json -Compress -InputObject $r"
 )
 
@@ -323,6 +324,8 @@ def parse_snapshot(text):
                     "cmd": str(x.get("cmd") or "")[:1500],
                     "ram": int(x.get("ram") or 0),
                     "vram": None if x.get("vram") is None else int(x["vram"]),
+                    # memory of the computer the card uses as its own (Windows): what overflows it, and the transfer buffers
+                    "shared": None if x.get("shared") is None else int(x["shared"]),
                 }
             )
         except (KeyError, TypeError, ValueError):
@@ -496,6 +499,51 @@ def variant_advice(engine, variant):
 # --------------------------------------------------------------------------- what is loaded
 
 
+OVERFLOW_LEAST = 1024**3  # under it, the shared memory is the buffers every engine has
+
+
+def overflow(shared, kept_in_memory, vram):
+    """The bytes the driver moved from a full card to the memory without a word, 0 when it did not or nothing says so.
+
+    `shared`: the memory of the computer the engine uses through the card; `kept_in_memory`: the part of the model the
+    engine put there itself, which Windows counts as shared too. A card with room left overflows nothing."""
+    if shared is None or kept_in_memory is None or not vram or not vram.get("total"):
+        return 0
+    over = shared - kept_in_memory
+    full = (vram.get("libre") or 0) < max(OVERFLOW_LEAST, 0.08 * vram["total"])
+    return over if full and over >= OVERFLOW_LEAST else 0
+
+
+def overflow_advice(over, program):
+    """What to do when a card overflows by `over` bytes; `program`: the file the driver has to be told about."""
+    said = _t(
+        "La carte graphique déborde de {} Go dans la mémoire vive : les réponses sont 5 à 20 fois plus lentes. Raccourcis la conversation, prends une précision plus légère ou ferme ce qui occupe la carte."
+    ).format(round(over / GB, 1))
+    if program:
+        said += " " + _t(
+            "Pour que cela n'arrive plus : Panneau de configuration NVIDIA › Gérer les paramètres 3D › Paramètres de programme, ajoute {}, puis règle « CUDA - Sysmem Fallback Policy » sur « Prefer No Sysmem Fallback »."
+        ).format(program)
+    return said
+
+
+def _watch_overflow(cards, vram):
+    """Add `debordement` (a sentence) to the entry of an engine whose card overflows."""
+    if not cards or os.name != "nt" or not vram:
+        return
+    snapshot = snapshot_process()
+    for card in cards:
+        if card["genre"] == "llamacpp":
+            mine = [x for x in snapshot if x["pid"] in (card.get("pids") or [])]
+            kept = card.get("garde_en_ram")
+        else:  # one server for all its models
+            mine = [x for x in snapshot if x["nom"].lower().startswith("ollama")]
+            kept = sum(other["ram"] for other in cards if other["genre"] == card["genre"])
+        known = [x["shared"] for x in mine if x.get("shared") is not None]
+        over = overflow(sum(known) if known else None, kept, vram)
+        if over:
+            card["debordement"] = overflow_advice(over, max(mine, key=lambda x: x.get("shared") or 0)["exe"])
+
+
 def loaded_ollama():
     """The models Ollama has loaded right now (see /api/ps)."""
     try:
@@ -592,6 +640,7 @@ def loaded_llamacpp():
             "avertissement": variant_advice(engine, variant),
             "dechargeable": True,
             "pids": sorted(tree),
+            "garde_en_ram": place.get("cpu_total") if place else None,
         }
     ]
 
@@ -741,7 +790,9 @@ def state():
     tracked = set()
     for card in tracked_cards:
         tracked.update(card.get("pids") or [])
-    charges = loaded_ollama() + tracked_cards + loaded_orphans(tracked) + loaded_comfy()
+    ollama = loaded_ollama()
+    _watch_overflow(ollama + tracked_cards, vram)
+    charges = ollama + tracked_cards + loaded_orphans(tracked) + loaded_comfy()
     return {"ram": ram, "vram": vram, "charges": charges, "programmes": heavy_programs(), "quand": time.time()}
 
 

@@ -267,6 +267,40 @@ class Page(Base):
         )
 
 
+GO = 1024**3
+FULL_CARD = {"nom": "RTX 4070", "total": 12 * GO, "utilise": 11.8 * GO, "libre": 0.2 * GO}
+
+
+class Overflow(unittest.TestCase):
+    """The NVIDIA driver of Windows moves to the memory what overflows the card, without a word (3.0, E.9)."""
+
+    def test_what_the_engine_put_in_memory_itself_is_not_an_overflow(self):
+        self.assertEqual(rc.overflow(14 * GO, 13.5 * GO, FULL_CARD), 0, "experts kept in memory")
+        self.assertEqual(rc.overflow(5 * GO, 1 * GO, FULL_CARD), 4 * GO)
+
+    def test_nothing_is_said_without_the_figures(self):
+        self.assertEqual(rc.overflow(None, 0, FULL_CARD), 0)
+        self.assertEqual(rc.overflow(5 * GO, None, FULL_CARD), 0)
+        self.assertEqual(rc.overflow(5 * GO, 0, None), 0)
+        self.assertEqual(rc.overflow(5 * GO, 0, dict(FULL_CARD, libre=4 * GO)), 0, "the card has room")
+
+    def test_the_entry_of_the_engine_says_what_to_do_for_its_very_program(self):
+        shared = {"pid": 5, "nom": "llama-server", "exe": r"C:\\bin\\llama-server.exe", "shared": 5 * GO}
+        cards = [
+            {"genre": "ollama", "ram": 0},
+            {"genre": "llamacpp", "pids": [5], "garde_en_ram": 1 * GO, "ram": 1 * GO},
+        ]
+        with mock.patch.object(rc, "snapshot_process", lambda **kw: [shared]), mock.patch.object(rc.os, "name", "nt"):
+            rc._watch_overflow(cards, FULL_CARD)
+        self.assertNotIn("debordement", cards[0])
+        self.assertIn("llama-server.exe", cards[1]["debordement"])
+        self.assertIn("4.0", cards[1]["debordement"])
+
+    def test_the_shared_memory_is_read_in_the_answer_of_windows(self):
+        read = rc.parse_snapshot('[{"pid": 5, "nom": "a.exe", "vram": 7, "shared": 9}, {"pid": 6, "nom": "b.exe"}]')
+        self.assertEqual([one["shared"] for one in read], [9, None])
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -3680,5 +3680,13 @@
 "L'avant-première de Mistral 5 (95 milliards, 6,7 qui travaillent) : une très longue conversation en peu de mémoire.": "The preview of Mistral 5 (95 billion, 6.7 at work): a very long conversation in little memory.",
 "Il manque des fichiers de ce modèle dans son dépôt : je ne peux pas le télécharger.": "Files of this model are missing in its repository: I cannot download it.",
 "Ce modèle est publié en plusieurs fichiers : prends-le sur Hugging Face (Modèles › Rechercher).": "This model is published in several files: take it from Hugging Face (Models › Search).",
-"Ce modèle est publié sur Hugging Face seulement : choisis le moteur llama.cpp pour le prendre.": "This model is published on Hugging Face only: choose the llama.cpp engine to take it."
+"Ce modèle est publié sur Hugging Face seulement : choisis le moteur llama.cpp pour le prendre.": "This model is published on Hugging Face only: choose the llama.cpp engine to take it.",
+"la carte graphique a changé ({} avant, {} maintenant)": "the graphics card changed ({} before, {} now)",
+"le pilote de la carte a changé ({} avant, {} maintenant)": "the driver of the card changed ({} before, {} now)",
+"le moteur a changé de version ({} avant, {} maintenant)": "the engine changed version ({} before, {} now)",
+"Mesure à refaire : {}.": "Measure to redo: {}.",
+"Plus lent depuis la mise à jour : {} jetons/s avant, {} maintenant ; {}.": "Slower since the update: {} tokens/s before, {} now; {}.",
+"Tu peux revenir à la version d'avant dans Modèles › Moteurs.": "You can go back to the version before in Models › Engines.",
+"La carte graphique déborde de {} Go dans la mémoire vive : les réponses sont 5 à 20 fois plus lentes. Raccourcis la conversation, prends une précision plus légère ou ferme ce qui occupe la carte.": "The graphics card overflows by {} GB into the memory: answers are 5 to 20 times slower. Shorten the conversation, take a lighter precision or close what occupies the card.",
+"Pour que cela n'arrive plus : Panneau de configuration NVIDIA › Gérer les paramètres 3D › Paramètres de programme, ajoute {}, puis règle « CUDA - Sysmem Fallback Policy » sur « Prefer No Sysmem Fallback ».": "To prevent it: NVIDIA Control Panel › Manage 3D settings › Program Settings, add {}, then set « CUDA - Sysmem Fallback Policy » to « Prefer No Sysmem Fallback »."
 }

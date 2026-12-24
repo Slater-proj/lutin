@@ -17,7 +17,7 @@
   import StatusStrip from "./StatusStrip.svelte";
 
   type Item = { id: string; name: string; level: "ok" | "warning" | "critical"; value: string; advice: string; numbers: { used: number; total: number } | null };
-  type Loaded = { id: string; kind: string; engine: string; name: string; vram: number | null; ram: number | null; size: number | null; detail: string; unloadable: boolean };
+  type Loaded = { id: string; kind: string; engine: string; name: string; vram: number | null; ram: number | null; size: number | null; detail: string; warning?: string; unloadable: boolean };
   type Resources = { ram: { total: number | null; free: number | null }; vram: { name: string; total: number | null; used: number | null; free: number | null } | null; loaded: Loaded[];
     programs: { name: string; label: string; count: number; bytes: number; ai: boolean }[] };
   type Health = { level: Item["level"]; items: Item[]; resources: Resources };
@@ -166,7 +166,7 @@
         <ul class="loaded">
           {#each health.resources.loaded as entry (entry.id)}
             <li>
-              <span><strong>{entry.name}</strong> <span class="muted">{entry.engine}{entry.size ? " · " + bytes(entry.size) : ""}{entry.detail ? " · " + entry.detail : ""}</span></span>
+              <span><strong>{entry.name}</strong> <span class="muted">{entry.engine}{entry.size ? " · " + bytes(entry.size) : ""}{entry.detail ? " · " + entry.detail : ""}</span>{#if entry.warning}<span class="overflow" role="status">{entry.warning}</span>{/if}</span>
               {#if entry.unloadable}<button type="button" class="button quiet" disabled={busy} onclick={() => unload(entry)}>{t("health.unload")}<span class="visually-hidden"> {entry.name}</span></button>{/if}
             </li>
           {/each}
@@ -313,6 +313,16 @@
     padding: var(--space-3);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
+  }
+
+  .overflow {
+    display: block;
+    margin-top: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-warning-soft);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
 
   .item.warning {

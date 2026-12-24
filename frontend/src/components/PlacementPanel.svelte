@@ -246,6 +246,10 @@
       </div>
     {/if}
 
+    {#if plan.measured?.slower || plan.measured?.redo}
+      <ul class="notes watch" aria-label={t("placement.notes")}><li><Icon name="info" size={18} /><span>{plan.measured.slower || plan.measured.redo}</span></li></ul>
+    {/if}
+
     <div class="actions last">
       {#if shown.installed}
         {#if measuring}

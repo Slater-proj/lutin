@@ -42,6 +42,7 @@ def _loaded(entry):
         "ram": entry.get("ram"),
         "size": entry.get("taille"),
         "detail": entry.get("detail", ""),
+        "warning": entry.get("debordement", ""),
         "unloadable": bool(entry.get("dechargeable")),
         "closable": bool(entry.get("fermable")),
     }
@@ -85,8 +86,11 @@ def health(request):
     ) as pool:  # each waits on programs (nvidia-smi, the list of processes): side by side
         state, resources = pool.submit(_m.health_state), pool.submit(_resources)
         state, resources = state.result(), resources.result()
+    level = HEALTH_LEVELS.get(state.get("niveau"), state.get("niveau", ""))
+    if level == "ok" and any(entry["warning"] for entry in resources["loaded"]):
+        level = "warning"  # nothing is short, yet the answers are slow
     return {
-        "level": HEALTH_LEVELS.get(state.get("niveau"), state.get("niveau", "")),
+        "level": level,
         "items": [_health_item(item) for item in state.get("items") or []],
         "resources": resources,
     }

@@ -68,6 +68,7 @@ def record(dossier, moteur, model, mesure, mode="rapide", date=None):
         "ram": mesure.get("ram"),
         "vram": mesure.get("vram"),
         "version": mesure.get("version", ""),
+        "machine": mesure.get("machine"),  # the card and its driver that day (`measured_speed.today`)
         "prevu": mesure.get("prevu"),  # what the planner said before the measure (`measured_speed`)
         "erreur": ("; ".join(mesure.get("erreurs") or []))[:200],
     }
@@ -129,19 +130,29 @@ def view(dossier, moteurs_, settings):
     }
 
 
-def _predicted(prevision, ctx):
+def _said(source, *given):
     try:
-        return prevision(ctx) if prevision else None
-    except Exception:  # noqa: BLE001  (a measure is worth keeping without its prediction)
+        return source(*given) if source else None
+    except Exception:  # noqa: BLE001  (a measure is worth keeping without what is said beside it)
         return None
 
 
 def launch(
-    dossier, moteur, model, mode="rapide", ctx=4096, memoire=None, synchrone=False, clock=time.monotonic, prevision=None
+    dossier,
+    moteur,
+    model,
+    mode="rapide",
+    ctx=4096,
+    memoire=None,
+    synchrone=False,
+    clock=time.monotonic,
+    prevision=None,
+    machine=None,
 ):
     """Measure `moteur` with `modele` in a thread.
 
     `prevision(ctx)` says what the planner predicts for this model: kept beside the measure, it tells how far off it is.
+    `machine()` says the card and its driver: a later change of either calls for another measure.
     Raises ValueError if a measurement is already running, if the engine is stopped or if the model is not installed
     on it.
     """
@@ -159,7 +170,8 @@ def launch(
     def work():
         try:
             measurement = engine_bench.measure(moteur, model, mode, ctx, clock, memoire)
-            measurement["prevu"] = _predicted(prevision, ctx)
+            measurement["prevu"] = _said(prevision, ctx)
+            measurement["machine"] = _said(machine)
             record(dossier, moteur, model, measurement, mode)
             STATE["erreur"] = (
                 ""

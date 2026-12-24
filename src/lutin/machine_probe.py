@@ -22,7 +22,7 @@ from . import app_context as _context, hardware
 GIB = 1 << 30
 MIB = 1 << 20
 
-NVIDIA_FIELDS = "name,memory.total,memory.free,pcie.link.gen.max,pcie.link.width.max"
+NVIDIA_FIELDS = "name,memory.total,memory.free,pcie.link.gen.max,pcie.link.width.max,driver_version"
 # Useful bytes per second of one lane, by PCI Express generation (after the coding of the line, before the protocol).
 PCIE_LANE = {1: 0.25e9, 2: 0.5e9, 3: 0.985e9, 4: 1.97e9, 5: 3.94e9, 6: 7.56e9}
 # What a large copy really gets of it.
@@ -76,10 +76,10 @@ def parse_nvidia(text):
     cards = []
     for line in (text or "").splitlines():
         parts = [part.strip() for part in line.split(",")]
-        if len(parts) < 5:
+        if len(parts) < 6:
             continue
-        name = ", ".join(parts[:-4])
-        total, free, generation, lanes = (_number(part) for part in parts[-4:])
+        name = ", ".join(parts[:-5])
+        total, free, generation, lanes = (_number(part) for part in parts[-5:-1])
         if not total:
             continue
         cards.append(
@@ -91,6 +91,7 @@ def parse_nvidia(text):
                 "vram_free": None if free is None else round(free * MIB),
                 "link_speed": pcie_speed(int(generation or 0), int(lanes or 0)),
                 "memory_speed": None,
+                "driver": parts[-1] if _number(parts[-1]) else "",
             }
         )
     return cards
@@ -376,6 +377,7 @@ def _from_gpu(gpu):
         "vram_free": round(gpu.libre_go * GIB) or None,
         "link_speed": None,
         "memory_speed": None,
+        "driver": "",
     }
 
 

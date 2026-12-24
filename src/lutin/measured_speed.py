@@ -13,12 +13,15 @@ from pathlib import Path
 
 from . import app_context as _context
 from . import engine_metrics
+from .i18n import t as _t
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 # A correction outside this range says that the measure was disturbed, not that the machine is so different.
 LEAST, MOST = 0.2, 2.5
 # Under this pace (tokens per second) a model measured here is not taken by Lutin on its own.
 TOO_SLOW = 3.0
+# Under this share of the pace before an update, the update is blamed: two measures of the same thing differ by less.
+CLEARLY = 0.7
 
 _read = {"stamp": None, "measures": []}
 
@@ -60,12 +63,103 @@ def predict(engine, model, context):
     return {"tok_s": round(plan["speed"][1], 2), "on_card": plan["whole_on_card"]}
 
 
-def correction(engine_id):
-    """{"calibration", "calibration_spread"} for `placement.plan`: measured over predicted, 1 while nothing was measured."""
+def today():
+    """{"card", "driver"} of the main graphics card now; {} while the machine is not known or has no card of its own."""
+    from . import fit_assistant, model_fit
+
+    profile = model_fit.ready_profile()
+    facts = fit_assistant.machine(profile) if profile is not None else None
+    cards = [card for card in (facts or {}).get("cards", []) if not card["integrated"]]
+    best = max(cards, key=lambda card: card["vram_total"], default=None)
+    return {"card": best["name"], "driver": best.get("driver", "")} if best else {}
+
+
+def _machine_of(one):
+    """The card and the driver kept with a measure; {} for one of before they were kept."""
+    return one["machine"] if isinstance(one.get("machine"), dict) else {}
+
+
+def _of_this_card(one, card):
+    """False for a measure made with another card: it says nothing of this one."""
+    then = _machine_of(one).get("card")
+    return not (then and card and then != card)
+
+
+def changes(one, now):
+    """What changed since the measure `one`: [{"what": "card" | "driver" | "version", "before", "after"}]. What was not
+    kept then, or is not known now, is not a change. `now`: `today()` with the "version" of the engine."""
+    then = {**_machine_of(one), "version": one.get("version")}
+    return [
+        {"what": what, "before": str(then[what]), "after": str(now[what])}
+        for what in ("card", "driver", "version")
+        if then.get(what) and now.get(what) and str(then[what]) != str(now[what])
+    ]
+
+
+_CHANGED = {
+    "card": "la carte graphique a changé ({} avant, {} maintenant)",
+    "driver": "le pilote de la carte a changé ({} avant, {} maintenant)",
+    "version": "le moteur a changé de version ({} avant, {} maintenant)",
+}
+
+
+def to_redo(engine, model):
+    """One sentence when the last measure of this model no longer speaks of this machine, "" otherwise."""
+    one = _last_ones(engine.id).get(model)
+    if one is None:
+        return ""
+    found = changes(one, dict(today(), version=_version(engine)))
+    said = [_t(_CHANGED[change["what"]]).format(change["before"], change["after"]) for change in found]
+    return _t("Mesure à refaire : {}.").format(", ".join(said)) if said else ""
+
+
+def _version(engine):
+    try:
+        return str(engine.status().get("version") or "")
+    except Exception:  # noqa: BLE001  (an engine that does not answer has no version to compare)
+        return ""
+
+
+def slower(engine_id, model):
+    """One sentence when an update made this model clearly slower here, "" otherwise.
+
+    The last measure is compared with the one before it that had another version or another driver, on the same card and
+    in the same mode: a bad build was seen five times slower than the one before it."""
+    mine = [
+        one
+        for one in _measures()
+        if (one.get("moteur"), one.get("modele")) == (engine_id, model)
+        and one.get("ok")
+        and _positive(one.get("tok_s"))
+    ]
+    if not mine:
+        return ""
+    last = mine[-1]
+    now = {**_machine_of(last), "version": last.get("version")}
+    for one in reversed(mine[:-1]):
+        found = changes(one, now)
+        if not found or one.get("mode") != last.get("mode"):
+            continue
+        if found[0]["what"] == "card" or last["tok_s"] >= CLEARLY * one["tok_s"]:
+            return ""
+        said = _t(_CHANGED[found[-1]["what"]]).format(found[-1]["before"], found[-1]["after"])
+        return _t("Plus lent depuis la mise à jour : {} jetons/s avant, {} maintenant ; {}.").format(
+            round(one["tok_s"], 1), round(last["tok_s"], 1), said
+        ) + (
+            " " + _t("Tu peux revenir à la version d'avant dans Modèles › Moteurs.")
+            if found[-1]["what"] == "version"
+            else ""
+        )
+    return ""
+
+
+def correction(engine_id, card=""):
+    """{"calibration", "calibration_spread"} for `placement.plan`: measured over predicted, 1 while nothing was measured.
+    A measure made with another graphics `card` than the one of today does not count."""
     ratios = {True: [], False: []}
     for one in _last_ones(engine_id).values():
         predicted = one.get("prevu") if isinstance(one.get("prevu"), dict) else {}
-        if _positive(predicted.get("tok_s")):
+        if _positive(predicted.get("tok_s")) and _of_this_card(one, card):
             ratios[bool(predicted.get("on_card"))].append(one["tok_s"] / predicted["tok_s"])
     card, spread = (
         min(MOST, max(LEAST, statistics.median(ratios[side]))) if ratios[side] else 1.0 for side in (True, False)

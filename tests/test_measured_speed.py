@@ -14,6 +14,7 @@ from lutin.agent import engine as agent_engine  # noqa: E402
 
 V, A, OLLAMA, LLAMACPP = F.V, F.A, F.OLLAMA, F.LLAMACPP
 DENSE, LARGE = "qwen3:8b", "qwen3:32b"
+THEN = {"card": "NVIDIA GeForce RTX 4070", "driver": "566.03"}  # the machine of the first measure
 
 
 def setUpModule():
@@ -129,6 +130,66 @@ class Router(Known):
         ):
             _installed, avoided, _remote = agent_engine.routing_context()
             self.assertEqual(avoided, {LARGE})
+
+
+class Watched(Known):
+    """The driver, the card or the engine changed since a measure: it is to be redone, and a bad update is named."""
+
+    def now(self, **more):
+        patch = mock.patch.object(measured_speed, "today", lambda: {**THEN, **more})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def engine(self, version):
+        return mock.Mock(id="ollama", status=lambda: {"version": version})
+
+    def test_nothing_changed_nothing_said(self):
+        self.now()
+        self.measured(DENSE, 40.0, machine=THEN, version="0.12.0")
+        self.assertEqual(measured_speed.to_redo(self.engine("0.12.0"), DENSE), "")
+        self.assertEqual(measured_speed.to_redo(self.engine(""), DENSE), "", "a stopped engine has no version")
+        self.assertEqual(measured_speed.to_redo(self.engine("0.12.0"), LARGE), "", "never measured")
+
+    def test_another_driver_or_version_calls_for_a_measure(self):
+        self.now(driver="581.29")
+        self.measured(DENSE, 40.0, machine=THEN, version="0.12.0")
+        said = measured_speed.to_redo(self.engine("0.13.1"), DENSE)
+        for figure in ("566.03", "581.29", "0.12.0", "0.13.1"):
+            self.assertIn(figure, said)
+
+    def test_a_measure_of_before_says_nothing_of_the_machine(self):
+        self.now(driver="581.29")
+        self.measured(DENSE, 40.0)
+        self.measured(LARGE, 40.0, machine="?")
+        self.assertEqual(measured_speed.to_redo(self.engine("0.13.1"), DENSE), "")
+        self.assertEqual(measured_speed.to_redo(self.engine("0.13.1"), LARGE), "")
+
+    def test_an_update_that_slows_a_model_down_is_named(self):
+        self.measured(DENSE, 40.0, machine=THEN, version="b7001")
+        self.measured(DENSE, 8.0, machine=THEN, version="b7100")
+        self.measured(DENSE, 8.2, machine=THEN, version="b7100")
+        said = measured_speed.slower("ollama", DENSE)
+        self.assertIn("b7001", said)
+        self.assertIn("40.0", said)
+        self.measured(DENSE, 39.0, machine=THEN, version="b7200")
+        self.assertEqual(measured_speed.slower("ollama", DENSE), "", "the next version repaired it")
+
+    def test_a_smaller_card_is_not_a_bad_update(self):
+        self.measured(DENSE, 40.0, machine=THEN, version="b7001")
+        self.measured(DENSE, 8.0, machine={"card": "NVIDIA GeForce GTX 1650", "driver": "581.29"}, version="b7100")
+        self.assertEqual(measured_speed.slower("ollama", DENSE), "")
+
+    def test_the_measures_of_another_card_correct_nothing(self):
+        self.measured(DENSE, 30.0, {"tok_s": 60.0, "on_card": True}, machine=THEN)
+        self.assertEqual(measured_speed.correction("ollama", THEN["card"])["calibration"], 0.5)
+        self.assertEqual(measured_speed.correction("ollama", "NVIDIA GeForce RTX 5090")["calibration"], 1.0)
+
+    def test_the_plan_of_an_installed_model_says_it(self):
+        self.now(driver="581.29")
+        self.measured(DENSE, 40.0, machine=THEN)
+        measured = fit_assistant.full_plan(OLLAMA, DENSE, size=5e9, installed=True)["plan"]["measured"]
+        self.assertIn("581.29", measured["redo"])
+        self.assertEqual(measured["slower"], "")
 
 
 if __name__ == "__main__":
