@@ -21,7 +21,7 @@ Dans la page : l'écran **Projets**, *Reprendre les données d'un autre assistan
 
 Sécurité :
 
-- **Rien n'est écrasé** sans `--overwrite` (ou la case dans la page) : une conversation ou un skill qui existe déjà est laissé et compté.
+- **Rien n'est écrasé** sans `--overwrite` (ou la case dans la page) : une conversation ou une skill qui existe déjà est laissée et comptée.
 - Avant toute écriture, l'état actuel de Lutin est gardé dans `donnees/import/avant-import-<date>.zip`.
 - Le **modèle** et les **accords automatiques** (fichiers, commandes) ne sont **jamais** repris : le modèle n'est peut-être pas installé ici, et les accords, c'est à toi de les redonner.
 - Un `.zip` qui écrirait en dehors de ses dossiers est refusé ; on n'y lit que les conversations, les réglages, la mémoire et les skills.

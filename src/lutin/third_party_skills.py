@@ -323,7 +323,7 @@ def resolve_skill_dir(depot, skill, http=None):
     listed, _cut = skills_of_repo(depot, http)
     found = [s for s in listed if s["nom"] == skill or s["dir"].rsplit("/", 1)[-1] == skill]
     if not found:
-        raise ValueError(t("Ce skill n'est plus dans son dépôt (renommé ou retiré). Cherche-le dans les sources."))
+        raise ValueError(t("Cette skill n'est plus dans son dépôt (renommée ou retirée). Cherche-la dans les sources."))
     return sorted(found, key=lambda s: (s["dir"].count("/"), s["dir"]))[0]["dir"]
 
 
@@ -781,19 +781,19 @@ def install(depot, dossier, racine, http=None, danger_ok=False, licence_ok=False
     card_of = card(depot, dossier, http)
     if not card_of["installable"]:
         raise ValueError(
-            t("Ce skill est trop gros ({} fichiers, {} Mo) : un skill fait au plus {} fichiers et {} Mo.").format(
+            t("Cette skill est trop grosse ({} fichiers, {} Mo) : une skill fait au plus {} fichiers et {} Mo.").format(
                 card_of["nombre_fichiers"], round(card_of["octets"] / 1e6, 1), MAX_FICHIERS, MAX_OCTETS // 1_000_000
             )
         )
     if card_of["gravite"] == "danger" and not danger_ok:
         raise ValueError(
-            t("Ce skill contient des éléments dangereux (voir la fiche) : confirme explicitement pour l'installer.")
+            t("Cette skill contient des éléments dangereux (voir la fiche) : confirme explicitement pour l'installer.")
         )
     no_licence = not (card_of["licence"] or card_of["licence_fichier"] or card_of["licence_depot"])
     if no_licence and not licence_ok:
         raise ValueError(
             t(
-                "Ce skill ne déclare aucune licence : sans elle tu n'as pas le droit de le réutiliser. Confirme que tu veux l'installer quand même."
+                "Cette skill ne déclare aucune licence : sans elle tu n'as pas le droit de la réutiliser. Confirme que tu veux l'installer quand même."
             )
         )
     base, target = _destination(racine, nom or card_of["nom"])
@@ -922,7 +922,7 @@ def validate(racine, nom):
     """The person validates a skill Lutin installed, after reading its report: out of quarantine (`skill_quarantine`)."""
     base, target = _destination(racine, nom)
     if target.parent.resolve() != base.resolve() or not (target / SIGNATURE).is_file():
-        raise ValueError(t("Ce skill n'a pas été installé par Lutin."))
+        raise ValueError(t("Cette skill n'a pas été installée par Lutin."))
     return skill_quarantine.validate(target)
 
 
@@ -930,7 +930,7 @@ def remove(racine, nom):
     """Delete a skill installed by Lutin (its signature is there). Nothing else is ever deleted."""
     base, target = _destination(racine, nom)
     if target.parent.resolve() != base.resolve() or not (target / SIGNATURE).is_file():
-        raise ValueError(t("Ce skill n'a pas été installé par Lutin : il ne le supprime pas."))
+        raise ValueError(t("Cette skill n'a pas été installée par Lutin : il ne la supprime pas."))
     shutil.rmtree(target)
     return True
 
