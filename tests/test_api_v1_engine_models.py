@@ -32,6 +32,7 @@ ENTRY_KEYS = [
     "in_use",
     "incomplete",
     "installed",
+    "licence",
     "name",
     "removable",
     "revision",

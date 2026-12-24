@@ -69,6 +69,14 @@ SLOTS_KEPT = 8  # the caches of conversations kept on disk, one per model and se
 SLOTS_MAX_BYTES = 4 * 1024**3  # and their room at most: the oldest go first
 
 
+def projector_beside(path, shared):
+    """The image projector of the model at `path`: the one of its Ollama model (`shared`), or the one downloaded with it
+    from Hugging Face; None for a model that does not see images."""
+    if shared is not None and Path(path) == shared["fichier"]:
+        return shared.get("projecteur")
+    return gguf_parts.projector_of(Path(path))
+
+
 class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine):
     """llama.cpp as an engine: managed by Lutin, or an external `llama-server` reached by its address."""
 
@@ -294,12 +302,14 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         folder = self.models_folder()
         names, sizes = [], {}
         if folder.is_dir():
-            for path in sorted(folder.rglob("*.gguf")):
-                if not gguf_parts.is_model_file(path.name):
-                    continue  # an image projector or a multi-token prediction head: a part of a model (gguf_parts)
-                name = path.relative_to(folder).with_suffix("").as_posix()
-                names.append(name)
-                sizes[name] = path.stat().st_size
+            # An image projector or a multi-token prediction head is a part of a model, and a model in several files is one
+            # model (gguf_parts).
+            files = {path.relative_to(folder).as_posix(): path.stat().st_size for path in folder.rglob("*.gguf")}
+            for file, size in sorted(gguf_parts.grouped(files).items()):
+                name = gguf_parts.whole_name(file)[: -len(".gguf")]
+                if name not in sizes:
+                    names.append(name)
+                    sizes[name] = size
         shared = self.shared()
         # Under their Ollama names: the same list of models from one engine to the other.
         for name in sorted(shared):
@@ -541,9 +551,9 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 SERVER["noms"] = names
             else:
                 command += ["-m", str(model_file), "-c", str(ctx)]
-                if shared is not None and shared.get("projecteur") and Path(model_file) == shared["fichier"]:
-                    # An Ollama model that sees images: its projector is in the same folder.
-                    command += ["--mmproj", str(shared["projecteur"])]
+                eyes = projector_beside(model_file, shared)
+                if eyes:
+                    command += ["--mmproj", str(eyes)]
                 if moe and "--n-cpu-moe" in help_text:
                     # Experts imposed in the settings: `--fit` gives up when tensor placements are already given
                     # (common/fit.cpp: "tensor_buft_overrides already set by user, abort") and the layers would stay at
@@ -658,9 +668,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 path = self._model_file(name)
             except EngineError:
                 continue
-            shared = self.shared().get(str(name))
-            projector = shared.get("projecteur") if shared is not None and Path(path) == shared["fichier"] else None
-            models.append((name, path, projector))
+            models.append((name, path, projector_beside(path, self.shared().get(str(name)))))
         threads = int(machine_args[machine_args.index("--threads") + 1]) if "--threads" in machine_args else 0
         moe = moe if moe and self.option_available("--n-cpu-moe") else 0
         # Experts imposed: all layers on the card (see `demarrer`).
@@ -829,11 +837,11 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
 
     def _model_file(self, model):
         shared = self.shared().get(str(model))
-        if shared is not None and not (self.models_folder() / (str(model) + ".gguf")).is_file():
+        if shared is not None and not gguf_parts.first_file(self.models_folder(), model).is_file():
             # An Ollama model: its GGUF file, read in place.
             return shared["fichier"]
         folder = self.models_folder()
-        path = (folder / (str(model) + ".gguf")).resolve()
+        path = gguf_parts.first_file(folder, model).resolve()
         if folder.resolve() not in path.parents or not path.is_file():
             raise EngineError(_t("Modèle introuvable dans {} : « {} ».").format(folder, model))
         if not gguf_parts.is_model_file(path.name):

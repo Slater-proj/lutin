@@ -68,6 +68,7 @@ def model(dense=2.0, experts=0.0, lazy=0.0, *, table=0.3, longest=131072, layers
     )
 
 
+PARTS = ("dense", "conversation", "experts", "vision", "overhead")
 MACHINES = {
     "large": machine(24, 64),
     "usual": machine(12, 32),
@@ -286,6 +287,24 @@ class Blockers(unittest.TestCase):
         self.assertEqual(codes(planned(MODELS["dense 8B"], on)), ["commit"])
 
 
+class OpenPrograms(unittest.TestCase):
+    def test_experts_make_way_for_the_programs_that_are_open(self):
+        """A mixture filled the card to its last free byte, then the screen warned that the card was too busy for the
+        very model it advised: a few experts in the memory instead cost little and need no warning."""
+        mixture, reserve = model(2.5, 17.5), {"vram": GIB, "ram": 8 * GIB, "disk": 0}
+        calm = placement.plan(mixture, machine(12, 32), reserve)
+        busy = placement.plan(mixture, machine(12, 32, card_free=10.2, memory_free=30), reserve)
+        self.assertNotIn("card_busy", [note["code"] for note in busy["notes"]])
+        self.assertLessEqual(sum(busy["vram"][part] for part in PARTS), round(10.2 * GIB))
+        self.assertEqual(
+            busy["vram"]["experts"] + busy["ram"]["experts"], calm["vram"]["experts"] + calm["ram"]["experts"]
+        )
+
+    def test_a_dense_model_still_asks_to_close_programs(self):
+        plan = placement.plan(model(9), machine(12, 32, card_free=6), {"vram": GIB, "ram": 8 * GIB, "disk": 0})
+        self.assertIn("card_busy", [note["code"] for note in plan["notes"]])
+
+
 class Speed(unittest.TestCase):
     def test_the_formula(self):
         """A dense model whole on the card: the bytes read at each token over what the card gives."""
@@ -320,6 +339,18 @@ class OtherFacts(unittest.TestCase):
         self.assertEqual(experts["bytes"]["experts"], 18 * GIB)
         self.assertEqual(sum(experts["bytes"].values()), 20 * GIB)
         self.assertEqual(planned(experts, MACHINES["usual"])["level"], "good")
+
+    def test_a_sketch_with_what_the_catalogue_knows(self):
+        """Qwen4 35B at 36.2 GB: 3.3 read for every token, a table of 11.5 on the disk, the experts for the rest."""
+        facts = placement.sketch(
+            round(36.2e9), active_share=0.1, lazy=round(11.5e9), core=round(3.3e9), experts=(256, 8)
+        )
+        self.assertEqual(facts["bytes"]["lazy"], round(11.5e9))
+        self.assertEqual(facts["bytes"]["experts"], round(36.2e9) - round(11.5e9) - round(3.3e9))
+        self.assertEqual((facts["experts"], facts["experts_used"]), (256, 8))
+        plan = placement.plan(facts, machine(12, 32), {"vram": GIB, "ram": 8 * GIB, "disk": 0})
+        self.assertEqual(plan["disk"]["lazy"], round(11.5e9))
+        self.assertEqual(plan["level"], "good", plan["notes"])
 
     def test_another_quantisation_of_the_same_model(self):
         other = placement.scaled(MODELS["experts 35B"], 41 * GIB)

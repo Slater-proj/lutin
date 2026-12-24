@@ -50,17 +50,24 @@ SLOW_DISK = 1.5e9
 BLOCKED_SPEED, SLOW_SPEED = 2.0, 8.0
 
 
-def sketch(size, layers=40, active_share=1.0, cache_per_token=120_000, context=WANTED_CONTEXT):
-    """Facts for a model whose header is not known yet, from its size and the share of it a token uses."""
+def sketch(
+    size, layers=40, active_share=1.0, cache_per_token=120_000, context=WANTED_CONTEXT, lazy=0, core=0, experts=()
+):
+    """Facts for a model whose header is not known yet, from its size and the share of it a token uses.
+
+    `lazy`: the bytes of its table read on demand; `core`: those read for every token; `experts`: how many it has and how
+    many a token uses. Each only when it is known."""
+    lazy = min(lazy, size)
     share = 0.0 if active_share >= 0.34 else 1 - active_share
-    experts = round(size * share)
+    count, used = experts or (100, max(1, round(100 * active_share / 2)))
+    routed = max(0, size - lazy - core) if core and share else round((size - lazy) * share)
     return {
         "kind": "model",
         "layers": layers,
         "context": context,
-        "experts": 100 if experts else 0,
-        "experts_used": max(1, round(100 * active_share / 2)) if experts else 0,
-        "bytes": {"dense": size - experts, "experts": experts, "lazy": 0, "vision": 0, "draft": 0},
+        "experts": count if routed else 0,
+        "experts_used": used if routed else 0,
+        "bytes": {"dense": size - lazy - routed, "experts": routed, "lazy": lazy, "vision": 0, "draft": 0},
         "input_bytes": 0,
         "tied_output": False,
         "cache_per_token": cache_per_token,
@@ -263,6 +270,8 @@ def plan(
     chosen = _choose(tries, facts, experts_in_ram)
     if not chosen["whole"] and calibration_spread is not None:
         calibration = calibration_spread
+    if experts_in_ram:
+        _make_way(chosen, room, free)
     speed = _speed(facts, chosen, machine, card_speed, expert_cache, calibration)
     wanted = tries[0]["context"]
     notes = _notes(facts, chosen, machine, reserve, room, free, download, experts_in_ram, from_disk)
@@ -291,6 +300,20 @@ def plan(
     }
     result["level"] = _level(result, room)
     return result
+
+
+def _make_way(placed, room, free):
+    """Leave in the memory the experts that the programs open now keep out of the card.
+
+    What the engine does at its start (`--fit-target`): a few more experts in the memory cost little, while a card
+    filled past its free space slows everything down."""
+    vram, ram = placed["vram"], placed["ram"]
+    if free is None or not vram["experts"] or not ram["experts"]:
+        return  # whole on the card: closing a program is worth it, and the note says so
+    spare = max(0, room["ram"] - sum(ram.values()))
+    moved = min(max(0, sum(vram.values()) - free), vram["experts"], spare)
+    vram["experts"] -= moved
+    ram["experts"] += moved
 
 
 def _choose(tries, facts, experts_in_ram):

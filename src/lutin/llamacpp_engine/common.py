@@ -26,8 +26,6 @@ DEFAULT_CTX = 8192
 STARTUP_MAX_S = 180
 RE_REPO = re.compile(r"^[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*$")
 RE_FILE = re.compile(r"^[\w][\w./+-]*\.gguf$", re.I)
-# A model split into several files: not handled.
-RE_SHARD = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.I)
 # "actifs": answers in progress (the server is never restarted under them).
 SERVER = {
     "proc": None,

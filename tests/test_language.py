@@ -278,7 +278,7 @@ class Completude(unittest.TestCase):
 
     def test_catalogue_is_fully_translated(self):
         for m in model_catalog.load()["modeles"]:
-            for champ in ("nom", "phrase", "avertissement"):
+            for champ in ("nom", "phrase", "avertissement", "licence_note"):
                 if m.get(champ):
                     self.assertIn(m[champ], self.dico, "{} : {}".format(m["id"], champ))
         for titre, detail in model_catalog.LABELS.values():

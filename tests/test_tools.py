@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import tempfile
@@ -17,8 +18,21 @@ CAT = model_catalog.load()
 
 class VerifyCatalogue(unittest.TestCase):
     def test_everything_exists(self):
-        missing, uncertain = check_catalog.disparus(CAT, lambda url, h=None: (200, {}, b""))
+        missing, uncertain = check_catalog.disparus(CAT, self.published())
         self.assertEqual((missing, uncertain), ([], []))
+
+    @staticmethod
+    def published(without=""):
+        """The registry and Hugging Face with every file the catalog gives, but `without`."""
+        there = [p["fichier"] for m in CAT["modeles"] for p in m.get("precisions", []) if p["fichier"] != without]
+        listing = json.dumps([{"path": path} for path in there]).encode()
+        return lambda url, h=None: (200, {}, listing if "huggingface.co" in url else b"")
+
+    def test_a_file_that_left_its_repository_is_reported(self):
+        apart = next(m for m in CAT["modeles"] if m.get("hors_ollama"))
+        gone = apart["precisions"][0]["fichier"]
+        missing, uncertain = check_catalog.disparus(CAT, self.published(without=gone))
+        self.assertEqual((missing, uncertain), ([(apart["id"], f"fichier absent : {gone}")], []))
 
     def test_a_removed_model_is_reported_but_not_a_network_outage(self):
         def http(url, h=None):

@@ -87,12 +87,18 @@ def download(model, dossier, progression=None, http=updates.http_get, recuperer=
     Raises RegistryError if the model does not exist, if a piece is corrupted or if the network gives up.
     """
     manifest, raw = read_manifest(model, http)
-    if not any(
-        layer.get("mediaType") == ollama_shared_models.MODEL_TYPE
+    files = [
+        layer
         for layer in manifest["layers"]
-        if isinstance(layer, dict)
-    ):
+        if isinstance(layer, dict) and layer.get("mediaType") == ollama_shared_models.MODEL_TYPE
+    ]
+    if not files:
         raise RegistryError(_t("Ce modèle n'a pas de fichier de modèle utilisable par un autre moteur."))
+    if len(files) > 1:
+        # Stored under their digests, they lose the names by which llama.cpp finds one from the other.
+        raise RegistryError(
+            _t("Ce modèle est publié en plusieurs fichiers : prends-le sur Hugging Face (Modèles › Rechercher).")
+        )
     namespace, name, tag = decompose(model)
     dossier = Path(dossier)
     pieces = _chunks(manifest)

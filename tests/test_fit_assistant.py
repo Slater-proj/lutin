@@ -150,6 +150,32 @@ class Quantisations(unittest.TestCase):
         plans = [shown("good", False), shown("blocked"), shown("good", False)]
         self.assertEqual(fit_assistant.recommend(plans, [9, 40, 6]), (0, "spread"))
 
+    def test_spread_over_the_memories_it_must_still_be_fast(self):
+        """36 GB at 28 tokens per second against 26 GB at 36: the second reads almost the same and answers faster."""
+        plans = [shown("good", speed=speed) for speed in ((40, 50), (33, 40), (26, 30))]
+        self.assertEqual(fit_assistant.recommend(plans, [22, 26, 36]), (1, "spread"))
+
+    def test_two_bits_whole_on_the_card_give_way_to_four_bits_that_are_still_fast(self):
+        """A model with experts: spread, it keeps most of its speed; in two bits it would lose what makes it good."""
+        plans = [shown("great", True, (60, 90)), shown("good", speed=(37, 49)), shown("good", speed=(20, 26))]
+        names = ["UD-IQ2_M", "UD-Q4_K_XL", "UD-Q6_K_XL"]
+        self.assertEqual(fit_assistant.recommend(plans, [26, 36, 52], names), (1, "faithful"))
+        plans[1] = shown("good", speed=(9, 14))
+        self.assertEqual(fit_assistant.recommend(plans, [26, 36, 52], names), (0, "whole"), "not when it is slow")
+        self.assertEqual(fit_assistant.recommend(plans, [26, 36, 52]), (0, "whole"), "nor when the names say nothing")
+
+    def test_the_bits_a_precision_says(self):
+        said = {
+            "UD-Q4_K_XL": 4,
+            "UD-IQ2_M": 2,
+            "q8_0": 8,
+            "4.5bpw": 4.5,
+            "fp16": 16,
+            "Model-7B-Q5_K_M.gguf": 5,
+            "latest": None,
+        }
+        self.assertEqual({name: fit_assistant.bits_of(name) for name in said}, said)
+
     def test_when_every_size_is_tight_the_lightest(self):
         self.assertEqual(fit_assistant.recommend([shown("tight"), shown("tight")], [9, 6]), (1, "lightest"))
 
@@ -253,6 +279,20 @@ class Files(Known):
         self.assertEqual(fit_assistant.of_remote(LLAMACPP, "owner/repo", "c.gguf", self.site(silent)), {})
         self.assertEqual(fit_assistant.of_remote(LLAMACPP, "owner/repo", "4.0bpw", self.site(silent)), {})
         self.assertEqual(self.asked, self.asked[:1], "another format than GGUF is not asked")
+
+    def test_a_remote_model_in_several_files_is_read_whole(self):
+        """The second file carries the table of the model and does not say which model it is of."""
+        table = [("per_layer_token_embd.weight", (1024, 4096), 8, 1024 * 4096 // 32 * 34)]
+        later = gguf_files.header({"split.no": 1, "split.count": 2}, table)
+        files = {"1": (self.head, self.size), "2": (later, len(later) + gguf_files.data_size(table))}
+
+        def get(address, headers, timeout, taille_max):
+            body, size = files[address[-len("1-of-00002.gguf")]]
+            return 206, {"content-range": f"bytes 0-9/{size}"}, body
+
+        facts = fit_assistant.of_remote(LLAMACPP, "owner/repo", "big-00001-of-00002.gguf", get)
+        self.assertEqual(facts["bytes"]["lazy"], table[0][3])
+        self.assertEqual(facts["bytes"]["dense"], fit_assistant.of_file(self.path)["bytes"]["dense"])
 
     def test_offline_nothing_is_asked(self):
         with (

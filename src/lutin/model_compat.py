@@ -65,6 +65,11 @@ def evaluate(model, moteur, installes=(), profil=None):  # profil: reserved (fit
     if downloadable.get("genre") == "aucun" and ident not in set(installes):
         result["compatible"] = False
         result["raisons"].append(_t("Ce serveur gère ses modèles lui-même : Lutin ne peut pas installer celui-ci."))
+    if model.get("hors_ollama") and downloadable.get("genre") != "huggingface" and ident not in set(installes):
+        result["compatible"] = False
+        result["raisons"].append(
+            _t("Ce modèle est publié sur Hugging Face seulement : choisis le moteur llama.cpp pour le prendre.")
+        )
     for capability in model.get("capacites") or []:
         feature = CAPABILITIES.get(capability)
         if not feature:
@@ -95,16 +100,23 @@ def filter_models(catalogue, moteur, installes=(), profil=None):
     return dict(catalogue, modeles=kept)
 
 
-def roles_for(profil, catalogue, moteur, installes=()):
+def roles_for(profil, catalogue, moteur, installes=(), depots=False):
     """{role: Choice or None} on the catalogue filtered by this engine.
 
-    Roles belong to each engine, including for expert-based models larger than the card (only if the engine can keep
-    their experts in RAM).
+    Roles belong to each engine. Each model is judged by the placement planner, in the precision that suits the machine:
+    where its parts go and how fast it answers. `depots`: the caller can take a model in its repository of Hugging Face;
+    without it, the ones that are only there are left out.
     """
+    from . import fit_assistant
+
+    kept = filter_models(catalogue, moteur, installes)
+    if not depots:
+        kept = dict(kept, modeles=[m for m in kept["modeles"] if not m.get("hors_ollama")])
     return model_selection.choose(
         profil,
-        filter_models(catalogue, moteur, installes),
+        kept,
         experts_en_ram=engine_capabilities.of(moteur).experts_in_ram,
+        juge=lambda model: fit_assistant.judged(moteur, model, profil, depots),
     )
 
 

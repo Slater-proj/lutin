@@ -23,6 +23,7 @@ from . import (
     engine_capabilities,
     engines,
     gguf_model,
+    gguf_parts,
     machine_probe,
     measured_speed,
     model_fit,
@@ -142,17 +143,34 @@ def from_catalogue(size, entry=None, name=""):
         named = _ACTIVE.search(name)
         parameters, active = (float(named.group(1)), float(named.group(2))) if named else (1, 1)
     per_thousand = entry.get("kv_mo_1k") or model_fit.DEFAULT_KV_MB_PER_1K
+    known = _nearest_precision(entry, size)
     return placement.sketch(
         size,
+        layers=entry.get("couches") or 40,
+        lazy=round(known.get("table_go", 0) * GB),
+        core=round(known.get("coeur_go", 0) * GB),
+        experts=tuple(entry.get("experts") or ()),
         active_share=active / parameters if parameters else 1.0,
         cache_per_token=round(per_thousand * (1 << 20) / 1000),
         context=entry.get("ctx_max") or 131072,
     )
 
 
-def _catalogue_entry(ref):
-    """What the catalogue says of this model, or of the model of which it is one precision (« qwen3:8b-q8_0 »)."""
-    known = [model for model in _m._CATALOGUE["modeles"] if ref == model["id"] or ref.startswith(model["id"] + "-")]
+def _nearest_precision(entry, size):
+    """The precision of the catalogue whose size is the nearest to `size`, {} when the entry has none: its table and its
+    core are those of the file, or close to them."""
+    listed = entry.get("precisions") or []
+    return min(listed, key=lambda one: abs(one["go"] * GB - size), default={})
+
+
+def catalogue_entry(ref):
+    """What the catalogue says of this model, or of the model of which it is one precision (« qwen3:8b-q8_0 »), or of the
+    model this repository publishes."""
+    known = [
+        model
+        for model in _m._CATALOGUE["modeles"]
+        if ref in (model["id"], model.get("depot")) or ref.startswith(model["id"] + "-")
+    ]
     return max(known, key=lambda model: len(model["id"]), default=None)
 
 
@@ -190,57 +208,71 @@ def file_of(engine, name):
     return None
 
 
-def _address(engine, ref, revision):
-    """The address of the GGUF file a download would take, or ""."""
+def _addresses(engine, ref, revision):
+    """The addresses of the GGUF files a download would take, in order; none when they are not known."""
     if "/" in ref and ":" not in ref:
         if not revision.lower().endswith(".gguf"):
-            return ""
-        return f"https://huggingface.co/{urllib.parse.quote(ref)}/resolve/main/{urllib.parse.quote(revision)}"
+            return []
+        base = f"https://huggingface.co/{urllib.parse.quote(ref)}/resolve/main/"
+        return [base + urllib.parse.quote(file) for file in gguf_parts.files_of(revision)]
     if engine.id not in READS_FROM_DISK:
-        return ""
+        return []
     from . import ollama_registry, ollama_shared_models
 
     manifest, _raw = ollama_registry.read_manifest(ref)
     space, name, _tag = ollama_registry.decompose(ref)
-    for layer in manifest["layers"]:
-        if isinstance(layer, dict) and layer.get("mediaType") == ollama_shared_models.MODEL_TYPE:
-            digest = str(layer.get("digest") or "")
-            if ollama_registry.RE_DIGEST.match(digest):
-                return ollama_registry.URL.format(espace=space, nom=name, genre="blobs", reference=digest)
-    return ""
+    digests = [
+        str(layer.get("digest") or "")
+        for layer in manifest["layers"]
+        if isinstance(layer, dict) and layer.get("mediaType") == ollama_shared_models.MODEL_TYPE
+    ]
+    if not all(ollama_registry.RE_DIGEST.match(digest) for digest in digests):
+        return []
+    return [ollama_registry.URL.format(espace=space, nom=name, genre="blobs", reference=digest) for digest in digests]
 
 
-def of_remote(engine, ref, revision="", http=updates.http_get):
-    """The facts read in the header of a remote file: only its first megabytes are downloaded. {} when they cannot be
-    read (no answer, a site that does not serve a part of a file, another format)."""
-    offline.require_online(_t("vérifier un modèle avant de le télécharger"))
-    from .ollama_registry import RegistryError
-
-    try:
-        address = _address(engine, ref, revision)
-    except RegistryError:
-        return {}
-    if not address:
-        return {}
-    with _lock:
-        kept = _remote.get(address)
-    if kept and time.time() - kept[0] < REMOTE_TTL_S:
-        return kept[1]
-    facts = {}
+def _head(address, http):
+    """(first bytes, whole length) of a remote GGUF file, enough of them for its header to be read; None otherwise."""
     for length in REMOTE_STEPS:
         try:
             status, headers, body = http(address, {"Range": f"bytes=0-{length - 1}"}, 30, taille_max=length)
         except OSError:
-            return {}
+            return None
         total = re.search(r"/(\d+)$", str(headers.get("content-range") or ""))
         if status != 206 or not total:
+            return None
+        body, whole = body[:length], int(total.group(1))
+        if gguf_model.readable(io.BytesIO(body), whole) or len(body) >= whole:
+            return body, whole
+    return None
+
+
+def of_remote(engine, ref, revision="", http=updates.http_get):
+    """The facts read in the headers of a remote model: only the first megabytes of its files are downloaded. {} when
+    they cannot be read (no answer, a site that does not serve a part of a file, another format)."""
+    offline.require_online(_t("vérifier un modèle avant de le télécharger"))
+    from .ollama_registry import RegistryError
+
+    try:
+        addresses = _addresses(engine, ref, revision)
+    except RegistryError:
+        return {}
+    if not addresses:
+        return {}
+    with _lock:
+        kept = _remote.get(addresses[0])
+    if kept and time.time() - kept[0] < REMOTE_TTL_S:
+        return kept[1]
+    heads = []
+    for address in addresses:
+        head = _head(address, http)
+        if head is None:
             return {}
-        facts = gguf_model.parse(io.BytesIO(body[:length]), int(total.group(1)))
-        if facts or len(body) >= int(total.group(1)):
-            break
+        heads.append((io.BytesIO(head[0]), head[1]))
+    facts = gguf_model.parse_all(heads)
     if facts:
         with _lock:
-            _remote[address] = (time.time(), facts)
+            _remote[addresses[0]] = (time.time(), facts)
     return facts
 
 
@@ -310,13 +342,28 @@ def verdict(engine, size, entry=None, name="", download=True, profile=None, **ca
 FAST_ENOUGH = 30.0
 
 
-def recommend(plans, sizes):
+# Below four bits a model loses what made it worth its size; above, one more bit is hard to notice.
+FAITHFUL_BITS = 3.75
+_BITS = re.compile(
+    r"(\d+(?:\.\d+)?)[ _-]?bpw|(?:^|[^a-z0-9])i?q(\d)(?!\d)|(?:^|[^a-z0-9])(?:bf|fp|f)(16|32)(?!\d)", re.I
+)
+
+
+def bits_of(name):
+    """The bits per weight a precision says in its name (« UD-Q4_K_XL », « 4.0bpw », « fp16 »), None when it says none."""
+    found = _BITS.search(name or "")
+    return float(next(group for group in found.groups() if group)) if found else None
+
+
+def recommend(plans, sizes, names=()):
     """(index, why) of the quantisation to take among `plans` (see `compact`), whose files are of these `sizes`.
 
     `whole`: the most faithful one that is whole on the card and still fast: at least `FAST_ENOUGH`, or within a quarter
     of the fastest. Compared with the fastest alone, a tiny file no one should take would rule out the good ones; and
     one that is tight (a shortened conversation) comes after those that are not.
-    `spread`: none is, the most faithful that is at ease. `lightest`: tight in every size, the lightest answers best.
+    `faithful`: the one above has less than four bits (its `names` say so) and a more faithful one, spread over the
+    memories, is at ease and still fast: a model with experts loses little speed there, and much of its worth in two bits.
+    `spread`: none is, the most faithful that is at ease and, by the same rule, still fast. `lightest`: tight in every size, the lightest answers best.
     `none`: every one is blocked."""
     order = sorted(range(len(plans)), key=lambda index: sizes[index])
 
@@ -325,14 +372,23 @@ def recommend(plans, sizes):
         return (low * high) ** 0.5
 
     open_ones = [index for index in order if plans[index]["level"] != "blocked"]
+
+    def still_fast(some):
+        enough = min(FAST_ENOUGH, 0.75 * max(middle(index) for index in some))
+        return [index for index in some if middle(index) >= enough][-1]
+
+    at_ease = [index for index in open_ones if plans[index]["level"] in ("great", "good")]
     whole = [index for index in open_ones if plans[index]["whole"]]
     if whole:
-        whole = [index for index in whole if plans[index]["level"] != "tight"] or whole
-        enough = min(FAST_ENOUGH, 0.75 * max(middle(index) for index in whole))
-        return [index for index in whole if middle(index) >= enough][-1], "whole"
-    at_ease = [index for index in open_ones if plans[index]["level"] in ("great", "good")]
+        chosen = still_fast([index for index in whole if plans[index]["level"] != "tight"] or whole)
+        bits = [bits_of(name) for name in names] or [None] * len(plans)
+        if bits[chosen] is not None and bits[chosen] < FAITHFUL_BITS:
+            better = [i for i in at_ease if (bits[i] or 0) >= FAITHFUL_BITS and middle(i) >= FAST_ENOUGH]
+            if better:
+                return better[-1], "whole" if plans[better[-1]]["whole"] else "faithful"
+        return chosen, "whole"
     if at_ease:
-        return at_ease[-1], "spread"
+        return still_fast(at_ease), "spread"
     if open_ones:
         return open_ones[0], "lightest"
     return None, "none"
@@ -341,10 +397,66 @@ def recommend(plans, sizes):
 def advise(entries):
     """Mark the precision to take among the variants of a model (entries of `model_sources`): `advised`, why it is."""
     judged = [one for one in entries if one["size_gb"] and (one["fit"] or {}).get("placement")]
-    index, why = recommend([one["fit"]["placement"] for one in judged], [one["size_gb"] for one in judged])
+    index, why = recommend(
+        [one["fit"]["placement"] for one in judged],
+        [one["size_gb"] for one in judged],
+        [one.get("revision") or one.get("name", "") for one in judged],
+    )
     for place, one in enumerate(judged):
         one["advised"] = why if place == index else ""
     return entries
+
+
+def offer(engine, model, profile=None, installed=(), depots=True):
+    """How this engine would take a model of the catalogue here: {"id", "revision", "size_gb", "fit", "installed"}.
+
+    With `depots`, an engine that takes files of Hugging Face gets the precision that suits the machine; the others, and
+    a model without precisions, get its Ollama name."""
+    listed = (model.get("precisions") or []) if depots and engine.id == engines.LLAMACPP else []
+    if not listed:
+        here = model["id"] in installed
+        fit = verdict(engine, model["go"] * GB, model, download=not here, profile=profile)
+        return {"id": model["id"], "revision": "", "size_gb": model["go"], "fit": fit, "installed": here}
+    from .llamacpp_engine.model_files import installed_name
+
+    here = next((index for index, one in enumerate(listed) if installed_name(one["fichier"]) in installed), None)
+    fits = [
+        verdict(
+            engine, one["go"] * GB, model, name=installed_name(one["fichier"]), download=index != here, profile=profile
+        )
+        for index, one in enumerate(listed)
+    ]
+    index = here
+    if index is None and all(fits):
+        plans, sizes = [fit["placement"] for fit in fits], [one["go"] for one in listed]
+        index, _why = recommend(plans, sizes, [one["nom"] for one in listed])
+    index = 0 if index is None else index  # every one is blocked: the lightest says what is missing
+    chosen = listed[index]
+    return {
+        "id": model["depot"],
+        "revision": chosen["fichier"],
+        "size_gb": chosen["go"],
+        "fit": fits[index],
+        "installed": index == here,
+    }
+
+
+def judged(engine, model, profile, depots=False):
+    """What `model_selection.choose` weighs of a model on this machine; None when it is blocked here."""
+    offered = offer(engine, model, profile, depots=depots)
+    fit = offered["fit"]
+    if fit is None or fit["niveau"] == "trop_gros":
+        return None
+    placed = fit["placement"]
+    low, high = placed["speed"]
+    return {
+        "num_ctx": placed["context"],
+        "memoire_go": round((placed["vram"] + placed["ram"]) / GIB, 1),
+        "tient": "gpu" if placed["whole"] else "partiel",
+        "vitesse": (low * high) ** 0.5,
+        "go": offered["size_gb"],
+        "juste": fit["niveau"] == "limite",
+    }
 
 
 def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, context=0, insist=False, projector=0):
@@ -360,7 +472,7 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
     if not facts and exact and not installed:
         facts = of_remote(engine, ref, revision)
     read = bool(facts)
-    entry = _catalogue_entry(ref)
+    entry = catalogue_entry(ref)
     if not facts:
         if not size:
             raise ValueError(_t("La taille de ce modèle n'est pas connue : je ne peux pas dire où il irait."))
@@ -407,7 +519,7 @@ def plan_of_installed(engine, name, context):
     path = file_of(engine, name)
     facts = of_file(path) if path else {}
     if not facts:
-        entry = _catalogue_entry(name)
+        entry = catalogue_entry(name)
         size = (engine.models().get("tailles") or {}).get(name) or (entry["go"] * GB if entry else 0)
         if not size:
             return None

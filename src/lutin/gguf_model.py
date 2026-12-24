@@ -22,6 +22,7 @@ import re
 import struct
 from pathlib import Path
 
+from . import gguf_parts
 from .gguf_header import (
     MAGIC,
     MAX_ENTRIES,
@@ -38,7 +39,6 @@ from .gguf_header import (
 # The largest real models have a few thousand tensors.
 MAX_TENSORS = 1 << 16
 MAX_DIMENSIONS = 4
-MAX_PARTS = 1000
 # A tensor, an offset or a count past this is a damaged file (the largest models hold about 2**41 bytes).
 MAX_SIZE = 1 << 50
 MAX_ALIGNMENT = 1 << 16
@@ -99,7 +99,6 @@ CACHE_FROM_START = {"gemma3n": 20}
 _BLOCK = re.compile(r"blk\.(\d{1,5})\.(.+)")
 _EXPERTS = re.compile(r"_(?:ch)?exps(?:\.|$)")
 _VISION = re.compile(r"(?:v|mm|a|vit|resampler)\.")
-_SHARD = re.compile(r"-(\d{5})-of-(\d{5})(\.gguf)$", re.IGNORECASE)
 _KINDS = {"mmproj": "projector", "adapter": "adapter", "imatrix": "matrix"}
 _KEPT = {"general.architecture", "general.name", "general.type", "general.file_type", "general.alignment"}
 
@@ -358,18 +357,27 @@ def parse(handle, size):
 
     {} when it is not a readable GGUF, or when `handle` stops before the end of the header: the first megabytes of a
     remote file can be tried, then more of them."""
-    file = _parsed(handle, size)
-    return _facts([file]) if file else {}
+    return parse_all([(handle, size)])
+
+
+def readable(handle, size):
+    """True when the header of this GGUF file can be read to its end, a later part of a model included (it carries
+    tensors and does not say which model they are of)."""
+    return _parsed(handle, size) is not None
+
+
+def parse_all(files):
+    """The facts of a model published in several files, each (open handle, whole length) as for `parse`, in order.
+
+    {} when the header of one of them cannot be read to its end."""
+    parsed = [_parsed(handle, size) for handle, size in files]
+    return _facts(parsed) if parsed and all(parsed) else {}
 
 
 def files_of(path):
     """Every file of the model at `path`: itself, or the parts of a model published in several files."""
     path = Path(path)
-    shard = _SHARD.search(path.name)
-    if not shard or not 1 <= int(shard.group(2)) <= MAX_PARTS:
-        return [path]
-    stem, total, suffix = path.name[: shard.start()], shard.group(2), shard.group(3)
-    return [path.with_name(f"{stem}-{number:05d}-of-{total}{suffix}") for number in range(1, int(total) + 1)]
+    return [path.with_name(name) for name in gguf_parts.files_of(path.name)]
 
 
 def read(path):

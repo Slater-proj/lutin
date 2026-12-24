@@ -22,6 +22,7 @@ its catalogue cannot be read or when it does not do what is asked.
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import engines
+from . import model_catalog
 from . import model_fit
 from . import offline
 from .i18n import t as _t
@@ -109,12 +110,14 @@ def entry(
     incomplete=False,
     removable=None,
     strengths=(),
+    licence=None,
 ):
     """One model, in the shape every source gives.
 
     `fit` is the verdict as the judge writes it (`{niveau, texte}`). An installed model is removable unless said.
     `strengths`: the roles it is good at, when the source rates them (the catalogue of Lutin), so that every card says
-    it whatever the engine.
+    it whatever the engine. `licence`: `{name, free, note}` of a model of the catalogue (`note`: one sentence when it is
+    not a standard free licence), None when the source does not say it.
     """
     return {
         "id": ident,
@@ -131,6 +134,18 @@ def entry(
         "incomplete": bool(incomplete),
         "removable": bool(installed) if removable is None else bool(removable and installed),
         "strengths": list(strengths),
+        "licence": licence,
+    }
+
+
+def licence_of(model):
+    """The licence of a model of the catalogue, as the cards show it; None when it does not say one."""
+    if not model.get("licence"):
+        return None
+    return {
+        "name": _t(model["licence"]),
+        "free": model_catalog.is_free(model),
+        "note": _t(model["licence_note"]) if model.get("licence_note") else "",
     }
 
 
@@ -217,14 +232,25 @@ class CatalogueSource(ModelSource):
             if model.get("avance"):
                 continue
             verdict = model_compat.evaluate(model, self.engine, installed)
-            fit = (
-                fit_assistant.verdict(
-                    self.engine, model["go"] * 1e9, model, download=model["id"] not in installed, profile=profile
-                )
-                if profile is not None
-                else None
-            )
-            yield model, verdict, fit
+            if model.get("hors_ollama") and not verdict["compatible"]:
+                continue  # only on Hugging Face, where this engine takes nothing: it would be a card without a button
+            yield model, verdict, fit_assistant.offer(self.engine, model, profile, installed)
+
+    def _offered(self, model, offered, can=None):
+        """The entry of a model of the catalogue, as this engine would take it (`fit_assistant.offer`)."""
+        return entry(
+            offered["id"],
+            _t(model["nom"]),
+            revision=offered["revision"],
+            size_gb=offered["size_gb"],
+            fit=offered["fit"],
+            installed=offered["installed"],
+            summary=_t(model.get("phrase", "")),
+            strengths=strengths_of(model),
+            can=can or self.engine.downloadable(),
+            has_variants=self.engine.id == engines.OLLAMA or bool(offered["revision"]),
+            licence=licence_of(model),
+        )
 
     def installed(self):
         state = self.engine.models()
@@ -251,28 +277,14 @@ class CatalogueSource(ModelSource):
         if profile is None:
             return []
         installed = set(self.engine.models().get("installes", []))
-        chosen = model_compat.roles_for(profile, _m._CATALOGUE, self.engine, installed)
+        chosen = model_compat.roles_for(profile, _m._CATALOGUE, self.engine, installed, True)
         seen, out = set(), []
         for role in ("polyvalent", "rapide", "creatif", "code", "vision"):
             choice = chosen.get(role)
             if choice and choice.id not in seen:
                 seen.add(choice.id)
-                model = choice.modele
-                fit = fit_assistant.verdict(
-                    self.engine, model["go"] * 1e9, model, download=model["id"] not in installed, profile=profile
-                )
-                out.append(
-                    entry(
-                        model["id"],
-                        _t(model["nom"]),
-                        size_gb=model["go"],
-                        fit=fit,
-                        installed=model["id"] in installed,
-                        summary=_t(model.get("phrase", "")),
-                        strengths=strengths_of(model),
-                        can=self.engine.downloadable(),
-                    )
-                )
+                offered = fit_assistant.offer(self.engine, choice.modele, profile, installed)
+                out.append(self._offered(choice.modele, offered))
         return sorted(out, key=lambda item: -(item["size_gb"] or 0))[:RECOMMENDED]
 
     def search(self, words="", page=1, order="recent", community=False, capability=""):
@@ -281,7 +293,7 @@ class CatalogueSource(ModelSource):
         found = []
         # The catalogue is one page: what Lutin knows and recommends, before the open library.
         if int(page) == 1:
-            for model, verdict, fit in self._catalogue(installed):
+            for model, verdict, offered in self._catalogue(installed):
                 if words and words not in (model["id"] + " " + model["nom"] + " " + model.get("phrase", "")).lower():
                     continue
                 if capability and CAPABILITIES[capability] not in model.get("capacites", []):
@@ -289,21 +301,9 @@ class CatalogueSource(ModelSource):
                 can = (
                     {"possible": verdict["compatible"], "raison": " ".join(verdict["raisons"])}
                     if not verdict["compatible"]
-                    else self.engine.downloadable()
+                    else None
                 )
-                found.append(
-                    entry(
-                        model["id"],
-                        _t(model["nom"]),
-                        size_gb=model["go"],
-                        fit=fit,
-                        installed=model["id"] in installed,
-                        summary=_t(model.get("phrase", "")),
-                        strengths=strengths_of(model),
-                        can=can,
-                        has_variants=self.engine.id == engines.OLLAMA,
-                    )
-                )
+                found.append(self._offered(model, offered, can))
         more = False
         is_offline = offline.is_active() or engines.CONTEXT["hors_ligne"]()
         # Offline: the catalogue only, nothing asked of ollama.com or Hugging Face.
@@ -420,14 +420,18 @@ class LlamaCppSource(CatalogueSource):
 
         if "/" not in ref:
             return self._tag_variants(ref)  # a model of the catalogue
-        judge = _judge(self.engine)
+        from .llamacpp_engine.model_files import installed_name
+
+        judge, base = _judge(self.engine), fit_assistant.catalogue_entry(ref)
+        here = set(self.engine.models().get("installes", []))
         found = [
             entry(
                 ref,
                 ref,
                 revision=item["fichier"],
                 size_gb=round(item["taille"] / 1e9, 1) if item["taille"] else None,
-                fit=judge(item["taille"] / 1e9, name=ref) if item["taille"] else None,
+                fit=judge(item["taille"] / 1e9, entry=base, name=ref) if item["taille"] else None,
+                installed=installed_name(item["fichier"]) in here,
                 can=self.engine.downloadable(),
             )
             for item in self.engine.repo_files(ref)

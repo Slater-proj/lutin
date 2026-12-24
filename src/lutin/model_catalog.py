@@ -2,6 +2,12 @@
 
 Reading order: the copy fetched online (cache) if it is valid and newer, otherwise the copy shipped with the
 application. A damaged or inconsistent catalogue is ignored, never applied by halves.
+
+A model has its Ollama name as `id`. Since version 8 an entry can also give `depot`, the repository of Hugging Face that
+publishes it, with its `precisions` (the file of each, its size, what is read for every token and the table that can
+stay on the disk: `tools/catalogue_facts.py` reads them in the files), and `licence_note`, one sentence for a licence
+that is not a standard free one. The models published on Hugging Face only are listed apart, in `depots`: the versions
+before 3.0 read the same file online and would offer them to Ollama, which does not have them.
 """
 
 import json
@@ -18,6 +24,8 @@ LABELS = {
 }
 CAPABILITIES = {"outils", "vision", "reflexion"}
 REQUIRED = ("id", "nom", "phrase", "go", "params_b", "actifs_b", "ctx_max", "kv_mo_1k", "capacites", "licence", "notes")
+FREE_LICENCES = ("Apache-2.0", "MIT")
+PRECISION = ("nom", "fichier", "go")
 SHIPPED_FILE = Path(__file__).resolve().parent / "data" / "modeles.json"
 
 
@@ -32,7 +40,10 @@ def validate(catalogue):
     if not isinstance(catalogue.get("version"), int):
         raise CatalogError("numéro de version manquant")
     seen = set()
-    for m in catalogue["modeles"]:
+    apart = catalogue.get("depots", [])
+    if not isinstance(apart, list):
+        raise CatalogError("liste des dépôts mal formée")
+    for m in [*catalogue["modeles"], *apart]:
         if not isinstance(m, dict):
             raise CatalogError("entrée de modèle invalide")
         for key in REQUIRED:
@@ -60,6 +71,17 @@ def validate(catalogue):
             raise CatalogError(f"{ident} : noté en vision sans la capacité")
         if m.get("avance") and not m.get("avertissement"):
             raise CatalogError(f"{ident} : un modèle avancé doit porter un avertissement")
+        precisions = m.get("precisions", [])
+        if not isinstance(precisions, list) or any(
+            not isinstance(one, dict)
+            or any(key not in one for key in PRECISION)
+            or not all(isinstance(one.get(key, 0), (int, float)) for key in ("go", "coeur_go", "table_go"))
+            or one.get("coeur_go", 0) + one.get("table_go", 0) > one["go"] + 0.2
+            for one in precisions
+        ):
+            raise CatalogError(f"{ident} : précisions invalides")
+        if (precisions or any(m is one for one in apart)) and not isinstance(m.get("depot"), str):
+            raise CatalogError(f"{ident} : il manque le dépôt qui publie ses fichiers")
     return catalogue
 
 
@@ -70,10 +92,21 @@ def load(cache=None, fichier=SHIPPED_FILE):
         try:
             remote = validate(json.loads(Path(cache).read_text(encoding="utf-8")))
             if (remote["version"], remote.get("date", "")) > (shipped["version"], shipped.get("date", "")):
-                return remote
+                return whole(remote)
         except (OSError, ValueError):
             pass  # damaged cache: keep the shipped copy
-    return shipped
+    return whole(shipped)
+
+
+def whole(catalogue):
+    """The catalogue with the models of `depots` among the others, each marked `hors_ollama`."""
+    apart = [dict(model, hors_ollama=True) for model in catalogue.get("depots", [])]
+    return dict(catalogue, modeles=[*catalogue["modeles"], *apart], depots=[])
+
+
+def is_free(model):
+    """True for a licence that lets anyone do what they want with the model."""
+    return model["licence"].startswith(FREE_LICENCES)
 
 
 def by_id(catalogue):

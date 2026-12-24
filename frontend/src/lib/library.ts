@@ -6,6 +6,9 @@ import type { Compact } from "./placement";
 export type FitLevel = "comfortable" | "good" | "tight" | "too_big";
 export type Fit = { level: FitLevel | string; text: string; placement?: Compact } | null;
 
+/** `free`: anyone may do what they want with the model; `note`: one sentence when the licence is its own. */
+export type Licence = { name: string; free: boolean; note: string } | null;
+
 /** One model, whatever the engine and the list (lutin.model_sources.entry). */
 export interface Entry {
   id: string;
@@ -21,7 +24,8 @@ export interface Entry {
   has_variants: boolean;
   incomplete: boolean;
   removable: boolean;
-  advised?: string; // among the precisions of a model: why this one is the one to take (whole, spread, lightest), "" for the others
+  advised?: string; // among the precisions of a model: why this one is the one to take (whole, faithful, spread, lightest), "" for the others
+  licence?: Licence; // null: its source does not say it
   strengths?: string[]; // the roles it is good at, when the source rates them (the catalogue of Lutin)
 }
 
