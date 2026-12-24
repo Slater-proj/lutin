@@ -174,6 +174,8 @@ def change_engines_folder(request):
 
 
 def _engine_measure(entry):
+    from .. import measured_speed
+
     return {
         "engine": entry.get("moteur", ""),
         "name": entry.get("nom", ""),
@@ -184,6 +186,7 @@ def _engine_measure(entry):
         "first_token_s": entry.get("premier_jeton_s"),
         "load_s": entry.get("charge_s"),
         "reading_tokens_per_s": entry.get("lecture_tok_s"),
+        "reading": measured_speed.long_reading(entry),
         "ram_bytes": entry.get("ram"),
         "vram_bytes": entry.get("vram"),
         "version": entry.get("version", ""),

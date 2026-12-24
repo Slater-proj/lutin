@@ -13,6 +13,7 @@ only when it is clearly better AND stable."""
 
 import hashlib
 import json
+import random
 import re
 import statistics
 import threading
@@ -149,6 +150,71 @@ def measure(moteur, model, mode="rapide", ctx=4096, clock=time.monotonic, memoir
             }
     result["ok"] = bool(speeds) and not result["erreurs"]
     return result
+
+
+# Words sent to see how fast a long text is read: about 500, then 3,000 tokens (a conversation that has gone on a while).
+READ_WORDS = (400, 2400)
+READ_MAX_S = 60  # the longer one is not tried when it would take more
+_WORDS = [
+    "the",
+    "garden",
+    "wall",
+    "was",
+    "painted",
+    "in",
+    "spring",
+    "and",
+    "the",
+    "old",
+    "gate",
+    "still",
+    "opens",
+    "on",
+    "a",
+    "quiet",
+    "road",
+    "near",
+    "the",
+    "river",
+]
+
+
+def _long_text(words):
+    """A text of plain words that no engine has read before: a text already read comes from its cache, in no time."""
+    chosen = random.Random(time.time_ns())
+    return " ".join(chosen.choice(_WORDS) for _ in range(words))
+
+
+def reading(moteur, model, ctx, clock=time.monotonic):
+    """How fast this engine reads a long text before its first word: [{"jetons", "tok_s"}], the shorter text first. Empty
+    when the engine does not say what it read, or refuses. The writing speed says nothing of it, and with a model spread
+    over the memory it is what one waits for."""
+    found = []
+    for words in READ_WORDS:
+        if found and words * 1.3 / found[-1]["tok_s"] > READ_MAX_S:
+            break
+        body = {
+            "model": model,
+            "messages": [{"role": "user", "content": _long_text(words)}],
+            "stream": True,
+            "options": {"temperature": 0, "num_predict": 4, "num_ctx": ctx},
+        }
+        start, first, end = clock(), None, {}
+        with gate.chat_stream(moteur, body, 300, gate.MEASURING) as stream:
+            for event in stream:
+                first = first or clock()
+                if event.get("error"):
+                    return found
+                if event.get("done"):
+                    end = event
+        tokens = int(end.get("prompt_eval_count") or 0)
+        if not end.get("prompt_count_without_cached"):
+            tokens -= int(end.get("prompt_cached_count") or 0)
+        took = (end.get("prompt_eval_duration") or 0) / 1e9 or (first or start) - start
+        if tokens < words / 2 or took <= 0:  # it says nothing, or did not read it all
+            break
+        found.append({"jetons": tokens, "tok_s": round(tokens / took, 1)})
+    return found
 
 
 def memory_of_engine(ident, model):

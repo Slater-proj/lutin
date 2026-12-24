@@ -173,9 +173,13 @@ class Placement(unittest.TestCase):
         self.addCleanup(lambda: kept.unlink(missing_ok=True))
         engine = engines.ENGINES["ollama"]
         here = {"actif": True, "installes": T.INSTALLES, "tailles": dict.fromkeys(T.INSTALLES, 5_200_000_000)}
-        patch = mock.patch.object(type(engine), "models", lambda _engine: here)  # the fake engine tells no size
-        patch.start()
-        self.addCleanup(patch.stop)
+        read = [{"jetons": 500, "tok_s": 40.0}, {"jetons": 3000, "tok_s": 37.5}]
+        for patch in (
+            mock.patch.object(type(engine), "models", lambda _engine: here),  # the fake engine tells no size
+            mock.patch.object(engine_metrics.engine_bench, "reading", lambda *_: read),  # nor how fast it reads
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
         self.page.aller(T.BASE + "/app/?again=%s#/models/installed" % time.time())
         self.click(
             "[...document.querySelectorAll('.model-card button')].find(b => b.innerText.startsWith('Où il se place'))"
@@ -187,6 +191,8 @@ class Placement(unittest.TestCase):
         measure = engine_metrics.load(T.A.DATA)[-1]
         self.assertGreater(measure["prevu"]["tok_s"], 0, "what was predicted is kept beside it")
         self.assertIn("Mesuré ici le", self.js(PANEL + ".querySelector('.speed .measured').innerText"))
+        said = " ".join(self.js(PANEL + ".querySelector('.speed').innerText").split())
+        self.assertIn("Relire une conversation de 3000 jetons prend 1 min 20 s avant le premier mot.", said)
         self.assertIn("mesurés ici", self.js(PANEL + ".querySelector('.summary').innerText"))
         self.assertTrue(self.js("!!(%s)" % self.button("Mesurer de nouveau")))
         self.page.attendre("document.querySelector('.model-card .fit-bar .pace').innerText.includes('mesuré ici')")

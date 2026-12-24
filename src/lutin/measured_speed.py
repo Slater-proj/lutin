@@ -168,9 +168,29 @@ def correction(engine_id, card=""):
 
 
 def of_model(engine_id, model):
-    """`{"speed", "first_token_s", "when"}` of the last successful measure of this model on this engine, or None."""
+    """`{"speed", "first_token_s", "when", "reading"}` of the last successful measure of this model on this engine, or
+    None. `reading`: `long_reading`."""
     one = _last_ones(engine_id).get(model)
-    return one and {"speed": one["tok_s"], "first_token_s": one.get("premier_jeton_s"), "when": one.get("date", "")}
+    return one and {
+        "speed": one["tok_s"],
+        "first_token_s": one.get("premier_jeton_s"),
+        "when": one.get("date", ""),
+        "reading": long_reading(one),
+    }
+
+
+def long_reading(one):
+    """{"tokens", "seconds"}: the longest text this measure had read, and the wait before the first word; None when the
+    measure did not read any (those of before, an engine that does not say)."""
+    kept = [
+        read
+        for read in (one.get("lectures") if isinstance(one.get("lectures"), list) else [])
+        if isinstance(read, dict) and _positive(read.get("jetons")) and _positive(read.get("tok_s"))
+    ]
+    if not kept:
+        return None
+    longest = max(kept, key=lambda read: read["jetons"])
+    return {"tokens": longest["jetons"], "seconds": round(longest["jetons"] / longest["tok_s"], 1)}
 
 
 def too_slow(engine_id):

@@ -65,6 +65,7 @@ def record(dossier, moteur, model, mesure, mode="rapide", date=None):
         "premier_jeton_s": mesure.get("premier_jeton_s"),
         "charge_s": mesure.get("charge_s"),
         "lecture_tok_s": mesure.get("lecture_tok_s"),
+        "lectures": mesure.get("lectures") or [],  # how fast a long text is read (`engine_bench.reading`)
         "ram": mesure.get("ram"),
         "vram": mesure.get("vram"),
         "version": mesure.get("version", ""),
@@ -170,6 +171,8 @@ def launch(
     def work():
         try:
             measurement = engine_bench.measure(moteur, model, mode, ctx, clock, memoire)
+            if measurement.get("ok"):
+                measurement["lectures"] = _said(engine_bench.reading, moteur, model, ctx, clock)
             measurement["prevu"] = _said(prevision, ctx)
             measurement["machine"] = _said(machine)
             record(dossier, moteur, model, measurement, mode)

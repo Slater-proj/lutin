@@ -23,6 +23,7 @@ export interface Compact {
 export interface Measured {
   speed: number;
   first_token_s: number | null;
+  reading?: { tokens: number; seconds: number } | null; // the wait before the first word of a long conversation
   when: string;
   redo?: string; // the card, its driver or the engine changed since: one sentence, "" when nothing did
   slower?: string; // an update made it clearly slower: one sentence
@@ -168,6 +169,15 @@ export function pace(speed: Speed): "slow" | "reading" | "faster" {
 export function speedText(speed: Speed, lang: string): string {
   const [low, high] = speed.map((value) => new Intl.NumberFormat(lang, { maximumFractionDigits: value < 9.95 ? 1 : 0 }).format(value));
   return low === high ? low : `${low} – ${high}`;
+}
+
+/** « 3 s », « 1 min 20 s »: a wait, in the units a person counts it in. */
+export function waitText(seconds: number, lang: string): string {
+  const unit = (value: number, name: "second" | "minute", digits = 0): string =>
+    new Intl.NumberFormat(lang, { style: "unit", unit: name, unitDisplay: "short", maximumFractionDigits: digits }).format(value);
+  if (seconds < 59.5) return unit(seconds, "second", seconds < 9.95 ? 1 : 0);
+  const whole = Math.round(seconds);
+  return unit(Math.floor(whole / 60), "minute") + (whole % 60 ? " " + unit(whole % 60, "second") : "");
 }
 
 /** The lengths of conversation to choose from, up to what the model was made for. */

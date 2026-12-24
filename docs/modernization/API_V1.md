@@ -412,7 +412,8 @@ lists `--spec-type ngram-cache`).
 `GET`/`PATCH /engines/folder` `{path}`. `GET /engines/measures`, `POST /engines/{id}/measure {model, mode}` (configurator, 202, `409 busy`).
   A measure keeps the speed the planner had predicted, and corrects with it the predicted speeds of the other models of that engine. An
   installed model that was measured says so: `measured` (tokens per second) in the `placement` of its `fit`, `measured: {speed, first_token_s,
-  when}` in the `plan` of `GET /engines/{id}/models/plan` (null otherwise).
+  when, reading}` in the `plan` of `GET /engines/{id}/models/plan` (null otherwise). `reading: {tokens, seconds}` (null when the engine does not say
+  what it read): the time a text never read before took, up to about 3,000 tokens; each line of `ranking` has it too.
 `GET /models/folder`, `POST /models/folder/analysis {path}`, `POST /models/folder/copy {path}` (202), `PATCH /models/folder {path}`, `POST
 /models/folder/restart-ollama` (configurator but the first). `GET /calibration`, `POST` (202), `DELETE`, `POST /calibration/apply`. `GET
 /machine/advice` `{advice: [{setting, current, advised, text}], dismissed}`, `POST /machine/advice/apply` and `/dismiss`.

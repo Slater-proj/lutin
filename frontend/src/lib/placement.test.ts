@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextSteps, dial, faithfulness, lighter, middle, pace, planPath, precisionName, speedText, tanks, type Plan } from "./placement";
+import { contextSteps, dial, faithfulness, lighter, middle, pace, planPath, precisionName, speedText, tanks, waitText, type Plan } from "./placement";
 
 const GIB = 2 ** 30;
 
@@ -64,6 +64,7 @@ describe("the speed", () => {
     expect(middle([10, 40])).toBe(20);
     expect(speedText([12.3, 24.1], "fr")).toBe("12 – 24");
     expect(speedText([1.42, 1.44], "fr")).toBe("1,4");
+    expect([2.34, 30, 59.6, 80.2].map((seconds) => waitText(seconds, "en"))).toEqual(["2.3 sec", "30 sec", "1 min", "1 min 20 sec"]);
     expect([pace([1, 3]), pace([4, 8]), pace([20, 40])]).toEqual(["slow", "reading", "faster"]);
   });
 });

@@ -25,7 +25,7 @@
     result: { date: string; mode: string; engines: EngineRun[]; skipped: { name: string; reason: string }[] } | null;
   };
 
-  type EngineMeasure = { engine: string; name: string; model: string; date: string; tokens_per_s: number | null; first_token_s: number | null; load_s: number | null; vram_bytes: number | null; rank: number | null };
+  type EngineMeasure = { engine: string; name: string; model: string; date: string; tokens_per_s: number | null; first_token_s: number | null; reading: { tokens: number; seconds: number } | null; load_s: number | null; vram_bytes: number | null; rank: number | null };
   type EngineMeasures = { running: boolean; measuring: { engine: string; model: string } | null; error: string; ranking: EngineMeasure[]; candidates: { engine: string; name: string; model: string; models: string[] }[] };
 
   let { engine, engineName, installed, canConfigure }: { engine: string; engineName: string; installed: string[]; canConfigure: boolean } = $props();
@@ -166,10 +166,10 @@
         <div class="table">
           <table>
             <caption class="visually-hidden">{t("emeasure.title")}</caption>
-            <thead><tr><th scope="col">{t("compare.engine")}</th><th scope="col">{t("bench.model")}</th><th scope="col">{t("bench.speed")}</th><th scope="col">{t("compare.first")}</th><th scope="col">{t("bench.load")}</th></tr></thead>
+            <thead><tr><th scope="col">{t("compare.engine")}</th><th scope="col">{t("bench.model")}</th><th scope="col">{t("bench.speed")}</th><th scope="col">{t("compare.first")}</th><th scope="col">{t("emeasure.reading")}</th><th scope="col">{t("bench.load")}</th></tr></thead>
             <tbody>
               {#each ranking as entry (entry.name + entry.model)}
-                <tr><th scope="row">{entry.name}<small>{entry.date}</small></th><td>{entry.model}</td><td>{number(entry.tokens_per_s)}</td><td>{number(entry.first_token_s, 2)}</td><td>{number(entry.load_s)}</td></tr>
+                <tr><th scope="row">{entry.name}<small>{entry.date}</small></th><td>{entry.model}</td><td>{number(entry.tokens_per_s)}</td><td>{number(entry.first_token_s, 2)}</td><td>{entry.reading ? t("emeasure.read", number(entry.reading.seconds), number(entry.reading.tokens, 0)) : "—"}</td><td>{number(entry.load_s)}</td></tr>
               {/each}
             </tbody>
           </table>
