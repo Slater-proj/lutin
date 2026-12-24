@@ -36,6 +36,9 @@ def _size(value, exact=False):
     return text.replace(".", ",") if _i18n.language() == "fr" else text
 
 
+size = _size  # the sentences of other modules write their sizes the same way
+
+
 def _count(value):
     text = f"{value:,}"
     return text.replace(",", "\u202f") if _i18n.language() == "fr" else text

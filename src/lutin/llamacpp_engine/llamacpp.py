@@ -172,7 +172,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         """Tell whether the experts asked most often can be kept on the card (`--moe-cache-fit`, NVIDIA cards)."""
         return self.config().get("variante_installee") == "cuda" and self.option_available("--moe-cache-fit")
 
-    def _planned(self, help_text, variant, path, ctx, projector=None):
+    def _planned(self, help_text, variant, path, ctx, projector=None, places=1):
         """The options that put this model where the planner said (`command_line.planned`), [] for the usual start."""
         if variant not in ("cuda", "vulkan", "metal") or SERVER.get("plan_refuse"):
             return []
@@ -182,8 +182,8 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
 
         try:
             size = Path(projector).stat().st_size if projector else 0
-            plan = fit_assistant.launch_plan(self, path, ctx, size)
-            return command_line.planned(help_text, plan, plan["margin"]) if plan else []
+            plan = fit_assistant.launch_plan(self, path, ctx, size, places)
+            return command_line.planned(help_text, plan, plan["margin"], places) if plan else []
         except Exception as error:  # noqa: BLE001  (a plan must never prevent a start)
             (engines.CONTEXT.get("journal") or (lambda text: None))(
                 f"Placement non calculé pour {Path(path).name} ({error}) : démarrage habituel."
@@ -482,22 +482,57 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             return False
         if router:
             return not (SERVER["modele"] == ROUTER and model in SERVER["noms"] and ctx - SERVER["ctx"] < 1024)
+        if SERVER["places_voulues"] > SERVER["places"]:
+            return True
         return not (SERVER["modele"] == model and ctx - SERVER["ctx"] < 1024)
+
+    def hold(self, places):
+        """How many conversations the server holds at the same time from its next start (a team of agents at work,
+        `team_room`). A server that holds more is not restarted to hold fewer."""
+        SERVER["places_voulues"] = max(1, int(places))
 
     def _wait_for_answers(self, model, ctx, router, own, max_wait=900):
         """Another model or a larger context needs a restart: wait for the running answers to finish (else they would be cut midway)."""
         deadline = time.time() + max_wait
-        while time.time() < deadline:
+        with SERVER["verrou"]:
+            SERVER["attentes"] += own
+        try:
+            while time.time() < deadline:
+                with SERVER["verrou"]:
+                    # Two requests that both wait for a restart are not answering: each would wait for the other.
+                    if SERVER["actifs"] - SERVER["attentes"] <= 0 or not self._needs_restart(model, ctx, router):
+                        return
+                time.sleep(0.3)
+        finally:
             with SERVER["verrou"]:
-                if SERVER["actifs"] - own <= 0 or not self._needs_restart(model, ctx, router):
-                    return
-            time.sleep(0.3)
+                SERVER["attentes"] -= own
 
     def start(self, model, ctx=DEFAULT_CTX, wait=STARTUP_MAX_S, own=0):
         """Start (or restart) llama-server for this model and context, and wait until it answers.
 
-        `propres` is the number of running answers that belong to the caller (they do not block a restart).
+        `own` is the number of running answers that belong to the caller (they do not block a restart).
         """
+        if self._launch(model, ctx, wait, own):
+            self._wait_until_ready(wait)
+
+    def _wait_until_ready(self, wait):
+        """Another request started the server that suits this one: wait for its model to be in memory, as that request
+        does. When that start fails, its own request says why; this one meets a server that does not answer."""
+        deadline = time.time() + wait
+        gone = 0
+        while time.time() < deadline and gone < 10:
+            with SERVER["verrou"]:
+                process, ready = SERVER["proc"], SERVER.get("pret", True)
+            if process is None:
+                return
+            if process.poll() is not None:
+                gone += 1  # stopped at once: that request may be starting it again with other options
+            elif ready or self._is_ready():
+                return
+            time.sleep(0.2)
+
+    def _launch(self, model, ctx, wait, own):
+        """Start the server when the running one does not suit. True: one that suits is there, still loading its model."""
         exe = self.server_ready()
         if exe is None:
             raise EngineError(_t("llama.cpp n'est pas installé : Modèles › Moteurs › Installer."))
@@ -508,7 +543,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             process = SERVER["proc"]
             if process is not None and process.poll() is None and not self._needs_restart(model, ctx, router):
                 # The server (or the router, which loads and unloads by itself) already suits.
-                return None
+                return not SERVER.get("pret", True)
             self.save_slot()
             self.stop()
             port = int(self.config().get("port") or DEFAULT_PORT)
@@ -524,6 +559,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             elif "--api-key" in help_text:
                 command += ["--api-key", self._server_key()]
             shared = self.shared().get(str(model))
+            places = 1 if router else SERVER["places_voulues"]
             try:
                 size_gb = Path(model_file).stat().st_size / 1e9
                 machine_args, fitted = command_line.machine_settings(
@@ -550,7 +586,10 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     command += machine_args[machine_args.index("--cache-ram") : machine_args.index("--cache-ram") + 2]
                 SERVER["noms"] = names
             else:
-                command += ["-m", str(model_file), "-c", str(ctx)]
+                # the length is the one of each conversation: the engine shares the whole between its places
+                command += ["-m", str(model_file), "-c", str(ctx * places)]
+                if places > 1:
+                    command += command_line.places(help_text, places, ctx)
                 eyes = projector_beside(model_file, shared)
                 if eyes:
                     command += ["--mmproj", str(eyes)]
@@ -563,7 +602,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     planned = []
                 else:
                     projector = command[command.index("--mmproj") + 1] if "--mmproj" in command else None
-                    planned = self._planned(help_text, variant, model_file, ctx, projector)
+                    planned = self._planned(help_text, variant, model_file, ctx, projector, places)
                 if planned:
                     machine_args, fitted = command_line.without_fit(machine_args), True
                     for option, value in planned:
@@ -611,12 +650,15 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     "pret": False,
                     "modele": ROUTER if router else model,
                     "ctx": ctx,
+                    "places": places,
                     "cache_8": "-ctk" in command or "cache-type-k = q8_0" in (preset_content if router else ""),
                     "ngram": "--spec-type" in command,
                     "plan": "--fit-target" in command or "fit-target = " in (preset_content if router else ""),
                 }
             )
-            SERVER["slot"] = self._slot_name(model_file, ctx) if "--slot-save-path" in command else ""
+            # several conversations: the first place is not the one of the person's conversation any more
+            kept = "--slot-save-path" in command and places == 1
+            SERVER["slot"] = self._slot_name(model_file, ctx) if kept else ""
             # the secrets seen until now: one seen later is in this server's cache, which is then not kept (ADR 0037)
             SERVER["secrets_au_depart"] = secret_detector.held_total()
         started = SERVER["proc"]
@@ -824,7 +866,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             llamacpp_tuning.interrupted()
         with SERVER["verrou"]:
             process = SERVER["proc"]
-            SERVER.update({"proc": None, "modele": "", "ctx": 0, "noms": ()})
+            SERVER.update({"proc": None, "modele": "", "ctx": 0, "noms": (), "places": 1})
         if process is not None and process.poll() is None:
             try:
                 process.terminate()

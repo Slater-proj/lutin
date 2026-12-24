@@ -5,6 +5,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -708,10 +710,6 @@ class VersionEpinglee(Base):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SansCouperUneReponse(Base):
     """The server is NEVER restarted under a running answer (the update of the tracking sheet, with another context, cut the conversation)."""
 
@@ -728,9 +726,6 @@ class SansCouperUneReponse(Base):
         )
 
     def test_larger_context_waits_for_end_of_current_answer(self):
-        import threading
-        import time
-
         self.m._ensure_server(self.corps(4096))  # an answer is in progress (never finished here)
         fini = []
 
@@ -747,3 +742,73 @@ class SansCouperUneReponse(Base):
         self.m._answer_finished()  # the first answer ends
         t.join(30)
         self.assertEqual(len(self.lancements()), 2, "puis il redémarre avec le grand contexte")
+
+
+class SeveralConversations(Base):
+    """A team of agents (`team_room`): one copy of the weights, several conversations at the same time."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(self.m.hold, 1)
+        self.aide = AIDE_COMPLETE.replace("--models-preset", "--no-preset")  # one model at a time: no router
+
+    def ask(self, model="un", ctx=4096):
+        self.m._ensure_server({"model": model, "messages": MESSAGE, "options": {"num_ctx": ctx}})
+        self.m._answer_finished()
+
+    def option(self, name):
+        last = self.lancements()[-1]
+        return last[last.index(name) + 1] if name in last else None
+
+    def test_options_follow_what_the_program_knows(self):
+        self.assertEqual(ml.command_line.places("--parallel", 3, 8192), ["--parallel", "3"])
+        self.assertEqual(
+            ml.command_line.places("--kv-unified  --parallel", 3, 8192), ["--parallel", "4", "--kv-unified"]
+        )
+        self.assertEqual(
+            ml.command_line.places("--kv-unified --kv-unified-per-slot N", 2, 8192),
+            ["--parallel", "3", "--kv-unified", "--kv-unified-per-slot", "8192"],
+        )
+
+    def test_held_conversations_restart_the_server_once_and_fewer_never_do(self):
+        self.ask()
+        self.assertIsNone(self.option("--parallel"), "a person alone: the engine keeps its own setting")
+        length = int(self.option("-c"))
+        self.m.hold(3)
+        self.ask()
+        self.ask()
+        self.assertEqual(len(self.lancements()), 2)
+        self.assertEqual(self.option("--parallel"), "3")
+        self.assertEqual(int(self.option("-c")), 3 * length, "each conversation keeps its length")
+        self.m.hold(1)
+        self.ask()
+        self.assertEqual(len(self.lancements()), 2, "a server that holds more is kept: a restart costs a load")
+
+    def test_two_requests_that_need_a_restart_do_not_wait_for_each_other(self):
+        self.ask()
+        self.m.hold(2)
+        threads = [threading.Thread(target=self.ask, daemon=True) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(20)
+        self.assertFalse(any(t.is_alive() for t in threads), "each waited for the end of the other")
+        self.assertEqual(len(self.lancements()), 2)
+
+    def test_the_second_request_waits_for_the_model_to_be_loaded(self):
+        ready = threading.Event()
+        with mock.patch.object(self.m, "_is_ready", ready.is_set):
+            threads = [threading.Thread(target=self.ask, daemon=True) for _ in range(2)]
+            for t in threads:
+                t.start()
+            time.sleep(1.5)
+            self.assertTrue(all(t.is_alive() for t in threads), "a request went on before the model was in memory")
+            ready.set()
+            for t in threads:
+                t.join(20)
+        self.assertFalse(any(t.is_alive() for t in threads))
+        self.assertEqual(len(self.lancements()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -131,13 +131,13 @@ def _card(machine):
     return sum(card["vram_total"] for card in cards), free, min(speeds), all(card["memory_speed"] for card in cards)
 
 
-def _place(facts, room, context, cache_type, projector):
-    """The placement of `facts` for a conversation of `context` tokens in `room` {"vram", "ram", "disk"}: the bytes of
-    each part in each memory, and what found no place (`short`)."""
+def _place(facts, room, context, cache_type, projector, conversations=1):
+    """The placement of `facts` for `conversations` of `context` tokens each in `room` {"vram", "ram", "disk"}: the bytes
+    of each part in each memory, and what found no place (`short`)."""
     weights = facts["bytes"]
     table = facts["input_bytes"]
     every_token = weights["dense"] - (0 if facts["tied_output"] else table)
-    conversation = _conversation(facts, context, cache_type)
+    conversation = _conversation(facts, context, cache_type) * conversations
     vram = dict.fromkeys(("dense", "conversation", "experts", "vision", "overhead"), 0)
     ram = dict.fromkeys(("dense", "conversation", "experts", "lazy", "vision", "overhead"), 0)
     disk = dict.fromkeys(("experts", "lazy"), 0)
@@ -242,6 +242,7 @@ def plan(
     calibration=1.0,
     calibration_spread=None,
     insist=False,
+    conversations=1,
 ):
     """The placement of the model `facts` on `machine`, `reserve` left to the other programs.
 
@@ -249,7 +250,8 @@ def plan(
     image encoder beside the model. `experts_in_ram`, `from_disk`, `expert_cache`: what the engine can do. `limit`: the
     most a model may take, set by the person. `calibration`: measured speed over predicted speed on this machine;
     `calibration_spread`: the same for a model that is not whole on the card (none: the same figure).
-    `insist`: the person asked to try although the model is predicted too slow.
+    `insist`: the person asked to try although the model is predicted too slow. `conversations`: how many the engine holds
+    at the same time, each of the length wanted (the weights are there once; `team_room`).
 
     Gives {"level", "context", "wanted_context", "vram", "ram", "disk", "room", "speed", "estimated", "notes"}. A note
     is {"code", "blocks", figures…}; `level` is "great", "good", "tight" or "blocked"."""
@@ -266,7 +268,7 @@ def plan(
     if limit:
         room["vram"] = min(room["vram"], limit)
         room["ram"] = min(room["ram"], max(0, limit - room["vram"]) + MEMORY_OVERHEAD + facts["input_bytes"])
-    tries = [_place(facts, room, length, cache_type, projector) for length in _contexts(facts, context)]
+    tries = [_place(facts, room, length, cache_type, projector, conversations) for length in _contexts(facts, context)]
     chosen = _choose(tries, facts, experts_in_ram)
     if not chosen["whole"] and calibration_spread is not None:
         calibration = calibration_spread
@@ -296,6 +298,7 @@ def plan(
         # True when a figure behind the speed is a careful default, or when the header of the model is not known.
         "estimated": bool(facts.get("sketched")) or not known or not memory["speed"],
         "whole_on_card": chosen["whole"],
+        "layers_on_card": chosen["layers_on_card"],
         "notes": notes,
     }
     result["level"] = _level(result, room)

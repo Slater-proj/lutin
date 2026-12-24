@@ -34,6 +34,11 @@ SERVER = {
     "noms": (),
     "verrou": threading.RLock(),
     "actifs": 0,
+    # Of those requests, the ones that wait to restart the server: they are not answering, so they hold nobody back.
+    "attentes": 0,
+    # Conversations the running server holds at the same time, and how many were asked for (a team at work: `team_room`).
+    "places": 1,
+    "places_voulues": 1,
     # During the automatic tuning (lutin.llamacpp_tuning): the experts setting being tried instead of the person's
     # (0: Lutin's default placement), and the answers are refused with a message until its end. None otherwise.
     "essai_moe": None,

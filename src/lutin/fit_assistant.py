@@ -518,9 +518,9 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
     }
 
 
-def plan_of_installed(engine, name, context):
+def plan_of_installed(engine, name, context, conversations=1):
     """The plan of a model that is here as its bytes alone predict it, without what was measured; None when it cannot be
-    made. It is what a measure is compared with."""
+    made. It is what a measure is compared with, and what says how many `conversations` the machine holds at once."""
     profile = model_fit.ready_profile()
     on = machine(profile, models_folder(engine)) if profile is not None else None
     if on is None:
@@ -533,7 +533,7 @@ def plan_of_installed(engine, name, context):
         if not size:
             return None
         facts = from_catalogue(size, entry, name)
-    uncorrected = {"calibration": 1.0, "calibration_spread": 1.0}
+    uncorrected = {"calibration": 1.0, "calibration_spread": 1.0, "conversations": conversations}
     return _plan(engine, facts, _settled(on), profile, context=context, insist=True, **uncorrected)
 
 
@@ -545,7 +545,7 @@ def engine_loaded(engine):
         return True
 
 
-def launch_plan(engine, path, context, projector=0):
+def launch_plan(engine, path, context, projector=0, conversations=1):
     """The plan for starting the file at `path` now, or None when it cannot be made (the launch is then the usual one).
 
     With `margin`, the bytes to leave free on the card at that moment: of what the person keeps for the rest of the PC,
@@ -555,7 +555,8 @@ def launch_plan(engine, path, context, projector=0):
     facts = of_file(path) if on is not None else {}
     if not facts or facts["kind"] != "model":
         return None
-    plan = _plan(engine, facts, _settled(on), profile, context=context, projector=projector, insist=True)
+    wanted = {"context": context, "projector": projector, "conversations": conversations}
+    plan = _plan(engine, facts, _settled(on), profile, insist=True, **wanted)
     cards = [card for card in on["cards"] if not card["integrated"]]
     taken = sum(card["vram_total"] - card["vram_free"] for card in cards if card["vram_free"] is not None)
     kept = reserve(on)["vram"]

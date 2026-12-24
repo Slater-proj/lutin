@@ -129,7 +129,18 @@ def ngram_speculation(aide):
     return []
 
 
-def planned(aide, plan, margin):
+def places(aide, count, ctx):
+    """Return the options for `count` conversations of `ctx` tokens at the same time, over one copy of the weights.
+
+    One reserve shared by all when this llama-server knows it, with a place more for the conversation of the person (an
+    idle place costs nothing there); else as many equal parts."""
+    if "--kv-unified" not in aide:
+        return ["--parallel", str(count)]
+    options = ["--parallel", str(count + 1), "--kv-unified"]
+    return [*options, "--kv-unified-per-slot", str(ctx)] if "--kv-unified-per-slot" in aide else options
+
+
+def planned(aide, plan, margin, places=1):
     """Return the options that put a model where the planner said (`lutin.placement`, ADR 0056): [(option, value)], the
     value None for a flag. [] when there is nothing to arbitrate (the whole model is at ease on the card) or when this
     llama-server does not know `--fit-target`: the start is then the usual one.
@@ -141,7 +152,7 @@ def planned(aide, plan, margin):
         return []
     options = [("--fit", "on"), ("--fit-target", str(max(1, margin >> 20)))]
     if "--fit-ctx" in aide:
-        options.append(("--fit-ctx", str(int(plan["context"]))))
+        options.append(("--fit-ctx", str(int(plan["context"]) * places)))
     disk = plan["disk"]
     if disk["lazy"] and "--lazy-mode" in aide:
         options.append(("--lazy-mode", "on"))
