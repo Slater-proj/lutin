@@ -137,21 +137,21 @@ def refresh_online_prices(request):
 @route("GET", "/online/budget", SESSION)
 def online_budget(request):
     """The month's budget in dollars: `budget` (null: none, nothing is sent), `proposed`, `spent` (the requests under way
-    counted with the most they can cost), `state` (`missing`, `ok`, `alert` from 80 %, `reached`), what each provider and
+    counted with the most they can cost), `task_budget` (the most one task may cost, null: no limit), `state` (`missing`, `ok`, `alert` from 80 %, `reached`), what each provider and
     each project cost, and the earlier months."""
     return _budget()
 
 
 @route("PUT", "/online/budget", CONFIGURATOR)
 def set_online_budget(request):
-    """`{"month": 10}` and, optionally, `providers` (`{id: amount}`, smaller limits). `month` null: no budget, nothing is
-    sent online any more. Answers the state of the budget."""
+    """`{"month": 10}` and, optionally, `providers` (`{id: amount}`, smaller limits) and `task` (the most one task may
+    cost, null: no such limit). `month` null: no budget, nothing is sent online any more. Answers the state of the budget."""
     body = request.body
-    if "month" not in body or set(body) - {"month", "providers"}:
-        raise ApiError(400, "invalid_request", _t("Champs attendus : month, et providers si besoin."))
+    if "month" not in body or set(body) - {"month", "providers", "task"}:
+        raise ApiError(400, "invalid_request", _t("Champs attendus : month, et providers ou task si besoin."))
     if isinstance(body.get("providers"), dict) and set(body["providers"]) - {*IDS, _engines.OPENAI}:
         raise ApiError(400, "invalid_request", _t("Service en ligne inconnu."))
-    _refused(budget.put, body["month"], body.get("providers"))
+    _refused(budget.put, body["month"], body.get("providers"), body.get("task", budget.KEEP))
     return _budget()
 
 

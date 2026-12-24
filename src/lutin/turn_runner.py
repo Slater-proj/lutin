@@ -78,6 +78,10 @@ class Seat:
         _m.TURN_LOCAL.stop = self.stop
         # Every event of the turn is recorded with its seq (V2 F-6), whoever launched it.
         emit = _m.EVENT_LOG.wrap(self.conv["id"], emit, workspace=str(self.root or ""))
+        from .providers import budget  # imported here: the providers import the engines, which import this module
+
+        if options.get("identity") not in budget.GOES_ON:
+            budget.new_task(self.conv["id"])
         try:
             with _context.turn_root(self.root):
                 return _m.turn(self.conv, text, emit, settings, self.stop, replace_from, **options)

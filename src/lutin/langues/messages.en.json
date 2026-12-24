@@ -3602,7 +3602,6 @@
 "Cette clé contient un espace ou un accent : copie-la à nouveau.": "This key contains a space or an accent: copy it again.",
 "Champ attendu : chosen.": "Expected field: chosen.",
 "Champs attendus : engine, model, input, output.": "Expected fields: engine, model, input, output.",
-"Champs attendus : month, et providers si besoin.": "Expected fields: month, and providers if needed.",
 "Cette demande n'est plus gardée : renvoie ton message.": "This request is no longer kept: send your message again.",
 "Claude a refusé de répondre à cette demande. Reformule-la, ou choisis un autre modèle.": "Claude refused to answer this request. Reword it, or choose another model.",
 "Claude n'a pas respecté la forme demandée : réessaie.": "Claude did not follow the requested format: try again.",
@@ -3693,5 +3692,8 @@
 "écrit par l'utilisateur": "written by the user",
 "échange avec un modèle": "exchange with a model",
 "écrit par un modèle": "written by a model",
-" Si deux passages se contredisent : ce que l'utilisateur a écrit l'emporte sur un fichier, un fichier sur ce qu'un modèle a écrit ; à égalité, le plus récent.": " When two passages contradict each other: what the user wrote wins over a file, a file over what a model wrote; at the same level, the most recent one."
+" Si deux passages se contredisent : ce que l'utilisateur a écrit l'emporte sur un fichier, un fichier sur ce qu'un modèle a écrit ; à égalité, le plus récent.": " When two passages contradict each other: what the user wrote wins over a file, a file over what a model wrote; at the same level, the most recent one.",
+"Cette tâche a dépensé {:.2f} $ depuis ta dernière demande, et la suite peut coûter {:.2f} $ : la limite de {:.2f} $ par tâche l'arrête ici. Envoie un message pour la reprendre, ou change la limite dans Journal › Budget.": "This task has spent ${:.2f} since your last request, and what comes next may cost ${:.2f}: the limit of ${:.2f} per task stops it here. Send a message to go on, or change the limit in Log › Budget.",
+"Champs attendus : month, et providers ou task si besoin.": "Expected fields: month, and providers or task if needed.",
+"Cette demande peut coûter jusqu'à {:.2f} $ à elle seule, plus que la limite de {:.2f} $ par tâche : elle n'est pas partie. Change la limite dans Journal › Budget, ou choisis un modèle moins cher.": "This request alone may cost up to ${:.2f}, more than the limit of ${:.2f} per task: it was not sent. Change the limit in Log › Budget, or choose a cheaper model."
 }

@@ -133,7 +133,7 @@ chosen.
 | D.3 | **Built** (2026-12-23), « always » being per project and not per provider. **Consent card and preview drawer** (ADR 0057): inline card, "always allow <provider> for this project", files and secrets ask again | browser tests |
 | D.4 | **Built** (2026-12-23), names of people not recognised. **Privacy filter**: secrets blocked (gitleaks rules in Python), personal data pseudonymised and restored, map never written to disk | unit tests on a frozen corpus; a round-trip test |
 | D.5 | **Built** (2026-12-23, `agent/brief.py`), the answer kept as it came. **Brief**: written by the local model from Goal / Context / Constraints / Expected output, editable; stable prefix for caching; answer merged back | tests with a fake local and cloud model |
-| D.6 | **Built** (2026-12-23), per-task limits left. **Money budgets** (ADR 0050): no send without a month budget; 80 % alert; stop at 100 %; per-task limits; costs from a price table | a budget reached blocks for real (test) |
+| D.6 | **Built** (2026-12-23), with a limit per task since 2026-12-24. **Money budgets** (ADR 0050): no send without a month budget; 80 % alert; stop at 100 %; per-task limits; costs from a price table | a budget reached blocks for real (test) |
 | D.7 | **Built** (2026-12-23): the other side is offered after a failure, in one line. **Fallback**: another model proposed, never a cloud model in strict mode, always told | tests |
 
 ### E. Engines and models — "big models on modest machines"

@@ -38,6 +38,7 @@ export interface Budget {
   budget: number | null;
   proposed: number;
   provider_budgets: Record<string, number | null>;
+  task_budget: number | null; // the most one task may cost; none: only the month counts
   spent: number;
   waiting: number;
   state: BudgetLevel;

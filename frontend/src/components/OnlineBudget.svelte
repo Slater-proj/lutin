@@ -18,6 +18,7 @@
   let providers = $state<OnlineProvider[]>([]);
   let names = $state<Record<string, string>>({}); // of the projects
   let limits = $state<Record<string, string>>({});
+  let task = $state("");
   let changing = $state(false);
   let stopping = $state(false);
   let busy = $state(false);
@@ -34,6 +35,7 @@
   function show(next: Budget): void {
     budget = next;
     limits = Object.fromEntries(Object.entries(next.provider_budgets).map(([id, value]) => [id, value ? String(value) : ""]));
+    task = next.task_budget ? String(next.task_budget) : "";
     changing = stopping = false;
   }
 
@@ -48,7 +50,7 @@
     api<Policies>("GET", "/outbound/policies").then(({ policies }) => (names = Object.fromEntries(policies.map((policy) => [policy.project, policy.name]))), () => undefined);
   });
 
-  async function put(body: { month: number | null; providers?: Record<string, number | null> }): Promise<void> {
+  async function put(body: { month: number | null; providers?: Record<string, number | null>; task?: number | null }): Promise<void> {
     busy = true;
     problem = done = "";
     try {
@@ -68,7 +70,9 @@
       wanted[id] = typed ? amount(typed) : null;
       if (typed && wanted[id] === null) return void (problem = t("budget.wrong"));
     }
-    void put({ month: budget?.budget ?? null, providers: wanted });
+    const most = task.trim() ? amount(task) : null;
+    if (task.trim() && most === null) return void (problem = t("budget.wrong"));
+    void put({ month: budget?.budget ?? null, providers: wanted, task: most });
   }
 </script>
 
@@ -104,7 +108,7 @@
     {:else}
       <p class="empty">{t("budget.nothing")} <a href="#/models/online">{t("budget.see_models")}</a></p>
     {/if}
-    {#if may() && budget.budget !== null && limited.length}
+    {#if may() && budget.budget !== null}
       <Box>
         <form onsubmit={saveLimits}>
           <p class="muted">{t("budget.limits_help")}</p>
@@ -112,6 +116,7 @@
             {#each limited as provider (provider.id)}
               <label>{t("budget.limit_of", provider.name)}<input type="text" inputmode="decimal" autocomplete="off" placeholder={t("budget.limit_none")} bind:value={limits[provider.id]} /></label>
             {/each}
+            <label>{t("budget.limit_task")}<input id="budget-task" type="text" inputmode="decimal" autocomplete="off" placeholder={t("budget.limit_none_task")} bind:value={task} /></label>
             <button type="submit" class="button" disabled={busy}>{t("budget.limits_save")}</button>
           </div>
         </form>

@@ -6,6 +6,10 @@ counted with the longest answer it may get, and replaces it with the real one wh
 written on disk: after a crash it stays counted, so what was spent is never under-counted. A request that does not fit
 is refused, and the person decides: raise the budget, wait, or use a model of this machine.
 
+A second limit, if wanted, holds for one task: everything a conversation sends since the person last asked for something.
+An agent that turns in circles, a mission left alone for the night, stop there and not at the end of the month. The next
+message of the person starts a new task (`new_task`).
+
 Kept in `online_budget.json` and, for the spending, `online_spending.json`: clearing the outbound log does not give the
 money back.
 """
@@ -27,6 +31,9 @@ ALERT = 0.8
 MONTHS_KEPT = 24
 READ_ATTEMPTS = 40
 OK, ALERTED, REACHED, MISSING = "ok", "alert", "reached", "missing"
+TASKS_KEPT = 200  # conversations whose spending since the last request of the person is remembered
+# Who runs a turn without a new request of the person: it goes on with the same task.
+GOES_ON = ("mission", "goal")
 _LOCK = threading.RLock()
 
 
@@ -63,19 +70,25 @@ def _read(name):
 
 
 def get():
-    """`{month, providers}`: the monthly budget (None: not set) and the smaller ones, by provider."""
+    """`{month, providers, task}`: the monthly budget (None: not set), the smaller ones by provider, and the limit of one
+    task (None: none)."""
     data = _read(FILE)
     providers = data.get("providers") if isinstance(data.get("providers"), dict) else {}
     return {
         "month": _amount(data.get("month")),
         "providers": {key: _amount(value) for key, value in providers.items() if _amount(value)},
+        "task": _amount(data.get("task")),
     }
 
 
-def put(month, providers=None):
-    """Set the monthly budget (None: no budget, nothing is sent online any more). ValueError for a bad amount."""
+KEEP = object()  # `put`: leave this limit as it is
+
+
+def put(month, providers=None, task=KEEP):
+    """Set the monthly budget (None: no budget, nothing is sent online any more), and the limit of one task (None: none).
+    ValueError for a bad amount."""
     wrong = _t("Montant attendu : un nombre de dollars entre 0 et 100 000.")
-    if month is not None and _amount(month) is None:
+    if any(value is not None and _amount(value) is None for value in (month, None if task is KEEP else task)):
         raise ValueError(wrong)
     if providers is not None and (
         not isinstance(providers, dict)
@@ -83,8 +96,10 @@ def put(month, providers=None):
     ):
         raise ValueError(wrong)
     with _LOCK:
-        kept = get()["providers"] if providers is None else {k: v for k, v in providers.items() if v is not None}
-        storage.write_atomic(_m.DATA / FILE, json.dumps({"month": month, "providers": kept}, indent=1))
+        before = get()
+        kept = before["providers"] if providers is None else {k: v for k, v in providers.items() if v is not None}
+        limits = {"month": month, "providers": kept, "task": before["task"] if task is KEEP else task}
+        storage.write_atomic(_m.DATA / FILE, json.dumps(limits, indent=1))
     return get()
 
 
@@ -102,7 +117,7 @@ def _month(data, month):
     entry = data.get(month)
     if not isinstance(entry, dict):
         entry = data[month] = {}
-    for key in ("providers", "projects", "waiting"):
+    for key in ("providers", "projects", "waiting", "tasks"):
         if not isinstance(entry.get(key), dict):
             entry[key] = {}
     return entry
@@ -116,6 +131,25 @@ def _spent(entry, provider=None):
     return done + sum(line.get("cost") or 0 for line in waiting if provider in (None, line.get("provider")))
 
 
+def _of_task(entry, conversation):
+    """What this conversation has cost since the last request of the person, this month, the requests under way included."""
+    waiting = (line for line in entry["waiting"].values() if isinstance(line, dict))
+    under_way = sum(line.get("cost") or 0 for line in waiting if line.get("task") == conversation)
+    return (entry["tasks"].get(conversation) or 0) + under_way
+
+
+def new_task(conversation):
+    """The person asks this conversation for something: what it spends is counted from zero again. The month's is not."""
+    with _LOCK:
+        try:
+            data = _spending()
+            entry = _month(data, month_now())
+            if entry["tasks"].pop(conversation, None) is not None:
+                _write(data)
+        except OSError:
+            pass  # the next send will say that the spending does not read
+
+
 class Exceeded(ValueError):
     """The request does not fit in the budget. `state` is MISSING or REACHED."""
 
@@ -124,8 +158,8 @@ class Exceeded(ValueError):
         self.state = state
 
 
-def check(provider, estimate):
-    """Raise `Exceeded` when a request of this estimated cost may not leave."""
+def check(provider, estimate, conversation=""):
+    """Raise `Exceeded` when a request of this estimated cost may not leave. `conversation`: the task it belongs to."""
     with _LOCK:
         budget, entry = get(), _month(_spending(), month_now())
         if budget["month"] is None:
@@ -146,14 +180,27 @@ def check(provider, estimate):
                     ).format(estimate, max(0, limit - spent), limit),
                     REACHED,
                 )
+        limit, spent = budget["task"], _of_task(entry, conversation) if conversation else 0
+        if limit is not None and conversation and spent + estimate > limit:
+            told = (
+                _t(
+                    "Cette tâche a dépensé {:.2f} $ depuis ta dernière demande, et la suite peut coûter {:.2f} $ : la limite de {:.2f} $ par tâche l'arrête ici. Envoie un message pour la reprendre, ou change la limite dans Journal › Budget."
+                ).format(spent, estimate, limit)
+                if spent
+                else _t(
+                    "Cette demande peut coûter jusqu'à {:.2f} $ à elle seule, plus que la limite de {:.2f} $ par tâche : elle n'est pas partie. Change la limite dans Journal › Budget, ou choisis un modèle moins cher."
+                ).format(estimate, limit)
+            )
+            raise Exceeded(told, REACHED)
 
 
-def reserve(ident, provider, estimate):
+def reserve(ident, provider, estimate, conversation=""):
     """Count a request that is about to leave. Raises `Exceeded`, or OSError when it cannot be written."""
     with _LOCK:
-        check(provider, estimate)
+        check(provider, estimate, conversation)
         data = _spending()
-        _month(data, month_now())["waiting"][ident] = {"provider": provider, "cost": estimate}
+        line = {"provider": provider, "cost": estimate, **({"task": conversation} if conversation else {})}
+        _month(data, month_now())["waiting"][ident] = line
         _write(data)
 
 
@@ -166,7 +213,12 @@ def settle(ident, provider, project, cost, read=0, written=0):
             month_now(),
         )
         entry = _month(data, month)
-        entry["waiting"].pop(ident, None)
+        waiting = entry["waiting"].pop(ident, None)
+        task = waiting.get("task") if isinstance(waiting, dict) else None
+        if task:
+            entry["tasks"][task] = (entry["tasks"].pop(task, None) or 0) + cost  # last again: the oldest leave first
+            for old in list(entry["tasks"])[:-TASKS_KEPT]:
+                del entry["tasks"][old]
         for group, key in (("providers", provider), ("projects", project or "")):
             line = entry[group].setdefault(key, {})
             for name, value in (("cost", cost), ("tokens_in", read), ("tokens_out", written), ("sends", 1)):
@@ -175,7 +227,8 @@ def settle(ident, provider, project, cost, read=0, written=0):
 
 
 def state():
-    """What the pages show: `{month, budget, providers_budget, spent, waiting, state, providers, projects, months}`."""
+    """What the pages show: `{month, budget, provider_budgets, task_budget, spent, waiting, state, providers, projects,
+    months}`."""
     with _LOCK:
         budget, data = get(), _spending()
     entry = _month(data, month_now())
@@ -190,6 +243,7 @@ def state():
         "budget": limit,
         "proposed": PROPOSED,
         "provider_budgets": budget["providers"],
+        "task_budget": budget["task"],
         "spent": spent,
         "waiting": len(entry["waiting"]),
         "state": level,

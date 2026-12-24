@@ -13,7 +13,17 @@ from unittest import mock
 import context  # noqa: F401
 
 from lutin import core as _m
-from lutin import engines, gate, locality, offline, outbound_log, outbound_policy, outbound_preview, privacy_filter
+from lutin import (
+    engines,
+    gate,
+    locality,
+    offline,
+    outbound_log,
+    outbound_policy,
+    outbound_preview,
+    privacy_filter,
+    turn_runner,
+)
 from lutin.providers import IDS, anthropic, base, budget, openai_like, prices
 
 KEY = "test-key-not-a-real-one"
@@ -380,6 +390,61 @@ class TheBudget(Base):
         self.refused(self.claude, "claude-opus-5-6")
         budget.put(100, {})
         self.ask(self.claude, "claude-opus-5-6")
+
+    def test_a_task_stops_at_its_own_limit_until_the_person_asks_again(self):
+        budget.put(100, task=10)
+        self.ask(self.claude, "claude-opus-5-6")  # 6 $
+        Provider.received = []
+        error = self.refused(self.claude, "claude-opus-5-6", text="x" * 4_000_000)  # 4 $ to read, before any answer
+        self.assertEqual(error.rule, gate.BUDGET)
+        self.assertIn("6.00", str(error), "what this task has spent")
+        budget.new_task("c0a1b2c3")
+        self.ask(self.claude, "claude-opus-5-6", text="x" * 4_000_000)
+        self.assertAlmostEqual(budget.state()["spent"], 12, msg="the month forgets nothing")
+
+    def test_a_task_does_not_count_the_other_conversations(self):
+        budget.put(100, task=5)
+        for number, conversation in enumerate(("a", "b", "")):
+            budget.reserve(f"id{number}", "anthropic", 4, conversation)
+        with self.assertRaises(budget.Exceeded):
+            budget.reserve("id3", "anthropic", 4, "a")  # the first is under way: it counts too
+        budget.settle("id0", "anthropic", "", 0.5)
+        budget.reserve("id4", "anthropic", 4, "a")
+        for number in range(5, 9):
+            budget.reserve(f"id{number}", "anthropic", 4)  # what belongs to no conversation has the month's limit only
+
+    def test_a_request_dearer_than_the_limit_of_a_task_says_so(self):
+        budget.put(100, task=1)
+        self.assertIn("à elle seule", str(self.refused(self.claude, "claude-opus-5-6", text="x" * 4_000_000)))
+
+    def test_the_limit_of_a_task_is_kept_unless_it_is_given(self):
+        budget.put(100, task=2)
+        budget.put(50)
+        self.assertEqual(budget.get()["task"], 2)
+        self.assertEqual(budget.state()["task_budget"], 2)
+        budget.put(50, task=None)
+        self.assertIsNone(budget.get()["task"])
+        with self.assertRaises(ValueError):
+            budget.put(50, task=-1)
+
+    def test_only_so_many_tasks_are_remembered(self):
+        budget.put(100)
+        with mock.patch.object(budget, "TASKS_KEPT", 2):
+            for name in ("a", "b", "a", "c"):
+                budget.reserve(name, "anthropic", 1, name)
+                budget.settle(name, "anthropic", "", 1)
+        kept = budget._spending()[budget.month_now()]["tasks"]
+        self.assertEqual(kept, {"a": 2, "c": 1}, "the one that has not moved for the longest leaves")
+
+    def test_a_message_starts_a_task_and_the_next_turn_of_a_mission_goes_on_with_it(self):
+        seat = turn_runner.Seat({"id": "c0a1b2c3"}, threading.Event())
+        with mock.patch.object(_m, "turn"), mock.patch.object(budget, "new_task") as started:
+            for identity in ("mission", "goal"):
+                seat.run("go on", lambda event: None, identity=identity)
+            self.assertEqual(started.call_count, 0)
+            seat.run("hello", lambda event: None)
+            seat.run("hello", lambda event: None, identity="telegram")
+        self.assertEqual(started.call_count, 2)
 
     def test_clearing_the_log_does_not_give_the_money_back(self):
         budget.put(7)

@@ -60,4 +60,13 @@ replaces "both a day and a month budget" above.
   need no migration.
 - The estimate is **written before the send** and replaced by the real cost at the end. A crash leaves the estimate counted.
   Spending that cannot be read or written stops the sends.
-- Not built: limits per project, per task and per day. The cost of each project is shown.
+- Not built: limits per project and per day. The cost of each project is shown.
+
+## Per-task limit (2026-12-24, roadmap D.6)
+
+- One optional limit for **a task**: what a conversation spends from one message of the person to the next. The turns a
+  mission or a goal starts by itself belong to the same task, so a loop that runs unattended stops; a new message starts
+  the count again. The month's count never starts again.
+- Checked where the month is, before the send, with what is under way in that conversation counted at its estimate.
+- What belongs to no conversation (measures, vectors) has the month's limit only.
+- The counts of the last 200 tasks are kept, in the same file.

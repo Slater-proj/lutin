@@ -381,11 +381,12 @@ class Online(unittest.TestCase):
         self.click(self.button("Enregistrer"))
         self.page.attendre("document.querySelector('.month').dataset.state === 'reached'")
         self.fill(".budget form input[placeholder]", "5,5")
+        self.fill("#budget-task", "0,5")
         self.click(self.button("Enregistrer les limites"))
         self.page.attendre(
             "[...document.querySelectorAll('.budget .done')].some(e => e.innerText.includes('Enregistré'))"
         )
-        self.assertEqual(budget.get(), {"month": 8.0, "providers": {"anthropic": 5.5}})
+        self.assertEqual(budget.get(), {"month": 8.0, "providers": {"anthropic": 5.5}, "task": 0.5})
 
     def test_on_a_phone_nothing_overflows(self):
         self.with_claude()
