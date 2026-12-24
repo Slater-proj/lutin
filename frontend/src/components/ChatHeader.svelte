@@ -1,7 +1,7 @@
 <script lang="ts">
   // The header of the open conversation: its title (renamed in place), pin, tools, and on this machine whether the model is in memory (it is chosen under the field).
   import Icon from "./Icon.svelte";
-  import { t } from "../lib/messages";
+  import { language, t } from "../lib/messages";
   import { share } from "../lib/first_launch";
   import type { Conversation, InMemory } from "../lib/types";
 
@@ -80,7 +80,7 @@
       title={loading ? t("chat.memory_loading_help") : inMemory.loaded ? t("chat.memory_in_help") : t("chat.memory_out_help")}
       >{#if filled !== null}<span class="gauge" aria-hidden="true"><span class="fill" style={`transform: scaleX(${filled})`}></span></span
       >{:else}<span class="dot" aria-hidden="true"></span>{/if
-      }<span class="memory-text">{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(undefined, { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
+      }<span class="memory-text">{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(language(), { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
   {/if}
   {#if readOnly && model}<p class="model">{t("chat.model")} <strong>{model}</strong></p>{/if}
   {/if}

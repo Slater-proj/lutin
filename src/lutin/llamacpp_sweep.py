@@ -130,7 +130,7 @@ def _run(engine, model, changes):
     began, longest = time.monotonic(), 0.0
     try:
         for change in [{}, *changes]:
-            if tuning.STATE["arret"] or (best and time.monotonic() - began + longest > BUDGET_S):
+            if tuning.STATE["arret"] or (best and time.monotonic() - began + longest >= BUDGET_S):
                 break
             tried, options = time.monotonic(), {**kept, **change}
             trial = {"options": options, "ecriture": None, "lecture": None, "erreur": "", "garde": False}

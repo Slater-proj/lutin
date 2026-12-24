@@ -2,8 +2,9 @@
   // Search of the original messages (V2 UI-002, GET /message-search): the words are looked up in every conversation, no model is called, nothing
   // is summarised. A result is the message as it was stored, with its date, who wrote it and where it is; a date the message does not carry is
   // the conversation's and says so. A search with no words is not sent.
+  import { formatMoment } from "../lib/format";
   import { api } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
   import { explainError } from "../lib/session_rights";
   import { searchQuery, wordOr, type Hit } from "../lib/memory_tools";
 
@@ -65,7 +66,7 @@
       {#each answer.hits as hit, index (index)}
         <li>
           <p class="meta muted">
-            {hit.date.replace("T", " ").slice(0, 16)}{hit.date_source === "message" ? "" : " (" + t("mtools.s.approx") + ")"} · {wordOr("mtools.type.", hit.type)} · {t("mtools.s.position", hit.source.position + 1)}{hit.source.machine ? " · " + t("mtools.s.machine", hit.source.machine) : ""}
+            {formatMoment(hit.date, language())}{hit.date_source === "message" ? "" : " (" + t("mtools.s.approx") + ")"} · {wordOr("mtools.type.", hit.type)} · {t("mtools.s.position", hit.source.position + 1)}{hit.source.machine ? " · " + t("mtools.s.machine", hit.source.machine) : ""}
           </p>
           <p class="text">{hit.text}</p>
           {#if !hit.source.machine}<a class="button quiet" href={"#/chat/" + hit.source.conversation}>{t("mtools.s.open")}</a>{/if}

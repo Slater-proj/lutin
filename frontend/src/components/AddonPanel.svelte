@@ -1,9 +1,10 @@
 <script lang="ts">
   // The live panel of a running add-on: the pairing code and the paired phones of Telegram, the replies drafted for you to read before they leave (Telegram, mail, X), and the posts of X.
   // Nothing leaves without a click here: a draft is sent with the text as it is in its box, or thrown away. For the machine itself only (the pairing code is the key to the add-on).
+  import { formatMoment } from "../lib/format";
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t } from "../lib/messages";
+  import { language, t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
 
   let { id }: { id: string } = $props();
@@ -78,7 +79,7 @@
     });
 
   const textOf = (item: { id: string; text: string }): string => edits[item.id] ?? item.text;
-  const stamp = (seconds: number): string => (seconds ? new Date(seconds * 1000).toLocaleString() : "");
+  const stamp = (seconds: number): string => (seconds ? formatMoment(seconds, language()) : "");
 
   const write = (event: SubmitEvent): Promise<void> => {
     event.preventDefault();

@@ -22,10 +22,11 @@
       <path class="line" d={drawn.line} />
       <circle class="last" cx={drawn.points[drawn.points.length - 1].x} cy={drawn.points[drawn.points.length - 1].y} r="4" />
     </svg>
-    <table class="visually-hidden">
+    <!-- hidden by its box: a table keeps the width of its cells, and the page scrolled sideways on a phone -->
+    <div class="visually-hidden"><table>
       <thead><tr><th>{headers[0]}</th><th>{headers[1]}</th><th>{headers[2]}</th></tr></thead>
       <tbody>{#each rows as row, index (index)}<tr><td>{row.when}</td><td>{row.name}</td><td>{row.value}</td></tr>{/each}</tbody>
-    </table>
+    </table></div>
   </div>
 {/if}
 

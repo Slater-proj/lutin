@@ -73,6 +73,13 @@ class ReadOnce(unittest.TestCase):
         self.assertFalse(s.data.is_relative_to(Path.home() / ".lutin"))
         self.assertFalse(s.memory.is_relative_to(Path.home() / ".lutin"))
 
+    def test_the_home_folder_given_holds_the_data_without_the_command_line(self):
+        """A script that imports Lutin with LUTIN_HOME wrote in the person's own folder: only the command line set LUTIN_DONNEES."""
+        s = app_context.Settings.from_env({"LUTIN_HOME": "/x/home"})
+        self.assertEqual((s.data, s.memory), (Path("/x/home/donnees"), Path("/x/home/memoire")))
+        s = app_context.Settings.from_env({"LUTIN_HOME": "/x/home", "LUTIN_DONNEES": "/y/donnees"})
+        self.assertEqual(s.data, Path("/y/donnees"))
+
     def test_the_memory_folder_follows_the_data_folder_when_it_is_not_given(self):
         self.assertEqual(app_context.Settings.from_env({"LUTIN_DONNEES": "/x/donnees"}).memory, Path("/x/memoire"))
 

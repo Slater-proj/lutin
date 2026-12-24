@@ -1,9 +1,10 @@
 <script lang="ts">
   // The sends (#/journal/sends): the rings, then a line for each text that left this machine, the latest first. A line opens beside the list with what left
   // exactly; its address (#/journal/sends/<id>) is what an answer of the chat links to.
+  import { formatMoment } from "../lib/format";
   import { onMount, tick } from "svelte";
   import { api, saveFile } from "../lib/api";
-  import { t } from "../lib/messages";
+  import { language, t } from "../lib/messages";
   import { filtered, KINDS, NO_FILTER, NO_PROJECT, projectsOf, sendAddress, type Filter, type SendEntry, type SendLog } from "../lib/outbound";
   import { may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
@@ -86,7 +87,7 @@
   }
 
   const save = (): void => saveFile(new Blob([JSON.stringify(shown, null, 2)], { type: "application/json" }), "lutin-outbound-log.json");
-  const when = (at: string): string => new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+  const when = (at: string): string => formatMoment(at, language());
 </script>
 
 <div class="sends" tabindex="-1">
@@ -139,7 +140,7 @@
                   <td class="why">{#if entry.kind !== "model"}<span class="muted">{t(`journal.kind.${entry.kind}`) + " · "}</span>{/if}{why(entry)}</td>
                   <td class="wide">{entry.project_name || (entry.project ? entry.project : "—")}</td>
                   <td class="wide">{removed(entry) || "—"}</td>
-                  <td class="wide number nowrap">{entry.tokens_in || entry.tokens_out ? t("journal.tokens_short", (entry.tokens_in ?? 0).toLocaleString(), (entry.tokens_out ?? 0).toLocaleString()) : "—"}</td>
+                  <td class="wide number nowrap">{entry.tokens_in || entry.tokens_out ? t("journal.tokens_short", (entry.tokens_in ?? 0).toLocaleString(language()), (entry.tokens_out ?? 0).toLocaleString(language())) : "—"}</td>
                   <td class={"nowrap state " + entry.status}>{t(`journal.status.${entry.status}`)}</td>
                   <td><button type="button" class="button quiet" aria-expanded={opened === entry} onclick={(event) => open(entry, event.currentTarget)}><Icon name="eye" size={16} />{t("journal.see")}<span class="visually-hidden">{" " + entry.service + " " + when(entry.at)}</span></button></td>
                 </tr>

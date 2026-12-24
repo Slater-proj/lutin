@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, percent, formatDay } from "./format";
+import { formatBytes, formatDay, formatMoment, percent } from "./format";
 
 describe("sizes", () => {
   it("are shown in the unit and with the decimal mark of the language", () => {
@@ -35,5 +35,19 @@ describe("formatDay", () => {
 
   it("says nothing for what is not a date", () => {
     for (const stamp of ["", "yesterday", "2026"]) expect(formatDay(stamp, "fr")).toBe("");
+  });
+});
+
+describe("formatMoment", () => {
+  const today = new Date(2026, 11, 23);
+  it("says the day and the time, from a stamp of the server or from seconds", () => {
+    expect(formatMoment("2026-12-03T14:05:09", "fr", today)).toBe("3 déc., 14:05");
+    expect(formatMoment("2026-12-03 14:05", "en", today)).toBe("3 Dec, 14:05");
+    expect(formatMoment(new Date(2025, 1, 1, 9, 30).getTime() / 1000, "en", today)).toBe("1 Feb 2025, 09:30");
+  });
+
+  it("keeps a day alone, and what is not a date", () => {
+    expect(formatMoment("2026-12-03", "fr", today)).toBe("3 déc.");
+    expect(formatMoment("the day before", "en", today)).toBe("the day before");
   });
 });

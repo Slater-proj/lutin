@@ -57,6 +57,14 @@ a {
   background: var(--color-bg);
 }
 
+:where(textarea) {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
 /* An empty list says so in a dashed frame (a component that draws its own keeps it). The words say what to do next, never just « nothing ». */
 .empty {
   padding: var(--space-4);
@@ -83,6 +91,10 @@ code {
 }
 
 /* A file input everywhere: its button is drawn like the others (the browser's own grey button stood out on every theme). */
+input[type="file"] {
+  max-width: 100%; /* its own width is that of the longest file name: wider than a phone */
+}
+
 input[type="file"]::file-selector-button {
   min-height: var(--target);
   margin-right: var(--space-3);

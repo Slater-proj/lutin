@@ -125,7 +125,7 @@
       <div class="row">
         <dt>{t("apic.server")}</dt>
         <dd>
-          <p>{t("apic.server_address", access.address)}</p>
+          <p>{t(access.level === "local" ? "apic.server_here" : "apic.server_address", access.level === "local" ? "http://127.0.0.1:" + access.port + "/" : access.address)}</p>
           <p class="muted">{t("apic.server_port", access.port)}</p>
           {#if access.public_url}<p class="muted">{t("apic.server_public", access.public_url)}</p>{/if}
           <p><a href="#/machines/devices">{t("apic.change_in_devices")}</a></p>

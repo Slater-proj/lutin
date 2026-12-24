@@ -18,7 +18,7 @@
   const facts = $derived(
     (
       [
-        ["journal.when", new Date(entry.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })],
+        ["journal.when", new Date(entry.at).toLocaleString(language(), { dateStyle: "medium", timeStyle: "medium" })],
         ["journal.where", [t(`journal.place.${entry.place}`), entry.host].filter(Boolean).join(" · ")],
         ["journal.model", entry.model],
         ["journal.why", why(entry)],
@@ -27,7 +27,7 @@
         ["journal.removed", removed(entry)],
         ["journal.tokens", entry.tokens_in || entry.tokens_out ? t("journal.tokens_value", entry.tokens_in ?? 0, entry.tokens_out ?? 0) : ""],
         ["journal.cost", entry.cost === undefined ? "" : dollars(entry.cost, language())],
-        ["journal.seconds", entry.seconds ? t("journal.seconds_value", entry.seconds.toLocaleString()) : ""],
+        ["journal.seconds", entry.seconds ? t("journal.seconds_value", entry.seconds.toLocaleString(language())) : ""],
         ["journal.size", entry.bytes ? formatBytes(entry.bytes, language()) : ""],
       ] as [MessageKey, string | undefined][]
     ).filter((fact): fact is [MessageKey, string] => !!fact[1]),

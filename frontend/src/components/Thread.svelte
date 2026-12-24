@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { formatMoment } from "../lib/format";
   import Diff from "./Diff.svelte";
   import { toolAbout, toolLabel } from "../lib/tool_labels";
   import LutinFace from "./LutinFace.svelte";
   import { answerMood } from "../lib/lutin_mood";
   // The messages of a conversation: what is stored, then the message just sent and the answer being written.
-  import { t } from "../lib/messages";
+  import { language, t } from "../lib/messages";
   import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import Produced from "./Produced.svelte";
@@ -65,7 +66,7 @@
   }
 
   const lastAnswer = $derived(items.map((item) => item.role).lastIndexOf("assistant"));
-  const when = (at: string | undefined): string => (at ? new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "");
+  const when = (at: string | undefined): string => (at ? formatMoment(at, language()) : "");
 
   /** The request an answer answers: the user item just before it. */
   function questionOf(index: number): string {
@@ -504,6 +505,8 @@
 
   .answer-actions {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-2);
     margin-top: var(--space-1);
   }
@@ -518,6 +521,7 @@
     font: inherit;
     font-size: var(--text-xs);
     cursor: pointer;
+    white-space: nowrap; /* a row that is too short wraps between two actions, not inside one */
   }
 
   .thread :global(.quiet-action:hover) {
@@ -527,6 +531,7 @@
   .meta {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
     gap: var(--space-2);
     margin: var(--space-1) 0 0;

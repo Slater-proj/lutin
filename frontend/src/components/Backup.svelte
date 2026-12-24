@@ -163,4 +163,16 @@
     gap: var(--space-2);
   }
 
+
+  /* On a phone the paths go under their names: beside them, they were cut every ten letters. */
+  @media (max-width: 40rem) {
+    dl {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    dd {
+      margin-bottom: var(--space-2);
+    }
+  }
 </style>

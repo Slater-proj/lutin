@@ -5,7 +5,7 @@
   import { onMount } from "svelte";
   import SpeedTest from "./SpeedTest.svelte";
   import { api, ApiError } from "../lib/api";
-  import { formatBytes } from "../lib/format";
+  import { formatBytes, formatMoment } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
 
   type Test = { points: number; out_of: number; details: { test: string; ok: boolean }[] };
@@ -132,7 +132,7 @@
             <tbody>
               {#each results as result (result.model)}
                 <tr>
-                  <th scope="row">{result.model}<small>{result.date.replace("T", " ")}</small></th>
+                  <th scope="row">{result.model}<small>{formatMoment(result.date, language())}</small></th>
                   <td>{number(result.speed?.tokens_per_s)}</td>
                   <td>{number(result.speed?.load_s)}</td>
                   {#each TESTS as test (test)}<td>{result.tests[test] ? result.tests[test].points + "/" + result.tests[test].out_of : "—"}</td>{/each}
@@ -169,7 +169,7 @@
             <thead><tr><th scope="col">{t("compare.engine")}</th><th scope="col">{t("bench.model")}</th><th scope="col">{t("bench.speed")}</th><th scope="col">{t("compare.first")}</th><th scope="col">{t("emeasure.reading")}</th><th scope="col">{t("bench.load")}</th></tr></thead>
             <tbody>
               {#each ranking as entry (entry.name + entry.model)}
-                <tr><th scope="row">{entry.name}<small>{entry.date}</small></th><td>{entry.model}</td><td>{number(entry.tokens_per_s)}</td><td>{number(entry.first_token_s, 2)}</td><td>{entry.reading ? t("emeasure.read", number(entry.reading.seconds), number(entry.reading.tokens, 0)) : "—"}</td><td>{number(entry.load_s)}</td></tr>
+                <tr><th scope="row">{entry.name}<small>{formatMoment(entry.date, language())}</small></th><td>{entry.model}</td><td>{number(entry.tokens_per_s)}</td><td>{number(entry.first_token_s, 2)}</td><td>{entry.reading ? t("emeasure.read", number(entry.reading.seconds), number(entry.reading.tokens, 0)) : "—"}</td><td>{number(entry.load_s)}</td></tr>
               {/each}
             </tbody>
           </table>

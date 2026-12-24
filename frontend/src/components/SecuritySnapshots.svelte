@@ -4,7 +4,7 @@
   // session without it only reads, and is told so. What a restore replaces or removes goes to the trash first, as the confirmation says.
   import { onMount } from "svelte";
   import { api } from "../lib/api";
-  import { formatBytes } from "../lib/format";
+  import { formatBytes, formatMoment } from "../lib/format";
   import { changeCount, snapshotsByFolder, type Snapshot } from "../lib/recovery";
   import { language, t, type MessageKey } from "../lib/messages";
   import { explainError } from "../lib/session_rights";
@@ -22,7 +22,7 @@
   let problem = $state("");
 
   const lang = language();
-  const moment = (seconds: number): string => new Date(seconds * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+  const moment = (seconds: number): string => formatMoment(seconds, language());
   const groups = $derived(snapshots ? snapshotsByFolder(snapshots) : []);
 
   async function load(): Promise<void> {

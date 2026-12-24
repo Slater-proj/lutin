@@ -55,10 +55,13 @@ class Settings:
     def from_env(cls, environ=None, cwd=None, home=None):
         """Reads the settings from `environ` (default: the process environment), with the defaults of each setting."""
         env = os.environ if environ is None else environ
-        if environ is None and home is None and env.get("LUTIN_TESTS") and not env.get("LUTIN_DONNEES"):
+        named = env.get("LUTIN_DONNEES") or (Path(env["LUTIN_HOME"]) / "donnees" if env.get("LUTIN_HOME") else None)
+        if environ is None and home is None and env.get("LUTIN_TESTS") and not named:
             # A test that names no folder must not write in the person's own.
             home = tempfile.mkdtemp(prefix="lutin-tests-home-")
-        data = Path(env.get("LUTIN_DONNEES") or Path(home or Path.home()) / ".lutin" / "donnees")
+        # LUTIN_HOME puts everything under one folder (config.folders): a script that imports Lutin with it set must not
+        # write in the person's own folder because the command line was not there to set LUTIN_DONNEES.
+        data = Path(named or Path(home or Path.home()) / ".lutin" / "donnees")
         return cls(
             root=Path(env.get("LUTIN_RACINE") or cwd or Path.cwd()).resolve(),
             data=data,

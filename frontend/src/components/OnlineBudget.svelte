@@ -30,7 +30,7 @@
   const byProject = $derived(ranked(budget?.projects ?? {}));
   const limited = $derived(providers.filter((provider) => provider.key || budget?.provider_budgets[provider.id]));
   const rows = (lines: ReturnType<typeof ranked>, name: (id: string) => string) =>
-    lines.map((line) => ({ name: line.id, count: line.cost, failed: 0, text: `${name(line.id)} : ${t("budget.line", dollars(line.cost, lang), line.sends, line.tokens_in.toLocaleString(), line.tokens_out.toLocaleString())}` }));
+    lines.map((line) => ({ name: line.id, count: line.cost, failed: 0, text: `${name(line.id)} : ${t("budget.line", dollars(line.cost, lang), line.sends, line.tokens_in.toLocaleString(language()), line.tokens_out.toLocaleString(language()))}` }));
 
   function show(next: Budget): void {
     budget = next;

@@ -2,9 +2,10 @@
   // The skills: sheets of your own saying how you want something done. The model sees only the title and the « read when… » line of each, and opens a sheet when it needs it.
   // Adding, changing and deleting need the configurator right (this machine or its declared administrator): see RightsNote.
   // V2 A-2: each change is a version that can be put back, and a skill can be locked so that the model never changes it.
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t } from "../lib/messages";
+  import { language, t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import Learning from "./Learning.svelte";
   import Proposals from "./Proposals.svelte";
@@ -173,7 +174,7 @@
               <ol class="versions">
                 {#each versions as version, index (version.version)}
                   <li>
-                    <span class="muted">{t("mcentre.version", version.version, version.time.replace("T", " "), author(version.author), version.source || "—")}</span>
+                    <span class="muted">{t("mcentre.version", version.version, formatMoment(version.time, language()), author(version.author), version.source || "—")}</span>
                     {#if !version.text}<span class="muted">{t("skills.deleted")}</span>{/if}
                     {#if index > 0 && version.text}
                       <button type="button" class="button quiet" disabled={busy || !may()} onclick={() => restore(skill, version.version)}>{t("mcentre.back_to")}</button>
@@ -194,7 +195,7 @@
           {#each gone as skill (skill.name)}
             <li class="line">
               <span>{skill.name}</span>
-              <span class="muted">{t("skills.gone_when", skill.deleted.replace("T", " "))}</span>
+              <span class="muted">{t("skills.gone_when", formatMoment(skill.deleted, language()))}</span>
               <button type="button" class="button quiet" disabled={busy || !may()} onclick={() => bringBack(skill)}>{t("skills.bring_back")}</button>
             </li>
           {/each}

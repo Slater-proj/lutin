@@ -1,9 +1,10 @@
 <script lang="ts">
   // The Decisions list of a project (2.2, ADR 0040): what the person decided, drawn from its conversations and kept through the proposals, with the
   // conversation it comes from, and the ones that were replaced. A candidate waits in Memory › To validate until the person accepts it.
+  import { formatDay } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t } from "../lib/messages";
+  import { language, t } from "../lib/messages";
 
   type Decision = {
     id: string;
@@ -53,7 +54,7 @@
         <li>
           <p class="text">{item.text}</p>
           <p class="meta muted">
-            <span>{item.date}</span>
+            <span>{formatDay(item.date, language())}</span>
             {#if item.replaced_on}<span>{t("decisions.replaced_on", item.replaced_on)}</span>{/if}
             {#if item.replaces}<span>{t("decisions.replaces_one")}</span>{/if}
             {#if item.source.conversation}

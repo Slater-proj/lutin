@@ -3,9 +3,10 @@
   // offers to forget. Running the plan is for a session with the configurator right (even the preview: the buttons are not drawn otherwise, a
   // sentence says why). Three steps, never fewer: choose the notes, see the diff (a dry run: nothing changes), then confirm; a backup is made by
   // the server first and can be gone back to. Everything shown is what the server answered.
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
   import { loadRights, may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
   import { textsOf, wordOr, type ApplyReport, type Doctor } from "../lib/memory_tools";
@@ -166,7 +167,7 @@
       <ul class="plain">
         {#each doctor.backups as backup (backup.name)}
           <li class="row">
-            <span>{backup.damaged ? t("mtools.backup_damaged") + " · " + backup.name : t("mtools.backup_line", backup.created.replace("T", " "), backup.memories)}</span>
+            <span>{backup.damaged ? t("mtools.backup_damaged") + " · " + backup.name : t("mtools.backup_line", formatMoment(backup.created, language()), backup.memories)}</span>
             {#if allowed && !backup.damaged}
               {#if rollingBack === backup.name}
                 <span class="confirm" role="group" aria-label={t("mtools.rollback_confirm", backup.name)}>

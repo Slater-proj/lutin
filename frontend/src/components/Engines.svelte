@@ -81,6 +81,10 @@
   });
 </script>
 
+{#snippet settingsButton(engine: EngineView)}
+  <button type="button" class="button quiet" aria-expanded={settingsOf === engine.id} onclick={() => (settingsOf = settingsOf === engine.id ? "" : engine.id)}>{t("eset.open")}<span class="visually-hidden"> {engine.name}</span></button>
+{/snippet}
+
 {#snippet card(engine: EngineView)}
   {@const task = engine.task}
   <li class="card" class:current={engine.current} data-engine={engine.id}>
@@ -102,14 +106,12 @@
       </details>
     {/if}
 
-    <button type="button" class="button quiet" aria-expanded={settingsOf === engine.id} onclick={() => (settingsOf = settingsOf === engine.id ? "" : engine.id)}>{t("eset.open")}<span class="visually-hidden"> {engine.name}</span></button>
-    {#if settingsOf === engine.id}<EngineSettings engine={engine.id} {canConfigure} />{/if}
 
     {#if task && task.state === "running"}
       {@const share = percent(task.done, task.total)}
       <progress max="100" value={share ?? undefined} aria-label={engine.name}></progress>
       <p class="muted" role="status">{task.text}{share !== null ? " · " + share + " %" : ""}{task.total ? " · " + formatBytes(task.done, lang) + " / " + formatBytes(task.total, lang) : ""}</p>
-      <div class="actions"><button type="button" class="button" disabled={busy || !canConfigure} onclick={() => cancel(engine)}>{t("engines.cancel_task")}</button></div>
+      <div class="actions"><button type="button" class="button" disabled={busy || !canConfigure} onclick={() => cancel(engine)}>{t("engines.cancel_task")}</button>{@render settingsButton(engine)}</div>
     {:else}
       {#if task && task.state === "failed"}<p class="error" role="status">{task.error}</p>{/if}
       {#if asking && asking.id === engine.id}
@@ -127,9 +129,11 @@
           {#each ACTIONS.filter((action) => engine.actions[action].possible) as action (action)}
             <button type="button" class="button" disabled={busy || !canConfigure} onclick={() => click(engine, action)}>{t(("engines.action." + action) as MessageKey)}</button>
           {/each}
+          {@render settingsButton(engine)}
         </div>
       {/if}
     {/if}
+    {#if settingsOf === engine.id}<EngineSettings engine={engine.id} {canConfigure} />{/if}
   </li>
 {/snippet}
 

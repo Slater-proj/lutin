@@ -25,7 +25,8 @@ RE_BLOCK = re.compile(
 RE_SIZE = re.compile(r"([0-9]+(?:[.][0-9]+)?)\s*(GB|MB)", re.I)
 RE_PRECISION = re.compile(r"^(q[0-9](?:_[0-9A-Za-z]+)*|fp16|bf16|f16|fp32)$", re.I)
 # An Ollama model with its size (official, or "author/model" like the models without a filter), no precision chosen yet.
-RE_ID = re.compile(r"^([a-z0-9._-]+(?:/[a-z0-9._-]+)?):([a-z0-9._]+)$", re.I)
+# The size of a model of experts has a dash (qwen4:35b-a3b).
+RE_ID = re.compile(r"^([a-z0-9._-]+(?:/[a-z0-9._-]+)?):([a-z0-9._-]+)$", re.I)
 
 
 def describe(precision):
@@ -81,7 +82,7 @@ def list_variants(model, http=updates.http_get, now=time.time):
     Raises ValueError if it is not a model of the official library, OSError if the site does not answer.
     """
     m = RE_ID.match(str(model or ""))
-    if not m or RE_PRECISION.match(m.group(2)) or re.search(r"-(q[0-9]|fp16|bf16)", m.group(2), re.I):
+    if not m or RE_PRECISION.match(m.group(2)) or re.search(r"-(q[0-9]|f16|bf16|fp16|fp32)", m.group(2), re.I):
         raise ValueError(
             _t(
                 "Les variantes de précision se choisissent à partir d'un modèle d'Ollama avec sa taille (par exemple qwen3:8b)."

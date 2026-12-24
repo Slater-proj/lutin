@@ -3,6 +3,7 @@
   // may configure, the last four characters of each value (GET /secrets, GET /secrets/ends). A value is typed in once (PUT /secrets/{name}) and never shown again;
   // deleting asks first (DELETE /secrets/{name}). The names projects list that the store lacks (after a restore, on another machine) are said, to
   // be typed again: the backup and the project export never carry a value. A project chooses its secrets in its own settings (Projects).
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { language, t } from "../lib/messages";
@@ -24,7 +25,7 @@
   let problem = $state("");
 
   const lang = language();
-  const moment = (seconds: number): string => new Date(seconds * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+  const moment = (seconds: number): string => formatMoment(seconds, language());
 
   async function readEnds(): Promise<void> {
     if (!configure) return;

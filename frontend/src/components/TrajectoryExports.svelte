@@ -4,7 +4,7 @@
   // configurator right: a session without it reads the list and is told so. Deleting a conversation deletes its exports too.
   import { onMount } from "svelte";
   import { api } from "../lib/api";
-  import { formatBytes } from "../lib/format";
+  import { formatBytes, formatMoment } from "../lib/format";
   import { language, t } from "../lib/messages";
   import { loadRights, may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
@@ -20,7 +20,7 @@
   let problem = $state("");
 
   const lang = language();
-  const moment = (iso: string): string => new Date(iso).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+  const moment = (iso: string): string => formatMoment(iso, language());
 
   async function load(): Promise<void> {
     try {

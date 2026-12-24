@@ -1,8 +1,9 @@
 <script lang="ts">
   // The notes of MEMOIRE.md one by one, added or deleted: what Memory shows until the data update M-4 (then MemoryCentre.svelte).
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t } from "../lib/messages";
+  import { language, t } from "../lib/messages";
 
   type Note = { line: string; date: string | null; text: string };
 
@@ -48,7 +49,7 @@
     {#if notes.length === 0}<p class="muted">{t("notes.none")}</p>{/if}
     <ul class="notes">
       {#each notes as entry (entry.line)}
-        <li><span>{entry.date ? entry.date + " · " : ""}{entry.text}</span>
+        <li><span>{entry.date ? formatMoment(entry.date, language()) + " · " : ""}{entry.text}</span>
           {#if removing === entry.line}
             <button type="button" class="button danger" disabled={busy} onclick={() => ((removing = ""), removeNote(entry))}>{t("confirm.do_it")}<span class="visually-hidden"> {entry.text}</span></button>
             <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>

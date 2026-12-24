@@ -1,9 +1,10 @@
 <script lang="ts">
   // Under the skills (V2 A-4, UI-003): the skills the curator archived, each one put back in one click, and the learning timeline: what Lutin
   // learned and what changed in its skills, the newest first. Before the data update M-6 the timeline answers 409 and only the archive shows.
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
 
   let { changed }: { changed: () => Promise<void> } = $props();
@@ -97,7 +98,7 @@
       {#if events.length === 0}<p class="muted">{t("learning.timeline_none")}</p>{/if}
       <ol>
         {#each events as event, index (index)}
-          <li><span class="muted">{event.time.replace("T", " ").slice(0, 16)}</span> <span>{line(event)}</span></li>
+          <li><span class="muted">{formatMoment(event.time, language())}</span> <span>{line(event)}</span></li>
         {/each}
       </ol>
     </details>

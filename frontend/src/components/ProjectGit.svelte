@@ -2,9 +2,10 @@
   // The project's Git and the actions log, on the Projects screen (docs/modernization/PARITY.md, item 12): the files changed, a commit message proposed
   // by the model for the ones ticked, a commit of those files only (never a push; for this machine), and the log of what Lutin changed (what, where, with
   // which approval; never a file's content nor a command's output).
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
   import HealthGit from "./HealthGit.svelte";
 
   type Setup = { state: "no_git" | "not_repo"; folder: string; refusal: string; platform: "windows" | "mac" | "linux" };
@@ -138,7 +139,7 @@
     <p class="muted">{t("log.empty")}</p>
   {:else}
     <ul class="log">
-      {#each log as entry, index (index)}<li><span class="muted">{entry.at.replace("T", " ")}</span> <strong>{entry.tool}</strong> <code>{entry.target}</code> · {entry.outcome} · {entry.approval}</li>{/each}
+      {#each log as entry, index (index)}<li><span class="muted">{formatMoment(entry.at, language())}</span> <strong>{entry.tool}</strong> <code>{entry.target}</code> · {entry.outcome} · {entry.approval}</li>{/each}
     </ul>
   {/if}
 </section>

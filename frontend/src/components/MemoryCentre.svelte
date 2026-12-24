@@ -2,9 +2,10 @@
   // The memory centre (ADR 0023, UI-002), in Memory once the data update M-4 is done: the durable memory one note at a time, of the person or of a
   // project, searched by words; where each note comes from and every version (who wrote it, from where, why); change, forget, put back an older version, or delete
   // for real after a confirmation that says it cannot be undone. Everything is written by the server (memory_store), which refuses a secret.
+  import { formatDay, formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import Icon from "./Icon.svelte";
   import type { Projects } from "../lib/types";
@@ -164,7 +165,7 @@
           {:else}
             <span class="owner" class:project={inProject(memory)}><Icon name={inProject(memory) ? "projects" : "person"} size={14} />{inProject(memory) ? projectName(memory.project) : t("mcentre.mine")}</span>
             <span class="text">{memory.text}</span>
-            <span class="muted">{kind(memory.kind)} · {memory.created_at.slice(0, 10)}</span>
+            <span class="muted">{kind(memory.kind)} · {formatDay(memory.created_at, language())}</span>
             <span class="actions">
               {#if memory.status === "active"}
                 <button type="button" class="button quiet" disabled={busy} onclick={() => { editing = memory.id; draft = memory.text; }}>{t("mcentre.edit")}</button>
@@ -188,7 +189,7 @@
             <ol class="history">
               {#each history as version (version.version)}
                 <li>
-                  <span class="muted">{t("mcentre.version", version.version, version.time.replace("T", " "), author(version.author), version.source || "—")}</span>
+                  <span class="muted">{t("mcentre.version", version.version, formatMoment(version.time, language()), author(version.author), version.source || "—")}</span>
                   <span>{version.after ? version.after.text : ""}{version.after?.status === "deleted" ? " — " + t("mcentre.forgotten") : ""}</span>
                   {#if version.reason}<span class="muted">{version.reason}</span>{/if}
                   {#if version.version < memory.version && version.after?.status === "active"}

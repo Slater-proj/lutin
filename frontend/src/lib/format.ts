@@ -27,3 +27,14 @@ export function formatDay(stamp: string, lang: "en" | "fr", today: Date = new Da
   if (!year || !month || !day) return "";
   return new Date(year, month - 1, day).toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", ...(year === today.getFullYear() ? {} : { year: "numeric" }) });
 }
+
+/** A moment the server wrote (« 2026-12-23T14:05:09 », in this machine's time, or seconds since 1970): « 23 déc., 14:05 », in the language of the interface and not
+ *  that of the browser. A day alone stays a day; what is not a date is given back as it is. */
+export function formatMoment(at: string | number, lang: "en" | "fr", today: Date = new Date()): string {
+  if (typeof at === "string" && /^\d{4}-\d{2}-\d{2}$/.test(at)) return formatDay(at, lang, today);
+  const when = new Date(typeof at === "number" ? at * 1000 : at.replace(" ", "T"));
+  if (Number.isNaN(when.getTime())) return String(at);
+  const locale = lang === "fr" ? "fr-FR" : "en-GB";
+  const day = when.toLocaleDateString(locale, { day: "numeric", month: "short", ...(when.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
+  return `${day}, ${when.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}`;
+}
