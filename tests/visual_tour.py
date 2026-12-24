@@ -70,8 +70,8 @@ class Tour(unittest.TestCase):
         )
         p.evaluer("localStorage.setItem('lutin.theme', %s)" % W.js(theme))
         p.aller(T.BASE + "/app/" + address)
-        p.evaluer("location.reload()")
-        p.attendre("!!document.querySelector('main')", 15)
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && (!!document.querySelector('main'))", 15)
         # the screen reads its data and settles (no animation is waited for: the shot shows what a person sees)
         time.sleep(1.2)
         found = p.evaluer(

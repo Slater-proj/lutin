@@ -43,8 +43,8 @@ class Pages2(unittest.TestCase):
     def visit(self, address, ready):
         p = self.page
         p.aller(T.BASE + "/app/" + address)
-        p.evaluer("location.reload()")
-        p.attendre(ready, 10)
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && (%s)" % ready, 10)
 
     def test_1_the_structured_plan_of_a_conversation_is_read_ticked_and_edited(self):
         """RUNTIME-006: the plan of the progress sheet is drawn in the conversation, a step is ticked from the page and the sheet keeps it,

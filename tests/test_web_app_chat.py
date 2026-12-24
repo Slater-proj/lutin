@@ -7253,8 +7253,10 @@ class Chat(unittest.TestCase):
         p.commande("Emulation.setDeviceMetricsOverride", width=360, height=740, deviceScaleFactor=1, mobile=True)
         try:
             p.aller(T.BASE + "/app/#/chat/" + c["id"])
-            p.evaluer("location.reload()")
-            p.attendre("!!document.querySelector('.thread') && !!document.querySelector('header h1')")
+            p.evaluer("window.__old = true; location.reload()")
+            p.attendre(
+                "!window.__old && (!!document.querySelector('.thread') && !!document.querySelector('header h1'))"
+            )
             self.assertFalse(p.evaluer(shown + "('.list')"), "the list does not take the top of the screen")
             self.assertGreaterEqual(
                 p.evaluer("document.querySelector('header h1').getBoundingClientRect().width"),
@@ -7402,9 +7404,9 @@ class Chat(unittest.TestCase):
             made.append(c["id"])
             self.addCleanup(lambda i=c["id"]: T.A.conv_delete(i) if (T.A.DATA / "conversations").exists() else None)
         p.aller(T.BASE + "/app/#/chat")
-        p.evaluer("location.reload()")
+        p.evaluer("window.__old = true; location.reload()")
         p.attendre(
-            "[...document.querySelectorAll('.list .entry .title')].some(e => e.innerText.startsWith('A title so long'))"
+            "!window.__old && ([...document.querySelectorAll('.list .entry .title')].some(e => e.innerText.startsWith('A title so long')))"
         )
         # measured against the room of the line, not against a width in pixels: the fonts differ from one system to another (a title that
         # fits with Segoe UI may not with the wider fonts of Linux), the room the delete button used to take does not

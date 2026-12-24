@@ -51,8 +51,8 @@ class Motion(unittest.TestCase):
     def visit(self, address, ready="document.querySelector('main')?.textContent.trim().length > 20"):
         p = self.page
         p.aller(T.BASE + "/app/" + address)
-        p.evaluer("location.reload()")
-        p.attendre(ready, 15)
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && (%s)" % ready, 15)
 
     def conversation(self):
         """A conversation with every piece of the chat at rest: a reasoning, a finished tool and its check, the chips of the sources it
