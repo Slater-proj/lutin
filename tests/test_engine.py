@@ -5443,7 +5443,8 @@ class Assistant(unittest.TestCase):
         self.assertEqual(names("discussion"), set(), "aucun outil en discussion")
         self.assertEqual(
             names("technique") | names("scenario") | names("polyvalent") | names("recherche"),
-            everyone - {"mission_terminer", "mission_bloquee"},
+            everyone
+            - {"mission_terminer", "mission_bloquee", "confier"},  # those of a mission, and of an agent of a team
             "rien d'oublié : chaque outil existe dans au moins un mode",
         )
         consignes = {m: modes.instruction(m) for m in modes.mode_ids()}

@@ -3791,5 +3791,17 @@
 "Trop peu d'écart pour dire si réfléchir l'aide.": "Too small a gap to say whether thinking helps it.",
 "Il retrouve tout jusqu'à {} jetons, la plus grande longueur essayée.": "It finds everything up to {} tokens, the longest length tried.",
 "Réfléchir ne l'aide pas sur ces questions ({} bonnes réponses sur {} sans, {} avec) et prend plus de temps.": "Thinking does not help it on these questions ({} right answers out of {} without, {} with) and takes more time.",
-"Il perd déjà le fil d'un texte de {} jetons : pour les longs échanges, prends un autre modèle.": "It already loses the thread of a text of {} tokens: for long exchanges, take another model."
+"Il perd déjà le fil d'un texte de {} jetons : pour les longs échanges, prends un autre modèle.": "It already loses the thread of a text of {} tokens: for long exchanges, take another model.",
+"Termine par un court bilan de ce que tu as changé et de ce qui reste imparfait.": "End with a short report of what you changed and what is still imperfect.",
+"Ce nom de modèle ne peut pas être donné à un programme.": "This model name cannot be given to a program.",
+"Pour Aider, écris le modèle « fournisseur:modèle », ou laisse vide pour celui de ce PC.": "For Aider, write the model as “provider:model”, or leave it empty for the one of this PC.",
+"Aider n'utilise un modèle de ce PC qu'avec Ollama : choisis un modèle en ligne pour lui.": "Aider only uses a model of this PC through Ollama: choose an online model for it.",
+"il n'a pas fini en {} minutes": "it did not finish in {} minutes",
+"{} travaille…": "{} is working…",
+"{} s'est arrêté : {}\nCorrige la cause, puis réponds pour qu'il réessaie.": "{} stopped: {}\nFix the cause, then answer so that it tries again.",
+"Programmes possibles : {}.": "Possible programs: {}.",
+"Il manque la clé de {} : Modèles › En ligne.": "The key of {} is missing: Models › Online.",
+"{} n'est pas installé sur cette machine.": "{} is not installed on this machine.",
+"{} n'a rien écrit.": "{} wrote nothing.",
+"Travaille seulement dans ce dossier, qui est une copie du projet, sans rien valider dans git.": "Work only in this folder, which is a copy of the project, and commit nothing to git."
 }

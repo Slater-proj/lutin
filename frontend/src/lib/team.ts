@@ -8,6 +8,10 @@ export interface TeamWorker {
   profile: string;
   profile_name: string;
   model: string;
+  /** the program of another maker that does the work, "" for an agent of Lutin */
+  program: string;
+  /** dollars that program spent online */
+  spent: number;
   /** the agent it helps, "" for an agent of the plan */
   helps: string;
   paused: boolean;
@@ -86,8 +90,39 @@ export interface Profile {
   tools: string[];
   steps: number;
   criteria: string;
+  /** a coding program of another maker does the work (`external_agents`), "" for an agent of Lutin */
+  program: string;
+  /** dollars one run of that program may spend online */
+  budget: number;
   builtin: boolean;
   changed: boolean;
+}
+
+/** A coding program of another maker (GET /agent-programs), installed by the person or not. */
+export interface AgentProgram {
+  id: string;
+  name: string;
+  page: string;
+  installed: boolean;
+  version: string;
+  key: boolean; // the key of a provider it can use is there
+  provider: string; // "" when it can use several
+  local: boolean; // it may use a model of this machine
+  models: string[];
+}
+
+/** What stands between a program and its first agent: nothing, the program itself, or the key it needs. */
+export function missing(program: AgentProgram): "" | "program" | "key" {
+  if (!program.installed) return "program";
+  return program.key || program.local ? "" : "key";
+}
+
+/** Does this agent send the copy of the project to a provider? */
+export const goesOnline = (profile: Pick<Profile, "program" | "model">): boolean => profile.program !== "" && (profile.program !== "aider" || profile.model !== "");
+
+/** The plan of one agent that does the whole work, without a planner. */
+export function planOfOne(goal: string, title: string, profile: string, checks: { name: string }[]): TeamPlan {
+  return { goal, checks, workers: [{ id: "w1", title, brief: goal, profile, write_set: ["."], depends_on: [], checks: checks.map((check) => check.name) }] };
 }
 
 /** How many agents this machine holds at once, and why (GET /team-room). Sizes in bytes. */

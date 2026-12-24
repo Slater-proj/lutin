@@ -128,7 +128,7 @@ class Team(T.TeamCase):
         for number in (1, 2, 3):
             T.SCRIPT[f"w{number}"] = {f"mod{number}/new.py": f"{number}\n"}
 
-    def until(self, ident, done, limit=30):
+    def until(self, ident, done, limit=90):  # a loaded machine took 30 s for three agents and their checks
         end = time.monotonic() + limit
         while time.monotonic() < end:
             view = team.view(ident)

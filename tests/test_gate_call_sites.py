@@ -23,6 +23,10 @@ CALLERS = {
     ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.embeddings"): "the engine's own parent method",
     ("providers/anthropic.py", "AnthropicEngine.embeddings"): "the engine's own parent method: it has none",
     ("map_jobs.py", "Runner.tick"): "its own function, `_PersonChat`, which goes through side_chat",
+    (
+        "llamacpp_sweep.py",
+        "_figures.ask",
+    ): "the llama-server Lutin has just started here, with a fixed or a random text",
     ("llamacpp_tuning.py", "_speed"): "the llama-server Lutin has just started here, with a fixed text",
 }
 

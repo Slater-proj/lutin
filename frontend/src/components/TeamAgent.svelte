@@ -21,6 +21,7 @@
   const moving = $derived(working && run.state === "running" && !worker.paused && !worker.waits_for_helpers && !worker.to_review);
   const actions = $derived(Object.values(worker.tools).reduce((sum, times) => sum + times, 0));
   const helped = $derived(run.workers.find((other) => other.id === worker.helps)?.title ?? worker.helps);
+  const money = (value: number): string => new Intl.NumberFormat(language(), { style: "currency", currency: "USD", maximumFractionDigits: 3 }).format(value);
   const count = (value: number): string => new Intl.NumberFormat(language()).format(value);
 
   async function sendBack(): Promise<void> {
@@ -55,7 +56,7 @@
   {/if}
 
   <p class="muted">
-    {worker.write_set.length > 0 ? t("team.writes", worker.write_set.join(", ")) : t("team.profile_reads")}{#if worker.depends_on.length > 0}{" "}· {t("team.after", worker.depends_on.join(", "))}{/if}
+    {worker.write_set.includes(".") ? t("team.writes_all") : worker.write_set.length > 0 ? t("team.writes", worker.write_set.join(", ")) : t("team.profile_reads")}{#if worker.depends_on.length > 0}{" "}· {t("team.after", worker.depends_on.join(", "))}{/if}
   </p>
 
   {#if worker.steps > 0 || worker.seconds > 0}
@@ -66,6 +67,7 @@
       {#if worker.context_tokens > 0}<span>{t("team.fig_context", count(worker.context_tokens))}</span>{/if}
       {#if actions > 0}<span title={Object.entries(worker.tools).map(([name, times]) => `${name} × ${times}`).join(", ")}>{t("team.fig_tools", actions)}</span>{/if}
       {#if worker.model}<span>{worker.model}</span>{/if}
+      {#if worker.spent > 0}<span title={t("team.fig_spent")}>{money(worker.spent)}</span>{/if}
       {#if worker.machine}<span>{worker.machine}</span>{/if}
       {#if worker.merged.length > 0}<span title={worker.merged.join(", ")}>{t("team.fig_files", worker.merged.length)}</span>{/if}
     </p>

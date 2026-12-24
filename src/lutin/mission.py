@@ -693,6 +693,10 @@ def advance(m):
         # the model said it is done: the checks run before anything else (after a restart too)
         _verify(m)
         return True
+    if m.get("programme"):  # an agent whose profile names a program of another maker (F.3)
+        from . import external_agents
+
+        return external_agents.turn(m)
     return _turn(m)
 
 

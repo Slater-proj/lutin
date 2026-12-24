@@ -172,6 +172,8 @@ BY_CLASS = {
     "lutin.cut_calls.Cut": CANCEL,  # whoever asked an engine has hung up (ADR 0054)
     "lutin.engine_catalog.CatalogueError": SECURITY,  # malformed or badly signed: refused
     "lutin.engine_replace.ReplacementError": PERSISTENCE,
+    "lutin.model_limits._Stopped": CANCEL,  # the person ended the measure
+    "lutin.external_agents.Refused": VALIDATION,  # its program, its key or the permission of the project is missing
     "lutin.machines.routing.MachineLost": TRANSPORT,  # a paired machine did not answer and nothing replaced it (team mode)
     "lutin.team_helpers.Refused": VALIDATION,  # said to the agent that asked for help, never to the person
     "lutin.team.TeamError": VALIDATION,  # `code`: team_mode_off, invalid_plan, plan_refused, wrong_phase, team_running...

@@ -9,6 +9,7 @@ Ids are the row ids of the task tree (`team-1a2b3c4d`); the history of a run is 
 from __future__ import annotations
 
 from .. import agent_profiles as _profiles
+from .. import external_agents as _external
 from .. import task_tree as _tree
 from .. import team as _team
 from .. import team_room as _room
@@ -203,15 +204,24 @@ def team_room(request):
 
 @route("GET", "/agent-profiles", SESSION)
 def profiles(request):
-    """`{profiles: [{id, name, instructions, model, tools, steps, criteria, builtin, changed}]}`: who the agents of a team
-    may be."""
+    """`{profiles: [{id, name, instructions, model, tools, steps, criteria, program, budget, builtin, changed}]}`: who the
+    agents of a team may be."""
     return {"profiles": _profiles.listing()}
+
+
+@route("GET", "/agent-programs", SESSION)
+def programs(request):
+    """`{programs: [{id, name, page, installed, version, key, provider, local, models}]}`: the coding programs of other makers
+    an agent may work with (`program` of a profile), installed by the person: is it here, is the key of its provider (`key`),
+    may it use a model of this machine (`local`), and the online models it can be given."""
+    return {"programs": _external.listing()}
 
 
 @route("PUT", "/agent-profiles/{id}", CONFIGURATOR)
 def save_profile(request):
-    """`{name, instructions?, model?, tools?: ["read", "files", "commands"], steps?: 0-200, criteria?}`: writes a profile; with
-    the id of a built-in one, replaces it."""
+    """`{name, instructions?, model?, tools?: ["read", "files", "commands"], steps?: 0-200, criteria?, program?, budget?}`: writes
+    a profile; with the id of a built-in one, replaces it. `program`: `aider`, `claude` or `codex` does the work, and may
+    spend `budget` dollars per run."""
     try:
         return _profiles.save(request.params["id"], request.body)
     except ValueError as error:

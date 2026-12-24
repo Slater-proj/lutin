@@ -198,11 +198,11 @@ class Placement(unittest.TestCase):
         self.assertIn("mesurés ici", self.js(PANEL + ".querySelector('.summary').innerText"))
         self.assertTrue(self.js("!!(%s)" % self.button("Mesurer de nouveau")))
         self.page.attendre("document.querySelector('.model-card .fit-bar .pace').innerText.includes('mesuré ici')")
-        if os.environ.get("LUTIN_SCREENLUTIN_SCREENSHOTS"):
+        if os.environ.get("LUTIN_SCREENSHOTS"):
             self.js(PANEL + ".querySelector('.speed').scrollIntoView({block: 'center'})")
 
             data = self.page.commande("Page.captureScreenshot", format="png")["data"]
-            Path(os.environ["LUTIN_SCREENLUTIN_SCREENSHOTS"], "measured.png").write_bytes(base64.b64decode(data))
+            Path(os.environ["LUTIN_SCREENSHOTS"], "measured.png").write_bytes(base64.b64decode(data))
         self.assertEqual(self.page.erreurs, [])
 
     def test_the_panel_passes_the_accessibility_checks(self):

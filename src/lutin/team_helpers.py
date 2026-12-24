@@ -72,7 +72,7 @@ def _wanted(node, wid, agents):
         if not brief or len(brief) > team.MAX_BRIEF:
             raise Refused(_t("« {} » : écris une consigne complète (1 à {} caractères).").format(title, team.MAX_BRIEF))
         profile = str(item.get("profil") or "").strip().lower()
-        profile = profile if agent_profiles.known(profile) else agent_profiles.DEFAULT
+        profile = agent_profiles.of_a_model(profile)
         errors, paths = [], []
         if agent_profiles.writes(agent_profiles.get(profile)):
             paths = team._paths(item.get("fichiers") or [], "fichiers", errors)

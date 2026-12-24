@@ -5,6 +5,7 @@ server is shown with what the rules say of its checks, approving it starts the w
 page loads under its content security policy without a violation. The loop that moves a run is not started: the run stays where the test put it.
 Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
 
+import base64
 import json
 import os
 import shutil
@@ -17,7 +18,7 @@ from unittest import mock
 import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
 
 import cdp  # noqa: E402
-from lutin import ephemeral, task_tree, tasks, team, web_app  # noqa: E402
+from lutin import ephemeral, external_agents, task_tree, tasks, team, web_app  # noqa: E402
 from test_web_app_chat import CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
 
 CHECKS = [{"name": "ok", "command": "python -B check_ok.py", "timeout": 60}]
@@ -176,6 +177,72 @@ class TeamPage(unittest.TestCase):
         self.press("Profils des agents")
         p.attendre("document.querySelector('.team').innerText.includes('Relecture')")
         self.assertGreaterEqual(p.evaluer("document.querySelectorAll('.profiles li').length"), 7)
+        self.assertEqual(p.evaluer("window.__violations"), [])
+        self.assertEqual(p.erreurs, [])
+
+    def picture(self, name, selector):
+        if not (folder := os.environ.get("LUTIN_SCREENSHOTS")):
+            return
+        for theme in ("dark", "light"):
+            self.page.evaluer("document.documentElement.dataset.theme = '%s'" % theme)
+            self.page.evaluer("document.querySelector('%s').scrollIntoView({block: 'start'})" % selector)
+            time.sleep(0.5)
+            data = self.page.commande("Page.captureScreenshot", format="png")["data"]
+            Path(folder, "%s-%s.png" % (name, theme)).write_bytes(base64.b64decode(data))
+
+    def test_3_an_agent_works_with_the_program_of_another_maker_and_does_a_run_alone(self):
+        def program(ident, name, **more):
+            shown = {"id": ident, "name": name, "page": "https://example.com/" + ident, "installed": True}
+            return {**shown, "version": "1.2.3", "key": True, "provider": "", "local": False, "models": [], **more}
+
+        shown = [
+            program("aider", "Aider", local=True, key=False, installed=False, version=""),
+            program("claude", "Claude Code", provider="anthropic", models=["some-model"]),
+            program("codex", "Codex", provider="openai", key=False),
+        ]
+        patch = mock.patch.object(external_agents, "listing", lambda: shown)
+        patch.start()
+        self.addCleanup(patch.stop)
+        T.appel("PATCH", "/settings/tool-safety", {"team_mode": True})
+        p = self.page
+        p.aller(T.BASE + "/app/?programs=1#/agents/team")
+        self.press("Profils des agents")
+        p.attendre("document.querySelectorAll('.team [data-program]').length === 3")
+        card = "document.querySelector('.team [data-program=%s]').innerText"
+        self.assertIn("Comment l'installer", p.evaluer(card % "aider"))
+        self.assertIn("jamais ton abonnement", p.evaluer(card % "claude"))
+        self.assertIn("Ajouter sa clé", p.evaluer(card % "codex"))
+        self.picture("programs", ".team [data-program=aider]")
+        p.evaluer("document.querySelector('.team [data-program=claude] button').click()")
+        p.attendre("!!document.querySelector('.team .edit, .team form input[type=number]')")
+        self.assertIn("ne peut rien y masquer", self.text())
+        self.picture("program-form", ".team .note")
+        self.press("Enregistrer le profil")
+        self.eventually(
+            lambda: any(one["program"] == "claude" for one in T.appel("GET", "/agent-profiles")["profiles"]), "saved"
+        )
+        saved = next(one for one in T.appel("GET", "/agent-profiles")["profiles"] if one["program"] == "claude")
+        self.assertEqual((saved["name"], saved["budget"]), ("Claude Code", 1.0))
+        p.attendre("document.querySelector('.team').innerText.includes('au plus par passage')")
+        # this agent alone: no planner, one plan to approve, which says what leaves and what it may cost
+        p.evaluer(
+            "(() => { const set = (at, value, kind) => { at.value = value;"
+            " at.dispatchEvent(new Event(kind, {bubbles: true})); };"
+            " const form = document.querySelector('.team form.start');"
+            " const who = [...form.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === %s));"
+            " set(who, %s, 'change'); const areas = form.querySelectorAll('textarea');"
+            " set(areas[0], 'Add one file', 'input'); set(areas[1], 'ok: python -B check_ok.py', 'input'); })()"
+            % (json.dumps(saved["id"]), json.dumps(saved["id"]))
+        )
+        p.attendre("!document.querySelector('.team form.start .howmany')")
+        self.picture("alone", ".team form.start")
+        p.evaluer("document.querySelector('.team form.start').requestSubmit()")
+        p.attendre("document.querySelector('.team').innerText.includes('enverra la copie du projet')")
+        run = next(t for t in T.appel("GET", "/team")["teams"] if t["goal"] == "Add one file")
+        self.assertEqual([(w["profile"], w["program"]) for w in run["workers"]], [(saved["id"], "claude")])
+        self.picture("alone-plan", ".team .card")
+        T.appel("POST", "/team/%s/stop" % run["id"], {})
+        T.appel("DELETE", "/agent-profiles/" + saved["id"])
         self.assertEqual(p.evaluer("window.__violations"), [])
         self.assertEqual(p.erreurs, [])
 

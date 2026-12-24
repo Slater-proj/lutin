@@ -1,6 +1,6 @@
 """The profiles of the agents of a team (3.0 F.1, ADR 0051): who an agent is, what it may use and how far it may go.
 
-A profile is `{id, name, instructions, model, tools, steps, criteria}`:
+A profile is `{id, name, instructions, model, tools, steps, criteria, program, budget}`:
 
 - `tools` is a list of groups, "read" always, then "files" (write in its own copy) and "commands". It never gives more
   than a worker of a team has (`team.WORKER_TOOLS`), and the commands stay decided by the rules of the project. An agent
@@ -8,7 +8,10 @@ A profile is `{id, name, instructions, model, tools, steps, criteria}`:
 - `model` is the model it would rather have, "" for the one of the team. It is a wish: `team_room` says whether this
   machine can give it;
 - `steps` is the number of answers it may take, 0 for the limit of a mission;
-- `criteria` is what makes its work good, one per line: it reads them, the checks of the plan decide.
+- `criteria` is what makes its work good, one per line: it reads them, the checks of the plan decide;
+- `program` names a coding program of another maker that does the work instead of a model of Lutin (`external_agents`), ""
+  otherwise; `budget` is then what one run of it may spend online, in dollars. The planner is never offered such an agent:
+  the person gives it its part.
 
 The built-in profiles are here. One the person writes is a small file of the data folder, `agents/<id>.json`; with the
 id of a built-in one it replaces it, and removing it gives the built-in one back."""
@@ -19,13 +22,13 @@ import json
 import re
 from pathlib import Path
 
-from . import secret_detector, storage
+from . import external_agents, secret_detector, storage
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,19}$")
 GROUPS = ("read", "files", "commands")
-FIELDS = ("name", "instructions", "model", "tools", "steps", "criteria")
+FIELDS = ("name", "instructions", "model", "tools", "steps", "criteria", "program", "budget")
 DEFAULT = "general"
 MAX_TEXT, MAX_NAME, MAX_STEPS, MAX_PROFILES = 4000, 60, 200, 50
 
@@ -95,6 +98,8 @@ def _built_in():
             "tools": tools,
             "steps": 0,
             "criteria": criteria,
+            "program": "",
+            "budget": 0,
             "builtin": True,
             "changed": False,
         }
@@ -132,6 +137,10 @@ def _clean(data):
     if len(model) > 200:
         raise ValueError(_t("Texte trop long ({} caractères au plus).").format(200))
     secret_detector.refuse(name, instructions, criteria)
+    program, budget = str(data.get("program") or "").strip(), 0
+    if program:
+        program, model, budget = external_agents.clean(program, model, data.get("budget"))
+        tools, steps = ["read", "files"], 0  # it has its own: what Lutin keeps of it is what it changed
     return {
         "name": name,
         "instructions": instructions,
@@ -139,6 +148,8 @@ def _clean(data):
         "tools": [group for group in GROUPS if group == "read" or group in tools],
         "steps": steps,
         "criteria": criteria,
+        "program": program,
+        "budget": budget,
     }
 
 
@@ -172,6 +183,11 @@ def get(ident):
 
 def known(ident):
     return any(profile["id"] == ident for profile in listing())
+
+
+def of_a_model(ident):
+    """The profile a model may give an agent: a known one that is not a program of another maker, else the general one."""
+    return ident if known(ident) and not get(ident)["program"] else DEFAULT
 
 
 def writes(profile):

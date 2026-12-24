@@ -90,7 +90,7 @@ LISTED = {
     ("hardware.py", "launch"): (1, "the hardware probes (PowerShell, nvidia-smi, setx), fixed by their callers"),
     ("health.py", "video_memory"): (1, "nvidia-smi"),
     ("llamacpp_engine/command_line.py", "server_help"): (1, "the engine binary with --help"),
-    ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.start"): (1, "llama-server with options Lutin built"),
+    ("llamacpp_engine/llamacpp.py", "LlamaCppEngine._launch"): (1, "llama-server with options Lutin built"),
     ("lmstudio.py", "prepare_dependencies"): (1, "default argument: the LM Studio CLI"),
     ("lmstudio.py", "install"): (1, "default argument: the LM Studio installer"),
     ("lmstudio.py", "_lms"): (1, "default argument: the LM Studio CLI"),
@@ -266,10 +266,17 @@ class CallSites(unittest.TestCase):
         # through `command_safety.configured`, the decision for such a program (as an MCP server's command)
         self.assertEqual(
             users,
-            {("tools/commands.py", "run_tool.launch"), ("recipes.py", "run_check"), ("addons_blender.py", "_run")},
+            {
+                ("tools/commands.py", "run_tool.launch"),
+                ("recipes.py", "run_check"),
+                ("addons_blender.py", "_run"),
+                # the coding programs the person installed, with arguments Lutin builds (D-5), decided the same way
+                ("external_agents.py", "run"),
+                ("external_agents.py", "version"),
+            },
         )
         for file, function in sorted(users):
-            gate = "configured" if file == "addons_blender.py" else "decide"
+            gate = "configured" if file in ("addons_blender.py", "external_agents.py") else "decide"
             decided = _call_lines(file, gate)[function.split(".")[0]]
             started = _call_lines(file, "start_process")[function]
             self.assertLess(max(decided), min(started), f"{file}: the decision comes before any process starts")

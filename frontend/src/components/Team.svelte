@@ -10,7 +10,7 @@
   import { language, t, type MessageKey } from "../lib/messages";
   import { loadRights, may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
-  import { mergeLines, needsPerson, parseChecks, share, teamDelay, type PlanWorker, type Profile, type TeamRun } from "../lib/team";
+  import { goesOnline, mergeLines, needsPerson, parseChecks, planOfOne, share, teamDelay, type PlanWorker, type Profile, type TeamRun } from "../lib/team";
   import AgentProfiles from "./AgentProfiles.svelte";
   import FileChanges from "./FileChanges.svelte";
   import Icon from "./Icon.svelte";
@@ -34,6 +34,7 @@
   let agents = $state(1);
   let helpers = $state(0);
   let review = $state(false);
+  let who = $state(""); // the profile of the one agent that does it all; "": a planner shares the work
   let profiles = $state<Profile[]>([]);
   let showProfiles = $state(false);
   let drafts = $state<Record<string, PlanWorker[]>>({}); // the plan of a run as the person changed it, before approving it
@@ -80,11 +81,15 @@
   const turnOn = (): Promise<boolean> => act(() => api("PATCH", "/settings/tool-safety", { team_mode: true }));
   const start = (): Promise<boolean> =>
     act(async () => {
-      await api("POST", "/team", { project, goal, checks: parseChecks(checksText), hours, steps, agents, helpers, review });
+      const checks = parseChecks(checksText);
+      const chosen = profiles.find((profile) => profile.id === who);
+      const plan = chosen ? { plan: planOfOne(goal, chosen.name, chosen.id, checks) } : {};
+      await api("POST", "/team", { project, goal, checks, hours, steps, agents: chosen ? 1 : agents, helpers, review, ...plan });
       goal = "";
     });
   const open = (run: TeamRun): boolean => run.state === "running" || run.state === "waiting_approval" || run.state === "blocked" || run.state === "paused";
 
+  const money = (value: number): string => new Intl.NumberFormat(language(), { style: "currency", currency: "USD" }).format(value);
   const hoursText = (hours: number): string => new Intl.NumberFormat(language(), { maximumFractionDigits: 1 }).format(hours);
 
   function editBudget(run: TeamRun): void {
@@ -138,6 +143,11 @@
   onDestroy(() => clearTimeout(timer));
 </script>
 
+{#snippet leaves(id: string)}
+  {@const profile = profiles.find((one) => one.id === id)}
+  {#if profile && goesOnline(profile)}<p class="warn"><Icon name="info" size={16} />{" "}{t("team.program_sends", profile.name, money(profile.budget))}</p>{/if}
+{/snippet}
+
 {#snippet confirm(key: string, question: string, yes: string, run: () => Promise<unknown>)}
   {#if confirming === key}
     <span class="confirm" role="group" aria-label={question}>
@@ -175,14 +185,22 @@
         <label>{t("team.goal")}<textarea rows="3" bind:value={goal}></textarea></label>
         <label>{t("team.checks")}<textarea rows="2" bind:value={checksText} placeholder="tests: python -B tests.py"></textarea></label>
         <p class="muted">{t("team.checks_hint")}</p>
-        <fieldset class="howmany">
-          <legend>{t("team.agents_at_once")}</legend>
-          {#each [1, 2, 3, 4] as number (number)}
-            <label class:on={agents === number}><input type="radio" name="team-agents" value={number} bind:group={agents} /><span>{number}</span></label>
-          {/each}
-        </fieldset>
-        <p class="muted">{t("team.agents_at_once_hint")}</p>
-        <TeamRoomBar {agents} />
+        <label>{t("team.who")}
+          <select bind:value={who}>
+            <option value="">{t("team.who_planner")}</option>
+            {#each profiles as profile (profile.id)}<option value={profile.id}>{t("team.who_alone", profile.name)}</option>{/each}
+          </select>
+        </label>
+        {#if who === ""}
+          <fieldset class="howmany">
+            <legend>{t("team.agents_at_once")}</legend>
+            {#each [1, 2, 3, 4] as number (number)}
+              <label class:on={agents === number}><input type="radio" name="team-agents" value={number} bind:group={agents} /><span>{number}</span></label>
+            {/each}
+          </fieldset>
+          <p class="muted">{t("team.agents_at_once_hint")}</p>
+          <TeamRoomBar {agents} />
+        {/if}
         <details>
           <summary>{t("team.more_options")}</summary>
           <div class="options">
@@ -252,7 +270,7 @@
                   <p class="line">
                     <span class="face"><Icon name="agents" size={18} /></span>
                     <strong>{worker.title}</strong>
-                    <span class="muted">{worker.write_set.length > 0 ? t("team.writes", worker.write_set.join(", ")) : t("team.profile_reads")}{#if worker.depends_on.length > 0}{" "}· {t("team.after", worker.depends_on.join(", "))}{/if}</span>
+                    <span class="muted">{worker.write_set.includes(".") ? t("team.writes_all") : worker.write_set.length > 0 ? t("team.writes", worker.write_set.join(", ")) : t("team.profile_reads")}{#if worker.depends_on.length > 0}{" "}· {t("team.after", worker.depends_on.join(", "))}{/if}</span>
                   </p>
                   {#if allowed}
                     <label>{t("team.plan_brief")}<textarea rows="2" value={worker.brief} oninput={(event) => change(run, worker.id, { brief: event.currentTarget.value })}></textarea></label>
@@ -265,6 +283,7 @@
                       {#if planned(run).length > 1}<button type="button" class="button quiet" onclick={() => takeOut(run, worker.id)}>{t("team.plan_remove")}<span class="visually-hidden"> {worker.title}</span></button>{/if}
                     </span>
                   {:else}<p class="muted">{worker.brief}</p>{/if}
+                  {@render leaves(worker.profile)}
                 </li>
               {/each}
             </ul>

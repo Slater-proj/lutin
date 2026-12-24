@@ -4,7 +4,7 @@
 /** From the nearest to the farthest; `this_machine` never has an entry. */
 export const PLACES = ["paired_machine", "local_network", "internet"] as const;
 export type Place = (typeof PLACES)[number];
-export const KINDS = ["model", "search", "page", "connector", "notification", "extension"] as const;
+export const KINDS = ["model", "search", "page", "connector", "notification", "extension", "agent"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface SendEntry {

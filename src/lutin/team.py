@@ -51,6 +51,7 @@ from . import (
     agent_profiles,
     budgets,
     ephemeral,
+    external_agents,
     mission,
     recipes,
     scheduler,
@@ -600,7 +601,9 @@ def _prompt(node, errors):
             + "\n".join("- " + e for e in errors[:6])
             + "\nCorrige-la.\n"
         )
-    profiles = ", ".join(f"{profile['id']} ({profile['name']})" for profile in agent_profiles.listing())
+    # an agent that may cost money or send the project out is the choice of the person, never of a model
+    ours = [profile for profile in agent_profiles.listing() if not profile["program"]]
+    profiles = ", ".join(f"{profile['id']} ({profile['name']})" for profile in ours)
     return PLANNER_PROMPT.format(goal=node["goal"], given=given, errors=shown, profiles=profiles)
 
 
@@ -656,6 +659,8 @@ def _plan_phase(node):
             if isinstance(data, dict) and not data.get("checks") and node.get("checks"):
                 data["checks"] = node["checks"]
             plan = normalise_plan(data)
+            for worker in plan["workers"]:
+                worker["profile"] = agent_profiles.of_a_model(worker["profile"])
             break
         except TeamError as error:
             errors = list(error.detail or [str(error)])
@@ -777,9 +782,17 @@ def _profile(node, wid):
     return agent_profiles.get(_spec(node, wid).get("profile"))
 
 
+def _outside(node, wid):
+    """Does this agent work with a program that asks a model online? It then needs no room on this machine."""
+    profile = _profile(node, wid)
+    return bool(profile["program"] and external_agents.provider_of(profile["program"], profile["model"]))
+
+
 def _model_of(node, wid):
     """The model of an agent: the one its profile wants when this machine has it and can run it, else the team's."""
     usual, wanted = str(_m.settings().get("modele") or ""), _profile(node, wid)["model"]
+    if _outside(node, wid):
+        return wanted
     if not wanted or wanted == usual:
         return usual
     installed = _m.engine_state().get("installes") or []
@@ -829,7 +842,11 @@ def _brief(node, wid):
     info = node["workers"][wid]
     if info.get("error") or info.get("hint"):
         lines.append(_t("Ta tentative précédente a échoué : {} {}").format(info.get("error", ""), info.get("hint", "")))
-    if team_helpers.allowed(node, wid):
+    if profile["program"]:
+        lines.append(
+            _t("Travaille seulement dans ce dossier, qui est une copie du projet, sans rien valider dans git.")
+        )
+    elif team_helpers.allowed(node, wid):
         lines.append(
             _t(
                 "Si ta part se découpe en morceaux indépendants, tu peux en confier {} au plus à d'autres agents (outil confier), sinon fais-la toi-même."
@@ -856,6 +873,14 @@ def _tools(node, wid):
     return offered | {"confier"} if team_helpers.allowed(node, wid) else offered
 
 
+def _program(profile, worker):
+    """What the mission of an agent keeps when a program of another maker does its work (`external_agents.turn`)."""
+    if not profile["program"]:
+        return {}
+    program = {"id": profile["program"], "model": profile["model"], "budget": profile["budget"]}
+    return {"programme": program, "fichiers": [*worker["write_set"], *worker["read_first"]]}
+
+
 def _launch(node, wid, machine=None):
     """Opens the worker's workspace from the integration workspace (a helper's, from the one of the agent it helps) and
     starts its mission, on `machine` ("" for this one; None: chosen here)."""
@@ -876,6 +901,8 @@ def _launch(node, wid, machine=None):
     model = _model_of(node, wid)
     used = (time.time() - node["usage"]["started"]) / 3600
     hours = max(1, int(node["limits"]["hours"] - used + 0.999))
+    if profile["program"]:
+        machine = ""  # it runs here, whoever answers it
     machine = _place(node, wid) if machine is None else machine
     brief = _brief(node, wid)
     task_tree.start(info["node"])  # first: a node that cannot start leaves no mission running
@@ -899,6 +926,7 @@ def _launch(node, wid, machine=None):
             "tentatives": 0,
             "tentatives_max": MAX_ATTEMPTS,
             "parent": _row(node),
+            **_program(profile, worker),
         },
     )
     try:
@@ -919,7 +947,7 @@ def _launch(node, wid, machine=None):
         raise
     _note(node, "worker_started", worker=wid, mission=created["id"], workspace=workspace["id"], machine=machine)
     wished = profile["model"]
-    if wished and not machine and model != wished:
+    if wished and not machine and model != wished and not profile["program"]:
         _notice(
             node,
             _t(
@@ -1164,6 +1192,10 @@ def _start_one(node, nodes, working):
     ready = [w for w in ready if team_helpers.can_start(node, w)]
     if not ready:
         return False
+    outside = next((w for w in ready if _outside(node, w)), None)
+    if working and outside:
+        return _launch(node, outside, "") is not None
+    working = [w for w in working if not _outside(node, w)]
     if not working:
         _hold(node)
         last = str(_m.settings().get("modele") or "")
@@ -1563,6 +1595,8 @@ def view(ident):
                 "profile": agent_profiles.get(worker.get("profile"))["id"],
                 "profile_name": agent_profiles.get(worker.get("profile"))["name"],
                 "model": info.get("model", ""),
+                "program": agent_profiles.get(worker.get("profile"))["program"],
+                "spent": float(m.get("depense") or 0) if m else 0,
                 "helps": worker.get("helps", ""),
                 "paused": bool(info.get("paused")),
                 "waits_for_helpers": bool(m and m.get("confie")),

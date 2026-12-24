@@ -556,6 +556,10 @@
   "test_experimental_engines": [
    "integration"
   ],
+  "test_external_agents": [
+   "execution",
+   "security"
+  ],
   "test_external_tools": [
    "security"
   ],

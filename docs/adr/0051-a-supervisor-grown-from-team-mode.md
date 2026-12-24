@@ -74,7 +74,8 @@ and the work loop is duplicated across four planners, three judges, six retry co
 - The supervisor leaves "experimental" only when its gate passes on a small local model, or it ships "cloud only" and
   the screen says so (phase 2 exit).
 - External coding agents (D-5) are profiles of kind "external program" whose worker runs their official CLI in an
-  ephemeral copy (`docs/v3/ARCHITECTURE_V3.md` §5).
+  ephemeral copy (`docs/v3/ARCHITECTURE_V3.md` §5). Built on 2026-12-24 (`external_agents.py`): only the person gives one
+  to an agent, never the planner nor an agent that asks for a helper.
 
 ## Alternatives rejected
 

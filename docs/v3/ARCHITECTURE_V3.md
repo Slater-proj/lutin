@@ -131,12 +131,13 @@ reserve chosen at first launch                                    ─┘        
   followed jobs each own a thread today. They become clients of one scheduler of the task tree (`task_tree.py`, the
   task model of ADR 0025), one retry policy and one judge interface (checks first, a model judge only with evidence ids).
   **Built** on 2026-12-24 (`scheduler.py`) for the clock and the retry of a failed step; the judges stay three (ADR 0051).
-- **External coding agents** (D-5, workstream F.3): an agent profile of kind "external program" whose worker is a
-  followed job running the user-installed CLI (`aider --message`, `claude -p --bare` with an API key only, `codex exec`,
-  `openhands --headless`) in
-  an ephemeral copy, through `command_safety.configured`, with the key from the store as an environment variable, its
-  network limited to its provider when the workspace allows it, and its diff shown in the change review. Lutin never
-  reads another program's session.
+- **External coding agents** (D-5, workstream F.3): an agent profile that names a program. **Built** on 2026-12-24
+  (`external_agents.py`): the step of that agent is one run of the CLI the person installed (`aider --message-file`,
+  `claude -p --bare` with an API key only, `codex exec`) in the agent's ephemeral copy, with the key of the store in its
+  environment alone, a private settings folder, an amount reserved on the budget, and its changes read like those of any
+  agent. Its network is **not** limited to its provider: nothing on Windows does it without administrator rights, so the
+  page says that the copy leaves. Lutin never reads another program's session. OpenHands is left out: its makers no longer
+  maintain its command line.
 
 ## 6. Data and secrets
 

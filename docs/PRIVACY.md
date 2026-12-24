@@ -9,6 +9,7 @@ The network contacts Lutin can make, and when:
 | Contact | When | What is sent | Turn it off |
 |---|---|---|---|
 | An engine on another machine of your network, or of an online provider, that **you** set up | only for the projects where you allowed « Local network » or « Internet » (both are off) | your request and what Lutin reads to answer it (files, memory, pages), the secrets that are recognised masked first | leave the two switches off, or strict offline mode |
+| A coding program of another maker (Aider, Claude Code, Codex) that **you** installed and gave to an agent of a team | only when that agent works, in a project that allows its provider | the agent's copy of the project, read and sent by the program itself: **Lutin masks nothing in it**. The files that usually hold keys (`.env`, `.pem`…) are taken out first. Aider with a model of this PC sends nothing | give no agent such a program (none has one by default), or strict offline mode |
 | `api.github.com` (latest release of Lutin) | at start, then once a day at most | an anonymous request (your IP address and Lutin's user agent, as for any web request) | setting « check for updates » (`verifier_maj`), or strict offline mode |
 | `raw.githubusercontent.com` (model catalogue) | at start, once a day at most, and when you click « Look for new models » | an anonymous request | same |
 | `registry.ollama.ai` (model fingerprints) | with the model update check | an anonymous request naming the models you have installed | same |

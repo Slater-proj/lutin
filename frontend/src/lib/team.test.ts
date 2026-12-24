@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atWork, canRetry, heldLines, mergeLines, needsPerson, parseChecks, phaseStage, roomShares, share, steps, teamDelay, workerStage, workTime, type TeamRun } from "./team";
+import { atWork, canRetry, goesOnline, heldLines, mergeLines, missing, needsPerson, parseChecks, phaseStage, planOfOne, roomShares, share, steps, teamDelay, workerStage, workTime, type TeamRun } from "./team";
 
 const run = (more: Partial<TeamRun> = {}): TeamRun => ({
   id: "team-1",
@@ -23,6 +23,29 @@ const run = (more: Partial<TeamRun> = {}): TeamRun => ({
   notices: [],
   integration: "",
   ...more,
+});
+
+describe("programs of other makers", () => {
+  const program = { id: "codex", name: "Codex", page: "", installed: true, version: "1", key: true, provider: "openai", local: false, models: [] };
+
+  it("says what a program lacks before its first agent: itself, then a key, unless a model of this machine can serve it", () => {
+    expect(missing({ ...program, installed: false, key: false })).toBe("program");
+    expect(missing({ ...program, key: false })).toBe("key");
+    expect(missing({ ...program, key: false, local: true })).toBe("");
+    expect(missing(program)).toBe("");
+  });
+
+  it("knows which agents send the project away", () => {
+    expect(goesOnline({ program: "", model: "" })).toBe(false);
+    expect(goesOnline({ program: "aider", model: "" })).toBe(false);
+    expect(goesOnline({ program: "aider", model: "openai:x" })).toBe(true);
+    expect(goesOnline({ program: "claude", model: "" })).toBe(true);
+  });
+
+  it("gives the whole work and every check to one agent", () => {
+    const plan = planOfOne("do it", "Codex", "codex", [{ name: "tests" }]);
+    expect(plan.workers).toEqual([{ id: "w1", title: "Codex", brief: "do it", profile: "codex", write_set: ["."], depends_on: [], checks: ["tests"] }]);
+  });
 });
 
 describe("team", () => {

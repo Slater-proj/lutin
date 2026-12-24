@@ -133,9 +133,11 @@ For a big task that splits into independent parts. Whoever can configure Lutin t
 
 **Profiles** say what an agent does, what it may use (read, write files, run commands) and the model it prefers: general, code, debugging, documentation, data, research, review, and your own. You can also let an agent hand parts of its work to **helpers** (none by default), read the work of each agent before it joins the result, and pause one agent or the whole team. Each agent shows its time, the tokens it wrote, its context, its actions and its last steps.
 
+**Programs of other makers.** An agent can hand its work to a coding program you installed yourself: **Aider** (with a model of this PC through Ollama, or online), **Claude Code** (with your Anthropic API key only, never your subscription) or **Codex** (with your OpenAI API key). Only you can give one to an agent: the planner never does. It works in the agent's copy of the project and you read its changes like the others. Online, it reads that copy and sends it itself, so Lutin can mask nothing in it: the files that usually hold keys are taken out while it works, and the project must allow its provider. Each run has an amount, reserved on your budget of the month; only Claude Code stops by itself when it reaches it. **Who does the work** can also be one agent alone, without a planner. Tried with fake programs so far, not with the real ones.
+
 The **task board** shows the tasks by column; a worker claims a card for a while and keeps it alive, a card whose worker crashed is taken back as a failed attempt, and a result is reviewed by someone other than its worker. **Workflows** are written as dependencies of the task tree: in sequence, in parallel, fan-out and fan-in, conditions and checkpoints that wait for you.
 
-Not done: replanning, secrets per agent, online models in a team; no measure yet that a team does better than one agent.
+Not done: replanning, secrets per agent, online models in a team (except through these programs); no measure yet that a team does better than one agent.
 
 ## Diagnostics: replay and measures
 
@@ -380,6 +382,8 @@ Lutin talks to a model engine. They are set in **Models › Engines**: **Ollama*
 - *Models*: Ollama keeps its library (the Models screen). With llama.cpp, the Models screen lists the GGUF models, lets you search Hugging Face, pick a file (quantisation: Q4_K_M is a good balance) and download it, use it or delete it. With an external server, the server manages its models and they simply appear in the list.
 - *Starting*: llama.cpp starts by itself, with the chosen model and context size, when you chat (and restarts if you change model). Give it an address to connect to a `llama-server` that is already running (for example in another container).
 - *Find the best setting* (2.1, llama.cpp managed by Lutin, a model « with experts » such as Qwen3 30B-A3B): under the advanced settings, Lutin starts the model with a few placements of its experts (its default, your current setting, then the experts of all, three quarters, half and a quarter of the layers on the processor), measures each twice and proposes the fastest when it beats your setting by at least 5 %. Going down stops at the first placement that does not start or is slower. During the search (a few minutes, and it can be stopped) answers are refused with a message; nothing changes until you click *Apply*. Not for a dense model (llama.cpp already places it with `--fit`), an external server or the router mode.
+- *Optimise (5 min)* (3.0, llama.cpp managed by Lutin; Models › a model's plan): Lutin tries a few settings of llama.cpp on that model (how much it reads at once, guessing words ahead when the model can), times reading and writing for each, and proposes only what is really faster. Answers are refused with a message meanwhile, and nothing changes until you apply it. The least free memory seen during a measure is shown too.
+- *How far it follows* (3.0; Models › a model): Lutin hides three codes in longer and longer texts and looks whether the model finds them, then asks a few problems with and without thinking. It can then keep the conversations of that model under the length it really follows, and turn thinking on or off by default.
 - Changing engine remembers the model you used with each one.
 - *When the engine does not answer*: a request refused before anything was done (connection refused, « too many requests », « come back later ») is sent again after a short pause that grows, at most three times in twenty seconds; the page says so, and Stop ends the wait. A request the engine may have started (a timeout, an answer cut in the middle) is never sent again by itself.
 - *Fallback engines* (Machines › Memory and limits, empty by default): « engine:model » lines in order. When the engine stays out of reach, the next one you listed answers this request, and the page says which. An engine that is not configured is skipped, and so is a remote engine in strict offline mode; an engine you did not choose or list is never used.
@@ -390,6 +394,15 @@ Lutin talks to a model engine. They are set in **Models › Engines**: **Ollama*
 ### Measuring each engine on your machine
 
 **Models › Measures** lists every active engine (Ollama, llama.cpp, Colibri, LM Studio, any OpenAI-compatible server) with a *Measure* button and a model of your choice. Lutin loads the model, writes a short text and records the speed (words per second), the delay before the first word, the loading time and the memory taken. The table ranks the latest successful measure of each engine and model, fastest first. It compares different models, so to tell two engines apart measure them with the same model (or one of the same size). Nothing is started for you, and nothing is measured during an answer.
+
+## Online models, with your key (3.0)
+
+The model of your machine answers first, always. With a key of yours (Models › Online), Lutin can **propose** an online model under an answer, and nothing leaves without your click: the project keeps its texts here until you allow a place, the most a request can cost is shown before it is sent, and nothing leaves beyond the month's budget ([PRIVACY.md](PRIVACY.md)).
+
+- **When to propose** is your choice: never, only when the local answer is empty or asked again, for code and reasoning too, or for everything hard. It is a plain rule on the request and the size of your model, not a measure of quality.
+- **Prepare the request**: a local model writes a short text that stands on its own; you read it, correct it, and only that text leaves, not the conversation.
+- **Long documents stay here**: the local model reads the document whole and copies the useful passages; a passage is kept only if it is in the file word for word. The document itself does not leave.
+- **Let the local model reread its hard answers** (off by default): after code or reasoning it says in one word, three times, whether the answer holds; when it doubts, an online model is proposed. It is a hint, not a proof: a small model often believes itself.
 
 ## Finding new models
 

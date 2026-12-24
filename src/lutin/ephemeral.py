@@ -212,6 +212,11 @@ def _files(root):
     return out
 
 
+def files_of(root):
+    """The relative paths of the regular files a workspace is made of, the skipped folders and links left out."""
+    return sorted(_files(root))
+
+
 def _check_free_space(original, fingerprints):
     """Refuse the opening when the disk cannot hold the copy (and its growth), with the numbers (ADR 0028, disk full)."""
     size = 0
