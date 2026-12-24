@@ -5,8 +5,9 @@ beyond it, one line under the answer offers to do it again online, with the mode
 person chooses; the policy of the project, the card and the budget still apply after that.
 
 `advise` is a pure function of what is known without calling any model: the kind of request (`model_router.classify`), the
-size of the model that answered, and whether its answer is empty or was asked again. The size stands in for the quality of a
-model on this machine, which nothing measures yet (roadmap E.5): a rule of thumb, and the reason shown says so.
+score the model that answered got on this machine, and whether its answer is empty or was asked again. The score is the
+share of right answers of the benches (`measured`); a model that was never measured is judged on its size, a rule of thumb,
+and the reason shown says which of the two spoke.
 """
 
 from __future__ import annotations
@@ -18,7 +19,12 @@ OFF, ECONOMY, BALANCED, QUALITY = "off", "economy", "balanced", "quality"
 PRESETS = (OFF, ECONOMY, BALANCED, QUALITY)
 # The size (GB in memory) from which a local model is trusted with a hard request, by preset. ECONOMY waits for a weak answer.
 ENOUGH_GB = {ECONOMY: 0.0, BALANCED: 9.0, QUALITY: 40.0}
-HARD = {"code", "raisonnement"}
+# The share of right answers from which a measured one is.
+ENOUGH_SHARE = {ECONOMY: 0.0, BALANCED: 0.6, QUALITY: 0.9}
+HARD = {
+    "code": "code",
+    "raisonnement": "planning",
+}  # kind of request -> the capability of `capability_bench` it asks for
 CHARACTERS_PER_TOKEN = 3.5
 ANSWER_TOKENS = 1500  # an ordinary answer: the estimate is an order of magnitude, the gate counts the real limit
 
@@ -26,6 +32,29 @@ ANSWER_TOKENS = 1500  # an ordinary answer: the estimate is an order of magnitud
 def cost(price, characters):
     """About what a request of this length costs, in dollars."""
     return (characters / CHARACTERS_PER_TOKEN * price["input"] + ANSWER_TOKENS * price["output"]) / 1_000_000
+
+
+def measured(kind, engine, model, capabilities, quick):
+    """The share of right answers (0 to 1) this model got here on this kind of request, None when it was not measured.
+    `capabilities`: the results of `capability_bench`, for this engine; else `quick`, those of `bench`, which know code only."""
+    from . import (
+        capability_bench,
+    )  # imported here: the benches import the gate, which imports `storage`, then this module
+
+    result = capabilities.get(capability_bench.key({"engine": engine, "model": model})) or {}
+    found = (result.get("capabilities") or {}).get(HARD.get(kind)) or {}
+    if not found.get("sur") and kind == "code":
+        found = ((quick.get(model) or {}).get("resultats") or {}).get("code") or {}
+    return found["points"] / found["sur"] if found.get("sur") else None
+
+
+def measured_here(kind, engine, model):
+    """`measured`, read in the files the benches keep."""
+    from . import bench, capability_bench
+    from .core_proxy import lazy_core as _m
+
+    path = _m.bench_path()
+    return measured(kind, engine, model, capability_bench.read(path.with_name("capabilities.json")), bench.read(path))
 
 
 def pick(offers, preset, images=False):
@@ -38,8 +67,9 @@ def pick(offers, preset, images=False):
     return able[{ECONOMY: 0, QUALITY: -1}.get(preset, len(able) // 2)]
 
 
-def advise(request, *, answer, again, images, model, catalogue, preset, offers, characters):
-    """`{engine, name, model, kind, reason, cost}`, or None when the answer of this machine is good enough to say nothing."""
+def advise(request, *, answer, again, images, model, catalogue, preset, offers, characters, score=lambda kind: None):
+    """`{engine, name, model, kind, reason, cost}`, or None when the answer of this machine is good enough to say nothing.
+    `score(kind)`: what the model that answered got on this kind of request, None when it was not measured."""
     if preset not in ENOUGH_GB or not str(request or "").strip():
         return None
     kind, _why = model_router.classify(request, images)
@@ -48,6 +78,16 @@ def advise(request, *, answer, again, images, model, catalogue, preset, offers, 
         kind, reason = "weak", _t("ton modèle local n'a rien répondu")
     elif again:
         kind, reason = "weak", _t("tu as déjà redemandé cette réponse")
+    elif kind in HARD and (share := score(kind)) is not None:
+        if share >= ENOUGH_SHARE[preset]:
+            return None
+        reason = (
+            _t("du code, et ton modèle local réussit {} % des essais de code sur ta machine")
+            if kind == "code"
+            else _t(
+                "une demande qui fait réfléchir, et ton modèle local réussit {} % des essais de ce genre sur ta machine"
+            )
+        ).format(f"{100 * share:.0f}")
     elif kind in HARD and size is not None and size < ENOUGH_GB[preset]:
         reason = (
             _t("du code, et ton modèle local est petit ({} Go)")

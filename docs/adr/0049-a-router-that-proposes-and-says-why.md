@@ -64,3 +64,11 @@ Quality, and offers "Redo in the cloud" after a weak local answer.
 - The filing of requests (`model_router.classify`, unchanged) was measured on 48 frozen requests written for this:
   precision 0.94, recall 0.77. It misses requests to design something that use none of its words.
 - Local routing stays off by default, as in 2.2.
+
+## The measured score (2026-12-24, roadmap D.2)
+
+- **A measure made here comes before the size.** For code and planning, the share of right answers the local model got in
+  the capability bench, else in the quick bench for code, decides: balanced offers under 60 %, quality under 90 %. The line
+  gives the score. A model never measured is still judged by its size, and the page says so.
+- The 60 % and 90 % are a choice, not a measure: nobody has yet compared them with answers judged by a person.
+- Not built: the self-check of an answer, and Minions.

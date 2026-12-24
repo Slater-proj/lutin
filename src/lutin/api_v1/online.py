@@ -185,6 +185,7 @@ def conversation_online_advice(request):
             preset=settings["conseil_en_ligne"],
             offers=offers,
             characters=sum(len(str(message.get("content") or "")) for message in messages[: start + 1]),
+            score=lambda kind: online_advice.measured_here(kind, _m.current_engine().id, settings["modele"]),
         )
     }
 

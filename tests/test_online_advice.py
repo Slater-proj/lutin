@@ -55,6 +55,23 @@ class TheRule(unittest.TestCase):
         self.assertIsNone(advise(offers=[]))
         self.assertIsNone(advise(offers=[offer("unknown", None)]), "a model without a price is never sent anything")
 
+    def test_a_measured_score_replaces_the_size(self):
+        self.assertIsNone(advise("corrige ce bug dans app.js", score=lambda kind: 0.75), "small, and good here")
+        found = advise("corrige ce bug dans app.js", score=lambda kind: 0.25, model="large:32b")
+        self.assertEqual(found["kind"], "code")
+        self.assertIn("25", found["reason"], "the score is said, not the size")
+        self.assertIsNotNone(advise(score=lambda kind: 0.75, preset="quality"))
+        self.assertIsNone(advise(score=lambda kind: 0.0, preset="economy"), "economy waits for a weak answer")
+
+    def test_where_the_score_comes_from(self):
+        full = {"ollama:m": {"capabilities": {"planning": {"points": 1, "sur": 4}, "code": {"points": 3, "sur": 4}}}}
+        quick = {"m": {"resultats": {"code": {"points": 2, "sur": 4}}}}
+        self.assertEqual(online_advice.measured("code", "ollama", "m", full, quick), 0.75)
+        self.assertEqual(online_advice.measured("raisonnement", "ollama", "m", full, quick), 0.25)
+        self.assertEqual(online_advice.measured("code", "llamacpp", "m", full, quick), 0.5, "the quick bench instead")
+        self.assertIsNone(online_advice.measured("raisonnement", "llamacpp", "m", full, quick))
+        self.assertIsNone(online_advice.measured("code", "ollama", "other", full, quick))
+
     def test_economy_waits_for_a_weak_answer(self):
         self.assertIsNone(advise(preset="economy"))
         self.assertEqual(advise("salut", preset="economy", answer=" ")["model"], "cheap")
