@@ -33,7 +33,8 @@ def _measures():
         stat = path.stat()
     except OSError:
         return []
-    stamp = (str(path), stat.st_mtime_ns, stat.st_size)
+    # the identity too: two measures written within one clock tick can have the same date and the same size
+    stamp = (str(path), stat.st_mtime_ns, stat.st_size, stat.st_ino)
     if _read["stamp"] != stamp:
         _read.update(stamp=stamp, measures=engine_metrics.load(_m.DATA))
     return _read["measures"]

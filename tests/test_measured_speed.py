@@ -4,6 +4,7 @@ leaves alone a model measured too slow.
 
 Hermetic: the fictitious machine of tests/test_fit_assistant.py and an engine that is a stand-in."""
 
+import os
 import unittest
 from unittest import mock
 
@@ -63,6 +64,17 @@ class Correction(Known):
         self.assertAlmostEqual(measured_speed.correction("ollama")["calibration"], 0.9)
         self.measured(DENSE, 0.5, {"tok_s": 50.0, "on_card": True})
         self.assertEqual(measured_speed.correction("ollama")["calibration"], measured_speed.LEAST)
+
+    def test_a_measure_written_in_the_same_clock_tick_as_the_one_before_counts(self):
+        file = A.DATA / engine_metrics.FILE
+        with mock.patch.object(engine_metrics, "MAX", 1):  # the two files have the same size
+            self.measured(DENSE, 10.0, {"tok_s": 50.0, "on_card": True})
+            before = file.stat()
+            self.assertEqual(measured_speed.of_model("ollama", DENSE)["speed"], 10.0)
+            self.measured(DENSE, 45.0, {"tok_s": 50.0, "on_card": True})
+            os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))
+        self.assertEqual((file.stat().st_size, file.stat().st_mtime_ns), (before.st_size, before.st_mtime_ns))
+        self.assertEqual(measured_speed.of_model("ollama", DENSE)["speed"], 45.0)
 
     def test_a_failed_measure_and_one_of_before_correct_nothing(self):
         self.measured(DENSE, None, {"tok_s": 50.0, "on_card": True}, ok=False)
