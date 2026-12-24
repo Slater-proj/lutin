@@ -3880,5 +3880,8 @@
 "Lutin s'est arrêté pendant que {} travaillait, et l'argent de ce passage a pu être dépensé. Relis sa copie, puis réponds pour qu'il recommence.": "Lutin stopped while {} was working, and the money of that run may have been spent. Read its copy, then answer for it to start again.",
 "Aucun modèle proche ne peut lire ce texte : il ne part pas.": "No model near enough can read this text: it does not leave.",
 "La comparaison demande un modèle de cette machine : le moteur choisi est en ligne.": "The comparison needs a model of this machine: the engine chosen is online.",
-"Pas assez de mémoire pour ce modèle.": "Not enough memory for this model."
+"Pas assez de mémoire pour ce modèle.": "Not enough memory for this model.",
+"✔ {} mémoire(s) remise(s).": "✔ {} memories put back.",
+"⚠ La mémoire de la sauvegarde n'a pas été remise : {}": "⚠ The memory of the backup was not put back: {}",
+"La liste des projets de cette sauvegarde est illisible.": "The list of projects of this backup cannot be read."
 }

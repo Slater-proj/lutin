@@ -407,13 +407,16 @@ def backup_download(request):
 @route("POST", "/backup/restore", CONFIGURATOR, raw=True, limit=1024**3)
 def backup_restore(request):
     """The bytes of a .zip made by Lutin as the body: checked whole before anything is written, the state before it kept
-    in donnees/import/, then put back. Answers {files, kept_before, version, date, restart_needed}."""
+    in donnees/import/, then put back. Answers {files, memories, memories_problem, kept_before, version, date,
+    restart_needed}: `memories` counts those that came back, `memories_problem` says why they could not."""
     import io
     from .. import access
 
     done = access.restore_stream(io.BytesIO(request.raw), len(request.raw))
     return {
         "files": done["fichiers"],
+        "memories": done["memoires"],
+        "memories_problem": done["memoires_probleme"],
         "kept_before": done["secours"],
         "version": done["version"],
         "date": done["date"],

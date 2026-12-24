@@ -7,8 +7,10 @@ The restore refuses anything that would leave the Lutin folders, keeps the previ
 and replaces nothing until the archive has been fully verified.
 """
 
+import hashlib
 import json
 import os
+import sqlite3
 import time
 import zipfile
 from pathlib import Path
@@ -20,12 +22,15 @@ MAX_SIZE = 2 * 1024**3
 MAX_MEMBERS = 100_000
 ROOTS = {
     "config": ("config.json",),
-    "donnees": ("reglages.json", "modeles.json", "journal-actions.jsonl"),
+    "donnees": ("reglages.json", "modeles.json", "journal-actions.jsonl", "projets.json"),
     "memoire": None,
 }  # None = the whole folder
 SUBFOLDERS = {
-    "donnees": ("conversations", "options", "prompts", "agents")
-}  # the conversations and their options (files of 0.x, ADR 0017), and the prompt library
+    "donnees": ("conversations", "options", "prompts", "agents", "memoires")
+}  # the conversations and their options (files of 0.x, ADR 0017), the prompt library, the agent profiles and the memories
+PROJECTS = "donnees/projets.json"  # their names, instructions and presets, read from the database
+MEMORIES = "donnees/memoires/"  # one bundle for the person, one per project (memory_portability), with their history
+NOTES = "memoire/MEMOIRE.md"  # the latest notes of the person, as 1.x reads them
 MANIFEST = "manifeste.json"
 
 
@@ -108,7 +113,45 @@ def _store_entries(folders):
         options = store.options_read(ident)
         if options:
             entries.append((f"donnees/options/{ident}.json", json.dumps(options, ensure_ascii=False).encode("utf-8")))
-    return entries
+    return entries + _memory_entries()
+
+
+def _memory_entries():
+    """The projects and every memory of the database: MEMOIRE.md lists only the latest notes of the person, and nothing of a project."""
+    from . import memory_portability, memory_store, projects, storage
+
+    if not storage._memory_in_store():
+        return []
+    found = {}
+    if projects.listing():
+        found[PROJECTS] = projects.saved()
+    for scope, project in memory_store.scopes_in_use():
+        name = "projet-" + hashlib.sha256(project.encode("utf-8")).hexdigest()[:16] if project else scope
+        found[f"{MEMORIES}{name}.json"] = memory_portability.export_bundle(scope, project)
+    return [(name, json.dumps(value, ensure_ascii=False).encode("utf-8")) for name, value in found.items()]
+
+
+def _put_memory_back(z):
+    """The projects of the archive, then its memories: what is not here comes in with its history, and a memory that changed since the
+    backup stays as it is now. One that is damaged leaves the others alone. Returns (how many came in, what went wrong)."""
+    from . import core as _m
+    from . import memory_portability, projects, storage
+
+    if not storage._memory_in_store():
+        return 0, ""
+    came, problem = 0, ""
+    names = z.namelist()
+    for name in [n for n in names if n == PROJECTS] + sorted(n for n in names if n.startswith(MEMORIES)):
+        try:
+            content = json.loads(z.read(name).decode("utf-8"))
+            if name == PROJECTS:
+                projects.put_back(content)
+            else:
+                came += memory_portability.import_bundle(content, dry_run=False)["imported"]
+        except (ValueError, sqlite3.Error) as error:  # the rest is back: said, not undone
+            _m.log_event(f"{name} de la sauvegarde non remis : {error!r}")
+            problem = problem or str(error)
+    return came, problem
 
 
 def _valid_name(name):
@@ -170,6 +213,13 @@ def verify(archive):
         return m
 
 
+def _write(target, content):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".restauration")
+    tmp.write_bytes(content)
+    os.replace(tmp, target)
+
+
 def restore(folders, archive, dossier_secours=None):
     """Replace the files with the archive content.
 
@@ -184,26 +234,31 @@ def restore(folders, archive, dossier_secours=None):
     written = 0
     with zipfile.ZipFile(archive) as z:
         for i in z.infolist():
-            if i.is_dir() or i.filename == MANIFEST:
+            if i.is_dir() or i.filename in (MANIFEST, PROJECTS, NOTES) or i.filename.startswith(MEMORIES):
                 continue
             key, _, rest = i.filename.partition("/")
             if not folders.get(key):
                 raise BackupError(_t("Dossier « {} » inconnu pour cette installation.").format(key))
-            target = Path(folders[key]) / rest
-            target.parent.mkdir(parents=True, exist_ok=True)
-            tmp = target.with_name(target.name + ".restauration")
-            tmp.write_bytes(z.read(i))
-            os.replace(tmp, target)
+            _write(Path(folders[key]) / rest, z.read(i))
             written += 1
     from . import core as _m
     from . import store
 
-    if folders.get("donnees") and Path(folders["donnees"]).resolve() == Path(_m.DATA).resolve():
-        # the conversations of the archive replace those of the database, as files did in 0.x
-        store._STATE["replace"] = True
-        store.ready()
+    memories, problem = 0, ""
+    with zipfile.ZipFile(archive) as z:
+        if folders.get("donnees") and Path(folders["donnees"]).resolve() == Path(_m.DATA).resolve():
+            # the conversations of the archive replace those of the database, as files did in 0.x
+            store._STATE["replace"] = True
+            store.ready()
+            memories, problem = _put_memory_back(z)
+        if NOTES in z.namelist() and folders.get("memoire"):
+            # after the memories: read before them, its lines would be taken for new notes and kept twice
+            _write(Path(folders["memoire"]) / "MEMOIRE.md", z.read(NOTES))
+            written += 1
     return {
         "fichiers": written,
+        "memoires": memories,
+        "memoires_probleme": problem,
         "secours": str(safety_zip) if safety_zip else "",
         "version": manifest.get("lutin", ""),
         "date": manifest.get("date", ""),

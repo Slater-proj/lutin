@@ -359,6 +359,16 @@ COLUMNS = (
 VERSION_COLUMNS = ("memory", "version", "before", "after", "author", "source", "reason", "time")
 
 
+def scopes_in_use() -> list[tuple[str, str]]:
+    """Every (scope, project) that holds a memory, forgotten ones included."""
+    from . import store
+
+    absorb()
+    with store.LOCK:
+        rows = store.connection().execute("SELECT DISTINCT scope, project FROM memories ORDER BY scope, project")
+        return [tuple(row) for row in rows.fetchall()]
+
+
 def import_records(memories: list[dict], versions: list[dict]) -> int:
     """Memories of a bundle (`memory_portability`) with their versions, as they were written, in one transaction. Only
     ids this store does not have: an id that exists makes the whole call fail and nothing is written (never an

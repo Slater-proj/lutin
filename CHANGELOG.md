@@ -16,6 +16,7 @@ What changes for you; the state of each step, with what was tried only with fake
 - **Agents**: several at once, experimental and off by default; Aider, Claude Code (API key) and Codex as one of them; back to a point of a
   conversation, or a branch from it.
 - **Safety**: an encrypted store of secrets; nothing of 2.2 is rewritten before you say so (Settings › Safety).
+- **A backup holds the memory of your projects**: before, only the 40 latest notes of the person were in it.
 - **Needs Python 3.12** at least; five Python packages, pinned with their hashes (ADR 0053).
 - **Fixed**: the precisions of a model of experts (`qwen4:35b-a3b`) are offered; dates and numbers follow the language of the interface, not of the
   browser; two pages no longer scroll sideways on a phone; `LUTIN_HOME` holds the data even for a script that imports Lutin; a last line without

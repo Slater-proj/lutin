@@ -8,7 +8,7 @@
   import RightsNote from "./RightsNote.svelte";
 
   type Where = { config: string; data: string; memory: string; backups: string };
-  type Restored = { files: number; kept_before: string; version: string; date: string; restart_needed: boolean };
+  type Restored = { files: number; memories: number; memories_problem: string; kept_before: string; version: string; date: string; restart_needed: boolean };
   let where = $state<Where | null>(null);
   let chosen = $state<File | null>(null);
   let busy = $state(false);
@@ -39,7 +39,8 @@
     problem = notice = "";
     try {
       const done = await upload<Restored>("/backup/restore", chosen);
-      notice = [t("backup.restored", done.files, done.date || "?"), done.kept_before ? t("backup.kept_before", done.kept_before) : "", done.restart_needed ? t("backup.restart") : ""].filter(Boolean).join(" ");
+      if (done.memories_problem) problem = t("backup.memories_problem", done.memories_problem);
+      notice = [t("backup.restored", done.files, done.date || "?"), done.memories ? t("backup.memories", done.memories) : "", done.kept_before ? t("backup.kept_before", done.kept_before) : "", done.restart_needed ? t("backup.restart") : ""].filter(Boolean).join(" ");
       if (done.restart_needed) dispatchEvent(new CustomEvent("lutin-status")); // the banner « restart » of the shell
       chosen = null;
       if (input) input.value = "";
