@@ -275,6 +275,7 @@ def file_chunks(f):
                     text = text + "\n\n# Début de la conversation (avant le résumé)\n" + archived
                 for piece in split_text(text, name):
                     piece["conv"] = c.get("id")
+                    piece["cite"] = "conv:" + str(c.get("id"))
                     pieces.append(piece)
         elif f.stat().st_size <= MAX_TEXT_SIZE:
             pieces += split_text(f.read_text(encoding="utf-8", errors="replace"), recall_label(f))
@@ -591,7 +592,8 @@ def thread_recall(conv, step_sheet="", budget=1800, seen=None):
 
 
 def format_passages(passages, size=600):
-    """Numbered excerpts, one per passage: source, title, and the text around the first searched word."""
+    """Numbered excerpts, one per passage: source, title, the id to cite it by when it has one, and the text around the
+    first searched word."""
     lines = []
     for i, p in enumerate(passages, 1):
         m, terms = p["m"], p["termes"]
@@ -599,10 +601,11 @@ def format_passages(passages, size=600):
         pos = min((excerpt.lower().find(t) for t in terms if excerpt.lower().find(t) >= 0), default=0)
         start = max(0, pos - 150)
         lines.append(
-            "{}. {}{}\n   {}{}{}".format(
+            "{}. {}{}{}\n   {}{}{}".format(
                 i,
                 m["source"],
                 (" — " + m["titre"]) if m["titre"] else "",
+                f" [{m['cite']}]" if m.get("cite") and " " not in m["cite"] else "",
                 "…" if start else "",
                 excerpt[start : start + size],
                 "…" if start + size < len(excerpt) else "",
@@ -688,6 +691,11 @@ def recall_tool(query, count=5, conv_id="", ici=False):
         notes
         + format_passages(passages)
         + _t("\n\n(lis le document complet avec « lire » si un passage t'intéresse)")
+        + (
+            _t(" Quand ta réponse s'appuie sur un passage, écris son repère entre crochets juste après, tel quel.")
+            if any(p["m"].get("cite") for p in passages)
+            else ""
+        )
         + pending
     )
 

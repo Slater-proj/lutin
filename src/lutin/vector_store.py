@@ -116,6 +116,45 @@ def save(source: str, model: str, cache: dict, kept: set) -> None:
             raise
 
 
+def keys(source: str, model: str) -> set[str]:
+    """The passages of a source that have a vector of this model."""
+    from . import store
+
+    with store.LOCK:
+        rows = store.connection().execute("SELECT key FROM vectors WHERE source = ? AND model = ?", (source, model))
+        return {key for (key,) in rows.fetchall()}
+
+
+def add(source: str, model: str, vectors: dict) -> None:
+    """Add these vectors ({key: array of float32}) and leave the others of the source as they are."""
+    _each(
+        "INSERT OR REPLACE INTO vectors (source, key, model, vector) VALUES (?, ?, ?, ?)",
+        [(source, key, model, vector.tobytes()) for key, vector in vectors.items()],
+    )
+
+
+def drop(source: str, model: str, gone: set) -> None:
+    """Remove the vectors of these passages."""
+    _each(
+        "DELETE FROM vectors WHERE source = ? AND model = ? AND key = ?", [(source, model, key) for key in sorted(gone)]
+    )
+
+
+def _each(statement: str, rows: list) -> None:
+    """One statement for each row, all or none."""
+    from . import store
+
+    with store.LOCK:
+        connection = store.connection()
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            connection.executemany(statement, rows)
+            connection.execute("COMMIT")
+        except BaseException:
+            connection.execute("ROLLBACK")
+            raise
+
+
 def remove(source: str) -> None:
     from . import store
 

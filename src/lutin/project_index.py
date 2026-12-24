@@ -19,7 +19,7 @@ can be deleted and computed again from the files, which are only read.
 - **In the background, resumable.** `rappeler` starts one run per project in a thread and waits for it `WAIT_S` at most,
   then searches what is already indexed and says that the rest is coming. Each file is written in its own transaction:
   a run that stops (its time is up, Lutin stops) loses nothing, and the next one goes on from what is stored. No model
-  is called: the indexing reads files, it does not use the GPU.
+  is called, unless the person turned the meaning search on: `project_meaning` then computes the vectors after the words.
 
 Indexed text is data: `rappeler` returns it as quoted passages, and `prompt_injection` flags an instruction in them.
 """
@@ -36,7 +36,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from . import app_context as _context
-from . import map_store
+from . import map_store, project_meaning, vector_store
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -371,6 +371,8 @@ def refresh(project: str, folder, budget_s: float | None = None, stop=None, repo
 def _run(project: str, folder, run: dict) -> None:
     try:
         refresh(project, folder, RUN_S, run["stop"], run["report"])
+        if run["report"].get("complete"):
+            project_meaning.start(project)  # in its own thread: a file that changes meanwhile is still indexed at once
     except Exception as error:  # never let a run end in silence: the next call starts again
         _m.log_event(f"index of the project files ({project}): {error}")
         run["report"]["error"] = str(error)
@@ -436,6 +438,8 @@ def clear(project: str) -> None:
             .fetchall()
         ]
     _remove(project, paths)
+    if vector_store.ready():
+        vector_store.remove(project_meaning.source_of(project))
 
 
 # --------------------------------------------------------------------------------------------------------- search
@@ -492,17 +496,24 @@ def _ranked(connection, project: str, terms: list[str], identifiers: list[str], 
 
 def search(project: str, query: str, count: int = 5) -> list[dict]:
     """The passages of the project's files that answer `query`, shaped as those of `recall` ({score, m, trouves,
-    termes}): the word index and the trigram index merged by reciprocal ranks. Each passage holds at least one of the
-    words or names searched."""
+    termes}): the word index, the trigram index and, when it is on, the meaning search, merged by reciprocal ranks. Each
+    passage holds at least one of the words or names searched, or is close to the question in meaning."""
     from . import recall, store
 
     terms = list(dict.fromkeys(recall.words(query)))
     identifiers = _identifiers(query)
     if not (terms or identifiers) or not map_store.ready():
         return []
+    close = project_meaning.ranked(project, query, POOL)  # before the lock: it asks the engine
     with store.LOCK:
         connection = store.connection()
         lists = _ranked(connection, project, terms, identifiers, map_store.indexes(connection))
+        if close:
+            marks = ", ".join("?" for _ in close)
+            read = connection.execute(
+                f"SELECT id, path, first_line, last_line, title, text FROM map_chunks WHERE id IN ({marks})", close
+            ).fetchall()
+            lists.append(sorted(read, key=lambda row: close.index(row[0])))
     scores, rows = {}, {}
     for ranked in lists:
         for rank, row in enumerate(ranked):
@@ -516,7 +527,7 @@ def search(project: str, query: str, count: int = 5) -> list[dict]:
         found = sum(1 for t in terms if any(w.startswith(t) for w in words)) + sum(
             1 for name in identifiers if name.lower() in lowered
         )
-        if not found:
+        if not found and ident not in close:
             continue
         label = _t("lignes {}-{}").format(first, last)
         out.append(
@@ -531,6 +542,7 @@ def search(project: str, query: str, count: int = 5) -> list[dict]:
                     "chunk": ident,
                     "first_line": first,
                     "last_line": last,
+                    "cite": f"file:{path}:{first}-{last}",
                 },
             }
         )

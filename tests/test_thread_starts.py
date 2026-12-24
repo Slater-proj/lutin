@@ -78,6 +78,7 @@ STARTS = {
     "addons_comfyui/download.py::start_download::_download": WORK,
     "agent/models.py::install_model::work": WORK,
     "project_index.py::ensure_fresh::_run": WORK,
+    "project_meaning.py::start::_run": WORK,  # the vectors of the files of a project (3.0, F.2), one run per project
     "agent/scribe.py::start_scribe::_background_scribe": WORK,
     "api_v1/automation.py::run_scheduled_task::lambda: _scheduled_tasks.execute(identifier)": WORK,
     "api_v1/first_run.py::start_speed_test::work": WORK,

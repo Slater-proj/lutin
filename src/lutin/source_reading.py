@@ -52,6 +52,9 @@ def budget(num_ctx) -> int:
     return max(prompt_layout.RESULT_MIN, min(MAX_CHARS, share))
 
 
+RE_LINES = re.compile(r":\d+-\d+$")  # the lines « rappeler » adds to the file it cites
+
+
 def parse(ident) -> tuple[str, str, int | None]:
     """(kind, key, part number) of a source id; a ToolError that says what is accepted otherwise."""
     ident = str(ident or "").strip()
@@ -60,6 +63,7 @@ def parse(ident) -> tuple[str, str, int | None]:
     found = RE_PART.match(ident)
     if found:
         return PART, found["conv"], int(found["n"])
+    ident = RE_LINES.sub("", ident) if ident.startswith("file:") else ident
     if ident.startswith("file:") and ident[5:].strip():
         return FILE, ident[5:].strip(), None
     if ident.startswith(("topic:", "project:")):
