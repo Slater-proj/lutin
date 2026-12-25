@@ -119,8 +119,12 @@ def choose_in_list(p, title, line, within=".list"):
     p.evaluer(wanted + ".click()")
 
 
-# Nothing fades or slides any more (what turns for as long as something works does not count).
-SETTLED = "document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity)"
+# Nothing fades or slides any more (what turns for as long as something works does not count, nor the mascot: it has no text, and it looks around for
+# eleven seconds, again at each mood; on a loaded machine that was longer than the wait).
+SETTLED = (
+    "document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity"
+    " || a.effect.target?.closest('.lutin-face'))"
+)
 
 
 def used_before():
