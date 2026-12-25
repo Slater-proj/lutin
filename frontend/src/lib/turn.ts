@@ -1,5 +1,6 @@
 // What a conversation looks like on screen, built from two sources: the stored messages, and the events of the answer being written.
 // Pure functions: no DOM, no network (tested in turn.test.ts).
+import { engineFailure, type EngineFailure } from "./engine_failure";
 import { t } from "./messages";
 import { PLACES, type SentTo } from "./outbound";
 import type { StoredMessage, StoredProduced, Task, TurnEvent, TurnState } from "./types";
@@ -17,7 +18,7 @@ export type Block =
   | { kind: "notice"; text: string }
   | { kind: "dry_run"; title: string; detail: string; diff: string }
   /** `refused`: the rule by which the outbound gate let nothing leave, and `refusal` the rest of what it said (components/ConsentCard.svelte). */
-  | { kind: "error"; message: string; refused?: string; refusal?: RefusalDetails };
+  | { kind: "error"; message: string; refused?: string; refusal?: RefusalDetails; engine?: EngineFailure };
 
 export type RefusalDetails = { rule?: string; place?: string; host?: string; project?: string; preview?: string };
 
@@ -126,7 +127,7 @@ export function applyEvent(turn: LiveTurn, event: TurnEvent): LiveTurn {
     case "dry_run":
       return { ...turn, blocks: [...turn.blocks, { kind: "dry_run", title: event.title, detail: event.detail, diff: event.diff }] };
     case "error":
-      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message, ...(event.error.code === "outbound_refused" ? { refused: event.error.details?.rule, refusal: event.error.details } : {}) }] };
+      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message, ...(event.error.code === "outbound_refused" ? { refused: event.error.details?.rule, refusal: event.error.details } : event.error.code === "engine_start_failed" ? { engine: engineFailure(event.error.details) } : {}) }] };
     case "sent":
       return { ...turn, sent: farthest(turn.sent, { id: event.id, place: event.place, service: event.service, model: event.model, host: event.host }) };
     case "tokens":

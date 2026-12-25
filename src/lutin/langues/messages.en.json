@@ -4211,5 +4211,20 @@
 "la console seule, sans ouvrir le navigateur": "the console alone, without opening the browser",
 "Cette machine n'a pas d'écran. Depuis ton ordinateur, dans un terminal :": "This machine has no screen. From your computer, in a terminal:",
 "puis ouvre {} dans ton navigateur.": "then open {} in your browser.",
-"Cette route n'attend aucun champ.": "This route expects no field."
+"Cette route n'attend aucun champ.": "This route expects no field.",
+"Ce modèle est plus grand que la carte graphique : le moteur en laisse une partie sur le processeur. C'est prévu, il répond seulement plus lentement.": "This model is larger than the graphics card: the engine leaves part of it to the processor. This is expected, it only answers more slowly.",
+"Il manque environ {} pour tout mettre sur la carte : le moteur en laissera une partie sur le processeur (plus lent). Ferme les programmes qui utilisent la carte, ou choisis un modèle plus petit.": "About {} is missing to put everything on the card: the engine will leave part of it to the processor (slower). Close the programs that use the card, or choose a smaller model.",
+"{} Ta demande est gardée.": "{} Your request is kept.",
+"« {} » est trop récent pour la version de llama.cpp installée (elle ne connaît pas « {} »). Mets llama.cpp à jour, puis réessaie.": "“{}” is too recent for the installed version of llama.cpp (it does not know “{}”). Update llama.cpp, then try again.",
+"Le fichier de « {} » est incomplet ou abîmé : supprime ce modèle puis télécharge-le de nouveau.": "The file of “{}” is incomplete or damaged: delete this model, then download it again.",
+"Le fichier de « {} » ne peut pas être lu : vérifie que son disque est bien branché, puis réessaie.": "The file of “{}” cannot be read: check that its disk is plugged in, then try again.",
+"Cette version de llama.cpp ne sait pas lire le fichier de « {} ». Mets llama.cpp à jour ; si cela ne suffit pas, choisis une autre version de ce modèle.": "This version of llama.cpp cannot read the file of “{}”. Update llama.cpp; if that is not enough, choose another version of this model.",
+"Il n'y a pas assez de mémoire libre pour démarrer « {} », même en laissant le plus possible sur le disque.": "There is not enough free memory to start “{}”, even with as much as possible left on the disk.",
+"Windows ne peut plus réserver de mémoire : son fichier d'échange ne peut pas grandir, souvent parce que le disque système est presque plein. Libère de la place sur ce disque, ou ferme des programmes.": "Windows cannot reserve any more memory: its page file cannot grow, often because the system disk is almost full. Free some room on that disk, or close programs.",
+"Ferme des programmes, ou choisis une version plus légère de ce modèle.": "Close programs, or choose a lighter version of this model.",
+"Un autre programme occupe déjà le port de llama.cpp : ferme-le, ou change le port dans Modèles › Moteurs.": "Another program already uses the port of llama.cpp: close it, or change the port in Models › Engines.",
+"llama.cpp n'a pas réussi à démarrer « {} » : {}": "llama.cpp could not start “{}”: {}",
+"llama.cpp refusait les réglages prévus pour « {} » : il a démarré avec des réglages plus simples, il peut répondre plus lentement.": "llama.cpp refused the settings planned for “{}”: it started with simpler ones, it may answer more slowly.",
+"« {} » n'a pas pu démarrer sur la carte graphique : il tourne sur le processeur, c'est nettement plus lent. Une version plus légère ira plus vite.": "“{}” could not start on the graphics card: it runs on the processor, which is much slower. A lighter version will be faster.",
+"La mémoire libre était trop juste pour « {} » : j'en ai laissé une plus grande partie sur le disque, il répondra plus lentement. En fermant des programmes, il retrouvera sa vitesse.": "There was too little free memory for “{}”: I left a larger part of it on the disk, it will answer more slowly. Closing programs gives it its speed back."
 }

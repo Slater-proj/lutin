@@ -86,6 +86,8 @@ def event(stored):
         error = {"type": name, "error": {"code": "turn_failed", "message": stored.get("texte", "")}}
         if "refus" in stored:  # the outbound gate refused: which rule, where to, which project can allow it
             error["error"].update(code="outbound_refused", details=stored["refus"])
+        elif "moteur" in stored:  # the engine could not start the model: why, and what the page can offer
+            error["error"].update(code="engine_start_failed", details=stored["moteur"])
         if "seq" in stored:
             error["seq"] = stored["seq"]
         return error

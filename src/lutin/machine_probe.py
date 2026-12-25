@@ -264,6 +264,19 @@ def _windows_memory():
     return status.total, status.free, status.commit, status.commit_free
 
 
+# What stays free on the system disk when the page file of Windows grows.
+SYSTEM_DISK_LEFT = 5 * GIB
+
+
+def page_file_room(total, limit, disk_total, disk_free):
+    """The bytes by which Windows can still enlarge its page file, hence what it can promise to programs.
+
+    It does so by itself when a program asks for more, up to three times the memory or an eighth of the disk, and never
+    past the free room of the disk: on a full system disk there is nothing left to give."""
+    most = min(3 * total, disk_total // 8)
+    return max(0, min(most - max(0, limit - total), disk_free - SYSTEM_DISK_LEFT))
+
+
 def read_memory(system, launcher=hardware.launch):
     """{"total", "free", "commit_limit", "commit_free"} of the memory, in bytes."""
     limit = room = None

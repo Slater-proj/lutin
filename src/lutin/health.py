@@ -322,9 +322,12 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             )
             if n == "ok":
                 advice = ""
+            elif partial_possible and need > v["total"]:
+                # wider than the card by nature: a choice of the person, which freeing room would not change
+                n, advice = "ok", _spread_text()
             elif partial_possible:
                 advice = _t(
-                    "Il manque environ {} pour tout mettre sur la carte : le moteur en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
+                    "Il manque environ {} pour tout mettre sur la carte : le moteur en laissera une partie sur le processeur (plus lent). Ferme les programmes qui utilisent la carte, ou choisis un modèle plus petit."
                 ).format(gb(missing))
             else:
                 advice = _t(
@@ -386,6 +389,12 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
     )
     order = {"ok": 0, "attention": 1, "critique": 2}
     return {"niveau": max((i["niveau"] for i in items), key=lambda x: order[x], default="ok"), "items": items}
+
+
+def _spread_text():
+    return _t(
+        "Ce modèle est plus grand que la carte graphique : le moteur en laisse une partie sur le processeur. C'est prévu, il répond seulement plus lentement."
+    )
 
 
 def _engine_splits_itself(r):
@@ -516,6 +525,9 @@ def _blockers(r, emit, conv_id=""):
         if charge is not None
         else ("ram", "engagement", "vram", "comfy", "disque-donnees")
     )
+    video = _m.system_measures().get("vram")
+    if charge is None and video and need > video["total"] and _engine_splits_itself(r) and _warn_once(r["modele"]):
+        emit({"type": "info", "texte": _spread_text()})  # said once, calmly: nothing is wrong
     for i in assessment["items"]:
         # A model wider than the card stays so: said once per model, not again at the top of every new conversation.
         lasting = i["id"] == "vram" and charge is not None
@@ -523,7 +535,8 @@ def _blockers(r, emit, conv_id=""):
         if i["id"] in watched and ALERTS_SEEN.get(seen, "ok") != i["niveau"]:
             ALERTS_SEEN[seen] = i["niveau"]
             # the answer itself says it too, once the model is loaded: whichever comes first is enough
-            if i["niveau"] == "attention" and (not lasting or _warn_once(r["modele"])):
+            # a disk that fills up does not change this answer: the page of the PC says it, not the conversation
+            if i["niveau"] == "attention" and i["id"] != "disque-donnees" and (not lasting or _warn_once(r["modele"])):
                 emit({"type": "info", "texte": "⚠ {} : {}. {}".format(i["nom"], i["valeur"], i["conseil"]).strip()})
     # a model already loaded by its engine asks for no more memory
     blocking = ("ram", "engagement", "vram", "disque-donnees") if charge is None else ("disque-donnees",)

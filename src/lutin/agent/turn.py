@@ -3,6 +3,7 @@ scribe."""
 
 from .. import app_context as _context
 from .. import answer_versions
+from .. import engines
 from .. import attachments as attachments_store
 from .. import text_extraction
 from .. import failures
@@ -438,6 +439,17 @@ def _run_agent_loop(state):
                     "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre."
                 ),
                 "category": failures.CANCEL,
+            }
+        )
+    except engines.StartFailed as error:
+        # The cause is known and said in plain words, with what the page can offer.
+        _m.log_event("Le moteur n'a pas démarré (conversation {}, {}) : {}".format(conv["id"], error.reason, error))
+        emit(
+            {
+                "type": "erreur",
+                "texte": _t("{} Ta demande est gardée.").format(error),
+                "category": failures.classify(error),
+                "moteur": {"reason": error.reason, "actions": list(error.actions)},
             }
         )
     except Exception as error:  # noqa: BLE001

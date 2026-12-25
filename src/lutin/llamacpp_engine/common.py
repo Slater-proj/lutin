@@ -43,6 +43,9 @@ SERVER = {
     # (0: Lutin's default placement), and the answers are refused with a message until its end. None otherwise.
     "essai_moe": None,
     "mesures_refuse": frozenset(),  # the models whose measured options the server refused to start with, this session
+    # The models a start of this session failed with, for lack of memory or for a reason unknown: how careful the next one is
+    # (`command_line.cautious`), the memory there was then, and why: {name: {"etape", "memoire", "cause"}}.
+    "prudence": {},
     "essai_options": None,  # the options of the trial under way (`llamacpp_sweep`)
     "essai_fil": None,  # the thread of that search (its own stops of the server are not an interruption)
 }

@@ -258,16 +258,42 @@ def places(aide, count, ctx):
     return [*options, "--kv-unified-per-slot", str(ctx)] if "--kv-unified-per-slot" in aide else options
 
 
-def planned(aide, plan, margin):
+# The starts tried one after the other for a model the memory refused, each asking for less (`LlamaCppEngine._launch`).
+AS_PLANNED, CAREFUL, LIGHT, NO_CARD = range(4)
+CAREFUL_MARGIN = 1536 << 20  # what a careful start leaves free on the card besides
+
+
+def cautious(aide, step, layers=0, mixture=False, plan=None):
+    """Return the options of a start that asks for little: [(option, value)]. The file stays mapped, so the weights outside
+    the card are read from the disk as they are needed. Only options every llama-server has known for long.
+
+    LIGHT: of a mixture of experts, all but its experts on the card; of another model, a bit more than half of what the
+    plan put there. NO_CARD: the processor alone, slow but it starts."""
+    fixed = [("--fit", "off")] if "--fit" in aide else []  # the layers are given: nothing to look for
+    if step >= NO_CARD:
+        return [*fixed, *([("--device", "none")] if "--device" in aide else []), ("-ngl", "0")]
+    share = plan["layers_on_card"] if plan and "layers_on_card" in plan else 1.0
+    if mixture and share >= 1.0 and "--n-cpu-moe" in aide:
+        return [*fixed, ("-ngl", "99"), ("--n-cpu-moe", str(layers or 999))]
+    if not layers:
+        return [("--fit", "on")] if fixed else [("-ngl", "0")]
+    return [*fixed, ("-ngl", str(int(layers * share * (0.3 if mixture else 0.6))))]
+
+
+def planned(aide, plan, margin, step=AS_PLANNED):
     """Return the options that put a model where the planner said (`lutin.placement`, ADR 0056): [(option, value)], the
     value None for a flag. [] when there is nothing to arbitrate (the whole model is at ease on the card) or when this
     llama-server does not know `--fit-target`: the start is then the usual one.
 
     llama.cpp measures the free memory itself just before it loads, more exactly than any estimate. It is told what the
     plan decided: the room to leave on the card (`margin`, bytes), the length of conversation that must not be
-    shortened, and where the rest goes."""
-    if plan is None or "--fit-target" not in aide or (plan["whole_on_card"] and plan["level"] == "great"):
+    shortened, and where the rest goes. `step`: more careful after a start the memory refused."""
+    if plan is None or "--fit-target" not in aide:
         return []
+    if step == AS_PLANNED and plan["whole_on_card"] and plan["level"] == "great":
+        return []
+    mapped = step > AS_PLANNED or plan.get("mapped", False)
+    margin += CAREFUL_MARGIN if step > AS_PLANNED else 0
     options = [("--fit", "on"), ("--fit-target", str(max(1, margin >> 20)))]
     if "--fit-ctx" in aide:
         # the length of one conversation: llama-server multiplies it by its number of places itself
@@ -275,11 +301,14 @@ def planned(aide, plan, margin):
     disk = plan["disk"]
     if disk["lazy"] and "--lazy-mode" in aide:
         options.append(("--lazy-mode", "on"))
-    if plan["ram"]["experts"] and plan["vram"]["overhead"] and plan.get("expert_cache") and "--moe-cache-fit" in aide:
+    cached = plan["ram"]["experts"] and plan["vram"]["overhead"] and plan.get("expert_cache")
+    if cached and step == AS_PLANNED and "--moe-cache-fit" in aide:
         # The experts wait in the memory, the ones asked most often are kept on the card. llama.cpp then chooses how
-        # the file is read too.
+        # the file is read too, from the free memory alone: told when what Windows can promise is what is short.
         options.append(("--moe-cache-fit", None))
-    elif not disk["experts"] and not disk["lazy"]:
+        if mapped and "--load-mode" in aide:
+            options.append(("--load-mode", "mmap"))
+    elif not disk["experts"] and not disk["lazy"] and not mapped:
         # Nothing stays on the disk: the file is not mapped, or its pages would fill the memory a second time.
         loaded = without_projector(aide)
         options += [(loaded[0], loaded[1] if len(loaded) > 1 else None)] if loaded else []

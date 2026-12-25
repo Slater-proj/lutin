@@ -1,5 +1,7 @@
 <script lang="ts">
   // The Chat screen: the conversations, the one that is open, the answer as it is written, and what Lutin asks before it acts.
+  import EngineFailureCard from "../components/EngineFailureCard.svelte";
+  import type { EngineFailure } from "../lib/engine_failure";
   import { seenInterval } from "../lib/seen_interval";
   import { onMount, tick, untrack } from "svelte";
   import ChatThread from "../components/ChatThread.svelte";
@@ -200,6 +202,7 @@
   let refusal = $state<Refusal | null>(null); // what the gate did not let leave, until the person decides
   let advice = $state<Advice | null>(null); // an online model may do the last answer better
   let preparing = $state<OnlineChoice | null>(null); // the request being written for an online model, and which one
+  let trouble = $state<{ message: string; failure: EngineFailure } | null>(null); // the engine could not start the model: what goes with that `problem`
   let unanswered = $state<"" | "here" | "online">(""); // the last request failed, on this machine or at a provider: the offer is by the field, there is no answer to put it under
   const tabStorage = (() => {
     try {
@@ -919,6 +922,7 @@
         // It stays above the field until the next message or another conversation.
         const failed = live?.blocks.find((block) => block.kind === "error");
         const failure = failed?.message ?? "";
+        if (failed?.engine) trouble = { message: failure, failure: failed.engine };
         // What is stored is the truth: the conversation is read again, whether the stream ended well or was cut.
         const stored = await api<Conversation>("GET", conversationPath(at, id)).catch(() => null);
         if (stored && where === at && conversation?.id === id) conversation = stored;          // the person may be reading another conversation now
@@ -1351,7 +1355,7 @@
     {#snippet researchCard()}{#if research}<ResearchCard bind:research readOnly={!!status?.access.read_only} ondone={(made) => void researched(made)} />{/if}{/snippet}
 
     <div class="dock">
-      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      {#if problem && problem === trouble?.message}<EngineFailureCard message={problem} failure={trouble.failure} onretry={!busy && !where && !status?.access.read_only ? () => regenerate(null) : undefined} />{:else if problem}<p class="problem" role="alert">{problem}</p>{/if}
       {#if unanswered && !busy && !where && !status?.access.read_only}
         {#if unanswered === "here" ? advice : localModel && place?.mode !== "online_only"}<OnlineAdvice {advice} local={localModel} onadvice={takeAdvice} onprepare={prepare} />{/if}
       {/if}

@@ -16,6 +16,7 @@ from .. import engines, offline
 from ..engine_replace import free_process, replace_folder
 from ..i18n import t as _t
 from . import common
+from .command_line import HELP_CACHE
 from .common import API_RELEASES, API_VERSION, EngineError, _http_json
 from .config_file import read_config, write_config
 
@@ -218,6 +219,9 @@ class LlamaCppInstallMixin:
         progress(_t("Remplacement de l'ancienne version…"), done_bytes, total_bytes)
         replace_folder(new_dir, base / "bin", liberer=lambda: free_process(base))
         shutil.rmtree(download_dir, ignore_errors=True)
+        common.SERVER["prudence"] = {}  # another version: what the former one refused is tried again
+        common.SERVER.pop("plan_refuse", None)
+        HELP_CACHE.clear()  # its options are its own: the ones of the former version may be gone
         (base / "version.txt").write_text(f"{label} ({variante})", encoding="utf-8")
         config = read_config()
         config.setdefault(self.id, {})["variante_installee"] = variante

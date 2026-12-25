@@ -660,7 +660,7 @@
    "Mémoire vidéo (RTX 4090)",
    "attention",
    "17,0 Go libres sur 24,0 Go (7,0 Go déjà pris) ; le modèle choisi demande environ 19,5 Go",
-   "Il manque environ 2,5 Go pour tout mettre sur la carte : le moteur en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
+   "Il manque environ 2,5 Go pour tout mettre sur la carte : le moteur en laissera une partie sur le processeur (plus lent). Ferme les programmes qui utilisent la carte, ou choisis un modèle plus petit."
   ]
  }
 }

@@ -380,7 +380,12 @@ def _record_figures(call, current, event):
 def _warn_if_short_of_card(call):
     """Once per model and half hour: say when the model does not fit on the graphics card."""
     r = call.r
-    loaded = agent.current_engine(r).in_memory(r["modele"])
+    engine = agent.current_engine(r)
+    careful = getattr(engine, "careful_start", None)
+    said = careful(r["modele"]) if callable(careful) else ""
+    if said and _warn_once("prudence:" + r["modele"]):
+        call.emit({"type": "info", "texte": said})
+    loaded = engine.in_memory(r["modele"])
     if (
         loaded
         and loaded["taille"]

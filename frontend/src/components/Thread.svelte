@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import EngineFailureCard from "./EngineFailureCard.svelte";
   import { tick, untrack } from "svelte";
   import { formatMoment } from "../lib/format";
   import Diff from "./Diff.svelte";
@@ -247,6 +248,8 @@
         {#if block.detail}<p class="text">{block.detail}</p>{/if}
         {#if block.diff}<pre><Diff text={block.diff} /></pre>{/if}
       </details>
+    {:else if block.kind === "error" && block.engine}
+      <EngineFailureCard message={block.message} failure={block.engine} />
     {:else if block.kind === "error"}
       <div class="error" role="alert">
         <p>{block.message}</p>

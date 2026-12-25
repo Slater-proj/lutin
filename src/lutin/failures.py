@@ -172,6 +172,7 @@ BY_CLASS = {
     "lutin.cut_calls.Cut": CANCEL,  # whoever asked an engine has hung up (ADR 0054)
     "lutin.engine_catalog.CatalogueError": SECURITY,  # malformed or badly signed: refused
     "lutin.engine_replace.ReplacementError": PERSISTENCE,
+    "lutin.engines.StartFailed": DEPENDENCY,
     "lutin.model_limits._Stopped": CANCEL,  # the person ended the measure
     "lutin.external_agents.Refused": VALIDATION,  # its program, its key or the permission of the project is missing
     "lutin.machines.routing.MachineLost": TRANSPORT,  # a paired machine did not answer and nothing replaced it (team mode)
@@ -195,6 +196,7 @@ BY_CLASS = {
     "lutin.gate.Refused": SECURITY,  # the outbound gate: strict offline mode, or what the project lets leave
     "lutin.goals.JudgeError": MODEL,  # the judge gave nothing usable: the verdict is NEEDS_REVIEW, never success
     "lutin.llamacpp_engine.common.EngineError": DEPENDENCY,
+    "lutin.llamacpp_engine.start_failure.StartError": DEPENDENCY,
     "lutin.machines.state.UnknownMachine": VALIDATION,
     "lutin.machines.state.MachineRefused": PERMISSION,
     "lutin.machines.state.MachineUnreachable": TRANSPORT,
@@ -337,6 +339,7 @@ ERROR_CODES = {
     "wrong_password": PERMISSION,
     "store_closed": PERMISSION,
     "unreachable": TRANSPORT,
+    "engine_start_failed": DEPENDENCY,  # why, and what to do, are in its details
     "engine_unreachable": TRANSPORT,
     "engine_failed": PROVIDER,
     "directory_failed": PROVIDER,

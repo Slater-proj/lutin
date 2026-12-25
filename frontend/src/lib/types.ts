@@ -155,7 +155,7 @@ export type TurnEvent =
   | { type: "plan_proposal"; steps: string[] }
   | { type: "context"; id: string; model: string; window: number }
   | { type: "dry_run"; title: string; detail: string; diff: string }
-  | { type: "error"; error: { code: string; message: string; details?: { rule?: string; place?: string; host?: string; project?: string; preview?: string } } }
+  | { type: "error"; error: { code: string; message: string; details?: { rule?: string; place?: string; host?: string; project?: string; preview?: string; reason?: string; actions?: string[] } } }
   | ({ type: "sent" } & SentTo)
   | { type: "tokens"; used: number; total: number; measured: boolean }
   | { type: "speed"; write_tokens_per_s: number; read_tokens_per_s: number | null; load_s: number; total_s: number; tokens: number }

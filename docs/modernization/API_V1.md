@@ -336,6 +336,9 @@ what belongs to none. `PUT /outbound/policies/{project}` (configurator) `{local_
 deleted. `DELETE /outbound/texts` and `DELETE /outbound/log` (configurator). `GET /status` carries `engine.place` (`this_machine`, `local_network`,
 `internet`). In the stream of a turn, `sent` `{id, place, service, model, host}` says that the request leaves, and an `error` whose code is
 `outbound_refused` carries `details` `{rule, place, host, project, preview}`, `rule` one of `offline`, `policy`, `log`, `price`, `budget`.
+An `error` whose code is `engine_start_failed` says that the engine could not start the model; `details` is `{reason, actions}`: `reason` one of
+`architecture`, `incomplete`, `unreadable`, `mismatch`, `memory`, `port`, `option`, `unknown`, `actions` among `update_engine`, `installed_models`,
+`lighter_model`, `free_memory`, the most useful first.
 
 A request to a paid model that its project does not let leave is kept an hour in memory under `preview`. `GET /outbound/previews/{id}` (session):
 `{id, conversation, service, host, model, text, bytes, masked, hidden, estimate}`; `POST /outbound/previews/{id}/allow` (configurator) lets the next turn

@@ -110,6 +110,14 @@ first point below is why.
   shown whole before you allow it, its questions answered with the arrows, models and downloads, a file to attach, `/` for the commands. On a
   server without a screen, everything needed every day is there, and `/page` gives the line that opens the page through SSH.
   **Changed**: `lutin` alone no longer prints the lines of the server; `lutin serve` does, and services are not concerned.
+- **A model larger than the card starts by itself** (llama.cpp). Lutin looks at the memory that is free at that moment, and at what Windows can still
+  promise: what does not fit stays in its file on the disk instead of being copied whole. When a start is refused all the same, this model alone is
+  tried again with less on the card, then with its experts on the disk, then on the processor, and one sentence says so.
+- **A model that cannot start says why**: too recent for the installed llama.cpp, an incomplete file, not enough memory. The card names the way out in
+  one click, and « Try again » sends the request that was kept. The last lines of the engine's log were shown instead, which did not say it.
+- **Fewer false alarms**: a model spread over the card and the memory on purpose is no longer presented as a problem, and a disk that fills up is said on
+  the page of the PC, not at the top of a conversation.
+- **An engine updated while Lutin runs** uses the options of its new version at once, not after Lutin restarts.
 - **A calmer page**: four areas in the rail and the others under « More »; the actions one rarely needs are in a « … » menu, under an answer and on the card of
   a model; a form to add something opens when you ask for it, and an empty screen says what it is for and the next step.
 - **Security**: a tool call written inside a document you joined is never run as if the model had asked for it.

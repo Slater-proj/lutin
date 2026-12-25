@@ -469,6 +469,14 @@ def all_tasks():
         return {ident: dict(entry) for ident, entry in TASKS.items()}
 
 
+class StartFailed(ValueError):
+    """An engine could not start a model, for a reason it knows: the message says it in plain words.
+
+    `reason`: a short code; `actions`: what the page offers beside the message (`frontend/src/lib/engine_failure.ts`)."""
+
+    reason, actions = "unknown", ()
+
+
 class TaskCancelled(ValueError):
     """The user cancelled the running operation (installation, update, download).
 

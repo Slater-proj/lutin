@@ -27,6 +27,7 @@ def configure_advanced(moteur, data):
     engine = engines.ENGINES.get(moteur)
     if not isinstance(engine, LlamaCppEngine):
         return False
+    SERVER["prudence"] = {}  # other settings: each model is started the usual way again
     config = read_config()
     section_data = config.setdefault(moteur, {})
     if "routeur" in data:

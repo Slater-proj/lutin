@@ -540,6 +540,10 @@
   "test_engine_window": [
    "integration"
   ],
+  "test_engine_start_recovery": [
+   "unit",
+   "integration"
+  ],
   "test_engine_updates": [
    "offline"
   ],
@@ -1355,6 +1359,9 @@
    "end to end"
   ],
   "test_web_app_first_launch": [
+   "end to end"
+  ],
+  "test_web_app_engine_failure": [
    "end to end"
   ],
   "test_web_app_forms": [

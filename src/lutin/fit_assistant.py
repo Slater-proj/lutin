@@ -13,6 +13,7 @@ the person leaves to the rest of the PC, and gives three things:
 import io
 import os
 import re
+import shutil
 import threading
 import time
 import urllib.parse
@@ -569,11 +570,83 @@ def engine_loaded(engine):
         return True
 
 
+# What a start leaves to the other programs of what Windows can still promise.
+COMMIT_LEFT = 2 * GIB
+
+
+def memory_now(on):
+    """The memory of this machine at this moment: `on` may be a minute old, and a model was unloaded since."""
+    if os.environ.get("LUTIN_TESTS"):
+        return on["memory"]  # the tests ask nothing of the machine that runs them
+    try:
+        memory = {**on["memory"], **machine_probe.read_memory(on["system"])}
+        if on["system"] == "windows" and memory["commit_free"] is not None:
+            drive = shutil.disk_usage(os.environ.get("SYSTEMDRIVE", "C:") + "\\")
+            grows = machine_probe.page_file_room(memory["total"], memory["commit_limit"], drive.total, drive.free)
+            memory.update(commit_free=memory["commit_free"] + grows, commit_limit=memory["commit_limit"] + grows)
+        return memory
+    except Exception:  # noqa: BLE001 — the figures of a minute ago are better than no start
+        return on["memory"]
+
+
+def short_commit(on=None):
+    """Can Windows promise less than its memory holds free? Its page file cannot grow then (a full system disk)."""
+    on = on or machine()
+    if not on:
+        return False
+    memory = memory_now(on)
+    left, limit = memory["commit_free"], memory["commit_limit"]
+    if left is None or limit is None:
+        return False
+    return limit < 1.25 * memory["total"] or left < (memory["free"] or 0)
+
+
+def stays_on_disk(engine, size):
+    """Must a file of `size` bytes be read from the disk as it is needed, because the memory cannot hold it whole? What goes
+    to the card counts too: Windows promises as much of its memory for it."""
+    profile = model_fit.ready_profile()
+    on = machine(profile, models_folder(engine)) if profile is not None else None
+    if on is None:
+        return False
+    memory = memory_now(on)
+    if memory["commit_free"] is not None and size > memory["commit_free"] - COMMIT_LEFT:
+        return True
+    card = sum(card["vram_total"] for card in on["cards"] if not card["integrated"])
+    return memory["free"] is not None and size > memory["free"] + card
+
+
+def _for_now(plan, facts, on, margin):
+    """`plan` with what the machine can give at this moment: `margin`, larger when Windows cannot promise as much as the
+    card holds, and `mapped`, true when the weights outside the card must stay in their file."""
+    memory = memory_now(on)
+    cards = [card for card in on["cards"] if not card["integrated"]]
+    on_card = sum(
+        plan["vram"].get(part, 0) for part in ("dense", "conversation", "experts", "vision", "draft", "overhead")
+    )
+    # An engine that keeps the experts asked most often on the card holds them all in the memory as well.
+    twice = plan["vram"]["experts"] if plan["expert_cache"] and plan["ram"]["experts"] else 0
+    outside = twice + sum(
+        plan["ram"].get(part, 0) for part in ("dense", "conversation", "experts", "lazy", "draft", "overhead")
+    )
+    commit, free = memory["commit_free"], memory["free"]
+    mapped = bool(plan["disk"]["experts"])
+    if commit is not None:
+        mapped = mapped or on_card + outside > commit - COMMIT_LEFT
+        if cards and mapped:
+            # The card may take what is left of the promise, no more.
+            total = sum(card["vram_total"] for card in cards)
+            margin = max(margin, (total - max(0, commit - COMMIT_LEFT)) // len(cards))
+    if free is not None:
+        mapped = mapped or outside > free
+    return dict(plan, margin=margin, mapped=mapped, mixture=bool(facts["bytes"]["experts"]), layers=facts["layers"])
+
+
 def launch_plan(engine, path, context, projector=0, conversations=1, draft=0):
     """The plan for starting the file at `path` now, or None when it cannot be made (the launch is then the usual one).
 
     With `margin`, the bytes to leave free on the card at that moment: of what the person keeps for the rest of the PC,
-    a part is already taken by the programs that are open. And `expert_cache`, true when the engine has one."""
+    a part is already taken by the programs that are open. `expert_cache`, true when the engine has one; `mapped`, true
+    when the weights outside the card are read from the file as they are needed, not copied to the memory first."""
     profile = model_fit.ready_profile()
     on = machine(profile, models_folder(engine)) if profile is not None else None
     facts = of_file(path) if on is not None else {}
@@ -584,11 +657,8 @@ def launch_plan(engine, path, context, projector=0, conversations=1, draft=0):
     cards = [card for card in on["cards"] if not card["integrated"]]
     taken = sum(card["vram_total"] - card["vram_free"] for card in cards if card["vram_free"] is not None)
     kept = reserve(on)["vram"]
-    return dict(
-        plan,
-        margin=max(MARGIN_LEAST, min(kept, MARGIN_FLOOR), kept - taken),
-        expert_cache=_options(engine)["expert_cache"],
-    )
+    margin = max(MARGIN_LEAST, min(kept, MARGIN_FLOOR), kept - taken)
+    return _for_now(dict(plan, expert_cache=_options(engine)["expert_cache"]), facts, on, margin)
 
 
 def measure_disk(engine):
