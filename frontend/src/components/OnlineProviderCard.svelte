@@ -2,7 +2,7 @@
   // One provider: its key (checked before it is kept, never shown again), then the models it brings to the menus.
   import { tick } from "svelte";
   import { api } from "../lib/api";
-  import { t } from "../lib/messages";
+  import { colon, t } from "../lib/messages";
   import type { OnlineProvider } from "../lib/online";
   import { explainError } from "../lib/session_rights";
   import Box from "./Box.svelte";
@@ -65,11 +65,11 @@
     {#if canConfigure && !entering}
       <div class="actions">
         {#if provider.key}
-          <button type="button" class="button quiet" aria-expanded={choosing} disabled={!provider.ready} onclick={() => (choosing = !choosing)}>{t(choosing ? "online.choose_close" : "online.choose")}<span class="visually-hidden">{" : " + provider.name}</span></button>
-          <button type="button" class="button quiet" onclick={enter}>{t("online.change_key")}<span class="visually-hidden">{" : " + provider.name}</span></button>
-          <button type="button" class="button quiet danger" onclick={() => (forgetting = true)}>{t("online.key_forget")}<span class="visually-hidden">{" : " + provider.name}</span></button>
+          <button type="button" class="button quiet" aria-expanded={choosing} disabled={!provider.ready} onclick={() => (choosing = !choosing)}>{t(choosing ? "online.choose_close" : "online.choose")}<span class="visually-hidden">{colon("", provider.name)}</span></button>
+          <button type="button" class="button quiet" onclick={enter}>{t("online.change_key")}<span class="visually-hidden">{colon("", provider.name)}</span></button>
+          <button type="button" class="button quiet danger" onclick={() => (forgetting = true)}>{t("online.key_forget")}<span class="visually-hidden">{colon("", provider.name)}</span></button>
         {:else}
-          <button type="button" class="button" disabled={offline} onclick={enter}>{t("online.add_key")}<span class="visually-hidden">{" : " + provider.name}</span></button>
+          <button type="button" class="button" disabled={offline} onclick={enter}>{t("online.add_key")}<span class="visually-hidden">{colon("", provider.name)}</span></button>
         {/if}
       </div>
     {/if}

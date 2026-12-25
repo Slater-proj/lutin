@@ -1,4 +1,6 @@
 // The scheduled tasks as the Agents screen says them. Pure functions (tested in tasks.test.ts).
+import { formatMoment } from "./format";
+import { language } from "./messages";
 
 export type RunState = "never" | "running" | "ok" | "failed" | "stopped" | "interrupted" | "missed" | "retrying";
 
@@ -48,7 +50,7 @@ export function chosenDays(checked: boolean[]): number[] {
   return checked.flatMap((on, day) => (on ? [day] : []));
 }
 
-/** « 2026-12-31T07:00 » → « 2026-12-31 07:00 ». */
-export function shownMoment(iso: string): string {
-  return iso.replace("T", " ").slice(0, 16);
+/** The moment of a run, written like every other moment: « 31 déc., 07:00 ». */
+export function shownMoment(iso: string, lang: "en" | "fr" = language(), today: Date = new Date()): string {
+  return iso && formatMoment(iso, lang, today);
 }

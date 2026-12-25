@@ -150,8 +150,8 @@ describe("the texts", () => {
   });
 
   it("fill their marks in order", () => {
-    expect(translate("en", "chat.tokens", 1300, 24576)).toBe("Context: 1300 of 24576 tokens");
-    expect(translate("fr", "chat.tokens", 1300, 24576)).toBe("Contexte : 1300 jetons sur 24576");
+    expect(translate("en", "chat.tokens", 1300, 24576)).toBe("Context: 1,300 of 24,576 tokens");
+    expect(translate("fr", "chat.tokens", 1300, 24576)).toMatch(/^Contexte\s:\s1\s300 jetons sur 24\s576$/);
   });
 });
 

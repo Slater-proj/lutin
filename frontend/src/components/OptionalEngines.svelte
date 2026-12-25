@@ -114,7 +114,7 @@
       {#if seen!.task.engine === engine.id && seen!.task.running}
         {@const done = share(seen!.task)}
         <progress max="100" value={done ?? undefined} aria-label={t("optional.convert")}></progress>
-        <p class="muted" role="status">{t("optional.converting")}{done !== null ? " · " + done + " %" : ""}{seen!.task.text ? " · " + seen!.task.text : ""}</p>
+        <p class="muted" role="status">{t("optional.converting")}{done !== null ? " · " + t("percent", done) : ""}{seen!.task.text ? " · " + seen!.task.text : ""}</p>
         <p class="actions"><button type="button" class="button" disabled={!canConfigure} onclick={() => cancel(engine)}>{t("engines.cancel_task")}</button></p>
       {:else if engine.converts}
         {#if seen!.task.engine === engine.id && seen!.task.error}<p class="problem" role="alert">{seen!.task.error}</p>

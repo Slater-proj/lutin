@@ -99,7 +99,7 @@
     {#if models.copy.state === "running"}
       {@const share = percent(models.copy.done_bytes, models.copy.total_bytes)}
       <progress max="100" value={share ?? undefined} aria-label={t("folders.copying")}></progress>
-      <p class="muted" role="status">{t("folders.copying")} {models.copy.file}{share !== null ? " · " + share + " %" : ""}</p>
+      <p class="muted" role="status">{t("folders.copying")} {models.copy.file}{share !== null ? " · " + t("percent", share) : ""}</p>
     {:else if models.copy.state === "done"}
       <p class="muted">{t("folders.copied", models.copy.target)}</p>
     {:else if models.copy.state === "failed"}

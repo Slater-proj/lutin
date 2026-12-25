@@ -5,7 +5,8 @@
   // With `skills` (A-3), the same list in the skills block for the curator's archive proposals, with a button that makes it look now.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { formatDay } from "../lib/format";
+  import { language, t, type MessageKey } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import { settingsPath } from "../lib/settings";
   import RightsNote from "./RightsNote.svelte";
@@ -97,7 +98,7 @@
             {#if proposal.draft}
               <details class="draft"><summary>{t("proposals.read_draft")}</summary><pre>{proposal.draft}</pre></details>
             {/if}
-            <span class="muted">{kindName(proposal.kind)} · {proposal.created_at.slice(0, 10)}{proposal.decided_by === "auto" ? " · " + t("proposals.by_auto") : ""}{#if !skills}{" "}· {t(proposal.target.scope === "project" ? "proposals.for_project" : "proposals.for_me")}{#if /^[0-9a-f]{8}$/.test(proposal.evidence.conversation ?? "")}{" "}· <a href={"#/chat/" + proposal.evidence.conversation}>{t("proposals.from")}</a>{/if}{/if}</span>
+            <span class="muted">{kindName(proposal.kind)} · {formatDay(proposal.created_at, language())}{proposal.decided_by === "auto" ? " · " + t("proposals.by_auto") : ""}{#if !skills}{" "}· {t(proposal.target.scope === "project" ? "proposals.for_project" : "proposals.for_me")}{#if /^[0-9a-f]{8}$/.test(proposal.evidence.conversation ?? "")}{" "}· <a href={"#/chat/" + proposal.evidence.conversation}>{t("proposals.from")}</a>{/if}{/if}</span>
             <span class="actions">
               {#if proposal.status === "proposed"}
                 <button type="button" class="button" disabled={busy} onclick={() => decide(proposal, "accept")}>{t("proposals.accept")}</button>

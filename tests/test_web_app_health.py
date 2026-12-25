@@ -168,7 +168,7 @@ class HealthPage(Browser):
         )
         bars = p.evaluer("[...document.querySelectorAll('.health .bars li .text')].map(e => e.innerText)")
         self.assertEqual(
-            bars, ["lire : 2 appels, 0 en échec", "commande : 1 appels, 1 en échec", "ecrire : 1 appels, 0 en échec"]
+            bars, ["lire : 2 appels, 0 en échec", "commande : 1 appel, 1 en échec", "ecrire : 1 appel, 0 en échec"]
         )
         self.assertEqual(p.evaluer("document.querySelectorAll('.health .bars rect.failed').length"), 1)
         self.picture("health-activity")

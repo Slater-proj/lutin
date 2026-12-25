@@ -3664,9 +3664,9 @@ class Chat(unittest.TestCase):
         job = followed_jobs.start([sys.executable, "-c", code], False, None, conversation="")
 
         p.evaluer("location.hash = '#/agents'")
-        p.attendre("document.querySelector('.centre .summary')?.innerText.includes('qui t')", 10)
+        p.attendre("document.querySelector('.centre .summary')?.innerText.includes('en attente')", 10)
         self.assertIn(
-            "0 au travail, 2 qui t'attendent", p.evaluer("document.querySelector('.centre .summary').innerText")
+            "0 au travail, 2 en attente de toi", p.evaluer("document.querySelector('.centre .summary').innerText")
         )
         card = "[...document.querySelectorAll('.centre .cards .card')].find(c => c.innerText.includes(%s))"
         said = p.evaluer((card % js("Build a site")) + ".innerText")
@@ -4041,7 +4041,7 @@ class Chat(unittest.TestCase):
         # a Shift+arrow selects: not taken
         put("")
         self.assertFalse(key("ArrowUp", shift=True))
-        # a menu of commands open: the arrow is not taken
+        # a list of commands open: the arrow moves in it, it recalls nothing
         put("/co")
         p.attendre("document.querySelectorAll('.slash li').length > 0")
         self.assertFalse(key("ArrowUp"))
@@ -4595,9 +4595,11 @@ class Chat(unittest.TestCase):
             10,
         )
         shown = p.evaluer(
-            "document.querySelector('.guide .pick').innerText.match(/([0-9]+) jetons de conversation/)[1]"
+            "document.querySelector('.guide .pick').innerText.match(/([0-9][0-9 ]*) jetons de conversation/)[1]"
         )
-        self.eventually(lambda: T.A.settings()["num_ctx"] == int(shown), "the length shown is the one kept", 10)
+        self.eventually(
+            lambda: T.A.settings()["num_ctx"] == int(shown.replace(" ", "")), "the length shown is the one kept", 10
+        )
         self.assertEqual(p.erreurs, [])
 
     def through_the_welcome(self):
@@ -4764,7 +4766,7 @@ class Chat(unittest.TestCase):
             )
             self.assertRegex(
                 p.evaluer("document.querySelector('#setting-memory_budget_gb-help').innerText"),
-                r"\. De 0 à 4096\.$",
+                r"\. De 0 à 4 096\.$",
                 "a space before the range",
             )
             self.picture("5h2-settings-2560")
@@ -6215,7 +6217,10 @@ class Chat(unittest.TestCase):
         self.assertTrue((place / "written.txt").exists(), "asking is not putting back")
         p.evaluer("document.querySelector('.missions .confirm .danger').click()")
         p.attendre("!!document.querySelector('.missions .card [role=status]')")
-        self.assertIn("1 retirés", p.evaluer("document.querySelector('.missions .card [role=status]').innerText"))
+        self.assertIn(
+            "1 retiré (dans la corbeille)",
+            p.evaluer("document.querySelector('.missions .card [role=status]').innerText"),
+        )
         self.assertFalse((place / "written.txt").exists())
         self.assertEqual((place / "before.txt").read_text(encoding="utf-8"), "before")
         click("Supprimer")

@@ -111,7 +111,7 @@
     {#if task && task.state === "running"}
       {@const share = percent(task.done, task.total)}
       <progress max="100" value={share ?? undefined} aria-label={engine.name}></progress>
-      <p class="muted" role="status">{task.text}{share !== null ? " · " + share + " %" : ""}{task.total ? " · " + formatBytes(task.done, lang) + " / " + formatBytes(task.total, lang) : ""}</p>
+      <p class="muted" role="status">{task.text}{share !== null ? " · " + t("percent", share) : ""}{task.total ? " · " + formatBytes(task.done, lang) + " / " + formatBytes(task.total, lang) : ""}</p>
       <div class="actions"><button type="button" class="button" disabled={busy || !canConfigure} onclick={() => cancel(engine)}>{t("engines.cancel_task")}</button>{@render settingsButton(engine)}</div>
     {:else}
       {#if task && task.state === "failed"}<p class="error" role="status">{task.error}</p>{/if}

@@ -5,7 +5,7 @@
   // throw; a star opens with a click, Enter or Space, and its menu with a right click, a long press, Shift+F10 or the Menu key (3.0). A decision is a
   // lozenge beyond its conversation. What the filters do not point at is set back. Only transform and opacity move (styles/tokens.css).
   import { shorten } from "../lib/format";
-  import { t } from "../lib/messages";
+  import { colon, t } from "../lib/messages";
   import { constellation, extentOf, glide, labelAt, panned, pathToRoot, zoomed, type Star, type ViewState } from "../lib/constellation";
   import { asksMenu, placeAt, placeBeside, type MenuPlace } from "../lib/menu_place";
   import type { MapNode } from "../lib/project_map";
@@ -191,7 +191,7 @@
           transform={`translate(${star.x} ${star.y})`}
           role="button"
           tabindex="0"
-          aria-label={t(LEVEL[star.level]) + " : " + (star.title || star.id)}
+          aria-label={colon(t(LEVEL[star.level]), star.title || star.id)}
           aria-pressed={star.id === selected}
           onclick={() => onopen(star)}
           oncontextmenu={(event) => onStarMenu(event, star)}

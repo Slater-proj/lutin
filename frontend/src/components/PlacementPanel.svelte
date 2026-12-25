@@ -11,7 +11,7 @@
   import { api, ApiError } from "../lib/api";
   import { downloadLabel, variantsPath, type Entry } from "../lib/library";
   import { language, t, type MessageKey } from "../lib/messages";
-  import { contextSteps, faithfulness, lighter, planPath, precisionName, type PlanAnswer } from "../lib/placement";
+  import { memoryText, contextSteps, faithfulness, lighter, planPath, precisionName, type PlanAnswer } from "../lib/placement";
 
   let {
     engine,
@@ -185,8 +185,8 @@
 
   /** What stayed free at the tightest moment of the measure, in words. */
   function tightest(free: { ram: number | null; vram: number | null }): string {
-    if (free.vram === null) return t("placement.tightest_ram", gb((free.ram ?? 0) / 1e9));
-    return free.ram === null ? t("placement.tightest_vram", gb(free.vram / 1e9)) : t("placement.tightest", gb(free.vram / 1e9), gb(free.ram / 1e9));
+    if (free.vram === null) return t("placement.tightest_ram", memoryText(free.ram ?? 0, lang));
+    return free.ram === null ? t("placement.tightest_vram", memoryText(free.vram, lang)) : t("placement.tightest", memoryText(free.vram, lang), memoryText(free.ram, lang));
   }
 
   const count = (value: number): string => new Intl.NumberFormat(lang).format(value);

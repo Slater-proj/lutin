@@ -91,6 +91,20 @@ class WebSocket:
             pass
 
 
+# A French text shown by the page holds no-break spaces (before « : », « ? », inside the quotes, in « 24 576 »), which nobody can tell from an
+# ordinary space when writing a test. What the tests read is given with ordinary spaces, same length; which space goes where is checked by the unit
+# tests of frontend/src/lib/messages.ts. `nodeValue` and `data` still give the characters as they are.
+ORDINARY_SPACES = r"""(() => {
+  const plain = (text) => (typeof text === "string" ? text.replace(/[\u00a0\u202f]/g, " ") : text);
+  for (const [owner, name] of [[HTMLElement.prototype, "innerText"], [Node.prototype, "textContent"], [HTMLElement.prototype, "title"], [Element.prototype, "ariaLabel"]]) {
+    const own = Object.getOwnPropertyDescriptor(owner, name);
+    Object.defineProperty(owner, name, { ...own, get() { return plain(own.get.call(this)); } });
+  }
+  const read = Element.prototype.getAttribute;
+  Element.prototype.getAttribute = function (name) { return plain(read.call(this, name)); };
+})()"""
+
+
 class Page:
     def __init__(self, chrome, profil, size="1200,1400"):
         self.profil = Path(profil)
@@ -140,6 +154,7 @@ class Page:
         self.erreurs = []
         self.commande("Runtime.enable")
         self.commande("Page.enable")
+        self.commande("Page.addScriptToEvaluateOnNewDocument", source=ORDINARY_SPACES)
 
     def __enter__(self):
         return self

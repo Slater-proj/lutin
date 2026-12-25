@@ -7,7 +7,7 @@ const trial = (changes: Partial<Trial>): Trial => ({ batch: null, guess_ahead: f
 describe("the search of the options", () => {
   it("names the options in words, the usual ones too", () => {
     expect(optionsName(trial({}))).toBe(t("search.usual"));
-    expect(optionsName(trial({ batch: 1024 }))).toContain("1024");
+    expect(optionsName(trial({ batch: 1024 }))).toContain("1,024");
     expect(optionsName(trial({ batch: 1024, guess_ahead: true }))).toContain(" + ");
   });
 

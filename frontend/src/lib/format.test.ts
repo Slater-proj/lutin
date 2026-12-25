@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstCharacters, formatBytes, formatDay, formatMoment, percent, shorten } from "./format";
+import { firstCharacters, formatBytes, formatDay, formatMemory, formatMoment, percent, shorten } from "./format";
 
 describe("sizes", () => {
   it("are shown in the unit and with the decimal mark of the language", () => {
@@ -12,6 +12,21 @@ describe("sizes", () => {
 
   it("are empty when the size is not known", () => {
     for (const unknown of [null, undefined, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(formatBytes(unknown, "en")).toBe("");
+  });
+});
+
+describe("memory", () => {
+  it("is counted as the machines are sold: the card of 12 GB reads 12", () => {
+    expect(formatMemory(12 * 2 ** 30, "fr")).toBe("12 Go");
+    expect(formatMemory(32 * 2 ** 30, "en")).toBe("32 GB");
+    expect(formatMemory(5.6 * 2 ** 30, "fr")).toBe("5,6 Go");
+    expect(formatMemory(300 * 2 ** 20, "fr")).toBe("300 Mo");
+    expect(formatMemory(2 ** 30, "en")).toBe("1 GB");
+    expect(formatMemory(0, "en")).toBe("0 MB");
+  });
+
+  it("is empty when it is not known", () => {
+    for (const unknown of [null, undefined, -1, Number.NaN]) expect(formatMemory(unknown, "en")).toBe("");
   });
 });
 

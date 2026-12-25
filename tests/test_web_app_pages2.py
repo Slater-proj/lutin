@@ -197,7 +197,7 @@ class Pages2(unittest.TestCase):
             "en attente de départ",
             "lecture seule",
             "A summary exists",
-            "0 cycles sur 30",
+            "0 cycle sur 30",
             "Preuves gardées : 0",
         ):
             self.assertIn(text, said)
@@ -441,7 +441,7 @@ class Pages2(unittest.TestCase):
         figures = p.evaluer("[...document.querySelectorAll('.centre .figures li')].map(li => li.innerText)")
         self.assertEqual(len(figures), 5)
         self.assertTrue(figures[0].startswith(str(len(skills))), figures[0])
-        self.assertIn("1 verrouillées", figures[0])
+        self.assertIn("1 verrouillée", figures[0])
         self.assertTrue(figures[1].startswith(str(len(waiting))), figures[1])
         self.assertIn("1 nouvelle, 0 à fusionner, 1 à ranger", figures[1])
         self.assertIn("0 à valider avant usage", figures[3])
@@ -501,13 +501,13 @@ class Pages2(unittest.TestCase):
         T.appel("POST", "/heartbeats", {"conversation": conversation, "enabled": True}, attendu=201)
         self.visit("#/automations/automation", "!!document.querySelector('.automation .summary')")
         p.attendre(
-            "document.querySelector('.automation .summary').innerText.startsWith('0 tâches planifiées actives, 0 objectifs au travail, 1 vérifications périodiques')"
+            "document.querySelector('.automation .summary').innerText.startsWith('0 tâche planifiée active, 0 objectif au travail, 1 vérification périodique activée')"
         )
         said = p.evaluer("document.querySelector('.automation').innerText")
         for text in (
             "Notes",
             "en attente de départ",
-            "0 h travaillées sur 4, 0 cycles sur 12",
+            "0 h travaillée sur 4, 0 cycle sur 12",
             "Voir sa conversation",
         ):
             self.assertIn(text, said)

@@ -11,7 +11,7 @@
   import { beatCounts, cronLooksRight, INTERVAL_RANGE, RETRIES_MAX, scheduleBody, scheduleCounts, sendable, startValues, type Form, type RecipeSummary } from "../lib/automation";
   import type { Goal } from "../lib/goals";
   import type { Heartbeat } from "../lib/heartbeats";
-  import { language, t, type MessageKey } from "../lib/messages";
+  import { colon, language, t, type MessageKey } from "../lib/messages";
   import { loadRights, may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
   import { dayList, isEveryDay, shownMoment, type ScheduledTask } from "../lib/tasks";
@@ -127,7 +127,7 @@
           {/each}
         </ul>
         {#if tasks.length > SHOWN}<p class="muted">{t("auto.more", tasks.length - SHOWN)}</p>{/if}
-      <p><a href="#/automations/tasks">{t("centre.manage")} : {t("auto.tasks")}</a></p>
+      <p><a href="#/automations/tasks">{colon(t("centre.manage"), t("auto.tasks"))}</a></p>
     </div>
     {/if}
 
@@ -144,7 +144,7 @@
           {/each}
         </ul>
         {#if goals.length > SHOWN}<p class="muted">{t("auto.more", goals.length - SHOWN)}</p>{/if}
-      <p><a href="#/agents/goals">{t("centre.manage")} : {t("auto.goals")}</a></p>
+      <p><a href="#/agents/goals">{colon(t("centre.manage"), t("auto.goals"))}</a></p>
     </div>
     {/if}
 

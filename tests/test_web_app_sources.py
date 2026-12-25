@@ -85,7 +85,10 @@ class Sources(unittest.TestCase):
         self.assertEqual(
             p.evaluer("[...document.querySelectorAll('.cite')].map(b => b.innerText)"), ["2", "2", "1", "1", "3"]
         )
-        self.assertIn("Not a source:\xa0[9].", self.text(".thread"), "an unknown number stays a text")
+        written = p.evaluer(
+            "[...document.querySelectorAll('.thread *')].flatMap(e => [...e.childNodes].map(n => n.data || '')).join('')"
+        )  # as they are, its no-break space with them
+        self.assertIn("Not a source:\xa0[9].", written, "an unknown number stays a text")
         self.assertEqual(
             p.evaluer("[...document.querySelectorAll('.web-sources .n')].map(b => b.innerText)"), ["2", "1", "3"]
         )

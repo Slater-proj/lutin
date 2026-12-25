@@ -1,6 +1,8 @@
 // What Lutin is downloading or installing, from GET /activity: the bar at the top of every screen follows it, so that a download is seen wherever the person is
 // (an engine installing, a model coming down by Ollama or by the engine in use, the model that searches by meaning).
 
+import { translate, type Language } from "./messages";
+
 export interface ActivityItem {
   id: string;
   kind: "engine" | "model" | "meaning" | "comfyui" | "copy" | "conversation";
@@ -20,9 +22,9 @@ export function fraction(item: Pick<ActivityItem, "done" | "total">): number | n
 }
 
 /** « 21 % », or an empty text when the size is not known. */
-export function percent(item: Pick<ActivityItem, "done" | "total">): string {
+export function percent(item: Pick<ActivityItem, "done" | "total">, lang: Language): string {
   const part = fraction(item);
-  return part === null ? "" : Math.round(part * 100) + " %";
+  return part === null ? "" : translate(lang, "percent", Math.round(part * 100));
 }
 
 /** The tasks to show: the ones that run, then what ended and was not closed by the person (an error stays until it is closed, a success goes by itself on the server). */

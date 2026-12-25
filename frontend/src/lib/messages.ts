@@ -3,13 +3,35 @@
 import type { en } from "./messages.en";
 
 export type MessageKey = keyof typeof en;
-type Language = "en" | "fr";
+export type Language = "en" | "fr";
 type Texts = Record<MessageKey, string>;
 
 const texts: Partial<Record<Language, Texts>> = {};
 
 export function setTexts(lang: Language, read: Texts): void {
-  texts[lang] = read;
+  texts[lang] = lang === "fr" ? (Object.fromEntries(Object.entries(read).map(([key, text]) => [key, frenchSpaces(text)])) as Texts) : read;
+}
+
+/** French sets a space before « : ; ! ? » and inside its quotes, and a line never breaks there. The texts are written with ordinary spaces; they are made
+ *  unbreakable here, once for all of them. Nothing is added: an address, a time or a word of code has no space before its colon. */
+export function frenchSpaces(text: string): string {
+  return text.replace(/ (?=[:;!?»%](?![^\s.,;:!?…)\]}»]))/g, "\u00a0").replace(/« /g, "«\u00a0");
+}
+
+/** A number as the language writes it: « 24 576 » and « 54,2 » in French, “24,576” and “54.2” in English. An identifier (a port) is given to the texts as
+ *  a string instead. */
+export function formatNumber(value: number, lang: Language = language()): string {
+  return new Intl.NumberFormat(lang === "fr" ? "fr-FR" : "en-GB").format(value);
+}
+
+/** « Image : 3 » in French, “Image: 3” in English. */
+export function colon(name: string, value: string | number, lang: Language = language()): string {
+  return `${name}${lang === "fr" ? "\u00a0" : ""}: ${value}`;
+}
+
+/** A name between the quotes of the language. */
+export function quoted(name: string, lang: Language = language()): string {
+  return lang === "fr" ? `«\u00a0${name}\u00a0»` : `“${name}”`;
 }
 
 /** Fetches the texts of the page. A change of language reloads the page, so this happens once. */
@@ -38,7 +60,7 @@ export function translate(lang: Language, key: MessageKey, ...values: (string | 
     if (next >= values.length) return found;
     const value = values[next++];
     count = howMany(value) ?? count;
-    return String(value);
+    return typeof value === "number" ? formatNumber(value, lang) : value;
   });
 }
 

@@ -68,7 +68,7 @@
 <p class="meter" id="keys">
   {#if meterContext}
     {#if meterContext.total > 0}<progress class="context-gauge" max={meterContext.total} value={Math.min(meterContext.used, meterContext.total)} aria-hidden="true"></progress>{/if}
-    {t("chat.tokens", meterContext.used, meterContext.total)}{meterContext.total > 0 ? " (" + Math.round((100 * meterContext.used) / meterContext.total) + " %)" : ""}{meterSpeed
+    {t("chat.tokens", meterContext.used, meterContext.total)}{meterContext.total > 0 ? " (" + t("percent", Math.round((100 * meterContext.used) / meterContext.total)) + ")" : ""}{meterSpeed
       ? " · " + t("chat.speed", meterSpeed)
       : ""}{meterCached ? " · " + t("chat.cached", meterCached) : ""}
   {:else if meterSpeed}{t("chat.speed", meterSpeed)}{:else}{t("chat.keys")}{/if}

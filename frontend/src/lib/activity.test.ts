@@ -8,9 +8,10 @@ function item(over: Partial<ActivityItem> = {}): ActivityItem {
 describe("fraction and percent", () => {
   it("reads how far a task is, and says nothing when its size is unknown", () => {
     expect(fraction(item({ done: 3, total: 12 }))).toBe(0.25);
-    expect(percent(item({ done: 3, total: 12 }))).toBe("25 %");
+    expect(percent(item({ done: 3, total: 12 }), "fr")).toBe("25\u00a0%");
+    expect(percent(item({ done: 3, total: 12 }), "en")).toBe("25%");
     expect(fraction(item({ done: 0, total: 0 }))).toBeNull();
-    expect(percent(item({ done: 5, total: 0 }))).toBe("");
+    expect(percent(item({ done: 5, total: 0 }), "fr")).toBe("");
   });
 
   it("never goes past the ends", () => {

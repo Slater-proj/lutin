@@ -7,8 +7,8 @@
   import { api, ApiError } from "../lib/api";
   import { checkTone, decimal, itemTally, selfTestVerdict, outcomeSegments, summary, TONE_ORDER, type Tone } from "../lib/charts";
   import { sinceIso, textOr, type Metrics } from "../lib/diagnostics";
-  import { formatBytes } from "../lib/format";
-  import { language, t, type MessageKey } from "../lib/messages";
+  import { formatBytes, formatMemory } from "../lib/format";
+  import { colon, language, t, type MessageKey } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import BarList from "./BarList.svelte";
   import Gauge from "./Gauge.svelte";
@@ -38,6 +38,7 @@
   let alive = true;
 
   const bytes = (value: number | null | undefined): string => (value ? formatBytes(value, lang) : "—");
+  const memory = (value: number | null | undefined): string => (value ? formatMemory(value, lang) : "—");
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) return cause.code === "configurator" ? t("health.not_here") : cause.message || t("error.generic", cause.code);
@@ -81,7 +82,8 @@
   const outcomes = $derived(metrics?.stored && metrics.turns.count > 0 ? outcomeSegments(metrics.turns.by_outcome) : []);
   const gaugeText = (item: Item): string => {
     const share = item.numbers ? Math.round((item.numbers.used / item.numbers.total) * 100) : 0;
-    return t(item.id === "donnees" ? "health.gauge_ceiling" : "health.gauge", item.name, share, bytes(item.numbers?.used), bytes(item.numbers?.total));
+    const size = ["ram", "vram", "engagement"].includes(item.id) ? memory : bytes;
+    return t(item.id === "donnees" ? "health.gauge_ceiling" : "health.gauge", item.name, share, size(item.numbers?.used), size(item.numbers?.total));
   };
 
   async function act(action: () => Promise<string>): Promise<void> {
@@ -160,14 +162,14 @@
 
     <div class="part">
       <h3>{t("health.loaded")}</h3>
-      <p class="muted">{t("health.memory", bytes(health.resources.ram.free), bytes(health.resources.ram.total))}{#if health.resources.vram}{" · " + t("health.vram", health.resources.vram.name, bytes(health.resources.vram.free), bytes(health.resources.vram.total))}{/if}</p>
+      <p class="muted">{t("health.memory", memory(health.resources.ram.free), memory(health.resources.ram.total))}{#if health.resources.vram}{" · " + t("health.vram", health.resources.vram.name, memory(health.resources.vram.free), memory(health.resources.vram.total))}{/if}</p>
       {#if health.resources.loaded.length === 0}
         <p class="muted">{t("health.nothing_loaded")}</p>
       {:else}
         <ul class="loaded">
           {#each health.resources.loaded as entry (entry.id)}
             <li>
-              <span><strong>{entry.name}</strong> <span class="muted">{entry.engine}{entry.size ? " · " + bytes(entry.size) : ""}{entry.detail ? " · " + entry.detail : ""}</span>{#if entry.warning}<span class="overflow" role="status">{entry.warning}</span>{/if}</span>
+              <span><strong>{entry.name}</strong> <span class="muted">{entry.engine}{entry.size ? " · " + memory(entry.size) : ""}{entry.detail ? " · " + entry.detail : ""}</span>{#if entry.warning}<span class="overflow" role="status">{entry.warning}</span>{/if}</span>
               {#if entry.unloadable}<button type="button" class="button quiet" disabled={busy} onclick={() => unload(entry)}>{t("health.unload")}<span class="visually-hidden"> {entry.name}</span></button>{/if}
             </li>
           {/each}
@@ -177,7 +179,7 @@
       {#if health.resources.programs.length}
         <details>
           <summary>{t("health.programs")}</summary>
-          <ul class="programs">{#each health.resources.programs as program (program.name)}<li>{program.label} <span class="muted">{bytes(program.bytes)}{program.count > 1 ? " · ×" + program.count : ""}</span></li>{/each}</ul>
+          <ul class="programs">{#each health.resources.programs as program (program.name)}<li>{program.label} <span class="muted">{memory(program.bytes)}{program.count > 1 ? " · ×" + program.count : ""}</span></li>{/each}</ul>
         </details>
       {/if}
     </div>
@@ -199,7 +201,7 @@
             <li class={tone}>
               <span class="mark" aria-hidden="true">{tone === "ok" ? "✓" : tone === "info" ? "i" : tone === "warning" ? "!" : "✕"}</span>
               <div class="what">
-                <span><span class="visually-hidden">{t(("health.check." + tone) as MessageKey)} : </span><strong>{check.name}</strong> <span class="muted">{check.detail} · {check.seconds} s</span></span>
+                <span><span class="visually-hidden">{colon(t(("health.check." + tone) as MessageKey), "")}</span><strong>{check.name}</strong> <span class="muted">{check.detail} · {check.seconds} s</span></span>
                 {#if check.git}<HealthGit git={check.git} {busy} enable={enableGit} />{/if}
               </div>
             </li>

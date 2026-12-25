@@ -236,8 +236,8 @@
           {#if run.phase !== "waiting_plan"}<TeamFlow {run} />{/if}
           {#if run.waiting_for_room}<p class="room-wait" role="status"><Icon name="info" size={16} />{run.waiting_for_room}</p>{/if}
           <p class="muted" role="status">
-            {t("team.budget_steps", run.usage.steps, run.limits.steps ?? 0)} ({share(run.usage.steps, run.limits.steps)} %) ·
-            {t("team.budget_hours", hoursText(run.usage.hours), run.limits.hours ?? 0)} ({share(run.usage.hours, run.limits.hours)} %)
+            {t("team.budget_steps", run.usage.steps, run.limits.steps ?? 0)} ({t("percent", share(run.usage.steps, run.limits.steps))}) ·
+            {t("team.budget_hours", hoursText(run.usage.hours), run.limits.hours ?? 0)} ({t("percent", share(run.usage.hours, run.limits.hours))})
           </p>
           {#if allowed && open(run)}
             {#if budgetOf === run.id}

@@ -119,10 +119,14 @@ export function searchTerms(query: string, theme: SkillTheme | null): string[] {
   return theme ? [...theme.terms] : [];
 }
 
-/** A number of installations as a short figure: 950, 4.7k, 1.2M. */
-export function formatInstalls(count: number): string {
-  if (count >= 1_000_000) return (count / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M";
-  if (count >= 1_000) return (count / 1_000).toFixed(count >= 10_000 ? 0 : 1).replace(/\.0$/, "") + "k";
+/** A number of installations as a short figure: 950, 4.7k, 1.2M (« 4,7k » in French). */
+export function formatInstalls(count: number, lang: "en" | "fr" = "en"): string {
+  const short = (value: number, digits: number, unit: string): string => {
+    const text = value.toFixed(digits).replace(/\.0$/, "");
+    return (lang === "fr" ? text.replace(".", ",") : text) + unit;
+  };
+  if (count >= 1_000_000) return short(count / 1_000_000, 1, "M");
+  if (count >= 1_000) return short(count / 1_000, count >= 10_000 ? 0 : 1, "k");
   return String(count);
 }
 

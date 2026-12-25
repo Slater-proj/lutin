@@ -7,7 +7,7 @@
   import { ApiError, api } from "../lib/api";
   import { canAskDownload, downloadBody, downloadShare, kindCounts, type ComfyPanel } from "../lib/comfy";
   import { formatBytes } from "../lib/format";
-  import { language, t } from "../lib/messages";
+  import { colon, language, t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
 
   const base = "/addons/comfyui/panel";
@@ -132,14 +132,14 @@
 
     <h4>{t("comfy.makes")}</h4>
     <ul class="plain" aria-label={t("comfy.makes")}>
-      <li>{t("comfy.image")}: {panel.engines.image.join(", ") || "—"}</li>
-      <li>{t("comfy.video")}: {panel.engines.video.join(", ") || "—"}</li>
-      <li>{t("comfy.sound")}: {panel.engines.sound.join(", ") || "—"}</li>
+      <li>{colon(t("comfy.image"), panel.engines.image.join(", ") || "—")}</li>
+      <li>{colon(t("comfy.video"), panel.engines.video.join(", ") || "—")}</li>
+      <li>{colon(t("comfy.sound"), panel.engines.sound.join(", ") || "—")}</li>
     </ul>
 
     <h4>{t("comfy.download")}</h4>
     {#if panel.download.state === "running"}
-      <p role="status">{t("comfy.downloading", panel.download.name)}{share !== null ? " · " + share + " %" : ""}{panel.download.total_bytes ? " · " + formatBytes(panel.download.done_bytes, lang) + " / " + formatBytes(panel.download.total_bytes, lang) : ""}</p>
+      <p role="status">{t("comfy.downloading", panel.download.name)}{share !== null ? " · " + t("percent", share) : ""}{panel.download.total_bytes ? " · " + formatBytes(panel.download.done_bytes, lang) + " / " + formatBytes(panel.download.total_bytes, lang) : ""}</p>
       <div class="actions"><button type="button" class="button" disabled={busy || !may()} onclick={() => send("cancel_download")}>{t("comfy.cancel")}</button></div>
     {:else}
       {#if panel.download.state === "done"}<p class="done" role="status">{t("comfy.done", panel.download.name)}</p>{/if}

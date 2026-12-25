@@ -1,4 +1,5 @@
 // How numbers are shown to a person. Pure functions (tested in format.test.ts).
+import { memoryText } from "./placement";
 
 /** A size in bytes as « 4,7 Go » / « 4.7 GB »: the unit and the decimal mark follow the language. */
 export function formatBytes(bytes: number | null | undefined, lang: "en" | "fr"): string {
@@ -13,6 +14,14 @@ export function formatBytes(bytes: number | null | undefined, lang: "en" | "fr")
   const digits = unit === 0 || value >= 100 ? 0 : 1;
   const text = value.toFixed(digits);
   return `${lang === "fr" ? text.replace(".", ",") : text} ${units[unit]}`;
+}
+
+/** An amount of memory (of the machine, of a graphics card, of a loaded model): « 12 Go » for the card sold as 12 GB, which holds 12 × 2^30 bytes. Files,
+ *  downloads and disks are counted in powers of ten (formatBytes), as their makers and the systems write them. */
+export function formatMemory(bytes: number | null | undefined, lang: "en" | "fr"): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "";
+  const mega = bytes < 2 ** 30 * 0.95; // under a gigabyte, « 0,3 Go » says little
+  return `${mega ? new Intl.NumberFormat(lang).format(Math.round(bytes / 2 ** 20)) : memoryText(bytes, lang)} ${lang === "fr" ? (mega ? "Mo" : "Go") : mega ? "MB" : "GB"}`;
 }
 
 /** The share of a download that is done, 0 to 100, or null while its total is not known. */

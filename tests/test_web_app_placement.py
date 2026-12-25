@@ -194,7 +194,7 @@ class Placement(unittest.TestCase):
         self.assertGreater(measure["prevu"]["tok_s"], 0, "what was predicted is kept beside it")
         self.assertIn("Mesuré ici le", self.js(PANEL + ".querySelector('.speed .measured').innerText"))
         said = " ".join(self.js(PANEL + ".querySelector('.speed').innerText").split())
-        self.assertIn("Relire une conversation de 3000 jetons prend 1 min 20 s avant le premier mot.", said)
+        self.assertIn("Relire une conversation de 3 000 jetons prend 1 min 20 s avant le premier mot.", said)
         self.assertIn("mesurés ici", self.js(PANEL + ".querySelector('.summary').innerText"))
         self.assertTrue(self.js("!!(%s)" % self.button("Mesurer de nouveau")))
         self.page.attendre("document.querySelector('.model-card .fit-bar .pace').innerText.includes('mesuré ici')")
@@ -305,7 +305,7 @@ class Optimise(unittest.TestCase):
             (Path(folder) / (name + ".png")).write_bytes(base64.b64decode(data))
 
     def test_the_search_is_followed_applied_and_given_back(self):
-        self.assertIn("1,2 Go libres", self.js(PANEL + ".innerText"), "the tightest moment of the measure")
+        self.assertIn("1,1 Go libres", self.js(PANEL + ".innerText"), "the tightest moment of the measure")
         self.assertEqual(self.asked, [], "nothing is measured before the click")
         self.click(self.button("Optimiser"))
         self.page.attendre("!!%s.querySelector('[role=progressbar]')" % self.AT)
@@ -328,7 +328,7 @@ class Optimise(unittest.TestCase):
         self.picture("sweep-done")
         self.click(self.button("Appliquer"))
         self.page.attendre("!!%s.querySelector('.in-use')" % self.AT)
-        self.assertIn("2048", self.js(self.AT + ".querySelector('.in-use').innerText"))
+        self.assertIn("2 048", self.js(self.AT + ".querySelector('.in-use').innerText"))
         self.assertFalse(self.js("!!(%s)" % self.button("Appliquer")), "it is in use: nothing left to apply")
         self.picture("sweep-applied")
         self.click(self.button("Revenir"))

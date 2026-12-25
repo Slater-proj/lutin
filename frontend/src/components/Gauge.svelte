@@ -3,6 +3,7 @@
   // words are on the page next to it; `label` is what a screen reader hears in its place.
   import "../styles/charts.css";
   import { gaugeShare, type Tone } from "../lib/charts";
+  import { t } from "../lib/messages";
 
   let { used, total, tone, label }: { used: number | null | undefined; total: number | null | undefined; tone: Tone; label: string } = $props();
   const measured = $derived(gaugeShare(used, total));
@@ -14,7 +15,7 @@
       <rect class="track" width="100%" height="10" rx="5" />
       {#if measured.share > 0}<rect class={"fill " + tone} width={measured.share * 100 + "%"} height="10" rx="5" />{/if}
     </svg>
-    <span class="percent" aria-hidden="true">{measured.percent} %</span>
+    <span class="percent" aria-hidden="true">{t("percent", measured.percent)}</span>
   </div>
 {/if}
 

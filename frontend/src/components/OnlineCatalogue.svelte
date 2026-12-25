@@ -2,7 +2,7 @@
   // The models of one provider: searched, ticked for the menus, with what each can do and costs. A model without a price gets one here: nothing is sent
   // to it before.
   import { api } from "../lib/api";
-  import { known, language, t } from "../lib/messages";
+  import { colon, known, language, t } from "../lib/messages";
   import { amount, dollars, searched, shortTokens, type OnlineModel, type OnlineProvider, type Price } from "../lib/online";
   import { explainError } from "../lib/session_rights";
 
@@ -103,7 +103,7 @@
               {:else}
                 <span class="unknown">{t("online.price_unknown")}</span>
               {/if}
-              {#if canConfigure}<button type="button" class="link" aria-expanded={pricing === model.id} onclick={() => openPrice(model)}>{t(model.price ? "online.price_change" : "online.price_set")}<span class="visually-hidden">{" : " + model.name}</span></button>{/if}
+              {#if canConfigure}<button type="button" class="link" aria-expanded={pricing === model.id} onclick={() => openPrice(model)}>{t(model.price ? "online.price_change" : "online.price_set")}<span class="visually-hidden">{colon("", model.name)}</span></button>{/if}
             </div>
           </div>
           {#if pricing === model.id}

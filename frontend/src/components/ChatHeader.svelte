@@ -3,6 +3,7 @@
   import Icon from "./Icon.svelte";
   import { language, t } from "../lib/messages";
   import { share } from "../lib/first_launch";
+  import { memoryText } from "../lib/placement";
   import type { Conversation, InMemory } from "../lib/types";
 
   let {
@@ -75,13 +76,13 @@
     <span class="memory loaded online" role="status" title={t("online.answering_help", online)}><Icon name="cloud" size={16} /><span class="memory-text">{t("online.answering", online)}</span></span>
   {:else if inMemory?.known}
     {@const loading = inMemory.state === "loading"}
-    {@const loadedGb = (inMemory.loading_bytes ?? 0) / 1e9}
+    {@const loadedBytes = inMemory.loading_bytes ?? 0}
     {@const filled = loading ? share(inMemory.loading_bytes, modelSize) : null}
     <span class="memory" class:loaded={inMemory.loaded} class:loading class:measured={filled !== null} role="status"
       title={loading ? t("chat.memory_loading_help") : inMemory.loaded ? t("chat.memory_in_help") : t("chat.memory_out_help")}
       >{#if filled !== null}<span class="gauge" aria-hidden="true"><span class="fill" style={`transform: scaleX(${filled})`}></span></span
       >{:else}<span class="dot" aria-hidden="true"></span>{/if
-      }<span class="memory-text">{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(language(), { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
+      }<span class="memory-text">{loading ? (loadedBytes >= 1e8 ? t("chat.memory_loading_gb", memoryText(loadedBytes, language())) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
   {/if}
   {#if readOnly && model}<p class="model">{t("chat.model")} <strong>{model}</strong></p>{/if}
   {/if}

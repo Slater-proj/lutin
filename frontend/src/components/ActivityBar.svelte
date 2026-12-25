@@ -4,7 +4,7 @@
   import { onMount } from "svelte";
   import { closeKey, nextDelay, percent, fraction, visible, type ActivityItem } from "../lib/activity";
   import { api } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
 
   let items = $state<ActivityItem[]>([]);
   let closed = $state<Set<string>>(new Set());
@@ -57,7 +57,7 @@
         <div class="line">
           <strong>{title(item)}</strong>
           {#if item.state === "running"}
-            {#if part !== null}<span class="figure">{percent(item)}</span>{/if}
+            {#if part !== null}<span class="figure">{percent(item, language())}</span>{/if}
           {:else}
             <span class="badge">{item.state === "failed" ? t("activity.state_failed") : t("activity.state_done")}</span>
           {/if}

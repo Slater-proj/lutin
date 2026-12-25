@@ -233,7 +233,7 @@
                 </div>
               </div>
               <p class="muted">
-                <span class="badge info">{t("store.sk.dir_installs", formatInstalls(hit.installs))}</span>
+                <span class="badge info">{t("store.sk.dir_installs", formatInstalls(hit.installs, language()))}</span>
                 {#if hit.listed}<span class="badge">{t("store.sk.dir_in_sources")}</span>{/if}
               </p>
               {#if !hit.listed}<p class="muted">{t("store.sk.dir_add_help", hit.repo)}</p>{/if}

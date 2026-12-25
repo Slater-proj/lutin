@@ -2,7 +2,7 @@
   // Log › Budget (#/journal/budget): what the online services cost this month, the limit that stops them, and where the money went.
   import { onMount } from "svelte";
   import { api } from "../lib/api";
-  import { language, t } from "../lib/messages";
+  import { colon, language, t } from "../lib/messages";
   import { amount, dollars, monthName, ranked, type Budget, type OnlineProvider, type OnlineView } from "../lib/online";
   import type { Policies } from "../lib/outbound";
   import { may } from "../lib/rights.svelte";
@@ -30,7 +30,7 @@
   const byProject = $derived(ranked(budget?.projects ?? {}));
   const limited = $derived(providers.filter((provider) => provider.key || budget?.provider_budgets[provider.id]));
   const rows = (lines: ReturnType<typeof ranked>, name: (id: string) => string) =>
-    lines.map((line) => ({ name: line.id, count: line.cost, failed: 0, text: `${name(line.id)} : ${t("budget.line", dollars(line.cost, lang), line.sends, line.tokens_in.toLocaleString(language()), line.tokens_out.toLocaleString(language()))}` }));
+    lines.map((line) => ({ name: line.id, count: line.cost, failed: 0, text: colon(name(line.id), t("budget.line", dollars(line.cost, lang), line.sends, line.tokens_in.toLocaleString(language()), line.tokens_out.toLocaleString(language()))) }));
 
   function show(next: Budget): void {
     budget = next;
@@ -125,7 +125,7 @@
     {#if budget.months.length}
       <Box>
         <h2>{t("budget.months")}</h2>
-        <BarList rows={[...budget.months].reverse().map((entry) => ({ name: entry.month, count: entry.spent, failed: 0, text: `${monthName(entry.month, lang)} : ${dollars(entry.spent, lang)}` }))} />
+        <BarList rows={[...budget.months].reverse().map((entry) => ({ name: entry.month, count: entry.spent, failed: 0, text: colon(monthName(entry.month, lang), dollars(entry.spent, lang)) }))} />
       </Box>
     {/if}
     <p class="muted">{t("budget.estimate_note")}</p>

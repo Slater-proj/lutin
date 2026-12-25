@@ -6,7 +6,7 @@
   import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { formatBytes } from "../lib/format";
+  import { formatMemory } from "../lib/format";
   import { actionsOf, rightsToAsk, RIGHTS, type MachineAction, type MachinesView, type PairedMachine, type Right } from "../lib/machines";
   import { language, t, type MessageKey } from "../lib/messages";
   import { settingsPath } from "../lib/settings";
@@ -192,8 +192,8 @@
             <details>
               <summary>{t("machines.details")}<span class="visually-hidden"> {machine.name}</span></summary>
               <div class="more">
-                {#if machine.load?.ram && machine.load.ram.total}<p>{t("machines.load", formatBytes(machine.load.ram.free ?? 0, lang), formatBytes(machine.load.ram.total, lang))}</p>{/if}
-                {#if machine.load?.vram && machine.load.vram.total}<p>{t("machines.vram", machine.load.vram.name, formatBytes(machine.load.vram.free ?? 0, lang), formatBytes(machine.load.vram.total, lang))}</p>{/if}
+                {#if machine.load?.ram && machine.load.ram.total}<p>{t("machines.load", formatMemory(machine.load.ram.free ?? 0, lang), formatMemory(machine.load.ram.total, lang))}</p>{/if}
+                {#if machine.load?.vram && machine.load.vram.total}<p>{t("machines.vram", machine.load.vram.name, formatMemory(machine.load.vram.free ?? 0, lang), formatMemory(machine.load.vram.total, lang))}</p>{/if}
                 {#if machine.load?.busy_here}<p>{t("machines.busy")}</p>{/if}
                 {#if machine.load?.remote_turns}<p>{t("machines.remote_turns", machine.load.remote_turns)}</p>{/if}
                 {#if machine.added}<p class="muted">{t("machines.added", machine.added)}</p>{/if}

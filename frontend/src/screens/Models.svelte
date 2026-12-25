@@ -148,7 +148,7 @@
           {#if download.state === "downloading"}
             <div class="ring-line">
               <DownloadRing done={download.done_bytes} total={download.total_bytes} label={download.name} />
-              <p class="muted">{download.text}{share !== null ? " · " + share + " %" : ""}{download.total_bytes ? " · " + formatBytes(download.done_bytes, lang) + " / " + formatBytes(download.total_bytes, lang) : ""}</p>
+              <p class="muted">{download.text}{share !== null ? " · " + t("percent", share) : ""}{download.total_bytes ? " · " + formatBytes(download.done_bytes, lang) + " / " + formatBytes(download.total_bytes, lang) : ""}</p>
             </div>
           {:else if download.state === "failed"}
             <p class="error">{download.text}</p>
@@ -173,7 +173,7 @@
           {#if item.state === "running"}
             <div class="ring-line">
               <DownloadRing done={item.done} total={item.total} label={item.name} />
-              <p class="muted">{item.text}{share !== null ? " · " + share + " %" : ""}{item.total ? " · " + formatBytes(item.done, lang) + " / " + formatBytes(item.total, lang) : ""}</p>
+              <p class="muted">{item.text}{share !== null ? " · " + t("percent", share) : ""}{item.total ? " · " + formatBytes(item.done, lang) + " / " + formatBytes(item.total, lang) : ""}</p>
             </div>
             {#if canConfigure}
               <div class="actions"><button type="button" class="button quiet" disabled={stopping === item.id} onclick={() => stopEngine(item)}>{t("models.download_stop")}</button></div>
