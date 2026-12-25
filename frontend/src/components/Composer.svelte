@@ -25,6 +25,7 @@
     onremove,
     onstop,
     oncommands,
+    option = "",
     controls,
   }: {
     attachments: Attachment[];
@@ -43,6 +44,7 @@
     onremove: (key: string) => void;
     onstop: () => Promise<void>;
     oncommands: () => void; // shows the list of the « / » commands
+    option?: string; // the marked line of that list, while it is open: the field keeps the focus
     /** What is chosen for this conversation: its mode, its tools, its model. */
     controls?: Snippet;
   } = $props();
@@ -51,7 +53,7 @@
 <form class="composer" {onsubmit} ondragover={(event) => event.preventDefault()} {ondrop}>
   <AttachmentList {attachments} {onremove} machine={where} />
   <label class="visually-hidden" for="message">{t("chat.message")}</label>
-  <textarea id="message" rows="1" placeholder={t("chat.placeholder")} aria-describedby="keys" bind:value={draft} bind:this={box} {onkeydown} {onpaste}></textarea>
+  <textarea id="message" rows="1" placeholder={t("chat.placeholder")} aria-describedby="keys" aria-autocomplete={option ? "list" : undefined} aria-controls={option ? "slash-list" : undefined} aria-activedescendant={option || undefined} bind:value={draft} bind:this={box} {onkeydown} {onpaste}></textarea>
   <div class="row">
     <AttachmentBar {onadd} disabled={busy} />
     <button type="button" class="round commands" title={t("slash.open")} onclick={oncommands}><Icon name="slash" /><span class="visually-hidden">{t("slash.open")}</span></button>

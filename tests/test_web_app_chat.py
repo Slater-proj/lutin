@@ -4044,7 +4044,9 @@ class Chat(unittest.TestCase):
         # a list of commands open: the arrow moves in it, it recalls nothing
         put("/co")
         p.attendre("document.querySelectorAll('.slash li').length > 0")
-        self.assertFalse(key("ArrowUp"))
+        self.assertTrue(key("ArrowUp"))
+        settle()
+        self.assertEqual(state()[0], "/co")
         put("")
         # a message sent from this page is the newest
         T.SCENARIO[:] = [[{"content": "Réponse trois."}]]

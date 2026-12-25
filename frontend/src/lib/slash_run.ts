@@ -3,7 +3,7 @@ import { api, ApiError } from "./api";
 import { t, type MessageKey } from "./messages";
 import { joined } from "./kept_fields";
 import { isCommandName, PROMPT_NAME, promptRequest } from "./prompts";
-import { MODE_NAMES, onOff, type Parsed } from "./slash";
+import { MODE_NAMES, onOff, plainName, type Parsed } from "./slash";
 import type { Conversation, ConversationOptions, Models } from "./types";
 
 /** What a command reads and changes of the Chat screen: its state (accessors) and its actions. */
@@ -125,8 +125,8 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       });
       return;
     case "mode": {
-      const mode = MODE_NAMES[arg.toLowerCase()];
-      if (!mode) return done(t("slash.expected", "general, technical, scenario, research, chat"));
+      const mode = MODE_NAMES[plainName(arg)];
+      if (!mode) return done(t("slash.expected", t("slash.a.mode").replaceAll("|", ", ")));
       if (ctx.where) return done(t("slash.no_conversation")); // its options are kept by the machine that holds it
       if (!(await ctx.changeOptions({ mode: mode as ConversationOptions["mode"] }))) return;
       return done(t("slash.set", t(("opt.mode." + mode) as MessageKey)));
@@ -258,7 +258,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       location.hash = "#/models";
       return;
     default:
-      if (flag === null) return done(t("slash.expected", "on, off"));
+      if (flag === null) return done(t("slash.expected", t("slash.a.switch").replaceAll("|", ", ")));
       if (ctx.where) return done(t("slash.no_conversation"));
       if (!(await ctx.changeOptions({ [option[parsed.command]]: flag }))) return;
       return done(t("slash.set", parsed.command + " " + (flag ? "on" : "off")));

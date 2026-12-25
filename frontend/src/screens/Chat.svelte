@@ -70,7 +70,8 @@
   import { batched } from "../lib/frame_batch";
     import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
-  import { parse, suggest as suggestCommands } from "../lib/slash";
+  import { parse } from "../lib/slash";
+  import { createSlashList } from "../lib/slash_list.svelte";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
   import type { Conversation, ConversationOptions, Projects, SourceCheck, Status, TurnEvent } from "../lib/types";
   import { celebrated, firstAnswer } from "../lib/first_launch";
@@ -185,7 +186,7 @@
     sourceChip?.focus();
     sourceChip = null;
   }
-  const suggested = $derived(suggestCommands(draft, projectCommands.map((command) => command.name)));
+  const slash = createSlashList({ draft: () => draft, project: () => projectCommands.map((command) => command.name), lang: language(), write: (text) => (draft = text) });
   let problem = $state("");
   let online = $state<OnlineChoice | null>(null); // the online model this conversation uses: the setting of Lutin stays on this machine
   let place = $state<PlaceView | null>(null); // where answers come from, for this conversation (the choice of Models › Online)
@@ -1069,6 +1070,7 @@
       return;
     }
     if (leavesRecall(event.key)) recallAt = -1;
+    if (slash.onKey(event)) return;
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       void submitDraft();
@@ -1275,8 +1277,8 @@
         {#if options}<OptionNotes {options} />{/if}
         {#if deep && !where}<DeepNote bind:depth offline={!!status?.offline || options?.web === false} />{/if}
         {#if !where && !online && placeNote(place)}<PlaceNote why={placeNote(place) as Exclude<PlaceView["why"], "">} nowhere={place?.first === "nowhere"} />{/if}
-        <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands}>
+        <ComposerPanels {editing} suggested={slash.list} marked={slash.at} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
+        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands} option={slash.list.length ? "slash-" + slash.at : ""}>
           {#snippet controls()}
             {#if options}
               <ModeChoice {options} onchange={changeOptions} />
