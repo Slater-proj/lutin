@@ -8,6 +8,7 @@ file that is not a GGUF of a known version, or whose header is damaged, gives {}
 """
 
 import struct
+import zlib
 
 MAGIC = b"GGUF"
 VERSIONS = (2, 3)
@@ -134,6 +135,67 @@ def layers_and_experts(path, ahead=False):
         # ValueError: a path with a NUL character (`open` refuses it).
         return {}
     return found
+
+
+# llama.cpp lets a draft model have a few words more or less than the model it helps (`common/speculative.cpp`), and does
+# not compare the first ones (special words, often named differently).
+WORDS_APART, WORDS_SKIPPED = 128, 5
+
+
+def vocabulary(path):
+    """What decides whether two models cut a text into the same words: {"model", "pre", "bos", "eos", "words", "marks"},
+    or {} when the file has no readable vocabulary. `marks`: a checksum of the words read so far, for each of the last
+    ones: two lists that differ by their length alone share the mark of the shorter one."""
+    found, marks = {}, []
+    names = {
+        "tokenizer.ggml.model": "model",
+        "tokenizer.ggml.pre": "pre",
+        "tokenizer.ggml.bos_token_id": "bos",
+        "tokenizer.ggml.eos_token_id": "eos",
+    }
+    try:
+        with open(path, "rb") as handle:
+            if _read(handle, 4) != MAGIC:
+                return {}
+            version, _tensors, entries = struct.unpack("<IQQ", _read(handle, 20))
+            if version not in VERSIONS or entries > MAX_ENTRIES:
+                return {}
+            budget = [MAX_STRINGS]
+            for _ in range(entries):
+                key = _string(handle)
+                (kind,) = struct.unpack("<I", _read(handle, 4))
+                if key != "tokenizer.ggml.tokens" or kind != ARRAY:
+                    value = _value(handle, kind, key in names, budget)
+                    if key in names:
+                        found[names[key]] = value
+                    continue
+                inner, count = struct.unpack("<IQ", _read(handle, 12))
+                budget[0] -= count
+                if inner != STRING or budget[0] < 0:
+                    return {}
+                mark = 0
+                for place in range(count):
+                    (length,) = struct.unpack("<Q", _read(handle, 8))
+                    if length > MAX_STRING:
+                        return {}
+                    word = _read(handle, length)
+                    if place >= WORDS_SKIPPED:
+                        mark = zlib.crc32(b"%d:" % length + word, mark)
+                    if count - place <= WORDS_APART + 1:
+                        marks.append(mark)
+                found["words"] = count
+    except (OSError, ValueError, _Damaged, struct.error):
+        return {}
+    return dict(found, marks=marks) if found.get("words") and found.get("model") else {}
+
+
+def same_words(one, other):
+    """Do these two vocabularies (`vocabulary`) cut a text the same way? What llama.cpp asks of a draft model."""
+    if not one or not other or any(one.get(key) != other.get(key) for key in ("model", "pre", "bos", "eos")):
+        return False
+    short, long = sorted((one, other), key=lambda item: item["words"])
+    apart = long["words"] - short["words"]
+    return apart <= WORDS_APART and apart < len(long["marks"]) and long["marks"][-1 - apart] == short["marks"][-1]
 
 
 def write(path, entries):

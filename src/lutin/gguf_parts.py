@@ -16,6 +16,11 @@ import re
 _PART = re.compile(r"mmproj|imatrix|(?:^|[/\\])(?:mtp|dflash|dspark)[-_.]", re.IGNORECASE)
 _SPLIT = re.compile(r"-(\d{5})-of-(\d{5})(?=\.gguf$|$)", re.IGNORECASE)
 MAX_FILES = 1000
+# The precision a file says in its name: « Q4_K_M », « UD-IQ2_XXS », « bf16 ».
+_PRECISION = re.compile(
+    r"(?:^|[-_.])((?:ud-)?(?:i?q\d{1,2}(?:_[a-z0-9]{1,4}){0,3}|bf16|f16|f32|fp16|tq\d_\d|mxfp4))(?=$|[-_.])",
+    re.IGNORECASE,
+)
 
 
 def is_model_file(name):
@@ -68,6 +73,29 @@ def projector_of(path):
     """The image projector downloaded with the model at `path`, or None."""
     beside = path.with_name(projector_name(path.name))
     return beside if beside.is_file() else None
+
+
+def precision_of(name):
+    """The precision the file `name` says in its name, "" when it says none."""
+    found = _PRECISION.search(
+        re.sub(r"\.gguf$", "", whole_name(re.split(r"[/\\]", str(name))[-1]), flags=re.IGNORECASE)
+    )
+    return found.group(1).upper() if found else ""
+
+
+def projector_near(path):
+    """The image projector of a model another tool put at `path`, or None: the one Lutin names after the model, else the
+    best one of the folder when every other file there is the same model (in one precision or several)."""
+    own = projector_of(path)
+    if own:
+        return own
+    try:
+        files = [file.name for file in path.parent.iterdir() if file.suffix.lower() == ".gguf" and file.is_file()]
+    except OSError:
+        return None
+    models = {_PRECISION.sub("", whole_name(name).lower()[: -len(".gguf")]) for name in files if is_model_file(name)}
+    found = projector_in(files) if len(models) == 1 else ""
+    return path.with_name(found) if found else None
 
 
 def projector_in(names):
