@@ -303,6 +303,19 @@ The model has a `creer_document` tool: depending on the extension (`.pdf`, `.doc
 
 **Tidying up: Settings › Data › Files and locations › Files created.** Everything Lutin created (documents, images, videos, sounds) is listed there with its size, date and path, with the total. Tick what you want to erase, or *Select what is older than 30 days*, then *Delete the selection*: the files are erased from the disk and their cards disappear from the conversations. 📂 opens a file's folder. A file you already deleted by hand leaves the list by itself; even when the original conversation no longer exists the file stays listed (that is the point). Nothing outside the working folders and ComfyUI's output folder is ever touched.
 
+## Deep research: a report with its sources, checked (3.0)
+
+The button with a telescope, under the message field, turns your next message into a question to look into.
+
+1. **A plan**: Lutin splits the question into a few smaller ones. Change them, remove some, add yours, then start.
+2. **Reading**: it searches, opens the pages one by one and keeps the exact passages that answer. You see the sites as they come. Choose how far it goes: 10, 25 or 60 pages.
+3. **Writing**: one part per question, each fact followed by the number of its source.
+4. **Checking**: every sentence that cites a source is compared with the passage. What is not clearly found there is listed at the end, under « To check before you use it ».
+
+The report opens beside the chat as a creation: press a number to read the passage it comes from, edit it, download it as PDF or Word. You can pause, close Lutin and go on later, or ask for the report with what was read so far. You can keep talking to Lutin meanwhile: your answer goes first.
+
+The model of this machine does everything, even when an online model answers the conversation. The searches and the addresses of the pages go out as for any web search. Offline, Lutin reads only the documents of the project. The check is a help, not a proof: a small model can be wrong, so look at the sources before an important decision.
+
 ## Creations: a document, a page, a diagram beside the chat (3.0)
 
 Ask for a letter, a small tool, a quiz, a diagram or a script: Lutin puts it **beside the conversation** instead of in the middle of it. A card stays in the thread; the panel shows the result, drawn.

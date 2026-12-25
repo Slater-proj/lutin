@@ -15,7 +15,10 @@
   import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import Menu, { type MenuLine } from "./Menu.svelte";
+  import CitedPassage from "./CitedPassage.svelte";
   import PassageBar from "./PassageBar.svelte";
+  import { citedPages, type Research } from "../lib/research";
+  import type { WebSource } from "../lib/web_sources";
   import SidePanel from "./SidePanel.svelte";
 
   let { id, stamp = 0, onask, onclose, ongone }: {
@@ -72,6 +75,21 @@
     // Only a new version or another creation brings it here: going back to an older version does not ask for the latest one again.
     const writing = untrack(() => view === "edit" && creation?.id === id && text !== creation.content);
     if (!writing) untrack(() => void read());
+  });
+
+  // The report of a deep research (ADR 0063): its numbers open what was read, kept with the research.
+  let sources = $state.raw(new Map<number, WebSource>());
+  let cited = $state<{ page: WebSource; claim: string } | null>(null);
+  $effect(() => {
+    const from = creation?.research;
+    if (!from) return;
+    let current = true;
+    api<Research>("GET", `/research/${from}?whole=1`)
+      .then((found) => {
+        if (current) sources = citedPages(found);
+      })
+      .catch(() => undefined); // the numbers stay plain, and the list of sources has its links
+    return () => (current = false);
   });
 
   async function send(body: Record<string, unknown>, said = ""): Promise<boolean> {
@@ -280,7 +298,7 @@
       <div class="body code"><Markdown source={"````" + (creation.language || "") + "\n" + creation.content + "\n````"} /></div>
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="body sheet" bind:this={drawn} onmouseup={() => setTimeout(choose)}><Markdown source={creation.content} /></div>
+      <div class="body sheet" bind:this={drawn} onmouseup={() => setTimeout(choose)}><Markdown source={creation.content} cites={sources} oncite={(page, claim) => (cited = { page, claim })} /></div>
     {/if}
 
     {#if trouble && view === "look" && creation.kind === "page"}
@@ -290,7 +308,7 @@
         <button type="button" class="tool" onclick={() => (trouble = null)}><Icon name="close" size={16} /><span class="visually-hidden">{t("creation.hide")}</span></button>
       </div>
     {/if}
-    {#if passage}<PassageBar creation={id} {passage} onkeep={keep} onclose={() => (passage = null)} />{:else if view === "edit" || creation.kind === "document"}<p class="hint">{t(dirty ? "creation.hint_save" : "creation.hint_select")}</p>{/if}
+    {#if cited && !passage && view === "look"}<CitedPassage page={cited.page} claim={cited.claim} onclose={() => (cited = null)} />{:else if passage}<PassageBar creation={id} {passage} onkeep={keep} onclose={() => (passage = null)} />{:else if view === "edit" || creation.kind === "document"}<p class="hint">{t(dirty ? "creation.hint_save" : "creation.hint_select")}</p>{/if}
   {:else if problem}
     <p class="problem" role="alert">{problem}</p>
   {:else}

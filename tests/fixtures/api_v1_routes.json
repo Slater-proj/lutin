@@ -456,6 +456,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/conversations/{id}/research",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/research",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/conversations/{id}/rewind",
   "right": "session"
  },
@@ -1868,6 +1878,21 @@
   "method": "POST",
   "path": "/api/v1/recipes/{name}/tasks",
   "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/research/{id}",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/research/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/research/{id}",
+  "right": "session"
  },
  {
   "method": "GET",

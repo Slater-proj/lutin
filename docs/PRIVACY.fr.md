@@ -29,6 +29,6 @@ Les contacts réseau que Lutin peut faire, et quand :
 
 Le **mode hors ligne strict** (`lutin offline on`, la case « Hors ligne », ou `LUTIN_HORS_LIGNE=1`) bloque tous ces contacts ; seules cette machine et Ollama sont jointes. Un test surveille les connexions réelles.
 
-Ce qui reste sur ton disque : configuration, conversations et leurs créations, mémoire, journal des actions (jamais le contenu des fichiers ni la sortie des commandes), sauvegardes des fichiers modifiés. Voir [SECURITY.fr.md](SECURITY.fr.md) pour savoir qui peut atteindre la page.
+Ce qui reste sur ton disque : configuration, conversations avec leurs créations et les passages lus pour leurs recherches, mémoire, journal des actions (jamais le contenu des fichiers ni la sortie des commandes), sauvegardes des fichiers modifiés. Voir [SECURITY.fr.md](SECURITY.fr.md) pour savoir qui peut atteindre la page.
 
 Composants tiers : Ollama et les modèles ont leurs propres conditions de vie privée et de licence ; Lutin n'embarque aucun modèle.

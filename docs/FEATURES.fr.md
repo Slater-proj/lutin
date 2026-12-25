@@ -311,6 +311,19 @@ Le modèle a un outil `creer_document` : selon l'extension (`.pdf`, `.docx`, `.m
 
 **Faire le ménage : Réglages › Données › Fichiers et emplacements › Fichiers créés.** Tout ce que Lutin a créé (documents, images, vidéos, sons) y est listé avec sa taille, sa date et son chemin, avec le total. Coche ce que tu veux effacer, ou *Sélectionner ce qui a plus de 30 jours*, puis *Supprimer la sélection* : les fichiers sont effacés du disque et leur carte disparaît des conversations. 📂 ouvre le dossier d'un fichier. Un fichier déjà supprimé à la main quitte la liste tout seul ; même quand la conversation d'origine n'existe plus, le fichier reste listé (c'est le but). Rien en dehors des dossiers de travail et du dossier de sortie de ComfyUI n'est jamais touché.
 
+## Recherche approfondie : un rapport avec ses sources, vérifié (3.0)
+
+Le bouton « Approfondir » (un télescope), sous le champ de message, fait de ton prochain message une question à creuser.
+
+1. **Un plan** : Lutin découpe la question en quelques questions plus petites. Change-les, retires-en, ajoute les tiennes, puis lance.
+2. **La lecture** : il cherche, ouvre les pages une par une et garde les passages exacts qui répondent. Tu vois les sites arriver. Choisis jusqu'où il va : 10, 25 ou 60 pages.
+3. **L'écriture** : une partie par question, chaque information suivie du numéro de sa source.
+4. **La vérification** : chaque phrase qui cite une source est comparée au passage. Ce qui n'y est pas clairement est listé à la fin, sous « À vérifier avant de t'en servir ».
+
+Le rapport s'ouvre à côté du chat, comme une création : appuie sur un numéro pour lire le passage d'où vient la phrase, modifie-le, télécharge-le en PDF ou en Word. Tu peux mettre en pause, fermer Lutin et reprendre plus tard, ou demander le rapport avec ce qui est déjà lu. Tu peux continuer à parler à Lutin pendant ce temps : ta réponse passe d'abord.
+
+Tout est fait par le modèle de cette machine, même quand un modèle en ligne répond à la conversation. Les recherches et les adresses des pages sortent comme pour toute recherche web. Hors ligne, Lutin lit seulement les documents du projet. La vérification est une aide, pas une preuve : un petit modèle peut se tromper, alors regarde les sources avant une décision importante.
+
 ## Créations : un document, une page, un schéma à côté du chat (3.0)
 
 Demande une lettre, un petit outil, un quiz, un schéma ou un script : Lutin le pose **à côté de la conversation** au lieu de le noyer dedans. Une carte reste dans le fil ; le panneau montre le résultat, dessiné.

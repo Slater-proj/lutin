@@ -24,6 +24,8 @@ export interface CreationEntry {
 export interface Creation extends CreationEntry {
   content: string;
   versions: CreationVersion[];
+  /** The deep research it is the report of, "" for any other. */
+  research: string;
 }
 
 export const KIND_ICON: Record<CreationKind, IconName> = { document: "text", page: "web", diagram: "git", code: "code" };

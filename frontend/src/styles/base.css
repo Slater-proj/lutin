@@ -119,7 +119,7 @@ a.button {
 }
 
 /* an icon before the words of a button: on their middle, and never against them */
-:where(.button:has(> svg)) {
+:where(.button:has(> .icon, > svg)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -29,6 +29,6 @@ The network contacts Lutin can make, and when:
 
 **Strict offline mode** (`lutin offline on`, the « Offline » box, or `LUTIN_HORS_LIGNE=1`) blocks every contact above; only this machine and Ollama are reached. A test watches the real connections.
 
-What stays on your disk: configuration, conversations and their creations, memory, action log (never the file contents nor the command output), backups of modified files. See [SECURITY.md](SECURITY.md) for who can reach the page.
+What stays on your disk: configuration, conversations with their creations and the passages read for their researches, memory, action log (never the file contents nor the command output), backups of modified files. See [SECURITY.md](SECURITY.md) for who can reach the page.
 
 Third-party components: Ollama and the models have their own privacy and licence terms; Lutin ships no model.

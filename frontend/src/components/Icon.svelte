@@ -37,6 +37,7 @@
   import Square from "@lucide/svelte/icons/square";
   import Sun from "@lucide/svelte/icons/sun";
   import Timer from "@lucide/svelte/icons/timer";
+  import Telescope from "@lucide/svelte/icons/telescope";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import BookOpen from "@lucide/svelte/icons/book-open";
   import GitBranch from "@lucide/svelte/icons/git-branch";
@@ -93,6 +94,7 @@
     down: ArrowDown,
     private: EyeOff,
     search: Search,
+    research: Telescope,
     chevron: ChevronDown,
     right: ChevronRight,
     check: Check,

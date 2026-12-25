@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 
 from .. import app_context as _context
-from .. import creation_passage, creations
+from .. import creation_passage, creations, research
 from .. import projects as _projects
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
@@ -34,7 +34,7 @@ def _fields(request, allowed):
 
 
 def _view(ident, version=None):
-    return _do(creations.view, ident, version)
+    return {**_do(creations.view, ident, version), "research": research.of_creation(ident)}
 
 
 def _number(value, name):
@@ -89,7 +89,8 @@ def create_creation(request):
 
 @route("GET", "/creations/{id}", SESSION)
 def read_creation(request):
-    """One creation with the text of `?version=` (the last one by default) and the list of its versions."""
+    """One creation with the text of `?version=` (the last one by default) and the list of its versions. `research`: the
+    id of the research it is the report of, "" for any other."""
     return _view(request.params["id"], _number(request.query.get("version"), "version"))
 
 

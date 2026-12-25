@@ -906,6 +906,9 @@ def conv_delete(ident):
     from . import creations
 
     creations.forget_conversation(ident)  # its documents, pages and diagrams, those of a temporary chat too
+    from . import research
+
+    research.forget_conversation(ident)  # and what was read for its reports; the one under way stops
     second_answer.cancel(
         ident
     )  # another model still answering it, and its document still being read: both hold its text

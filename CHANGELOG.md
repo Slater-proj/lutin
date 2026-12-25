@@ -16,6 +16,8 @@ What changes for you; the state of each step, with what was tried only with fake
   per model, « Optimise » and « How far it follows » (to be tried on real cards), Strata, Basalt and Basalt-Ada for very large models.
 - **Online models by choice**: five providers with your key, a consent card, masked secrets and replaced personal data, budgets, a log of what left.
 - **A backup holds your work too**: scheduled tasks, missions, goals and recipes, put back paused.
+- **Deep research**: a question becomes a plan you can change, pages read one by one, a report with its sources, and a check of each claim against the
+  passage it cites. It runs on the model of your machine, survives a restart, and lets your messages go first.
 - **Creations beside the chat**: a letter, a page, a diagram or a script opens in a panel, with its versions; select a passage and ask for a change of
   that passage only; a page runs in a closed frame. All of them are in a new area of the rail.
 - **Web sources you can check**: each fact carries a number that opens the exact passage, with the closest sentence highlighted.

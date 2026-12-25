@@ -1,6 +1,6 @@
 <script lang="ts">
   // The thread of the open conversation: the engine banner, the welcome of an empty conversation or the messages, and the button that goes to the end.
-  import type { ComponentProps } from "svelte";
+  import type { ComponentProps, Snippet } from "svelte";
   import ChatWelcome from "./ChatWelcome.svelte";
   import Thread from "./Thread.svelte";
   import ToBottom from "./ToBottom.svelte";
@@ -45,6 +45,7 @@
     onbeside,
     onfork,
     onproduced,
+    after,
   }: {
     status: Status | null;
     items: ComponentProps<typeof Thread>["items"];
@@ -81,11 +82,12 @@
     onbeside?: ComponentProps<typeof Thread>["onbeside"];
     onfork: ComponentProps<typeof Thread>["onfork"];
     onproduced: () => Promise<void>;
+    after?: Snippet; // what goes on at the end of the thread, beside the answers: a deep research
   } = $props();
 </script>
 
 <div class="thread-area">
-<div class="scroll" class:welcoming={items.length === 0 && !shownPending && !shownLive} bind:this={follow.scroller} onscroll={follow.onThreadScroll}>
+<div class="scroll" class:welcoming={items.length === 0 && !shownPending && !shownLive && !after} bind:this={follow.scroller} onscroll={follow.onThreadScroll}>
   {#if status && !status.engine.running && !online}
     <p class="banner">{t("chat.engine_stopped", status.engine.name)}
       {#if status.access.can_configure}<button type="button" class="link" disabled={starting} onclick={onstartengine}>{starting ? t("chat.engine_starting") : t("chat.engine_start", status.engine.name)}</button>{/if}
@@ -95,7 +97,7 @@
     <p class="banner">{modelNotice} <a href="#/models">{t("chat.model_get")}</a></p>
   {/if}
   {#if items.length === 0 && !shownPending && !shownLive}
-    <ChatWelcome {onpick} {online} />
+    {#if !after}<ChatWelcome {onpick} {online} />{/if}
   {:else}
     <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate} redo={busy || where || status?.access.read_only ? [] : redo} redoFrom={busy || where || status?.access.read_only ? undefined : redoFrom} beside={busy || where || status?.access.read_only || !status?.engine.running ? [] : beside} {advice} onadvice={busy || where || status?.access.read_only ? undefined : onadvice} {onprepare} onrewind={busy || where || status?.access.read_only ? undefined : onrewind}
       onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline || status?.access.read_only ? undefined : onverify} onsource={where ? undefined : onsource} oncreation={where ? undefined : oncreation} {creation} onbeside={where || status?.access.read_only ? undefined : onbeside} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
@@ -103,6 +105,7 @@
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}
     {#if otherAnswer}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}
   {/if}
+  {@render after?.()}
 </div>
 {#if !follow.following && (items.length || shownLive)}
   <ToBottom writing={busy} onclick={follow.toBottom} />
