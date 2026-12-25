@@ -43,15 +43,19 @@ def _download(name, stored):
 @route("GET", "/models", SESSION)
 def models(request):
     """What the model selector needs: the models of the chosen engine, the one in use, whether Lutin picks one for each
-    request (`automatic`, the setting `routing`), and the downloads started since Lutin was launched."""
+    request (`automatic`, the setting `routing`), and the downloads started since Lutin was launched. A model that only
+    serves the search by meaning is not one of them: it cannot answer."""
+    from .. import embeddings
+
     state = _m.engine_state()
     sizes = state.get("tailles") or {}
+    answering = [name for name in state["installes"] if not embeddings.is_search_model(name)]
     return {
         "engine": _m.current_engine().id,
         "running": bool(state["actif"]),
         "current": str(_m.settings().get("modele") or ""),
         "automatic": bool(_m.settings().get("routage")),
-        "models": [{"name": name, "size_bytes": sizes.get(name)} for name in state["installes"]],
+        "models": [{"name": name, "size_bytes": sizes.get(name)} for name in answering],
         "downloads": [_download(name, stored) for name, stored in sorted(_m.PULLS.items())],
         "remote": _remote_models(),
     }

@@ -41,6 +41,16 @@ class Models(unittest.TestCase):
         self.assertEqual([sorted(model) for model in answer["models"]], [["name", "size_bytes"]] * len(T.INSTALLES))
         self.assertEqual([model["name"] for model in answer["models"]], T.INSTALLES)
 
+    def test_the_model_of_the_search_by_meaning_is_not_offered_to_answer(self):
+        T.INSTALLES.extend(["nomic-embed-text:latest", "seen-after:1b"])
+        for _ in range(60):  # what the engine has is read again every few seconds
+            names = [model["name"] for model in api("GET", "/api/v1/models")[1]["models"]]
+            if "seen-after:1b" in names:
+                break
+            time.sleep(0.2)
+        self.assertIn("seen-after:1b", names)
+        self.assertNotIn("nomic-embed-text:latest", names)
+
     def test_a_download_is_started_then_followed_through_the_list(self):
         status, started = api("POST", "/api/v1/models", {"name": "gemma4:12b"})
         self.assertEqual(

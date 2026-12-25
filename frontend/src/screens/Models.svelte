@@ -45,7 +45,7 @@
   const catalogue = $derived(CATALOGUE.includes(engine));
   const canConfigure = $derived(may());
   // the installed part is read again when the list of the engine changes (a download ended, a model was deleted elsewhere)
-  const installedKey = $derived(models ? models.current + "|" + models.models.map((model) => model.name).join(",") : "");
+  const installedKey = $derived(models ? models.current + "|" + models.models.map((model) => model.name).join(",") + "|" + models.downloads.map((download) => download.name + download.state).join(",") : "");
   // the downloads of the other engines are tasks of the engine (`GET /activity`, the bar at the top): shown here too, and followed like those of
   // Ollama so that the installed list is read again when one ends
   let engineDownloads = $state<ActivityItem[]>([]);
