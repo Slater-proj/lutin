@@ -2584,6 +2584,7 @@ export const en = {
   "mcentre.none": "No note here.",
   "mcentre.edit": "Change",
   "mcentre.save": "Save",
+  "mcentre.room": "{} of {} characters",
   "mcentre.forget": "Forget",
   "mcentre.forgotten": "forgotten",
   "mcentre.put_back": "Put back",

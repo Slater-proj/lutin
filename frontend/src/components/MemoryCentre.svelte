@@ -110,6 +110,8 @@
       open = memory.id;
     });
 
+  const LONGEST = 600; // characters: what the server keeps of a note
+  const NEAR = 480; // the room left is said from here on
   const kind = (name: string): string => t(("mcentre.kind." + name) as MessageKey);
   const author = (name: string): string => t(("mcentre.by." + name) as MessageKey);
 
@@ -119,6 +121,8 @@
   });
 </script>
 
+{#snippet room(id: string, used: number)}<span class="room" class:full={used >= LONGEST} {id} role="status">{t("mcentre.room", used, LONGEST)}</span>{/snippet}
+
 <section class="memory-centre" aria-labelledby="mcentre-title">
   <div class="top">
     <h2 id="mcentre-title">{t("mcentre.title")}</h2>
@@ -127,7 +131,8 @@
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <form class="new" onsubmit={add}>
     <label class="visually-hidden" for="mcentre-text">{t("mcentre.add")}</label>
-    <input id="mcentre-text" type="text" maxlength="600" placeholder={t("mcentre.add")} bind:value={text} />
+    <input id="mcentre-text" type="text" maxlength={LONGEST} placeholder={t("mcentre.add")} aria-describedby={text.length >= NEAR ? "mcentre-room" : undefined} bind:value={text} />
+    {#if text.length >= NEAR}{@render room("mcentre-room", text.length)}{/if}
     {#if here}
       <select aria-label={t("mcentre.for_whom")} value={forProject ? "project" : "me"} onchange={(event) => (forProject = event.currentTarget.value === "project")}>
         <option value="me">{t("mcentre.for_me")}</option>
@@ -158,7 +163,8 @@
           {#if editing === memory.id}
             <form class="row" onsubmit={(event) => { event.preventDefault(); void save(memory); }}>
               <label class="visually-hidden" for={"mcentre-edit-" + memory.id}>{t("mcentre.edit")}</label>
-              <input id={"mcentre-edit-" + memory.id} type="text" maxlength="600" bind:value={draft} />
+              <input id={"mcentre-edit-" + memory.id} type="text" maxlength={LONGEST} aria-describedby={draft.length >= NEAR ? "mcentre-room-edit" : undefined} bind:value={draft} />
+              {#if draft.length >= NEAR}{@render room("mcentre-room-edit", draft.length)}{/if}
               <button type="submit" class="button primary" disabled={busy || !draft.trim()}>{t("mcentre.save")}</button>
               <button type="button" class="button quiet" onclick={() => (editing = "")}>{t("chat.cancel")}</button>
             </form>
@@ -372,5 +378,20 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     align-items: baseline;
+    overflow-wrap: anywhere; /* a note, a source or a reason may be one long word */
+  }
+
+  .history li > span {
+    min-width: 0;
+  }
+
+  .room {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .room.full {
+    color: var(--color-danger);
   }
 </style>

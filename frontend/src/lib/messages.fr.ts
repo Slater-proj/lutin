@@ -2586,6 +2586,7 @@ export const fr: Record<keyof typeof en, string> = {
   "mcentre.none": "Aucune note ici.",
   "mcentre.edit": "Modifier",
   "mcentre.save": "Enregistrer",
+  "mcentre.room": "{} caractères sur {}",
   "mcentre.forget": "Oublier",
   "mcentre.forgotten": "oubliée",
   "mcentre.put_back": "Remettre",
