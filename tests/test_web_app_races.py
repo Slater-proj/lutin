@@ -423,6 +423,37 @@ class Races(unittest.TestCase):
         sender.join(30)
         p.attendre(THREAD + ".includes('to the end.') && !!" + SEND)
 
+    def test_31_after_a_restart_of_lutin_the_page_loads_itself_again_and_keeps_the_message(self):
+        p = self.page
+        identifier = self.conversation("A")
+        self.visit(identifier, "Answer A1")
+        self.fill("Not sent yet")
+        self.rule("GET", "^/status$", answer=REFUSED, status=403, now=True)
+        p.evaluer("window.__before = true")
+        p.attendre("!window.__before && " + THREAD + ".includes('Answer A1')")
+        self.assertEqual(self.field(), "Not sent yet")
+        # refused again at once: it does not turn in a circle, the person decides
+        self.rule("GET", "^/status$", answer=REFUSED, status=403, now=True)
+        p.evaluer("window.__before = true")
+        p.attendre("!!document.querySelector('.reload-notice button')")
+        self.assertTrue(p.evaluer("window.__before"))
+        self.assertIn("Lutin a redémarré", p.evaluer("document.querySelector('.reload-notice').innerText"))
+        self.axe("with the banner that offers to load the page again")
+        p.evaluer("document.querySelector('.reload-notice button').click()")
+        p.attendre("!window.__before && " + THREAD + ".includes('Answer A1')")
+        self.assertEqual(self.field(), "Not sent yet")
+
+    def test_32_the_page_does_not_load_itself_again_over_what_is_typed_elsewhere(self):
+        p = self.page
+        self.load("#/memory/memories")
+        p.attendre("!!document.querySelector('#mcentre-text')")
+        self.fill("A note being written", "#mcentre-text")
+        self.rule("GET", "^/status$", answer=REFUSED, status=403, now=True)
+        p.evaluer("window.__before = true")
+        p.attendre("!!document.querySelector('.reload-notice button')")
+        self.assertTrue(p.evaluer("window.__before"))
+        self.assertEqual(p.evaluer("document.querySelector('#mcentre-text').value"), "A note being written")
+
     def test_33_a_list_that_could_not_be_read_does_not_say_that_it_is_empty(self):
         p = self.page
         self.conversation("A")
@@ -442,6 +473,21 @@ class Races(unittest.TestCase):
         p.attendre("!!document.querySelector('.list .entry')")
         p.attendre("!document.querySelector('.pick-model').innerText.includes('Modèles non lus')")
         self.assertNotIn("Aucun modèle", p.evaluer("document.querySelector('.pick-model').innerText"))
+
+    def test_34_a_screen_whose_file_is_gone_says_so_and_offers_to_load_the_page_again(self):
+        """Its file has another name after an update of Lutin; or the network is away."""
+        p = self.page
+        self.load("#/chat")
+        p.attendre("!!document.querySelector('#message')")
+        p.commande("Network.enable")
+        self.addCleanup(p.commande, "Network.disable")
+        p.commande("Network.setBlockedURLs", urls=["*/app/assets/*"])
+        p.evaluer("location.hash = '#/journal'")
+        p.attendre("!!document.querySelector('main .reload-notice button')")
+        self.assertIn("n'a pas pu être chargée", p.evaluer("document.querySelector('main').innerText"))
+        p.commande("Network.setBlockedURLs", urls=[])
+        p.evaluer("document.querySelector('.reload-notice button').click()")
+        p.attendre("document.querySelector('main h1')?.innerText === 'Journal'")
 
     # -- an answer that goes on while the person looks elsewhere ------------------------------------------------------------------------------
 

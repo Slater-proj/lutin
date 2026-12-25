@@ -24,6 +24,7 @@
   import MemoryWaiting from "../components/MemoryWaiting.svelte";
   import PlanCard from "../components/PlanCard.svelte";
   import FormCard from "../components/FormCard.svelte";
+  import ReloadNotice from "../components/ReloadNotice.svelte";
   import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
   import ModeChoice from "../components/ModeChoice.svelte";
@@ -63,6 +64,7 @@
   import { exportHtmlName, toHtml } from "../lib/export_html";
   import { language, t } from "../lib/messages";
   import { fieldKey, joined, joinedFiles, keptFields } from "../lib/kept_fields";
+  import { holdsUnsaved } from "../lib/stale_page.svelte";
   import { saveText } from "../lib/save_file";
   import { batched } from "../lib/frame_batch";
     import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
@@ -892,12 +894,12 @@
     if (waited.length) giveBack(true, "", waited.join("\n\n"), [], null, null);
     // the answer written in another conversation than the one shown is the one the button stops
     const target = live !== null && liveAt && !liveHere ? liveAt : conversation ? { id: conversation.id, at: where } : null;
-    if (target) await guarded(async () => void (await api("POST", conversationPath(target.at, target.id) + "/stop", {})));
-  }
     if (target && !showing(target.id, target.at)) {
       const kept = keptFields.take(fieldKey(target.id, target.at)); // the same for what waited there
       keptFields.giveBack(fieldKey(target.id, target.at), { ...kept, draft: joined(kept.queue.join("\n\n"), kept.draft), queue: [] });
     }
+    if (target) await guarded(async () => void (await api("POST", conversationPath(target.at, target.id) + "/stop", {})));
+  }
 
   async function answerApproval(approved: boolean, remember: "once" | "chat" | "always" = "once", restore = false): Promise<void> {
     const approval = live?.approval ?? watching.waitingCards[0];
@@ -1176,6 +1178,7 @@
       if (document.visibilityState === "hidden") keepField(); // a reload, or a phone that closes the tab: what is being written is there again
     };
     document.addEventListener("visibilitychange", onHidden);
+    const unsaved = holdsUnsaved(() => editing !== null || uploading(attached.list) || (temporary && (!!draft.trim() || items.length > 0))); // what the tab does not keep
     addEventListener("pagehide", keepField);
     addEventListener("pagehide", discardTemporary); // the tab is closed or reloaded: a temporary chat goes with it
     void refreshCommands();
@@ -1201,6 +1204,7 @@
       gone = true;
       opening.begin(); // a conversation still being read does not take the field kept for it
       document.removeEventListener("visibilitychange", onHidden);
+      unsaved();
       removeEventListener("pagehide", keepField);
       removeEventListener("lutin-new-conversation", onNew);
       removeEventListener("lutin-projects", loadProjects);
@@ -1290,6 +1294,8 @@
     {#if creation && conversation}
       {#await loadCreationPanel() then { default: CreationPanel }}
         {#key creation}<CreationPanel id={creation} stamp={creationStamp} onask={askAbout} onwriting={() => (writingIn = creation)} onclose={() => (creation = writingIn = "")} />{/key}
+      {:catch}
+        <ReloadNotice message={t("page.not_loaded")} />
       {/await}
     {/if}
     {#if source && conversation}

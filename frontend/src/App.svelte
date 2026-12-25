@@ -3,6 +3,7 @@
   import { seenInterval } from "./lib/seen_interval";
   import { onMount } from "svelte";
   import ActivityBar from "./components/ActivityBar.svelte";
+  import ReloadNotice from "./components/ReloadNotice.svelte";
   import Rail from "./components/Rail.svelte";
   import TopBar from "./components/TopBar.svelte";
   import type { Mood } from "./components/LutinFace.svelte";
@@ -19,6 +20,7 @@
   import { t } from "./lib/messages";
   import { waiting, type NodeView } from "./lib/node";
   import { nextTheme, readTheme, type Theme } from "./lib/theme";
+  import { stalePage, watchTyping } from "./lib/stale_page.svelte";
   import { sweepTheme } from "./lib/theme_sweep";
   import type { Status } from "./lib/types";
   import Chat from "./screens/Chat.svelte";
@@ -110,6 +112,7 @@
       void api<{ level: "ok" | "warning" | "critical" }>("GET", "/health").then((answer) => (healthLevel = answer.level), () => undefined);
     };
     addEventListener("lutin-mood", onMood);
+    const stopWatching = watchTyping();
     const onTheme = (event: Event): void => void (theme = (event as CustomEvent<Theme>).detail); // chosen in Settings > Display
     addEventListener("lutin-theme", onTheme);
     readHealth();
@@ -140,6 +143,7 @@
     const timer = seenInterval(() => void refreshNode(), 15000);
     api<{ needed: boolean }>("GET", "/setup").then((answer) => (setupNeeded = answer.needed), () => (setupNeeded = false)); // a server that does not answer must not trap the person in a guide
     return () => {
+      stopWatching();
       removeEventListener("hashchange", onHash);
       removeEventListener("lutin-chat-open", onChatOpen);
       removeEventListener("lutin-node", onNode);
@@ -158,7 +162,7 @@
 {#if setupNeeded === null}
   <p class="loading" role="status">{t("setup.engine_looking")}</p>
 {:else if setupNeeded}
-  {#await loadSetup() then screen}<screen.default {status} onfinished={() => ((setupNeeded = false), void refreshStatus())} />{/await}
+  {#await loadSetup() then screen}<screen.default {status} onfinished={() => ((setupNeeded = false), void refreshStatus())} />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
 {:else}
 <a class="skip" href="#main">{t("a11y.skip")}</a>
 <Palette />
@@ -166,7 +170,7 @@
   <Rail {area} {lastChat} {mood} version={status?.version ?? ""} {nodeWaiting} {healthLevel} />
   <TopBar {status} {theme} {nodeWaiting} onproblem={(message) => (problem = message)} ontheme={changeTheme} />
   <main id="main" tabindex="-1">
-    {#if problem}<p class="banner" role="alert">{problem}</p>{/if}
+    {#if stalePage.refused}<ReloadNotice message={t("page.stale")} />{:else if problem}<p class="banner" role="alert">{problem}</p>{/if}
     <ActivityBar />
     <LutinBanners {status} onchanged={refreshStatus} />
     <DataMigrationBanner {status} />
@@ -175,15 +179,15 @@
       <p class="read-only-note" role="note">{t("readonly.note")}</p>
     {/if}
     {#if gallery}
-      {#await import("./screens/Gallery.svelte") then screen}<screen.default />{/await}
+      {#await import("./screens/Gallery.svelte") then screen}<screen.default />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
     {:else if area === "chat"}
       <Chat {status} onchanged={refreshStatus} />
     {:else if area === "models"}
-      {#await SCREENS.models() then screen}<screen.default {status} onchanged={refreshStatus} />{/await}
+      {#await SCREENS.models() then screen}<screen.default {status} onchanged={refreshStatus} />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
     {:else if area === "machines"}
-      {#await SCREENS.machines() then screen}<screen.default onchanged={refreshStatus} />{/await}
+      {#await SCREENS.machines() then screen}<screen.default onchanged={refreshStatus} />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
     {:else}
-      {#await SCREENS[area]() then screen}<screen.default />{/await}
+      {#await SCREENS[area]() then screen}<screen.default />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
     {/if}
   </main>
 </div>
