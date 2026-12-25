@@ -88,7 +88,8 @@
   <h2 id="centre-title">{t("centre.title")}</h2>
   <p class="muted">{t("centre.intro")}</p>
   {#if problem || unread}<p class="problem" role="alert">{problem || unread}</p>{/if}
-  <p class="summary" role="status">{missions === null && tasks === null ? t("diag.loading") : t("centre.summary", counts.working, counts.waiting)}</p>
+  {#if missions === null && tasks === null}<p class="summary" role="status">{t("diag.loading")}</p>
+  {:else if counts.working || counts.waiting}<p class="summary" role="status">{t("centre.summary", counts.working, counts.waiting)}</p>{/if}
 
   {#if missions?.length === 0 && tasks?.length === 0}<p class="empty">{t("centre.nothing")}</p>{/if}
 

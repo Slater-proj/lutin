@@ -40,6 +40,8 @@
   const canWrite = $derived(!rights.readOnly);
 
   const nodes = $derived(view ? [...view.nodes, ...decisionNodes(id, decisions.current, decisions.replaced, decisions.forgotten, view.nodes), ...fileNodes(id, files.files, view.nodes)] : []);
+  // changed files alone are one dot in the middle of nothing: the picture of what the map will be says more
+  const drawn = $derived(nodes.some((node) => node.level !== "file" && node.level !== "part" && node.level !== "project"));
   let filter = $state.raw<MapFilter>(NO_FILTER);
   const shown = $derived(onTheMap(nodes, filter));
   const kept = $derived(pointedAt(shown, filter));
@@ -301,10 +303,10 @@
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <div class="said" role="status">{#if notice}<p class="notice">{notice}{#if undo}{" "}<button type="button" class="button quiet" onclick={() => { const back = undo; say(""); back?.(); }}>{t("projectmap.undo")}</button>{/if}</p>{/if}</div>
   {#if view}
-    {#if nodes.length && view.state !== "on"}
+    {#if drawn && view.state !== "on"}
       <p class="line resting"><span>{t(view.state === "off" ? "projectmap.off_help" : "projectmap.paused_help")}</span>{#if canConfigure}<button type="button" class="button primary" disabled={busy} onclick={() => setState("on")}>{t("projectmap.turn_on")}</button>{/if}</p>
     {/if}
-    {#if nodes.length}
+    {#if drawn}
       <div class="line filters">
         <label class="search"><Icon name="search" size={16} /><span class="visually-hidden">{t("projectmap.search")}</span><input type="search" placeholder={t("projectmap.search")} autocomplete="off" value={filter.words} oninput={(event) => (filter = { ...filter, words: event.currentTarget.value })} /></label>
         <div class="kinds" role="group" aria-label={t("projectmap.kinds")}>

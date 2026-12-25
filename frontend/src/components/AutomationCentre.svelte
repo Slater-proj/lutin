@@ -110,7 +110,7 @@
   {#if tasks === null && goals === null && beats === null}
     <p class="muted">{t("diag.loading")}</p>
   {:else}
-    <p class="summary" role="status">{t("auto.summary", schedule.active, working, beatsOn)}</p>
+    {#if schedule.active || working || beatsOn}<p class="summary" role="status">{t("auto.summary", schedule.active, working, beatsOn)}</p>{/if}
 
     {#if tasks?.length}
     <div class="block">

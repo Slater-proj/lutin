@@ -95,6 +95,7 @@
     align-items: center;
     gap: var(--space-3);
     width: 100%;
+    height: 100%; /* two ideas side by side are of one size */
     min-height: 3.5rem;
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--color-border);

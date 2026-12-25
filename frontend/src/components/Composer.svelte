@@ -103,10 +103,17 @@
   {#if meterContext}
     {#if meterContext.total > 0}<progress class="context-gauge" max={meterContext.total} value={Math.min(meterContext.used, meterContext.total)} aria-hidden="true"></progress>{/if}
     {meterContext.total > 0 ? t("chat.filled", Math.round((100 * meterContext.used) / meterContext.total)) : t("chat.tokens", meterContext.used, meterContext.total)}{meterSpeed ? " · " + t("chat.speed", meterSpeed) : ""}
-  {:else if meterSpeed}{t("chat.speed", meterSpeed)}{:else}{t("chat.keys")}{/if}
+  {:else if meterSpeed}{t("chat.speed", meterSpeed)}{:else}<span class="keys">{t("chat.keys")}</span>{/if}
 </p>
 
 <style>
+  /* a phone has no Shift key */
+  @media (hover: none) and (pointer: coarse) {
+    .keys {
+      display: none;
+    }
+  }
+
   /* The field and its button are one rounded box; the box shows the focus of the field. */
   .composer {
     display: flex;
