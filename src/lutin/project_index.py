@@ -142,6 +142,16 @@ def left_out(rel: str) -> bool:
     return recall.indexed_by_recall(rel)
 
 
+def _writable(name: str) -> bool:
+    """False for a file name that is not text (a half character, bytes of another encoding): the database refuses it,
+    and one such file kept every other one out of the index."""
+    try:
+        name.encode("utf-8")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
 def _files(folder: Path):
     """(file, path in the folder) of the files the index may read, in the order of the walk. The caller runs it with
     `folder` as the root of the thread: `walk_files` and `safe_path` read it there."""
@@ -154,7 +164,7 @@ def _files(folder: Path):
             rel = f.relative_to(root).as_posix()
         except ValueError:
             continue
-        if left_out(rel):
+        if left_out(rel) or not _writable(rel):
             continue
         try:
             checked = safe_path(rel)

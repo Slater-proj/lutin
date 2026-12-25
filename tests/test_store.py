@@ -110,6 +110,42 @@ class Store(unittest.TestCase):
         self.assertTrue((folder / "0000000d.json").is_file(), "unreadable and without a copy: left where it is")
         self.assertRaises(ValueError, A.conv_read, "0000000d")
 
+    def test_a_file_that_does_not_read_is_reported_once_until_it_changes(self):
+        """Each reading of the list made a backup of it, a row in the database and a line in the log."""
+        A.conv_write(conversation("0000000a", "One", "2026-01-01T10:00:00"))
+        folder = self.data / "conversations"
+        folder.mkdir()
+        cut = folder / "0000000d.json"
+        cut.write_text("{cut", encoding="utf-8")
+        with mock.patch.object(A, "log_event") as log:
+            for _ in range(5):
+                self.assertEqual(len(A.conv_list()), 1)
+        said = [c.args[0] for c in log.call_args_list if "0000000d.json" in c.args[0]]
+        self.assertEqual(len(said), 1)
+        self.assertEqual(list(self.data.rglob("avant-import-*.zip")), [], "nothing was imported: nothing to save")
+        rows = store.connection().execute("SELECT count(*) FROM migrations WHERE name LIKE 'import-json-%'").fetchone()
+        self.assertEqual(rows[0], 0)
+        cut.write_text(json.dumps(conversation("0000000d", "Repaired", "2026-01-01T00:00:00")), encoding="utf-8")
+        self.assertEqual(A.conv_read("0000000d")["titre"], "Repaired")
+        self.assertEqual(len(list(self.data.rglob("avant-import-*.zip"))), 1)
+
+    def test_half_a_character_does_not_lose_the_conversation(self):
+        """An emoji cut in two (a page that shortens a text), a file name that is not text: SQLite refused the write."""
+        c = conversation(
+            "0000000a",
+            "Cut \ud83d",
+            "2026-01-01T10:00:00",
+            [{"role": "user", "content": "before \ud83d after"}, {"role": "tool", "content": "\ud83d\ude00 whole"}],
+        )
+        A.conv_write(c)
+        self.assertEqual(
+            [m["content"] for m in A.conv_read("0000000a")["messages"]], ["before \ufffd after", "\U0001f600 whole"]
+        )
+        self.assertEqual(A.conv_list()[0]["titre"], "Cut \ufffd")
+        self.assertEqual([entry["id"] for entry in store.search("before")], ["0000000a"])
+        store.options_write("0000000a", {"note": "\ud83d"})
+        self.assertEqual(store.options_read("0000000a"), {"note": "\ufffd"})
+
     def test_written_read_listed_searched_and_deleted(self):
         c = A.conv_new()
         c["titre"] = "Réglages du modèle"
