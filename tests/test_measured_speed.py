@@ -182,7 +182,7 @@ class Watched(Known):
         self.measured(DENSE, 8.2, machine=THEN, version="b7100")
         said = measured_speed.slower("ollama", DENSE)
         self.assertIn("b7001", said)
-        self.assertIn("40.0", said)
+        self.assertIn("40,0", said)
         self.measured(DENSE, 39.0, machine=THEN, version="b7200")
         self.assertEqual(measured_speed.slower("ollama", DENSE), "", "the next version repaired it")
 

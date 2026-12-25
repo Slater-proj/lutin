@@ -294,7 +294,7 @@ class Overflow(unittest.TestCase):
             rc._watch_overflow(cards, FULL_CARD)
         self.assertNotIn("debordement", cards[0])
         self.assertIn("llama-server.exe", cards[1]["debordement"])
-        self.assertIn("4.0", cards[1]["debordement"])
+        self.assertIn("4,0", cards[1]["debordement"])
 
     def test_the_shared_memory_is_read_in_the_answer_of_windows(self):
         read = rc.parse_snapshot('[{"pid": 5, "nom": "a.exe", "vram": 7, "shared": 9}, {"pid": 6, "nom": "b.exe"}]')

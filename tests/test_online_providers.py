@@ -384,7 +384,7 @@ class TheBudget(Base):
         self.ask(self.claude, "claude-opus-5-6")
         self.assertEqual(budget.state()["state"], budget.REACHED)
         Provider.received = []
-        self.assertIn("7.00", str(self.refused(self.claude, "claude-opus-5-6")))
+        self.assertIn("il reste 0,00 $ sur les 7,00 $", str(self.refused(self.claude, "claude-opus-5-6")))
 
     def test_what_claude_puts_in_its_cache_is_counted_at_its_price(self):
         budget.put(100)
@@ -409,7 +409,7 @@ class TheBudget(Base):
         Provider.received = []
         error = self.refused(self.claude, "claude-opus-5-6", text="x" * 4_000_000)  # 4 $ to read, before any answer
         self.assertEqual(error.rule, gate.BUDGET)
-        self.assertIn("6.00", str(error), "what this task has spent")
+        self.assertIn("6,00", str(error), "what this task has spent")
         budget.new_task("c0a1b2c3")
         self.ask(self.claude, "claude-opus-5-6", text="x" * 4_000_000)
         self.assertAlmostEqual(budget.state()["spent"], 12, msg="the month forgets nothing")

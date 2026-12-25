@@ -230,7 +230,7 @@ def _check_free_space(original, fingerprints):
     if free < needed:
         raise EphemeralError(
             _t("Pas assez de place pour une copie de travail : {} Mo libres, {} Mo nécessaires.").format(
-                f"{free / 1e6:.1f}", f"{needed / 1e6:.1f}"
+                round(free / 1e6, 1), round(needed / 1e6, 1)
             )
         )
 

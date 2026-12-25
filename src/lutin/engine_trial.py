@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import engines, gate
-from .i18n import t
+from .i18n import counted, language, t
 
 # a tool-calling model, 2.5 GB, on Hugging Face
 SUGGESTION = (
@@ -61,7 +61,7 @@ class Report:
                 sign,
                 nom,
                 " : " + str(detail)[:300] if detail else "",
-                f" ({duree:.1f} s)" if duree >= 0.5 else "",
+                counted(" ({:.1f} s)", language() == "fr").format(duree) if duree >= 0.5 else "",
             )
         )
 
@@ -313,11 +313,17 @@ def run(options, moteur, writer=print, entree=input, chemin_rapport=None, now=ti
                 if e.get("done"):
                     final = e
         tokens, duration = int(final.get("eval_count") or 0), (final.get("eval_duration") or 0) / 1e9
-        speed = "{:.1f} {}".format(tokens / duration, t("jetons/s")) if tokens and duration else t("vitesse inconnue")
+        speed = (
+            counted("{:.1f} {}", language() == "fr").format(tokens / duration, t("jetons/s"))
+            if tokens and duration
+            else t("vitesse inconnue")
+        )
         rapport.etape(
             t("Conversation en flux"),
             bool(text.strip()) or bool(tokens),
-            "{} · {} {:.2f} s · « {} »".format(speed, t("premier jeton"), first or 0, " ".join(text.split())[:80]),
+            counted("{} · {} {:.2f} s · « {} »", language() == "fr").format(
+                speed, t("premier jeton"), first or 0, " ".join(text.split())[:80]
+            ),
             now() - debut,
         )
     except Exception as e:  # noqa: BLE001

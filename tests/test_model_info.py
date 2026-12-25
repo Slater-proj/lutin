@@ -116,7 +116,7 @@ class Extraction(unittest.TestCase):
 
     def test_honest_sentence(self):
         sentence = im.sentence(im.extract(show_experts()))
-        self.assertIn("30.53 milliards", sentence)
+        self.assertIn("30,53 milliards", sentence)
         self.assertIn("travaillent à chaque mot", sentence)
         self.assertIn("outils", sentence)
         self.assertIn(

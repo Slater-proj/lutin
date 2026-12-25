@@ -178,7 +178,9 @@ class _Template(str):
 
                 value = network_words.plain(value)
             written = format(filler.convert_field(value, conversion), spec)
-            pieces.append(written.replace(".", ",") if self.french and isinstance(value, float) else written)
+            # « {:.2f} » given a whole number (nothing left of a budget) writes « 0.00 »: a decimal number all the same.
+            decimal = isinstance(value, float) or (isinstance(value, int) and spec.endswith("f"))
+            pieces.append(written.replace(".", ",") if self.french and decimal else written)
         return "".join(pieces)
 
 
