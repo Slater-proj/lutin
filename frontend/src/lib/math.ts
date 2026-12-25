@@ -25,3 +25,43 @@ export function loadMath(): Promise<Draw | null> {
     });
   return coming;
 }
+
+const BUDGET = 8; // milliseconds of drawing in one image of the page: what comes after waits for the next one, and the page stays alive
+
+/** Runs each piece of work at once while the image under way has time left, then in order over the next ones. What it returns gives up the work. */
+export function takeTurns(now: () => number, nextImage: (run: () => void) => void): (work: () => void) => () => void {
+  const waiting = new Set<() => void>();
+  let spent = 0;
+  let asked = false;
+  const run = (work: () => void): void => {
+    const start = now();
+    try {
+      work();
+    } finally {
+      spent += now() - start;
+    }
+  };
+  const ask = (): void => {
+    if (asked) return;
+    asked = true;
+    nextImage(() => {
+      asked = false;
+      spent = 0;
+      for (const work of waiting) {
+        if (spent >= BUDGET) break;
+        waiting.delete(work);
+        run(work);
+      }
+      if (waiting.size) ask();
+    });
+  };
+  return (work) => {
+    ask(); // the next image starts a new count
+    if (waiting.size || spent >= BUDGET) waiting.add(work);
+    else run(work);
+    return () => void waiting.delete(work);
+  };
+}
+
+/** Draws in turn with the other formulas: an answer that brings a hundred of them does not freeze the page. */
+export const inTurn = takeTurns(() => performance.now(), (run) => void requestAnimationFrame(run));

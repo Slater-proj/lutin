@@ -1,5 +1,6 @@
 import katex from "katex";
 import { describe, expect, it } from "vitest";
+import { takeTurns } from "./math";
 import { attempt } from "./math_engine";
 
 const markup = (source: string, display = false): string | null => attempt(source, display, (tex, options) => katex.renderToString(tex, options));
@@ -144,5 +145,47 @@ describe("formulas", () => {
     expect(spoken).toContain('<annotation encoding="application/x-tex">');
     expect(spoken).not.toMatch(/\sstyle=/); // KaTeX sets those of the drawing one by one through the DOM, but writes those of the MathML as an attribute
     expect(drawn).toContain("mfrac");
+  });
+});
+
+describe("many formulas at once", () => {
+  function page(cost: number) {
+    let clock = 0;
+    const images: (() => void)[] = [];
+    const done: number[] = [];
+    const turn = takeTurns(() => clock, (run) => void images.push(run));
+    const add = (n: number) => turn(() => {
+      clock += cost;
+      done.push(n);
+    });
+    return { add, done, images, next: () => images.shift()!() };
+  }
+
+  it("draws a few at once, before anything is shown", () => {
+    const { add, done } = page(1);
+    for (let n = 0; n < 5; n += 1) add(n);
+    expect(done).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("spreads the rest over the next images, in order, and all of them", () => {
+    const { add, done, images, next } = page(3);
+    for (let n = 0; n < 8; n += 1) add(n);
+    expect(done).toEqual([0, 1, 2]);
+    expect(images.length).toBe(1);
+    next();
+    expect(done).toEqual([0, 1, 2, 3, 4, 5]);
+    next();
+    expect(done).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(images.length).toBe(0);
+  });
+
+  it("leaves out a formula that is gone, and goes on after one that fails", () => {
+    const { add, done, next } = page(9);
+    add(0);
+    const giveUp = add(1);
+    add(2);
+    giveUp();
+    next();
+    expect(done).toEqual([0, 2]);
   });
 });

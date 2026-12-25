@@ -1,14 +1,18 @@
 <script lang="ts">
   // A formula of an answer. Its source is shown until what draws formulas is here (lib/math.ts), and for good when the formula cannot be read.
   import type { Attachment } from "svelte/attachments";
-  import { loadMath, mathNow } from "../lib/math";
+  import { inTurn, loadMath, mathNow } from "../lib/math";
 
   // `display`: on lines of its own, in a box that scrolls sideways when the formula is wider than the answer.
   let { source, display = false }: { source: string; display?: boolean } = $props();
 
   let draw = $state.raw(mathNow());
   if (!mathNow()) void loadMath().then((ready) => (draw = ready));
-  const drawn = $derived(draw?.(source, display) ?? null);
+  let drawn = $state.raw<Element | null>(null);
+  $effect.pre(() => {
+    const [make, tex, block] = [draw, source, display];
+    if (make) return inTurn(() => (drawn = make(tex, block)));
+  });
 
   let wide = $state(false); // a formula inside a sentence breaks between its terms; one term wider than the line gets a box of its own
 
