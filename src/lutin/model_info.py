@@ -9,6 +9,7 @@ happens in the background and the list improves at the next refresh.
 """
 
 import json
+import re
 import threading
 import urllib.error
 
@@ -32,6 +33,35 @@ def _number(value):
     if isinstance(value, (int, float)):
         return value
     return 0
+
+
+# What a model that cannot stop thinking needs on top of the room asked for its answer, in tokens.
+THINKING_ROOM = 1500
+
+
+def always_thinks(show):
+    """Does the model think whatever it is asked (its template opens the reflection without looking at the setting)?
+
+    Asked not to think, such a model (qwen3:4b since its 2507 edition) writes its reflection as the answer. A template
+    that is not given, or that only passes the text on, says nothing: False."""
+    show = show if isinstance(show, dict) else {}
+    template = str(show.get("template") or "")
+    opened = re.search(r"<think>(?!\s*</think>)\s*(?:\{\{-?\s*end\s*-?\}\}\s*)*$", template)
+    if not opened or "thinking" not in (show.get("capabilities") or []):
+        return False
+    before = template[: opened.start()]
+    return "Think" not in before[before.rfind("{{") :]  # the last condition before it is not the setting
+
+
+def with_room_to_think(body):
+    """The same request for a model that always thinks: its reflection comes apart from the answer, and has its own room.
+    A form imposed on the answer (`format`) already keeps the reflection out."""
+    if body.get("format"):
+        return body
+    options = dict(body.get("options") or {})
+    if isinstance(options.get("num_predict"), int) and options["num_predict"] > 0:
+        options["num_predict"] += THINKING_ROOM
+    return dict(body, think=True, options=options)
 
 
 def extract(show):

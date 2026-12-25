@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import offline
+from . import model_info, offline
 from .i18n import t as _t
 
 DEFAULT_URL = "http://127.0.0.1:11434"
@@ -33,6 +33,7 @@ class Ollama:
     def __init__(self, url=None, opener=urllib.request.urlopen):
         self.url = (url or os.environ.get("OLLAMA_URL") or DEFAULT_URL).rstrip("/")
         self.ouvrir = opener
+        self._thinkers = {}  # model -> True when it thinks whatever it is asked
 
     def _request(self, path, body=None, timeout=5, methode=None):
         data = None if body is None else json.dumps(body).encode("utf-8")
@@ -49,7 +50,17 @@ class Ollama:
 
     def chat(self, body, timeout=60):
         """A whole answer; called by the outbound gate only, `json` goes through it."""
+        if body.get("think") is False and not body.get("format") and self._always_thinks(body.get("model")):
+            body = model_info.with_room_to_think(body)
         return self._call("/api/chat", body, timeout)
+
+    def _always_thinks(self, model):
+        if model not in self._thinkers:
+            try:
+                self._thinkers[model] = model_info.always_thinks(self._call("/api/show", {"model": model}, 5))
+            except OllamaError:
+                return False
+        return self._thinkers[model]
 
     def json(self, path, body=None, timeout=5, methode=None):
         """Call the API and return the parsed answer. Raises OllamaError, with a clear message, on any failure. A request

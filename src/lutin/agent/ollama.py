@@ -17,9 +17,12 @@ import urllib.request
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .. import app_context as _context
+from .. import model_info
 
 # Model -> capabilities announced by Ollama ("tools", "thinking"...), kept in memory.
 CAPABILITIES = {}
+# Model -> True when it thinks whatever it is asked (`model_info.always_thinks`), read in the same answer.
+ALWAYS_THINKS = {}
 
 
 def ollama_capabilities(model):
@@ -30,11 +33,13 @@ def ollama_capabilities(model):
     if model in CAPABILITIES:
         return CAPABILITIES[model]
     try:
-        caps = agent.ollama_json("/api/show", {"model": model}, 5).get("capabilities")
+        show = agent.ollama_json("/api/show", {"model": model}, 5)
+        caps = show.get("capabilities")
     except (urllib.error.URLError, OSError, ValueError):
         return None
     if isinstance(caps, list):
         CAPABILITIES[model] = set(caps)
+        ALWAYS_THINKS[model] = model_info.always_thinks(show)
         return CAPABILITIES[model]
     return None
 
@@ -58,6 +63,13 @@ def with_keep_alive(body):
     with every request)."""
     keep_alive = keep_alive_duration() if isinstance(body, dict) and "keep_alive" not in body else None
     return dict(body, keep_alive=keep_alive) if keep_alive else body
+
+
+def as_it_thinks(body):
+    """The request the model can hold: asked not to think, one that always does would write its reflection as the answer."""
+    model = body.get("model")
+    asked = body.get("think") is False and not body.get("format") and "thinking" in (ollama_capabilities(model) or ())
+    return model_info.with_room_to_think(body) if asked and ALWAYS_THINKS.get(model) else body
 
 
 def ollama_json(path, body=None, timeout=8):
@@ -479,12 +491,12 @@ class OllamaEngine(engines.Engine):
         return body if method == "embeddings" else with_keep_alive(body)
 
     def chat(self, body, timeout=60):
-        return agent.ollama_json("/api/chat", body, timeout)
+        return agent.ollama_json("/api/chat", as_it_thinks(body), timeout)
 
     def chat_stream(self, body, timeout=900):
         req = urllib.request.Request(
             _m.OLLAMA + "/api/chat",
-            data=json.dumps(with_keep_alive(body)).encode("utf-8"),
+            data=json.dumps(with_keep_alive(as_it_thinks(body))).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
         # The connection or HTTP error is raised here, in the caller.
@@ -527,4 +539,4 @@ def ollama_path():
 
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
-_context.register(__name__, CAPABILITIES)
+_context.register(__name__, CAPABILITIES, ALWAYS_THINKS)

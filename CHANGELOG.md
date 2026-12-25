@@ -15,6 +15,8 @@ What changes for you; the state of each step, with what was tried only with fake
   **Changed**: picking a model by hand turns the automatic choice off, and a project's own model is never replaced.
 - **Forecasts checked against real runs**: what Ollama leaves free on a card, and the trips of experts between the card and the memory, now count:
   the models timed answer within the range announced.
+- **A model that always thinks** (`qwen3:4b` since its new edition) no longer writes its reflection as a title, a summary or an answer, and is no
+  longer advised as the light model.
 - **Lighter on Windows**: the state of the machine is read from the system itself, in a few milliseconds; it started PowerShell for several seconds,
   every fifteen seconds, as long as a page was open and an engine ran.
 - **The Log says what happened**: answers, agents, tasks, changes and sends on one timeline, over an hour or a week.
