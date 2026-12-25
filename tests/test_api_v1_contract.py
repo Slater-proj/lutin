@@ -141,6 +141,8 @@ class Declared(Table):
                 "first_run.py",
                 "_configurator",
             ): 1,  # /setup: the guide is `needed` only for a session that can go through it
+            # the list of connectors, open to the session: who cannot configure reads no argument and no whole address
+            ("extensions.py", "_configurator"): 1,
             ("openai_endpoint.py", "_configurator"): 1,  # `can_configure` of the OpenAI-compatible endpoint's state
             ("turns.py", "_configurator"): 1,  # "remember always": a stricter choice inside a route open to the session
         }
