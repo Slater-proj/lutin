@@ -11,6 +11,7 @@ from .. import mcp
 from .. import produced_files
 from .. import offline
 from .. import modes
+from .. import news
 from .. import plan_step
 from .. import tool_table
 from .. import turn_secrets
@@ -35,6 +36,15 @@ _XML_CLOSE = "</function>"
 _FENCE_OPEN = re.compile(r"```(?:json)?\s*\{")
 _FENCE_CLOSE = re.compile(r"\}\s*```")
 _BARE_JSON = re.compile(r"\s*(\{\s*\"name\")")
+# The marks of other families: Mistral (`[TOOL_CALLS]name{...}`, `[TOOL_CALLS]name[ARGS]{...}`, `[TOOL_CALLS][{...}]`),
+# Granite (`<|tool_call|>[{...}]`), Llama (`<|python_tag|>{...}`). A model whose template the engine reads badly, or a
+# small one that saw several families, writes them in its answer.
+_MARK = re.compile(r"\[TOOL_CALLS\]|<\|tool_call\|>|<\|python_tag\|>")
+_MARK_NAME = re.compile(
+    r"\s*([A-Za-z_][A-Za-z0-9_]{0,80})\s*(?:\[CALL_ID\][A-Za-z0-9_-]{0,40}\s*)?(?:\[ARGS\]\s*)?(?=\{)"
+)
+_MARK_START = re.compile(r"\s*(?=[\[{])")
+_DECODER = json.JSONDecoder()
 
 
 def _json_loads(text):
@@ -83,6 +93,29 @@ def _xml_blocks(content):
         position = end
 
 
+def _marked_calls(content):
+    """The (start, end, name, arguments) of each call written after the mark of another family (`_MARK`). Linear: each
+    mark is read once, from where it stands, up to the next one."""
+    marks = [(m.start(), m.end()) for m in _MARK.finditer(content)]
+    for index, (start, after) in enumerate(marks):
+        limit = marks[index + 1][0] if index + 1 < len(marks) else len(content)
+        part = content[after:limit]
+        named = _MARK_NAME.match(part)
+        opened = named or _MARK_START.match(part)
+        if not opened:
+            continue
+        try:
+            data, end = _DECODER.raw_decode(part, opened.end())
+        except (ValueError, RecursionError):
+            continue
+        if named:
+            yield start, after + end, named.group(1), data
+            continue
+        for call in data if isinstance(data, list) else [data]:
+            if isinstance(call, dict):
+                yield start, after + end, call.get("name"), call.get("arguments", call.get("parameters", {}))
+
+
 def _bare_json_block(content):
     """The whole answer when it is one JSON object starting with a "name" key: (start, end, text), else None."""
     opened = _BARE_JSON.match(content)
@@ -92,6 +125,10 @@ def _bare_json_block(content):
     return None
 
 
+# Below this many billions of parameters a model is not given the form tool: measured on 2026-12-25 (six everyday requests,
+# two quizzes), one of 7 billion opened a form instead of answering « what can you do for me? » and « write a short mail »,
+# and neither it nor one of 1.7 called it for a quiz. The questions it writes in its answer become a form all the same.
+FORM_BILLIONS = 8
 WEB_TOOLS = {"web_chercher", "web_lire"}
 # Tools whose result is only read by the model (never copied into the conversation).
 INTERNAL_TOOLS = WEB_TOOLS
@@ -117,6 +154,8 @@ def mode_tools(r):
         excluded.add("suggerer_connecteur")
     if int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= tool_table.TINY_WINDOW:
         # 4,096 tokens: a core only (ADR 0018); the model asks its questions in its answer.
+        excluded.add("demander")
+    if 0 < news.model_billions(r.get("modele")) < FORM_BILLIONS:
         excluded.add("demander")
     if not r.get("fiche_active"):
         # Short conversation: no progress sheet yet (fiche_active).
@@ -230,8 +269,8 @@ def _compact(text):
 def extract_text_calls(content, allowed=None, sources=""):
     """Find the tool calls a model wrote in its answer instead of using the intended mechanism, to run them.
 
-    Some models write their tool call in the answer (<tool_call>{...}</tool_call>, <function=name><parameter=...>, or
-    a lone JSON block). Returns (calls, text without the calls).
+    Some models write their tool call in the answer (<tool_call>{...}</tool_call>, <function=name><parameter=...>, the
+    mark of another family, or a lone JSON block). Returns (calls, text without the calls).
     `sources`: what the model just read (tool results, attached documents). A call block found there word for word is
     a QUOTATION (a booby-trapped document containing a fake tool call): it is never executed.
     """
@@ -260,6 +299,11 @@ def extract_text_calls(content, allowed=None, sources=""):
         if is_quoted(content[start:end]):
             continue
         add(name, dict(re.findall(r"<parameter=([A-Za-z_]+)>\s*(.*?)\s*</parameter>", body, re.S)), (start, end))
+    for start, end, name, args in _marked_calls(content):
+        # Without the mark too: the document may hold the call alone, the model adding the mark.
+        raw = _MARK.sub("", content[start:end], count=1)
+        if not is_quoted(raw):
+            add(name, args, (start, end))
     # A JSON block is a call only if it is (almost) the whole answer: an example quoted in an explanation must not run.
     if not calls:
         # The whole answer being a bare object is tried first: it starts at the very beginning, before any fence.
@@ -278,7 +322,7 @@ def extract_text_calls(content, allowed=None, sources=""):
             ):
                 add(data.get("name"), data.get("arguments", data.get("parameters", {})), (start, end))
     clean = content
-    for start, end in sorted(spans, reverse=True):
+    for start, end in sorted(set(spans), reverse=True):
         clean = clean[:start] + clean[end:]
     return calls, re.sub(r"</?tool_call>", "", clean).strip()
 

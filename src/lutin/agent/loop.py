@@ -468,8 +468,9 @@ def agent_loop(conv, r, emit, ctx, stop):
             )
             break
         if not calls and content and ("tools" in body or ctx.get("outils_texte")):
-            # What the model read since the user's last request: tool results (files, web pages).
-            received = []
+            # What the model read: the documents joined to the messages it was sent (a call they hold is a quotation), and
+            # the tool results since the user's last request (files, web pages), whole even when they were sent shortened.
+            received = [str(m.get("content") or "") for m in msgs if m.get("role") in ("user", "tool")]
             for earlier in reversed(conv["messages"]):
                 if earlier.get("role") == "user":
                     break
