@@ -63,6 +63,7 @@ Your data lives in the `lutin-data` volume (and models in `lutin-models`): they 
 ## What this does not cover
 
 - Models and engines (Ollama, llama.cpp) are updated and rolled back with their own tools; Lutin does not touch them when it rolls itself back.
-- The scheduled tasks, the missions, the keys and the files Lutin made are not in a backup either: they stay in the data folder.
+- The keys and the files Lutin made are not in a backup either: they stay in the data folder.
+- Since 3.0 a backup holds the scheduled tasks, the missions, the goals, the heartbeats and the recipes. They come back **paused**: nothing starts by itself. What is still on this machine is left as it is. An older Lutin refuses such an archive whole: to go back to 2.x, use the backup made before the update.
 - The machines' pairing tokens (Machines tab) are **not** in backups: they are secrets. After restoring on a new computer, pair the machines again.
 - The rollback command has been tested with a simulated installer, not with a real release on a real installation. Try it once on your side before you need it.

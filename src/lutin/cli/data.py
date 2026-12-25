@@ -90,6 +90,14 @@ def command_restore(args):
         print(_t("✔ {} mémoire(s) remise(s).").format(result["memoires"]))
     if result["memoires_probleme"]:
         print(_t("⚠ La mémoire de la sauvegarde n'a pas été remise : {}").format(result["memoires_probleme"]))
+    if sum(result["travail"].values()):
+        print(
+            _t(
+                "✔ {} tâche(s), mission(s), objectif(s) ou recette(s) remis, en pause : relance-les depuis leur écran."
+            ).format(sum(result["travail"].values()))
+        )
+    if result["travail_probleme"]:
+        print(_t("⚠ Une partie des tâches de la sauvegarde n'a pas été remise : {}").format(result["travail_probleme"]))
     return 0
 
 

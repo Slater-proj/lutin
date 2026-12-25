@@ -8,7 +8,8 @@
   import RightsNote from "./RightsNote.svelte";
 
   type Where = { config: string; data: string; memory: string; backups: string };
-  type Restored = { files: number; memories: number; memories_problem: string; kept_before: string; version: string; date: string; restart_needed: boolean };
+  const WORK = ["scheduled_tasks", "missions", "goals", "heartbeats", "recipes"] as const;
+  type Restored = { work: Record<(typeof WORK)[number], number>; work_problem: string; files: number; memories: number; memories_problem: string; kept_before: string; version: string; date: string; restart_needed: boolean };
   let where = $state<Where | null>(null);
   let chosen = $state<File | null>(null);
   let busy = $state(false);
@@ -39,8 +40,9 @@
     problem = notice = "";
     try {
       const done = await upload<Restored>("/backup/restore", chosen);
-      if (done.memories_problem) problem = t("backup.memories_problem", done.memories_problem);
-      notice = [t("backup.restored", done.files, done.date || "?"), done.memories ? t("backup.memories", done.memories) : "", done.kept_before ? t("backup.kept_before", done.kept_before) : "", done.restart_needed ? t("backup.restart") : ""].filter(Boolean).join(" ");
+      problem = [done.memories_problem ? t("backup.memories_problem", done.memories_problem) : "", done.work_problem ? t("backup.work_problem", done.work_problem) : ""].filter(Boolean).join(" ");
+      const work = WORK.filter((kind) => done.work[kind]).map((kind) => t(`backup.work_${kind}`, done.work[kind]));
+      notice = [t("backup.restored", done.files, done.date || "?"), done.memories ? t("backup.memories", done.memories) : "", work.length ? t("backup.work", work.join(", ")) : "", done.kept_before ? t("backup.kept_before", done.kept_before) : "", done.restart_needed ? t("backup.restart") : ""].filter(Boolean).join(" ");
       if (done.restart_needed) dispatchEvent(new CustomEvent("lutin-status")); // the banner « restart » of the shell
       chosen = null;
       if (input) input.value = "";

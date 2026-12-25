@@ -63,6 +63,7 @@ Tes données vivent dans le volume `lutin-data` (et les modèles dans `lutin-mod
 ## Ce que ça ne couvre pas
 
 - Les modèles et les moteurs (Ollama, llama.cpp) se mettent à jour et se rétablissent avec leurs propres outils ; Lutin n'y touche pas quand il revient en arrière.
-- Les tâches planifiées, les missions, les clés et les fichiers faits par Lutin ne sont pas non plus dans une sauvegarde : ils restent dans le dossier de données.
+- Les clés et les fichiers faits par Lutin ne sont pas non plus dans une sauvegarde : ils restent dans le dossier de données.
+- Depuis la 3.0, une sauvegarde contient les tâches planifiées, les missions, les objectifs, les battements et les recettes. Ils reviennent **en pause** : rien ne démarre tout seul. Ce qui est encore sur cette machine reste comme il est. Un Lutin plus ancien refuse une telle archive en entier : pour revenir à la 2.x, prends la sauvegarde faite avant la mise à jour.
 - Les jetons d'appairage des machines (onglet Machines) ne sont **pas** dans les sauvegardes : ce sont des secrets. Après une restauration sur un autre ordinateur, appaire de nouveau les machines.
 - La commande de retour arrière a été testée avec un installateur simulé, pas avec une vraie publication sur une vraie installation. Essaie-la une fois de ton côté avant d'en avoir besoin.

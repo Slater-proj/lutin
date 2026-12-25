@@ -368,6 +368,26 @@ def _refuse_secrets(value) -> None:
         )
 
 
+def put_back(data) -> int:
+    """A recipe of a backup (`work_backup`): as it was when it is no longer here, as a new version when it changed since
+    (today's goes to its history), nothing when it is the same. Returns 1 when it came back. It is checked like an import."""
+    recipe = normalise(data)
+    if not _path(recipe["name"]).is_file():
+        _refuse_secrets(recipe)
+        if len(list(folder().glob("*.json"))) >= MAX_RECIPES:
+            raise RecipeError("too_many", _t("{} recettes au plus : supprime-en une.").format(MAX_RECIPES))
+        folder().mkdir(parents=True, exist_ok=True)
+        storage.write_atomic(_path(recipe["name"]), json.dumps(recipe, ensure_ascii=False, indent=1))
+        return 1
+    try:
+        if dict(load(recipe["name"]), version=0) == dict(recipe, version=0):
+            return 0
+    except RecipeError:
+        pass  # today's does not read: the one of the backup takes its place
+    save(recipe)
+    return 1
+
+
 def save(data) -> dict:
     """Creates or replaces a recipe. Its version follows the saved one (the given `version` is ignored) and the text
     it replaces goes to `history/`. Returns the saved recipe."""

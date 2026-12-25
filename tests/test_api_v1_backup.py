@@ -6,12 +6,23 @@ and restoring need the right to configure; a paired phone may only see where the
 import http.client
 import io
 import json
+import shutil
 import unittest
 import zipfile
+from datetime import datetime
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
-from lutin import memory_store, projects  # noqa: E402
+from lutin import (  # noqa: E402
+    goals,
+    heartbeats,
+    memory_store,
+    mission,
+    projects,
+    recipes,
+    scheduled_tasks,
+    task_tree,
+)
 
 A = V.A
 
@@ -131,6 +142,96 @@ class Backup(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(answer["memories_problem"])
         self.assertGreater(answer["files"], 0)
+
+    def work(self):
+        """One of each: a task about to run, a mission and a goal at work, a heartbeat that is on, a recipe."""
+        folder = A.read_config()["dossiers_travail"][0]["id"] if A.read_config().get("dossiers_travail") else ""
+        c = A.conv_new()
+        A.conv_write(c)
+        self.addCleanup(A.conv_delete, c["id"])
+        task = scheduled_tasks.add(
+            "News", "Read the news", "", [], trigger="intervalle", interval=60, missed="une_fois"
+        )
+        scheduled_tasks.modify(task["id"], cree="2026-01-01T00:00:00", derniere_etat="nouvel_essai", essai_a="x")
+        with mission.LOCK:
+            m = {"id": "0a1b2c3d", "nom": "Night", "cahier": "Do it", "travail": folder, "dossier": "x"}
+            helper = dict(m, id="0a1b2c3e", etat="en_cours", equipe="t")
+            done = dict(m, id="0a1b2c3f", etat="terminee", end_reason="done")
+            mission._write([*mission.read(), dict(m, etat="en_cours", lance=True), helper, done])
+        goal = task_tree.create(
+            "Garden", "Plan it", extra={"kind": "goal", "criteria": ["Done"], "budget": {"hours": 1, "cycles": 1}}
+        )
+        beat = heartbeats.create(c["id"], enabled=True)
+        recipe = recipes.save({"name": "weekly-note", "goal": "Write the note"})
+        self.addCleanup(self.empty)
+        return task, goal, beat, recipe
+
+    def empty(self):
+        scheduled_tasks._write([])
+        mission._write([])
+        heartbeats._write([])
+        for goal in goals.read():
+            goals.remove(task_tree.row_id(goal))
+        shutil.rmtree(recipes.folder(), ignore_errors=True)
+
+    def test_the_work_comes_back_paused(self):
+        task, goal, beat, recipe = self.work()
+        archive = raw("GET", "/api/v1/backup")[2]
+        self.empty()
+        answer = json.loads(raw("POST", "/api/v1/backup/restore", archive)[2])
+        self.assertEqual(answer["work_problem"], "")
+        self.assertEqual(
+            answer["work"], {"scheduled_tasks": 1, "missions": 2, "goals": 1, "heartbeats": 1, "recipes": 1}
+        )
+        back = scheduled_tasks.read()[0]
+        self.assertEqual((back["id"], back["actif"], back["derniere_etat"]), (task["id"], False, "interrompue"))
+        self.assertIsNone(scheduled_tasks.due(back, datetime.now()))
+        on = scheduled_tasks.modify(task["id"], actif=True)
+        self.assertIsNone(scheduled_tasks.due(on, datetime.now()), "the months it slept are not caught up")
+        self.assertFalse(scheduled_tasks.retry_due(on, datetime.now()))
+        self.assertEqual({m["id"]: m["etat"] for m in mission.read()}, {"0a1b2c3d": "pause", "0a1b2c3f": "terminee"})
+        self.assertFalse(mission.find("0a1b2c3d")["lance"])
+        self.assertFalse(mission.one_step(), "nothing starts alone")
+        self.assertEqual(goals.find(task_tree.row_id(goal))["state"], "paused")
+        kept = heartbeats.read()[0]
+        self.assertEqual((kept["id"], kept["enabled"], kept["state"]), (beat["id"], False, "paused"))
+        self.assertEqual(recipes.load("weekly-note"), recipe)
+        self.assertEqual(
+            goals.action(task_tree.row_id(goal), "resume")["state"], "pending", "one click starts it again"
+        )
+        again = json.loads(raw("POST", "/api/v1/backup/restore", archive)[2])
+        self.assertEqual(sum(again["work"].values()), 0, "once")
+        self.assertEqual(goals.find(task_tree.row_id(goal))["state"], "pending", "what is here stays as it is")
+
+    def test_a_recipe_that_changed_since_goes_to_its_history(self):
+        self.work()
+        archive = raw("GET", "/api/v1/backup")[2]
+        recipes.save({"name": "weekly-note", "goal": "Write another note"})
+        answer = json.loads(raw("POST", "/api/v1/backup/restore", archive)[2])
+        self.assertEqual(answer["work"]["recipes"], 1)
+        self.assertEqual(
+            (recipes.load("weekly-note")["goal"], recipes.load("weekly-note")["version"]), ("Write the note", 3)
+        )
+        old = json.loads((recipes.folder() / "history" / "weekly-note.v2.json").read_text("utf-8"))
+        self.assertEqual(old["goal"], "Write another note")
+
+    def test_a_damaged_list_leaves_the_others_alone(self):
+        self.work()
+        source, out = zipfile.ZipFile(io.BytesIO(raw("GET", "/api/v1/backup")[2])), io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for name in source.namelist():
+                data = source.read(name)
+                if name.endswith("work/mission.json"):
+                    data = b"{}"
+                if name.endswith("work/scheduled.json"):
+                    data = json.dumps([{"id": "../../x"}, 3, *json.loads(data)]).encode()
+                z.writestr(name, data)
+        self.empty()
+        answer = json.loads(raw("POST", "/api/v1/backup/restore", out.getvalue())[2])
+        self.assertTrue(answer["work_problem"])
+        self.assertEqual(
+            (answer["work"]["missions"], answer["work"]["scheduled_tasks"], answer["work"]["goals"]), (0, 1, 1)
+        )
 
     def test_downloading_and_restoring_need_the_right_to_configure(self):
         self.assertEqual(

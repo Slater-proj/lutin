@@ -51,16 +51,20 @@ def create_turn(request):
             _t("« brief » : un texte de {} caractères au plus, avec « engine ».").format(brief.LIMIT),
         )
     _read(identifier)
-    if answer_place.mode() == answer_place.ONLINE_ONLY and not body.get("engine") and not body.get("machine"):
-        # the promise of the setting: no model of this machine is loaded behind the back of a page that forgot to say which
-        if gate.place_of(_m.current_engine()) != locality.INTERNET:
-            raise ApiError(
-                409,
-                "online_only",
-                _t(
-                    "Tu as choisi « seulement en ligne », et aucun modèle en ligne ne peut répondre : vois Modèles › En ligne."
-                ),
-            )
+    # the promise of the setting: no model of this machine is loaded behind the back of a page that forgot to say which
+    unnamed = not body.get("engine") and not body.get("machine")
+    if (
+        unnamed
+        and answer_place.mode() == answer_place.ONLINE_ONLY
+        and gate.place_of(_m.current_engine()) != locality.INTERNET
+    ):
+        raise ApiError(
+            409,
+            "online_only",
+            _t(
+                "Tu as choisi « seulement en ligne », et aucun modèle en ligne ne peut répondre : vois Modèles › En ligne."
+            ),
+        )
     handler = request.handler
     handler._flux_v1 = True
     payload = {TURN_FIELDS[key]: value for key, value in body.items()}

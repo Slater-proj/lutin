@@ -1,6 +1,7 @@
 """Back up and restore your Lutin data in a single .zip file.
 
-Included: configuration, settings, model list, conversations, action log, memory (CONTEXTE.md, MEMOIRE.md, notes).
+Included: configuration, settings, model list, conversations, action log, memory (CONTEXTE.md, MEMOIRE.md, notes),
+scheduled tasks, missions, goals, heartbeats and recipes (`work_backup`: they come back paused, nothing starts alone).
 Never included: connected devices and the console token (these are accesses: they do not move), cache, technical log,
 file backups of the working folder.
 The restore refuses anything that would leave the Lutin folders, keeps the previous state in a "before-restore" zip
@@ -15,7 +16,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import __version__
+from . import __version__, work_backup
 from .i18n import t as _t
 
 MAX_SIZE = 2 * 1024**3
@@ -26,7 +27,7 @@ ROOTS = {
     "memoire": None,
 }  # None = the whole folder
 SUBFOLDERS = {
-    "donnees": ("conversations", "options", "prompts", "agents", "memoires")
+    "donnees": ("conversations", "options", "prompts", "agents", "memoires", "recipes")
 }  # the conversations and their options (files of 0.x, ADR 0017), the prompt library, the agent profiles and the memories
 PROJECTS = "donnees/projets.json"  # their names, instructions and presets, read from the database
 MEMORIES = "donnees/memoires/"  # one bundle for the person, one per project (memory_portability), with their history
@@ -52,7 +53,7 @@ def _to_save(folders):
             continue
         output.extend((f"{key}/{name}", base / name) for name in file_names if (base / name).is_file())
         for sub in SUBFOLDERS.get(key, ()):
-            if (base / sub).is_dir():
+            if sub != "recipes" and (base / sub).is_dir():  # the recipes that read are given by work_backup
                 output.extend((f"{key}/{sub}/{p.name}", p) for p in sorted((base / sub).glob("*.json")))
     return output
 
@@ -113,7 +114,7 @@ def _store_entries(folders):
         options = store.options_read(ident)
         if options:
             entries.append((f"donnees/options/{ident}.json", json.dumps(options, ensure_ascii=False).encode("utf-8")))
-    return entries + _memory_entries()
+    return entries + _memory_entries() + work_backup.entries()
 
 
 def _memory_entries():
@@ -171,6 +172,8 @@ def _valid_name(name):
     if key not in ROOTS or len(parts) < 2:
         return False
     if ROOTS[key] is None:
+        return True
+    if name in work_backup.names():
         return True
     rest = "/".join(parts[1:])
     return rest in ROOTS[key] or any(
@@ -234,7 +237,11 @@ def restore(folders, archive, dossier_secours=None):
     written = 0
     with zipfile.ZipFile(archive) as z:
         for i in z.infolist():
-            if i.is_dir() or i.filename in (MANIFEST, PROJECTS, NOTES) or i.filename.startswith(MEMORIES):
+            if (
+                i.is_dir()
+                or i.filename in (MANIFEST, PROJECTS, NOTES)
+                or i.filename.startswith((MEMORIES, work_backup.FOLDER, work_backup.RECIPES))
+            ):
                 continue
             key, _, rest = i.filename.partition("/")
             if not folders.get(key):
@@ -245,12 +252,14 @@ def restore(folders, archive, dossier_secours=None):
     from . import store
 
     memories, problem = 0, ""
+    work, work_problem = {}, ""
     with zipfile.ZipFile(archive) as z:
         if folders.get("donnees") and Path(folders["donnees"]).resolve() == Path(_m.DATA).resolve():
             # the conversations of the archive replace those of the database, as files did in 0.x
             store._STATE["replace"] = True
             store.ready()
             memories, problem = _put_memory_back(z)
+            work, work_problem = work_backup.put_back(z)  # after the conversations they write in
         if NOTES in z.namelist() and folders.get("memoire"):
             # after the memories: read before them, its lines would be taken for new notes and kept twice
             _write(Path(folders["memoire"]) / "MEMOIRE.md", z.read(NOTES))
@@ -259,6 +268,8 @@ def restore(folders, archive, dossier_secours=None):
         "fichiers": written,
         "memoires": memories,
         "memoires_probleme": problem,
+        "travail": work,
+        "travail_probleme": work_problem,
         "secours": str(safety_zip) if safety_zip else "",
         "version": manifest.get("lutin", ""),
         "date": manifest.get("date", ""),
