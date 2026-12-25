@@ -101,6 +101,24 @@ first point below is why.
 - **In a terminal**: `lutin mcp add … --header NAME=VALUE` gives a connector the key it asks for.
 - **Texts**: network errors in plain words, numbers with the comma of French, plurals that agree; a hundred formulas at once no longer freeze the page.
 
+### Since 3.0.0rc2
+
+- **What is under way is seen everywhere**: a model, an engine, an add-on or an update that downloads or installs fills a banner at the top of every screen,
+  with what is done, the speed, the time left, « Details » and « Stop »; it folds to a thin line. The card of the model shows its own progress too,
+  with every engine: with llama.cpp nothing showed where the download had been asked.
+- **A console**: `lutin` in a terminal opens the same assistant there: answers laid out as they come, what Lutin reads, the change it wants to make
+  shown whole before you allow it, its questions answered with the arrows, models and downloads, a file to attach, `/` for the commands. On a
+  server without a screen, everything needed every day is there, and `/page` gives the line that opens the page through SSH.
+  **Changed**: `lutin` alone no longer prints the lines of the server; `lutin serve` does, and services are not concerned.
+- **A calmer page**: four areas in the rail and the others under « More »; the actions one rarely needs are in a « … » menu, under an answer and on the card of
+  a model; a form to add something opens when you ask for it, and an empty screen says what it is for and the next step.
+- **Security**: a tool call written inside a document you joined is never run as if the model had asked for it.
+- **Tool calls** of Mistral, Granite and Llama are read when they come as text: they were shown to you instead of being done.
+- **A turn that waits for your approval no longer keeps the others waiting**, and the title of a conversation is no longer a sentence of the model.
+- **A first start without a terminal** (a service, Docker) asks nothing and goes on in the browser; the first model chosen is one that is installed.
+- **One notice instead of two** when a model does not fit on the graphics card.
+- **The README** begins with what Lutin is for, in plain words, with a moving picture; the reference has its own page.
+
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. No release candidate was published: 2.2.0 was tested in the CI

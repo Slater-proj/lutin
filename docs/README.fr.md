@@ -4,7 +4,7 @@
 
 Un sujet, une page. Si deux pages semblent dire la même chose, l'une ne fait que renvoyer à l'autre.
 
-Installer : [le README](../README.fr.md#installation). Tout ce qui suit est classé par ce que tu veux faire.
+Installer : [le README](../README.fr.md#installer). Tout ce qui suit est classé par ce que tu veux faire.
 
 ## J'utilise Lutin
 
@@ -19,6 +19,7 @@ Installer : [le README](../README.fr.md#installation). Tout ce qui suit est clas
 | Comparer les moteurs (Ollama, llama.cpp) sur mon PC | [BENCH_MOTEURS.fr.md](BENCH_MOTEURS.fr.md) |
 | Utiliser le moteur d'une autre machine, la réveiller, l'éteindre | [CLUSTER_ARCHITECTURE.fr.md](CLUSTER_ARCHITECTURE.fr.md) |
 | Reprendre un autre assistant ou un projet Claude | [MIGRATION.fr.md](MIGRATION.fr.md) · [CLAUDE-PROJECTS.fr.md](CLAUDE-PROJECTS.fr.md) |
+| Retrouver une commande, un dossier, un niveau de sécurité | [REFERENCE.fr.md](REFERENCE.fr.md) |
 | Mettre à jour sans risque, ou revenir en arrière | [ROLLBACK.fr.md](ROLLBACK.fr.md) |
 
 ## Je l'installe avec Docker

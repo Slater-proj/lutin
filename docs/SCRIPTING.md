@@ -137,7 +137,7 @@ page after pairing (`lutin pin`), never this token.
 
 ## 3. The command line
 
-The commands of a terminal are listed in the [README](../README.md#in-the-terminal); `lutin --help` explains each one.
+The commands of a terminal are listed in the [reference](REFERENCE.md#in-the-terminal); `lutin --help` explains each one.
 Two of them are made for scripts:
 
 - `lutin run "task"` runs one task with nobody to answer: what asks for an approval is refused and said. `--json`

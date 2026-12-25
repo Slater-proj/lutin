@@ -19,6 +19,7 @@ Installing: [the README](../README.md#installation). Everything below is organis
 | Compare engines (Ollama, llama.cpp) on my PC | [BENCH_MOTEURS.md](BENCH_MOTEURS.md) |
 | Use another machine's engine, wake it, switch it off | [CLUSTER_ARCHITECTURE.md](CLUSTER_ARCHITECTURE.md) |
 | Take over another assistant or a Claude project | [MIGRATION.md](MIGRATION.md) · [CLAUDE-PROJECTS.md](CLAUDE-PROJECTS.md) |
+| Find a command, a folder, a level of security | [REFERENCE.md](REFERENCE.md) |
 | Update safely, or go back to an earlier version | [ROLLBACK.md](ROLLBACK.md) |
 
 ## I install it with Docker

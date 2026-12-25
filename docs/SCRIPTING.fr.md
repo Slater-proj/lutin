@@ -141,7 +141,7 @@ appareil utilise la page après appairage (`lutin pin`), jamais ce jeton.
 
 ## 3. La ligne de commande
 
-Les commandes du terminal sont listées dans le [README](../README.fr.md) ; `lutin --help` explique chacune. Deux sont
+Les commandes du terminal sont listées dans l'[aide-mémoire](REFERENCE.fr.md#dans-le-terminal) ; `lutin --help` explique chacune. Deux sont
 faites pour les scripts :
 
 - `lutin run "tâche"` lance une tâche sans personne pour répondre : ce qui demande un accord est refusé et dit.
