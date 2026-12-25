@@ -46,6 +46,15 @@ a {
   outline-offset: 2px;
 }
 
+/* Every area that scrolls has the same thin bar, in the colours of the theme (inherited), instead of the wide grey one of the system. */
+:root {
+  scrollbar-color: color-mix(in srgb, var(--color-border-strong) 70%, transparent) transparent;
+}
+
+* {
+  scrollbar-width: thin;
+}
+
 /* The fields every screen shares, at no specificity (:where): a component that draws its own keeps it, one that forgot (the search of the Models
    screen was the browser's small field) looks like the others. */
 :where(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="url"], input[type="password"],

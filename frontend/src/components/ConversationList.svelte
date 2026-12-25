@@ -8,7 +8,8 @@
   import { groupsOf, inScope, keepScope, readScope, whenOf, type Scope } from "../lib/conversation_groups";
   import { markOf } from "../lib/marks";
   import { asksMenu, placeAt, placeBeside, type MenuPlace } from "../lib/menu_place";
-  import { language, t } from "../lib/messages";
+  import { foundWords } from "../lib/found_words";
+  import { colon, language, t } from "../lib/messages";
   import type { Listed } from "../lib/place";
   import type { ConversationSummary, Projects } from "../lib/types";
 
@@ -137,9 +138,11 @@
   }
 </script>
 
+{#snippet marked(text: string)}{#each foundWords(text, query) as piece, at (at)}{#if piece.found}<mark>{piece.text}</mark>{:else}{piece.text}{/if}{/each}{/snippet}
+
 {#snippet more(of: Of)}
   <button type="button" class="icon more" aria-haspopup="menu" onclick={(event) => (menu = { ...of, place: placeBeside(event.currentTarget), moving: false })}>
-    <Icon name="more" size={18} /><span class="visually-hidden">{t("list.actions")} : {named(of.entry)}</span>
+    <Icon name="more" size={18} /><span class="visually-hidden">{colon(t("list.actions"), named(of.entry))}</span>
   </button>
 {/snippet}
 
@@ -161,8 +164,8 @@
         {#each found as entry (entry.id)}
           <li oncontextmenu={(event) => onmenu(event, { entry, machine: "" })}>
             <button type="button" class="entry" onclick={() => onopen(entry.id)} onkeydown={(event) => onkeydown(event, { entry, machine: "" })}>
-              <span class="title" title={entry.title || undefined}>{named(entry)}</span>
-              {#if entry.extract}<span class="extract">{entry.extract}</span>{/if}
+              <span class="title" title={entry.title || undefined}>{@render marked(named(entry))}</span>
+              {#if entry.extract}<span class="extract">{@render marked(entry.extract)}</span>{/if}
             </button>
             {@render more({ entry, machine: "" })}
           </li>
@@ -443,6 +446,14 @@
     background: var(--color-bg);
     color: var(--color-text);
     font: inherit;
+  }
+
+  .title mark,
+  .extract mark {
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--color-accent) 26%, transparent);
+    color: var(--color-text);
+    font-weight: 600;
   }
 
   .extract {

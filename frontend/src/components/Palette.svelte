@@ -8,11 +8,11 @@
   import { AREAS } from "../lib/areas";
   import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, JOURNAL_GROUPS, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, type MenuGroup } from "../lib/menu_groups";
   import { applyMotion, MOTIONS } from "../lib/motion";
-  import { listEntries, rank, settingEntries, type EntryKind, type Lists, type PaletteEntry } from "../lib/palette";
+  import { iconOf, listEntries, rank, settingEntries, type Lists, type PaletteEntry } from "../lib/palette";
   import { FIELDS, GROUP_PLACES } from "../lib/settings";
   import { sweepTheme } from "../lib/theme_sweep";
   import type { Theme } from "../lib/theme";
-  import Icon, { type IconName } from "./Icon.svelte";
+  import Icon from "./Icon.svelte";
 
   const THEMES: Theme[] = ["light", "dark", "system"];
   /** The screens made of parts, with the messages that name them. */
@@ -35,7 +35,6 @@
       return t(("nav." + area) as MessageKey) + " › " + partLabel(area, id);
     }),
   ];
-  const ICON: Record<EntryKind, IconName> = { action: "plus", area: "menu", section: "settings", conversation: "chat", project: "projects", model: "models" };
 
   let open = $state(false);
   let typed = $state("");
@@ -169,7 +168,7 @@
     <ul id="palette-list" role="listbox" aria-label={t("palette.title")}>
       {#each shown as entry, position (entry.target + entry.label)}
         <li id={"palette-" + position} role="option" data-kind={entry.kind} aria-selected={position === index} tabindex="-1" onclick={() => void go(entry)} onkeydown={onKey} onmouseenter={() => (index = position)}>
-          <span class="mark" aria-hidden="true"><Icon name={ICON[entry.kind]} size={16} /></span>
+          <span class="mark" aria-hidden="true"><Icon name={iconOf(entry)} size={16} /></span>
           <span class="label">{entry.label}</span>
           <span class="group">{entry.group}</span>
         </li>

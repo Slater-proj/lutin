@@ -1,6 +1,19 @@
 // The Ctrl+K palette (2.2 step 6.4, plan §3.8 point 4): one box to reach a screen, a conversation, a project, a model or an
 // action. What is typed is matched without accents or case, every word needed; what starts the label comes first. Pure
 // functions (tested in palette.test.ts); components/Palette.svelte reads the lists and does what an entry says.
+import type { IconName } from "../components/Icon.svelte";
+import { AREAS, areaOf } from "./areas";
+
+/** The icon of an entry: that of its area for a screen and all its parts, that of the thing for the others. */
+export function iconOf(entry: Pick<PaletteEntry, "kind" | "target">): IconName {
+  if (entry.kind === "area" || entry.kind === "section") return AREAS.find((area) => area.id === areaOf(entry.target))!.icon;
+  if (entry.kind === "conversation") return "chat";
+  if (entry.kind === "project") return "projects";
+  if (entry.kind === "model") return "models";
+  const [action, value] = entry.target.split(":");
+  if (action === "theme") return value as "light" | "dark" | "system";
+  return action === "queue" ? "waiting" : action === "motion" ? (value === "none" ? "pause" : "play") : "plus";
+}
 
 export type EntryKind = "action" | "area" | "section" | "conversation" | "project" | "model";
 
