@@ -49,6 +49,30 @@ class Tool(Case):
         self.assertEqual(found["versions"][0]["request"], "Write me a letter to the town hall")
         self.assertEqual([v["author"] for v in found["versions"]], ["lutin", "lutin"])
 
+    def test_a_page_asked_for_without_a_file_goes_beside_whatever_the_tool(self):
+        """A small model wrote « make me a page » into the folder, with a question to approve."""
+
+        def made(request, path, allowed=("creation", "creer_document")):
+            self.conv["messages"] = [{"role": "user", "content": request}]
+            asked = mock.Mock(return_value=False)
+            context = {"conv": self.conv, "outils_autorises": set(allowed), "accord": asked}
+            said = change_review.call_tool("creer_document", {"chemin": path, "contenu": PAGE}, context)
+            return said, asked.called
+
+        said, asked = made("Make me a page with a clock", "my_clock.html")
+        self.assertFalse(asked)
+        found = creations.view(ident_of(said))
+        self.assertEqual((found["title"], found["kind"], found["content"]), ("My clock", "page", PAGE))
+        for request, path, allowed in (
+            ("Make me clock.html", "clock.html", ("creation",)),
+            ("Mets une horloge dans un fichier", "clock.html", ("creation",)),
+            ("Make me a page with a clock", "site/clock.html", ("creation",)),
+            ("Make me a page with a clock", "clock.md", ("creation",)),
+            ("Make me a page with a clock", "clock.html", ()),
+        ):
+            with self.subTest(request=request, path=path, allowed=allowed):
+                self.assertTrue(made(request, path, allowed)[1], "a file: the person is asked")
+
     def test_the_passage_to_replace_is_there_once(self):
         ident = ident_of(self.call(titre="T", contenu="one two one"))
         for old, words in (("three", "n'est pas dans la création"), ("one", "2 fois"), ("", "n'est pas dans")):

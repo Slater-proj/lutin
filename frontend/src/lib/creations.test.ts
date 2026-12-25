@@ -8,6 +8,7 @@ describe("a creation in the thread", () => {
   it("is read from the answer of the tool, in both languages", () => {
     expect(madeBy(call("creation:0a1b2c3d « Le pont », version 2 : enregistrée"))).toEqual({ id: "0a1b2c3d", title: "Le pont", version: 2 });
     expect(madeBy(call("creation:0a1b2c3d “The bridge”, version 1: saved"))).toEqual({ id: "0a1b2c3d", title: "The bridge", version: 1 });
+    expect(madeBy(call("creation:0a1b2c3d « Horloge », version 1 : enregistrée", "creer_document"))?.title).toBe("Horloge"); // sent there by Lutin
   });
 
   it("is nothing when the tool read it, failed, or is another one", () => {

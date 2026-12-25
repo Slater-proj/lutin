@@ -3016,6 +3016,23 @@ class Assistant(unittest.TestCase):
                 ],
             )
             self.assertIn("liste", next(e for e in ev if e["type"] == "resultat")["texte"])
+            # the same text twice (a small model did it, then said that the mistake was fixed): no question, no « Modifié »
+            ev = chat(
+                "Corrige la faute",
+                reponses=[
+                    [appel_outil("modifier", chemin="docs/m.txt", ancien="deux", nouveau="deux")],
+                    [{"content": "Je relis."}],
+                ],
+            )
+            self.assertIn("Rien ne changerait", next(e for e in ev if e["type"] == "resultat")["texte"])
+            self.assertFalse(any(e["type"] == "approbation" for e in ev))
+            same = m.read_text(encoding="utf-8")
+            ev = chat(
+                "Corrige encore",
+                reponses=[[appel_outil("ecrire", chemin="docs/m.txt", contenu=same)], [{"content": "Je relis."}]],
+            )
+            self.assertIn("Rien ne changerait", next(e for e in ev if e["type"] == "resultat")["texte"])
+            self.assertFalse(any(e["type"] == "approbation" for e in ev))
         finally:
             t.unlink(missing_ok=True)
             m.unlink(missing_ok=True)

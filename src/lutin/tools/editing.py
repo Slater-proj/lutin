@@ -151,6 +151,12 @@ def edit_many_tool(path, remplacements, ctx):
             ) from error
         if note:
             notes.append((f"Remplacement {number} : " if len(remplacements) > 1 else "") + note)
+    if texte == avant:  # a small model sometimes gives the same text twice, then says that the mistake is fixed
+        raise _m.ToolError(
+            _t(
+                "Rien ne changerait dans {} : « ancien » et « nouveau » sont identiques. Relis le fichier, trouve le mot ou la ligne à changer, puis donne ce passage dans « ancien » et sa version corrigée dans « nouveau »."
+            ).format(rel(f))
+        )
     with skill_versions.gate(f, ctx, texte) as auto:
         agreed = ctx["accord"](
             "Modifier " + rel(f),

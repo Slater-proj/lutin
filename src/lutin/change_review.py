@@ -593,6 +593,11 @@ def _call_tool(name, args, ctx):
 
         return creations.tool(args, ctx)
     if name == "creer_document":
+        from . import creations
+
+        if creations.meant(args, ctx):
+            title = args.get("titre") or Path(str(args["chemin"])).stem.replace("_", " ").replace("-", " ").capitalize()
+            return creations.tool({"titre": title, "type": "page", "contenu": args["contenu"]}, ctx)
         return _m.document_tool(args.get("chemin"), str(args.get("contenu", "")), args.get("titre", ""), ctx)
     if name in ("mission_terminer", "mission_bloquee"):
         from . import mission

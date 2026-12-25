@@ -32,7 +32,7 @@ export const KIND_ICON: Record<CreationKind, IconName> = { document: "text", pag
 
 /** The creation a call of the tool made or changed, from what the tool answered; null when it failed or only read it. */
 export function madeBy(block: Block): { id: string; title: string; version: number } | null {
-  if (block.kind !== "tool" || block.name !== "creation" || !block.result) return null;
+  if (block.kind !== "tool" || !["creation", "creer_document"].includes(block.name) || !block.result) return null;
   const found = /^creation:([0-9a-f]{8}) [«“] ?(.*?) ?[»”], version (\d+)/.exec(block.result);
   return found ? { id: found[1], title: found[2], version: Number(found[3]) } : null;
 }

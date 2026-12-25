@@ -489,6 +489,22 @@ def tool(args, ctx):
         raise _m.ToolError(str(error)) from None
 
 
+RE_FILE_ASKED = re.compile(
+    r"\.html?\b|\b(?:fichiers?|dossiers?|enregistre\w*|sauvegarde\w*|files?|folders?|director(?:y|ies)|save)\b", re.I
+)
+
+
+def meant(args, ctx):
+    """Is this document rather a creation? A small model writes « make me a page » into the folder with the document tool: the
+    page belongs beside the conversation, where the person sees it, unless they spoke of a file, a folder, or an existing page."""
+    path = str(args.get("chemin") or "")
+    if not re.search(r"\.html?$", path, re.I) or "creation" not in ctx.get("outils_autorises", ()):
+        return False
+    if RE_FILE_ASKED.search(_last_request(ctx.get("conv") or {})) or re.search(r"[\\/]", path):
+        return False
+    return not (_context.root() / path).exists() and bool(str(args.get("contenu") or "").strip())
+
+
 def told(ident, number, title):
     """What the tool answers once a creation is written: the thread draws its card from the first words."""
     return _t(

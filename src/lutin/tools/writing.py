@@ -52,6 +52,12 @@ def write_tool(path, contenu, ctx):
             "",
             ("\r\n" if f.suffix.lower() in (".bat", ".cmd", ".ps1") else "\n"),
         )
+    if f.is_file() and before == contenu:  # nothing to approve, and nothing the model may then call « done »
+        raise _m.ToolError(
+            _t(
+                "Rien ne changerait dans {} : ce contenu est déjà le sien. S'il fallait y corriger quelque chose, la correction n'y est pas : trouve le mot ou la ligne à changer, puis recommence."
+            ).format(rel(f))
+        )
     with skill_versions.gate(f, ctx, contenu) as auto:
         agreed = ctx["accord"](
             "Écrire " + rel(f),

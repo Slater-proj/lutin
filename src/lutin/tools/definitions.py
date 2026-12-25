@@ -531,7 +531,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "creer_document",
-            "description": "Crée un document : PDF (.pdf), Word (.docx), Markdown (.md), texte, HTML ou CSV, selon l'extension du chemin. Le contenu est du Markdown simple : titres (#, ##, ###), paragraphes, listes à puces (-) ou numérotées (1.), blocs de code (```), séparateurs (---), tableaux (|). Dans Word, **gras**, *italique* et `code` sont rendus. Pour un PDF ou un Word, c'est CET outil qu'il faut utiliser (pas « ecrire »). Le fichier est relu après l'écriture.",
+            "description": "Crée un fichier dans le dossier de travail : PDF (.pdf), Word (.docx), Markdown (.md), texte ou CSV, selon l'extension du chemin. Pour une page web ou un jeu : « creation ». Le contenu est du Markdown simple : titres (#, ##, ###), paragraphes, listes à puces (-) ou numérotées (1.), blocs de code (```), séparateurs (---), tableaux (|). Dans Word, **gras**, *italique* et `code` sont rendus. Pour un PDF ou un Word, c'est CET outil qu'il faut utiliser (pas « ecrire »). Le fichier est relu après l'écriture.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -553,7 +553,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "creation",
-            "description": "Écrit un document, une page web, un schéma ou du code à côté de la conversation, où la personne le voit et le modifie. Pour un texte long ou à retravailler (rapport, lettre, page, jeu), pas pour une réponse courte ni un fichier du dossier de travail (« ecrire »). Nouvelle création : titre, type, contenu. Retouche : id, ancien, nouveau. Relire : id seul (avant de tout réécrire : la personne a pu la modifier).",
+            "description": "Écrit une page web, un jeu, un document, un schéma ou du code à côté de la conversation, où la personne le voit et le modifie. Pour une page, ou un texte long ou à retravailler (rapport, lettre), pas pour une réponse courte ni un fichier du dossier de travail (« ecrire »). Nouvelle création : titre, type, contenu. Retouche : id, ancien, nouveau. Relire : id seul (avant de tout réécrire : la personne a pu la modifier).",
             "parameters": {
                 "type": "object",
                 "properties": {
