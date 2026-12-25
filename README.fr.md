@@ -12,167 +12,121 @@
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-2fc08f"></a>
 </p>
 
-**Lutin est un assistant IA qui tourne sur ton propre ordinateur.** Pas de compte, pas d'abonnement, pas de télémétrie : tes conversations, tes
-fichiers et tes modèles restent chez toi, et un mode hors ligne strict le garantit. Lutin regarde ta carte graphique, ta mémoire et tes disques,
-**choisit les modèles qui tiennent**, les installe avec le moteur qui les fait tourner, puis travaille avec toi dans le navigateur ou le terminal :
-il lit, cherche et modifie les fichiers d'un dossier que tu choisis, **toujours avec ton accord**. En français et en anglais, de l'interface à la
-ligne de commande.
+**Lutin est un assistant IA qui tourne sur ton propre ordinateur, et qui s'installe tout seul.** Pas de compte, pas d'abonnement, pas de
+télémétrie. Il regarde ta machine, **choisit les modèles qui tiennent**, les installe avec leur moteur, puis travaille avec toi : il discute, cherche
+sur le web en citant ses pages, écrit des documents et de petites applications, modifie les fichiers d'un dossier que tu choisis, **toujours avec
+ton accord**. En français et en anglais, dans le navigateur, sur le téléphone et dans le terminal.
 
 <p align="center">
-  <img src="assets/capture-app-chat.fr.png" alt="Le Chat de Lutin : une conversation où il a lu un fichier, corrigé une faute et propose d'annuler" width="94%">
+  <img src="assets/capture-app-creation.fr.png" alt="Une conversation à gauche ; à droite, la page que Lutin vient de créer : un graphique de photos par mois avec trois boutons d'année" width="94%">
 </p>
-
-> **La version 2.2 est la version stable actuelle ; la 3.0 est en préparation** (versions candidates sur le canal `rc`, pas encore publiées). Cette
-> page montre la 3.0 : voir [Nouveautés de la 3.0](#nouveautés-de-la-30). Tes données ne sont migrées que si tu es d'accord, avec une sauvegarde,
-> et peuvent revenir en arrière ([ROLLBACK](docs/ROLLBACK.fr.md)). Testé sous Windows et Linux en CI ; macOS et les cartes AMD et Intel ne sont
-> pas encore vérifiés : [ce qui est vérifié et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié) et [la matrice de compatibilité](docs/v2/COMPATIBILITY.md).
-
-**Démarrage rapide**, en trois étapes :
-
-1. **Installer.** Windows (PowerShell) : `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
-   Linux / macOS : `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker : [plus bas](#installation).
-2. **Lancer `lutin`** et appuyer sur Entrée. Il ouvre http://127.0.0.1:8777/ dans ton navigateur et regarde ta machine : **Prépare Lutin pour moi** dit ce qu'il va installer et combien ça pèse, puis fait tout après un seul oui.
-3. **Lui parler.** Choisis un dossier de travail, demande quelque chose ; chaque modification de fichier ou commande attend ton accord.
-
-## Pourquoi Lutin
-
-<!-- WHY-LUTIN : tableau des différences. Chaque ligne doit rester vraie et liée à ce que PROGRESS.md marque comme fait. -->
-
-| | |
-|---|---|
-| **Il choisit pour toi** | Pour chaque rôle (polyvalent, rapide, créatif, code, images), le meilleur modèle qui tient dans ta mémoire, avec une phrase pour dire pourquoi. Un banc d'essai intégré mesure la vitesse, les outils, le code et le respect des consignes **sur ta machine**, au lieu de deviner. |
-| **Ton moteur, ton choix** | Ollama, llama.cpp, LM Studio, ExLlamaV3, Colibri ou tout serveur compatible OpenAI : Lutin les installe, les démarre, les met à jour et les compare, et ne propose que ceux qui peuvent tourner ici. |
-| **Tu gardes la main** | Chaque modification de fichier et chaque commande attend ton accord, avec les différences sous les yeux. Les dix derniers tours s'annulent, avec instantanés, journal des actions, règles pour ce qui peut tourner sans demander, sauvegarde en un clic. |
-| **Une mémoire que tu lis et corriges** | Chaque note a son auteur, sa source et son historique ; un bilan trouve doublons et contradictions sans modèle ; export et import. Ce que Lutin apprend attend ta validation. |
-| **Chez toi, vraiment** | Trois niveaux d'accès (cette machine seulement, ton réseau local avec un code d'appairage, derrière ton proxy), mode hors ligne strict, aucune télémétrie, aucun compte. |
-| **Tous tes ordinateurs, un seul assistant** | Appaire tes PC : utilise depuis ton portable les modèles de celui qui a la grosse carte graphique, reprends une conversation qu'il tient, réveille-le et éteins-le. Rien n'est accordé à distance : chaque droit est demandé, puis accepté sur la machine concernée. |
-| **Il travaille pendant ton absence** | Tâches planifiées (règles cron comprises), longues missions menées seul, objectifs jamais déclarés atteints sans preuve, reprise après un plantage, et le résultat envoyé sur Gotify, ntfy, Telegram ou un webhook. |
-| **Extensible, sans risque** | Connecteurs MCP, extensions (Telegram, mail, ComfyUI…) et skills tierces sont coupés tant que tu ne les actives pas, ne joignent que les sites qu'ils déclarent, et sont examinés avant que quoi que ce soit soit copié. |
-| **Ton contexte, gardé** | Reprends ton historique ChatGPT ou Claude, un projet Claude Code (`CLAUDE.md`, `.claude/`) ou les données d'un autre assistant, une catégorie à la fois, sans rien écraser ; garde tes prompts sous `/nom`. |
-| **Discret quand tu le veux** | Une conversation temporaire jamais enregistrée, et une conversation partagée en un seul fichier HTML autonome : aucun script, rien chargé de l'extérieur. |
-| **Facile à installer** | Une commande sous Windows, une sous Linux, ou une image Docker (Lutin seul ; la page installe le moteur). Peu de dépendances Python, figées et vérifiées par empreinte ; relancer l'installation ne casse rien de ce qui marche. |
-
-## Nouveautés de la 3.0
-
-- **De plus gros modèles sur une machine modeste.** Avant tout téléchargement, Lutin montre où un modèle se placerait (carte graphique, mémoire
-  vive, SSD), quelle précision prendre, la longueur de conversation qui reste et la vitesse à attendre ; il démarre llama.cpp avec les réglages
-  de ce plan. Une mesure sur ta machine corrige ensuite les estimations.
-- **Des modèles en ligne, seulement si tu en veux.** Anthropic, OpenAI, OpenRouter, Gemini ou Mistral avec ta propre clé. Rien ne part tout seul :
-  chaque projet dit ce qu'il laisse sortir, une carte montre le texte exact avant l'envoi tant que tu n'as pas autorisé le projet, les secrets reconnus
-  sont masqués, les adresses e-mail, téléphones et numéros de compte sont remplacés puis remis dans la réponse (pas les noms), le budget du mois est une limite, et le **Journal** garde ce qui est parti.
-- **Chaque changement gardé, comparé ou annulé**, fichier par fichier, les deux versions côte à côte.
-- **Une nouvelle interface** : conversations, carte, projets, mémoire, agents, automatisations, modèles, machines, extensions et journal ont chacun
-  leur place ; une seule file pour ce qui t'attend ; des panneaux à ta largeur ; en clair et en sombre ; pensée aussi pour le téléphone, où elle
-  s'installe comme une application.
-- **Clés et jetons chiffrés** dans un seul coffre, avec la protection de ton système ou un mot de passe principal.
-- **Expérimental, désactivé par défaut** : une équipe de 1 à 4 agents, chacun dans sa copie du projet, dont tu modifies le plan et relis le travail ;
-  Aider, Claude Code (avec une clé d'API) ou Codex peuvent en faire partie. Aucune mesure ne dit encore qu'une équipe fait mieux qu'un seul agent.
-
-Le détail, avec ce qui a été essayé et ce qui ne l'a pas été : [FEATURES](docs/FEATURES.fr.md) et la [feuille de route](docs/v3/ROADMAP_V3.md) (en anglais).
-
-## Nouveautés de la 2.2
-
-La liste détaillée est dans le [CHANGELOG](CHANGELOG.md) (en anglais) ; le plan derrière elle dans [docs/v2/PLAN_2_2.md](docs/v2/PLAN_2_2.md).
-
-- **La carte d'un projet** (éteinte tant que tu ne l'allumes pas, Carte) : quand la machine ne fait rien, Lutin résume
-  les sujets et les conversations d'un projet, dessinés en constellation ; le modèle la consulte, relit la source exacte avant d'affirmer
-  un fait et garde les décisions prises. Un modèle local n'a plus besoin qu'on lui répète tout le projet.
-- **Ctrl+K** mène à n'importe quel écran, réglage, conversation, projet ou modèle ; les sources d'une réponse s'ouvrent à côté d'elle ;
-  une barre en haut suit chaque téléchargement et chaque installation, quoi qui les ait lancés.
-- **Depuis un script** : des images dans le point d'accès compatible OpenAI, un mode par lots (`lutin batch`), des permissions par
-  projet, et [une page d'exemples que les tests exécutent](docs/SCRIPTING.fr.md).
-- **Une revue de chaque bouton** : rien de ce qui est tapé ne se perd, les actions destructrices demandent une fois de plus, un appareil
-  sans le droit voit pourquoi, et chaque écran a été regardé en large et en étroit, clair et sombre.
-
-## Nouveautés de la 2.0
-
-Tout est écrit, avec ses tests, dans [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md) (en anglais) ; ce qui n'est pas fait y est aussi.
-
-- **Une mémoire que tu peux lire et corriger** : un seul magasin durable, chaque note avec son auteur, sa source et son historique ; un centre
-  de la mémoire (chercher, modifier, revenir à une version, oublier, supprimer pour de bon), un bilan qui trouve doublons et contradictions sans
-  modèle, l'export et l'import de la mémoire d'un projet, et une recherche dans les anciens messages. Ce que Lutin apprend (notes, skills)
-  attend ta validation. Les projets portent leurs consignes, leur modèle et leur mémoire.
-- **Un travail qui dure** : les dix derniers tours d'une conversation peuvent être annulés, une étape facultative « plan d'abord » montre le
-  plan avant le travail, missions et tâches planifiées partagent un modèle de tâche avec budgets et reprise après un plantage, les tâches
-  planifiées acceptent des règles cron, les recettes sont des tâches enregistrées avec paramètres et vérifications, et `lutin run "tâche"` en
-  lance une depuis le terminal.
-- **Une exécution plus sûre** : une seule décision pour chaque commande, un environnement minimal pour ce que Lutin démarre, des limites de
-  mémoire et de processus, les commandes longues suivies en arrière-plan (sortie, annulation), des copies éphémères d'un projet fusionnées
-  fichier par fichier, des instantanés, et un espace Docker facultatif. Les skills tierces attendent en quarantaine ; ce qui vient de
-  l'extérieur est examiné à la recherche de consignes cachées.
-- **Diagnostic** : rejeu d'une conversation enregistrée, mesures locales, une vue des tâches suivies et des espaces de travail, et un export
-  des traces facultatif (désactivé par défaut, vers ton propre collecteur). Rien ne quitte ta machine sans que tu l'actives.
-- **Objectifs et pouls** : un objectif durable est jugé à chaque cycle et n'est jamais déclaré atteint sans preuve (il peut aussi lancer tes
-  commandes de vérification) ; il reste en lecture seule tant que tu ne le rends pas autonome, et ne démarre que depuis la page. Les pouls sont
-  des vérifications périodiques en lecture seule dans une conversation inactive, désactivées par défaut ; ce qui demande ton attention
-  s'affiche dans la conversation (et sur Telegram si cette extension est active).
-- **Plus de maîtrise sur les modèles et les fichiers** : un modèle différent par fonction (résumés, recherche, vision, mémoire…), une
-  grammaire d'outils expérimentale pour llama.cpp (désactivée par défaut), un banc de capacités, et une fenêtre de suppression qui propose
-  de mettre à la corbeille les fichiers créés par une conversation (seulement ceux qui n'ont pas changé, chacun coché par toi). Les tâches
-  suivies sont rattachées de nouveau après un plantage, mais fermer Lutin proprement les arrête toutes.
-- **Un centre de l'API et un point d'accès compatible OpenAI** : Machines > API réunit l'adresse, le niveau d'accès et les jetons. Le point
-  d'accès est désactivé par défaut, a ses propres jetons et n'est qu'une porte simple vers les modèles, sans outils, mémoire, fichiers ni réflexion.
-- **Un appareil jumelé ne fait que lire** tant que son propriétaire ne lui a pas donné le droit d'écrire.
-
-Passer à la 2.0 : [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (ce qui change dans tes données, comment revenir en arrière ; en anglais) et le
-[CHANGELOG](CHANGELOG.md) (ce qui change pour toi).
-
-## Un aperçu de l'interface
 
 <p align="center">
-  <img src="assets/capture-app-models.fr.png" alt="Les modèles recommandés : Qwen 4 avec les précisions au choix, la place qu'il prend sur la carte graphique, en mémoire et sur le disque, et la vitesse à attendre" width="94%">
+  <a href="#démarrer">Démarrer</a> · <a href="#ce-quil-sait-faire">Ce qu'il sait faire</a> · <a href="#sur-une-machine-modeste">Machine modeste</a> ·
+  <a href="#la-sécurité-en-bref">Sécurité</a> · <a href="docs/README.fr.md">Documentation</a>
 </p>
 
-**Modèles** : ceux qui conviennent à cette machine et, pour chacun, où il se place et à quelle vitesse il devrait répondre, avant tout
-téléchargement ; tout le catalogue, les modèles installés, les mesures, les moteurs et les fournisseurs en ligne.
+> **La version stable est la 2.2 ; cette page montre la 3.0, en préparation** (canal `rc`). Les commandes ci-dessous installent la version stable ; pour
+> essayer la 3.0, prends l'installateur de sa préversion dans les [versions](https://github.com/Slater-proj/lutin/releases), quand elle y sera, ou l'image `:next`.
+> Tes données ne sont migrées que si tu es d'accord, avec une sauvegarde, et peuvent revenir en arrière ([ROLLBACK](docs/ROLLBACK.fr.md)). Testé sous Windows
+> et Linux ; macOS et les cartes AMD et Intel ne sont pas encore vérifiés : [ce qui l'est et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié).
+
+## Démarrer
+
+1. **Installer**, sans droit administrateur. [Le programme d'installation](https://github.com/Slater-proj/lutin/releases/latest) pour Windows, ou une commande :
+   ```powershell
+   irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex
+   ```
+   Linux et macOS (Python 3.12 ou plus) :
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash
+   ```
+2. **Appuyer sur Entrée.** Ton navigateur s'ouvre. **Prépare Lutin pour moi** dit ce qui va être installé et combien ça pèse, puis fait tout après un seul oui.
+3. **Lui parler.** « Crée une page qui… », « Cherche sur le web… », « Corrige ce fichier » : chaque modification et chaque commande attend ton accord.
+
+Pour un serveur ou un NAS : [Docker](#installation).
+
+## Ce qu'il sait faire
+
+### Chercher à fond, et prouver
+
+Une question devient un plan que tu peux changer ; Lutin lit les pages une à une, écrit un rapport et contrôle chaque affirmation avec le passage
+qu'elle cite. Un clic sur un numéro ouvre ce passage. Les phrases sans source sont comptées, pas cachées.
 
 <p align="center">
-  <img src="assets/capture-app-map.fr.png" alt="La carte d'un projet : le projet au centre, ses sujets, ses conversations autour et ses décisions" width="94%">
+  <img src="assets/capture-app-research.fr.png" alt="Un rapport de recherche ouvert à côté de la conversation, chaque phrase suivie du numéro de sa source" width="94%">
 </p>
 
-**Carte** (éteinte tant que tu ne l'allumes pas) : les sujets, les conversations et les décisions d'un projet. Un clic ouvre un élément, un clic droit montre ce que tu peux en faire.
+### Créer à côté de la conversation
+
+Une lettre, une page web, un schéma, un script : la création s'ouvre dans un panneau, avec toutes ses versions. Sélectionne un passage et demande
+un changement de ce passage seulement. Une page tourne dans un cadre fermé, sans accès à tes données.
+
+### Travailler sur tes fichiers, sans surprise
+
+Les différences sont montrées avant chaque modification, et chaque changement se garde ou s'annule, fichier par fichier. Les dix derniers tours
+s'annulent aussi.
 
 <p align="center">
   <img src="assets/capture-app-compare.fr.png" alt="Un fichier modifié, avant à gauche et maintenant à droite, les lettres changées marquées, avec les boutons Garder et Annuler ce fichier" width="94%">
 </p>
 
-**Changements** : ce que chaque demande a fait à tes fichiers, côte à côte ; garde un fichier ou remets-le comme avant, puis passe au suivant.
+### Dire ce que ta machine peut porter
 
-## Plusieurs ordinateurs, un seul assistant
+Avant tout téléchargement : où le modèle se place (carte graphique, mémoire, SSD), la précision à prendre, la vitesse à attendre. Une mesure chez
+toi corrige ensuite l'estimation. « Automatique » choisit le modèle à chaque question.
 
-Lutin sur ton portable peut utiliser le moteur du fixe qui a la carte graphique. Sur le fixe, **Machines › Prêter cette machine**
-donne un code à usage unique ; sur le portable, **Machines** s'appaire avec. Ensuite :
+<p align="center">
+  <img src="assets/capture-app-models.fr.png" alt="Les modèles recommandés : Qwen 4 avec les précisions au choix, la place qu'il prend sur la carte graphique, en mémoire et sur le disque, et la vitesse à attendre" width="94%">
+</p>
 
-- le Chat propose les modèles de chaque machine qui répond, sous son nom ; si elle s'éteint, cette machine répond à sa place, sans perdre un mot ;
-- une conversation tenue par le fixe se poursuit depuis le portable, ses fichiers, ses outils et ses accords restant sur le fixe ;
-- le fixe se réveille (Wake-on-LAN), se met à jour ou s'éteint depuis le portable, **seulement si son propriétaire l'a autorisé sur le fixe
-  lui-même**.
+### Et aussi
 
-Comment ça marche et ce qui passe sur le réseau : [docs/CLUSTER_ARCHITECTURE.fr.md](docs/CLUSTER_ARCHITECTURE.fr.md).
+<!-- WHY-LUTIN : tableau des différences. Chaque ligne doit rester vraie et liée à ce que docs/v3/ROADMAP_V3.md marque comme fait. -->
+
+| | |
+|---|---|
+| **Une mémoire que tu lis et corriges** | Chaque note a son auteur, sa source et son historique. Ce que Lutin apprend attend ta validation. |
+| **La carte d'un projet** | Ses sujets, ses conversations et ses décisions, dessinés ; le modèle la consulte au lieu de tout te redemander (éteinte par défaut). |
+| **Il travaille pendant ton absence** | Tâches planifiées, longues missions, objectifs jamais déclarés atteints sans preuve ; le résultat sur Gotify, ntfy, Telegram ou un webhook. |
+| **Tous tes ordinateurs, un seul assistant** | Le portable utilise la carte graphique du fixe, continue ses conversations et le réveille, **si tu l'as accepté sur le fixe** ([comment](docs/CLUSTER_ARCHITECTURE.fr.md)). |
+| **Ton moteur, ton choix** | Ollama, llama.cpp, LM Studio, ExLlamaV3, Colibri ou tout serveur compatible OpenAI, installés, mis à jour et comparés. |
+| **Des modèles en ligne, si tu en veux** | Cinq fournisseurs avec ta clé. Une carte montre le texte exact avant l'envoi, les secrets reconnus sont masqués, le budget est une limite, le Journal garde ce qui est parti. |
+| **Extensible, sans risque** | Connecteurs MCP, Telegram, mail, ComfyUI, skills : coupés tant que tu ne les actives pas, et examinés avant d'être copiés. |
+| **Ton historique vient avec toi** | ChatGPT, Claude, un projet Claude Code ou un autre assistant, une catégorie à la fois, sans rien écraser. |
+| **Des agents en équipe** | Expérimental et éteint : 1 à 4 agents, chacun dans sa copie du projet, dont tu relis le travail. Rien ne dit encore qu'une équipe fait mieux qu'un seul. |
+
+Tout, avec ce qui a été essayé et ce qui ne l'a pas été : [FEATURES](docs/FEATURES.fr.md) · [CHANGELOG](CHANGELOG.md) et [feuille de route](docs/v3/ROADMAP_V3.md) (en anglais).
+
+## Sur une machine modeste
+
+Lutin est fait pour une carte de 4 Go, ou sans carte du tout, autant que pour une grosse. Ce qu'on peut demander à chaque taille de modèle :
+
+| Modèle | Pour quoi |
+|---|---|
+| `qwen3:1.7b` | les réponses courtes, tout de suite |
+| `granite4:tiny-h` | le modèle de tous les jours d'une petite carte : fichiers, web, recherche approfondie |
+| `qwen3:8b` | les textes et le code plus soignés, en patientant sur une petite carte |
+
+Lutin annonce la vitesse à attendre sur ta machine avant tout téléchargement, et la mesurer prend une minute. Un petit modèle se trompe plus qu'un
+grand : Lutin rattrape une partie de ses erreurs (une source oubliée, un « c'est fait » sans rien faire), pas toutes.
+[Ce qui a été essayé, et ce que les petits modèles font de travers](docs/VALIDATION.fr.md#essayé-avec-de-vrais-modèles).
 
 ## Installation
 
-Rien à installer avant sous Windows (l'installateur apporte Python si besoin) ; sous Linux et macOS il faut Python 3.12 ou plus. Aucun droit
-administrateur.
+| | |
+|---|---|
+| **Windows** | `lutin-setup-*.exe` ou la commande [plus haut](#démarrer) ; Python est apporté si besoin |
+| **Linux, macOS** | la commande [plus haut](#démarrer), avec Python 3.12 ou plus |
+| **Docker** | une image avec Lutin seul ; la page installe le moteur ([docs/DOCKER.fr.md](docs/DOCKER.fr.md)) |
 
-**Windows** : `lutin-setup-*.exe` depuis la [dernière version](https://github.com/Slater-proj/lutin/releases/latest), ou dans PowerShell :
-```powershell
-irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex
-```
-
-**Linux / macOS**
-```bash
-curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash
-```
-
-**Docker** (serveur, NAS) : une seule image avec Lutin seul ; la page installe le moteur choisi dans `/engines` — [docs/DOCKER.fr.md](docs/DOCKER.fr.md)
 ```bash
 docker run -d --name lutin -p 127.0.0.1:8777:8777 -v lutin-data:/data -v lutin-models:/models -v lutin-engines:/engines -v "$PWD/workspace":/workspace ghcr.io/slater-proj/lutin:latest
 ```
 
-L'installateur met la dernière version dans un environnement à part, ajoute la commande `lutin`, puis lance l'**installation guidée** : langue,
-examen de ta machine, qui peut utiliser Lutin, où vont les dossiers et les modèles, les modèles recommandés, et le moteur si besoin. Le relancer
-ne risque rien : à jour, il ne change rien ; sinon il met à jour sans toucher à tes réglages, tes conversations ni tes modèles.
+L'installateur met Lutin dans un environnement à part et ajoute la commande `lutin`. Quatre dépendances Python, figées et vérifiées par empreinte.
+Le relancer ne risque rien : il met à jour sans toucher à tes réglages, tes conversations ni tes modèles. Sans écran, ou si tu préfères le terminal,
+`lutin setup` pose les mêmes questions sur place.
 
 ## Dans le terminal
 
@@ -193,6 +147,8 @@ ne risque rien : à jour, il ne change rien ; sinon il met à jour sans toucher 
 | `lutin migrate <dossier ou .zip>` | reprendre les données d'un autre assistant |
 | `lutin language [fr\|en\|auto]` | la langue de l'application |
 | `lutin doctor` | un diagnostic à coller dans un signalement (sans contenu personnel) |
+
+Chaque commande a un nom anglais ; les anciens noms français marchent toujours. `lutin --help` les explique dans ta langue.
 
 ## Depuis un script
 

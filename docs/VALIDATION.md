@@ -115,7 +115,7 @@ Before you start: make a backup (Settings › « Your data », or `lutin backup`
 
 ## 10. New in 3.0 (pre-releases `3.0.0rcN`)
 
-Most of 3.0 was tried with fake engines, fake cards and fake programs only: these lines need a real one. Start with the first two, on a copy.
+The automatic tests use fake engines, fake cards and fake programs: these lines need real ones. What was already tried for real is [below](#tried-with-real-models). Start with the first two lines, on a copy.
 
 | Step | Do | See |
 |---|---|---|
@@ -136,6 +136,26 @@ Most of 3.0 was tried with fake engines, fake cards and fake programs only: thes
 To send with your report: `python tools/measure_self_check.py --model <model>`, `python tools/measure_recall.py --meaning` and the bench of
 [team mode](v2/TEAM_GATE.md). They decide what is on by default next.
 
+### Tried with real models
+
+What does not depend on the machine: how right the models are. Speeds are not given here, Lutin measures them on yours.
+
+| Question | Answer |
+|---|---|
+| Can the model use its tools? (`tests/eval/runner.py --real`, 17 runs) | `qwen3:8b` 14 of 17, `granite4:tiny-h` 8 of 17: the small one follows a simple request, and often misses one with several steps or an approval |
+| Does the search by meaning help? (`measure_recall.py --meaning`) | On rephrased questions: words 96 % first, meaning 92 %, both 96 %. With no word in common: words 0 %, meaning 50 %, both 33 %. Worth turning on; the threshold of 0.55 is kept |
+| Can a small model check an answer? (`measure_self_check.py`, 24 answers) | `granite4:tiny-h`: 75 % of the errors found, 82 % of its alarms right. `qwen3:8b`: 100 % and 92 %. `qwen3:4b`: nothing, it always thinks. The check stays off by default |
+| How far does a model follow? | `granite4:tiny-h` finds the three codes at 3,992, 7,883 and 15,666 tokens, the longest its window allowed |
+| Deep research with a small model | `granite4:tiny-h`: a plan of 5 parts, 25 sources, 40 claims checked, 17 sentences left without a source and counted |
+| A page made in the conversation | `granite4:tiny-h`: a mistake in its script; `qwen3:8b`: right |
+
+What a small model did wrong, and what Lutin does about it since: it said « corrected » with no edit made (sent back to it), forgot the number of its web
+pages (Lutin puts them back), looked for a file in the search of contents (the search says so), made up a date (Lutin names the figures no page holds; it
+does not correct them). Not caught: a source that said the opposite, a spelling mistake it did not see. Use a larger model when the answer matters.
+
+**Still to be tried on real hardware**: llama.cpp with a model larger than the card, « Optimise », larger cards, AMD and Intel cards, several agents at once,
+the outside programs, an online provider with a real key, the engines for very large models, a phone.
+
 ## When everything is ticked
 
-Put the date, the version (`lutin --version`), the system and the graphics card in your report, with the lines that failed. A version is ready for 1.0 when every line passes on at least one Windows and one Linux machine.
+Put the date, the version (`lutin --version`), the system and the graphics card in your report, with the lines that failed. A version is ready to become stable when every line passes on at least one Windows and one Linux machine.

@@ -115,7 +115,7 @@ Avant de commencer : fais une sauvegarde (Réglages › « Tes données », ou `
 
 ## 10. Nouveautés 3.0 (pré-versions `3.0.0rcN`)
 
-L'essentiel de la 3.0 n'a été essayé qu'avec de faux moteurs, de fausses cartes et de faux programmes : ces lignes demandent du vrai matériel. Commence par les deux premières, sur une copie.
+Les tests automatiques utilisent de faux moteurs, de fausses cartes et de faux programmes : ces lignes demandent du vrai. Ce qui a déjà été essayé pour de vrai est [plus bas](#essayé-avec-de-vrais-modèles). Commence par les deux premières lignes, sur une copie.
 
 | Étape | Fais | Vois |
 |---|---|---|
@@ -136,6 +136,27 @@ L'essentiel de la 3.0 n'a été essayé qu'avec de faux moteurs, de fausses cart
 À joindre à ton rapport : `python tools/measure_self_check.py --model <modèle>`, `python tools/measure_recall.py --meaning` et le banc du
 [mode équipe](v2/TEAM_GATE.md). Ils décident de ce qui sera activé d'origine ensuite.
 
+### Essayé avec de vrais modèles
+
+Ce qui ne dépend pas de la machine : la justesse des modèles. Les vitesses ne sont pas données ici, Lutin les mesure sur la tienne.
+
+| Question | Réponse |
+|---|---|
+| Le modèle sait-il se servir de ses outils ? (`tests/eval/runner.py --real`, 17 essais) | `qwen3:8b` 14 sur 17, `granite4:tiny-h` 8 sur 17 : le petit suit une demande simple, et rate souvent celle qui a plusieurs étapes ou un accord |
+| La recherche par le sens aide-t-elle ? (`measure_recall.py --meaning`) | Sur des questions reformulées : les mots 96 % en premier, le sens 92 %, les deux 96 %. Sans aucun mot commun : les mots 0 %, le sens 50 %, les deux 33 %. Elle vaut la peine d'être activée ; le seuil de 0,55 est gardé |
+| Un petit modèle peut-il relire une réponse ? (`measure_self_check.py`, 24 réponses) | `granite4:tiny-h` : 75 % des erreurs trouvées, 82 % de ses alertes justes. `qwen3:8b` : 100 % et 92 %. `qwen3:4b` : rien, il réfléchit toujours. La relecture reste éteinte d'origine |
+| Jusqu'où un modèle suit-il ? | `granite4:tiny-h` retrouve les trois codes à 3 992, 7 883 et 15 666 jetons, le plus long que sa fenêtre permettait |
+| Une recherche approfondie avec un petit modèle | `granite4:tiny-h` : un plan de 5 parties, 25 sources, 40 affirmations contrôlées, 17 phrases restées sans source et comptées |
+| Une page créée dans la conversation | `granite4:tiny-h` : une erreur dans son script ; `qwen3:8b` : juste |
+
+Ce qu'un petit modèle a fait de travers, et ce que Lutin en fait depuis : il a dit « corrigé » sans rien modifier (Lutin le lui renvoie), il a oublié le numéro de
+ses pages web (Lutin les remet), il a cherché un fichier dans la recherche de contenu (la recherche le dit), il a inventé une date (Lutin nomme les chiffres
+qu'aucune page ne contient, sans les corriger). Pas rattrapé : une source qui disait le contraire, une faute d'orthographe qu'il n'a pas vue. Prends un
+modèle plus grand quand la réponse compte.
+
+**Encore à essayer sur du vrai matériel** : llama.cpp avec un modèle plus gros que la carte, « Optimiser », des cartes plus grosses, les cartes AMD et Intel,
+plusieurs agents à la fois, les programmes extérieurs, un fournisseur en ligne avec une vraie clé, les moteurs pour très gros modèles, un téléphone.
+
 ## Quand tout est coché
 
-Reporte la date, la version (`lutin --version`), le système et la carte graphique dans ton rapport, avec les lignes qui ont échoué. Une version est prête pour une 1.0 quand chaque ligne passe sur au moins un Windows et un Linux.
+Reporte la date, la version (`lutin --version`), le système et la carte graphique dans ton rapport, avec les lignes qui ont échoué. Une version est prête à devenir stable quand chaque ligne passe sur au moins un Windows et un Linux.
