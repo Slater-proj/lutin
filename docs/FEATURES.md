@@ -6,7 +6,7 @@ What Lutin does besides chatting. Everything runs on your machine unless you cho
 
 ## Finding anything: Ctrl+K
 
-**Ctrl+K** (or **⌘K** on a Mac, or the 🔎 button at the top) opens a search box over everything: tabs, **conversations** (by title), **installed models** (to switch), settings groups and common actions (new conversation, free the video memory, tracking sheet, test my PC, check that everything works…). Type a few letters (no need for accents or capitals), **↑ ↓** to choose, **Enter** to go, **Esc** to close. The link `/#palette` opens it directly.
+**Ctrl+K** (or **⌘K** on a Mac, or the 🔎 button at the top) opens a search box over everything: tabs, **conversations** (by title), **installed models** (to switch), settings groups and common actions (new conversation, free the video memory, tracking sheet, test my PC, check that everything works…). It also finds **what Lutin can do** with the words you know from another tool: « incognito », « temperature », « system prompt », « phone », « OpenAI API ». Type a few letters (no need for accents or capitals), **↑ ↓** to choose, **Enter** to go, **Esc** to close. The link `/#palette` opens it directly.
 
 An **empty conversation** shows starting points (explain a project, fix some code, write, create a page, summarise a document, research a question): clicking one fills the message box, **nothing is sent** until you press Enter. In a conversation, a tool call reads as a sentence (“Reads README.md”, “Runs …”); hover it to see the exact call.
 

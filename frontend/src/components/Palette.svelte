@@ -5,7 +5,9 @@
   import { onMount, tick } from "svelte";
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import { abilityEntries } from "../lib/abilities";
   import { AREAS } from "../lib/areas";
+  import { chatAsk, type ChatAsk } from "../lib/chat_ask.svelte";
   import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, JOURNAL_GROUPS, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, type MenuGroup } from "../lib/menu_groups";
   import { applyMotion, MOTIONS } from "../lib/motion";
   import { iconOf, listEntries, rank, settingEntries, type Lists, type PaletteEntry } from "../lib/palette";
@@ -29,6 +31,7 @@
     ...MENUS.flatMap(([area, groups]) => flatten(groups).map((id): PaletteEntry => ({ kind: "section", label: partLabel(area, id), group: t(("nav." + area) as MessageKey), target: `#/${area}/${id}` }))),
     ...THEMES.map((theme): PaletteEntry => ({ kind: "action", label: t("palette.theme_to", t(("display.theme." + theme) as MessageKey)), group: t("palette.actions"), target: "theme:" + theme })),
     ...MOTIONS.map((motion): PaletteEntry => ({ kind: "action", label: t("palette.motion_to", t(("display.motion." + motion) as MessageKey)), group: t("palette.actions"), target: "motion:" + motion })),
+    ...abilityEntries((key) => t(key as MessageKey), t("palette.can")),
     // last: within one rank a screen or a section comes before a setting of the same name (« Moteurs » is the tab, not a setting)
     ...settingEntries(GROUP_PLACES, FIELDS, (name) => t(("settings.f." + name) as MessageKey), (address) => {
       const [, area, id] = address.split("/");
@@ -78,7 +81,18 @@
     before = null;
   }
 
+  const LAYERS = "[data-popover-content], [data-dropdown-menu-content], [data-dialog-content], [data-alert-dialog-content]";
+
+  /** An open menu or panel keeps the focus for itself: it closes first, as Escape does, else nothing could be typed here. */
+  async function closeLayers(): Promise<void> {
+    for (let turn = 0; turn < 40 && document.querySelector(LAYERS); turn += 1) {
+      if (turn % 10 === 0) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); // one inside another: one each time
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+
   async function show(): Promise<void> {
+    await closeLayers();
     if (!open) before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     open = true;
     typed = "";
@@ -101,6 +115,9 @@
         close();
         dispatchEvent(new Event("lutin-open-queue"));
         return;
+      } else if (kind === "ask") {
+        chatAsk.what = value as ChatAsk;
+        if (!location.hash.startsWith("#/chat")) location.hash = "#/chat";
       } else if (entry.target.startsWith("#/")) {
         location.hash = entry.target;
       } else if (kind === "theme") {

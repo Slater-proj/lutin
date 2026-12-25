@@ -2,6 +2,7 @@
   // How this conversation answers: its mode, how long a mission may last, and its style (StylePanel), opened in the same panel: the row of the composer
   // has no room for one more button.
   import { tick } from "svelte";
+  import { chatAsk } from "../lib/chat_ask.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Pop from "./Pop.svelte";
   import StylePanel from "./StylePanel.svelte";
@@ -25,6 +26,14 @@
 
   $effect(() => {
     if (!open) part = "mode"; // opened again, it shows the modes
+  });
+
+  $effect(() => {
+    if (chatAsk.what !== "style") return; // asked from the Ctrl+K palette
+    chatAsk.what = "";
+    if (!styled) return;
+    open = true;
+    void tick().then(() => show("style")); // after the effect above: opening shows the modes first
   });
 
   function show(next: "mode" | "style"): void {

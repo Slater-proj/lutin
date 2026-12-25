@@ -6,7 +6,7 @@ Ce que Lutin fait en plus de discuter. Tout se passe sur ta machine, sauf si tu 
 
 ## Tout trouver : Ctrl+K
 
-**Ctrl+K** (ou **⌘K** sur Mac, ou le bouton 🔎 en haut) ouvre une recherche sur tout : onglets, **conversations** (par titre), **modèles installés** (pour changer), groupes de réglages et actions courantes (nouvelle conversation, libérer la mémoire vidéo, fiche de suivi, tester mon PC, vérifier que tout marche…). Tape quelques lettres (accents et majuscules inutiles), **↑ ↓** pour choisir, **Entrée** pour y aller, **Échap** pour fermer. Le lien `/#palette` l'ouvre directement.
+**Ctrl+K** (ou **⌘K** sur Mac, ou le bouton 🔎 en haut) ouvre une recherche sur tout : onglets, **conversations** (par titre), **modèles installés** (pour changer), groupes de réglages et actions courantes (nouvelle conversation, libérer la mémoire vidéo, fiche de suivi, tester mon PC, vérifier que tout marche…). Elle trouve aussi **ce que Lutin sait faire** avec les mots que tu connais d'un autre outil : « incognito », « température », « prompt système », « téléphone », « API OpenAI ». Tape quelques lettres (accents et majuscules inutiles), **↑ ↓** pour choisir, **Entrée** pour y aller, **Échap** pour fermer. Le lien `/#palette` l'ouvre directement.
 
 Une **conversation vide** propose des départs (expliquer un projet, corriger du code, rédiger, créer une page, résumer un document, faire une recherche) : un clic remplit la zone de message, **rien n'est envoyé** tant que tu n'as pas appuyé sur Entrée. Dans une conversation, un appel d'outil se lit comme une phrase (« Lit README.md », « Lance … ») ; survole-le pour voir l'appel exact.
 

@@ -5,7 +5,8 @@ import type { IconName } from "../components/Icon.svelte";
 import { AREAS, areaOf } from "./areas";
 
 /** The icon of an entry: that of its area for a screen and all its parts, that of the thing for the others. */
-export function iconOf(entry: Pick<PaletteEntry, "kind" | "target">): IconName {
+export function iconOf(entry: Pick<PaletteEntry, "kind" | "target" | "icon">): IconName {
+  if (entry.icon) return entry.icon;
   if (entry.kind === "area" || entry.kind === "section") return AREAS.find((area) => area.id === areaOf(entry.target))!.icon;
   if (entry.kind === "conversation") return "chat";
   if (entry.kind === "project") return "projects";
@@ -21,10 +22,12 @@ export interface PaletteEntry {
   kind: EntryKind;
   label: string;
   group: string;
-  /** Where the entry leads (`#/…`), or the action it runs (`theme:dark`, `motion:none`, `project:<id>`, `model:<name>`, `new`). */
+  /** Where the entry leads (`#/…`), or the action it runs (`ask:style`, `theme:dark`, `motion:none`, `project:<id>`, `model:<name>`, `new`). */
   target: string;
-  /** Searched too, never shown: the id of a conversation, the folder of a project. */
+  /** Searched too, never shown: the id of a conversation, the folder of a project, the other words for a feature. */
   hidden?: string;
+  /** The icon of an entry that has its own. */
+  icon?: IconName;
 }
 
 /** The most entries shown at once. */

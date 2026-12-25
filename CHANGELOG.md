@@ -72,6 +72,8 @@ first point below is why.
   and the model goes on from your text; asking again keeps the former answer and what followed, with arrows to come back to it.
 - **What you delete is deleted** (Windows): a style, a created file, a model or a GitHub token that something else was reading at that instant could stay on
   the disk, sometimes without a word; Lutin tries again, and says so when it cannot.
+- **Ctrl + K finds what Lutin can do** with the words of another tool: « incognito », « top p », « system prompt », « phone », « OpenAI API », « rag »; it opens over
+  a menu that was left open.
 - **The style of the answers**: in the mode menu, one conversation gets its own instruction, model, time to think and fine settings (temperature, Top P,
   penalties, DRY, XTC, seed, texts that end the answer); five styles are ready and yours are kept under a name.
 - **Your memory, written in two places**: a note added while you edit your memory is kept with your text; when both changed the same words, both are

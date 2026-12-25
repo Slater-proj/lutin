@@ -24,6 +24,7 @@
   import MemoryWaiting from "../components/MemoryWaiting.svelte";
   import PlanCard from "../components/PlanCard.svelte";
   import FormCard from "../components/FormCard.svelte";
+  import { chatAsk } from "../lib/chat_ask.svelte";
   import ReloadNotice from "../components/ReloadNotice.svelte";
   import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
@@ -535,6 +536,21 @@
     startNew();
     temporaryNext = true;
   }
+
+  $effect(() => {
+    const what = chatAsk.what; // asked from the Ctrl+K palette; the style is for the menu of the mode
+    if (what !== "temporary" && what !== "research") return;
+    chatAsk.what = "";
+    untrack(() => {
+      if (status?.access.read_only) return;
+      if (what === "temporary") startTemporary();
+      else startNew();
+      void tick().then(() => {
+        if (what === "research") deep = true; // once the conversation left has put its own switch away
+        box?.focus();
+      });
+    });
+  });
 
   function startNew(): void {
     const along = temporary ? writing() : null; // a temporary chat keeps nothing: what is being written goes on in the next one
