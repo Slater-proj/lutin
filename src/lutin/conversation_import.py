@@ -15,7 +15,8 @@ Safety rules:
 - the identifier of an imported conversation comes from its origin, so that this holds without a table;
 - only the roles `user` and `assistant` are written: nothing an export holds can pose as a system instruction or a tool
   result;
-- a zip is read member by member with a bound on what each one unpacks to (a zip bomb is refused);
+- a zip is read member by member, one in memory at a time, with a bound on what they unpack to together (a zip bomb is
+  refused);
 - the dates of the history are kept (the list keeps its order), the conversation is marked with its source."""
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ import io
 import json
 import re
 import zipfile
+import zlib
+from collections.abc import Iterator
 from datetime import UTC, datetime
 
 from .i18n import t as _t
@@ -33,7 +36,7 @@ MAX_FILE = 256 * 1024 * 1024  # the export as the page sends it (a zip or the js
 MAX_MESSAGES = 5000
 MAX_TEXT = 200_000
 MAX_TITLE = 200
-MAX_UNPACKED = 512 * 1024 * 1024  # what one member of a zip may unpack to
+MAX_UNPACKED = 512 * 1024 * 1024  # what the files read in a zip may unpack to, all together
 SOURCES = ("chatgpt", "claude")
 _CITATION = re.compile(chr(0xE200) + "[^" + chr(0xE201) + "]*" + chr(0xE201))  # ChatGPT's mark of a source: cite...
 _PRIVATE_USE = re.compile("[" + chr(0xE000) + "-" + chr(0xF8FF) + "]")  # the other marks it writes in this range
@@ -44,10 +47,11 @@ class ImportRefused(ValueError):
     """What the export holds, or the request, cannot be imported; the message says why, to the person."""
 
 
-def _json_members(data: bytes) -> list[bytes]:
-    """The JSON texts of the export: the bytes themselves, or the `conversations*.json` of the zip."""
+def _json_members(data: bytes) -> Iterator[bytes]:
+    """The JSON texts of the export: the bytes themselves, or the `conversations*.json` of the zip, one after the other."""
     if data[:2] != b"PK":
-        return [data]
+        yield data
+        return
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
@@ -57,17 +61,22 @@ def _json_members(data: bytes) -> list[bytes]:
     )
     if not names:
         raise ImportRefused(_t("Aucun fichier conversations.json dans cette archive."))
-    members = []
-    for name in names:
-        if archive.getinfo(name).file_size > MAX_UNPACKED:
-            raise ImportRefused(_t("Un fichier de l'archive est trop gros pour être lu."))
-        with archive.open(name) as member:
-            members.append(member.read(MAX_UNPACKED + 1)[:MAX_UNPACKED])
-    return members
+    entries = [archive.getinfo(name) for name in names]
+    if sum(entry.file_size for entry in entries) > MAX_UNPACKED:
+        raise ImportRefused(_t("Les conversations de l'archive sont trop grosses pour être lues."))
+    for entry in entries:
+        try:
+            # never more than the size announced; only these two methods unpack within a bound (an export uses no other)
+            if entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise zipfile.BadZipFile
+            with archive.open(entry) as member:
+                raw = member.read(entry.file_size + 1)
+        except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError):  # cut, damaged, or protected by a password
+            raise ImportRefused(_t("Cette archive .zip est illisible.")) from None
+        yield raw
 
 
-def _items(data: bytes) -> list[dict]:
-    items: list[dict] = []
+def _items(data: bytes) -> Iterator[dict]:
     for raw in _json_members(data):
         try:
             loaded = json.loads(raw.decode("utf-8-sig"))
@@ -77,8 +86,7 @@ def _items(data: bytes) -> list[dict]:
             loaded = [loaded]
         if not isinstance(loaded, list):
             raise ImportRefused(_t("Ce fichier n'est pas un export de conversations."))
-        items += [item for item in loaded if isinstance(item, dict)]
-    return items
+        yield from (item for item in loaded if isinstance(item, dict))
 
 
 def _date(value) -> str:

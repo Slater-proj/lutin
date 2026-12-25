@@ -3167,7 +3167,7 @@
 "Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle).": "The engine only gives {} tokens of context per request (the setting asks for {}): I fit the conversation to that size. To have more, start the server again with a larger window (llama-server: -c; LM Studio: the model's context length).",
 "Cette archive .zip est illisible.": "This .zip archive cannot be read.",
 "Aucun fichier conversations.json dans cette archive.": "No conversations.json file in this archive.",
-"Un fichier de l'archive est trop gros pour être lu.": "A file in the archive is too big to be read.",
+"Les conversations de l'archive sont trop grosses pour être lues.": "The conversations of the archive are too big to be read.",
 "Ce fichier n'est pas du JSON : choisis conversations.json de l'export.": "This file is not JSON: choose the export's conversations.json.",
 "Ce fichier n'est pas un export de conversations.": "This file is not a conversations export.",
 "Aucune conversation reconnue : les exports de ChatGPT et de Claude sont lus.": "No conversation recognised: ChatGPT and Claude exports are read.",
