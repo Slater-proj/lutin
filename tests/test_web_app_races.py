@@ -423,6 +423,26 @@ class Races(unittest.TestCase):
         sender.join(30)
         p.attendre(THREAD + ".includes('to the end.') && !!" + SEND)
 
+    def test_33_a_list_that_could_not_be_read_does_not_say_that_it_is_empty(self):
+        p = self.page
+        self.conversation("A")
+        script = p.commande(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="window.__rules = ['^/conversations$', '^/models$'].map(path => ({method: 'GET', path, fail: true, now: true}));",
+        )["identifier"]
+        try:
+            self.load("#/chat")
+            p.attendre(
+                "document.querySelector('.list .empty')?.innerText === \"La liste des conversations n'a pas pu être lue.\""
+            )
+            p.attendre("document.querySelector('.pick-model')?.innerText.includes('Modèles non lus')")
+        finally:
+            p.commande("Page.removeScriptToEvaluateOnNewDocument", identifier=script)
+        p.evaluer("window.__rules = []")  # the server answers again: the lists come by themselves
+        p.attendre("!!document.querySelector('.list .entry')")
+        p.attendre("!document.querySelector('.pick-model').innerText.includes('Modèles non lus')")
+        self.assertNotIn("Aucun modèle", p.evaluer("document.querySelector('.pick-model').innerText"))
+
     # -- an answer that goes on while the person looks elsewhere ------------------------------------------------------------------------------
 
     def test_40_stop_puts_the_message_that_waited_back_in_the_field(self):
@@ -441,6 +461,18 @@ class Races(unittest.TestCase):
         p.attendre("!!" + SEND)
         time.sleep(0.5)
         self.assertNotIn("It waits", self.stored(identifier), "stop means stop: it does not leave")
+
+    def test_41_a_conversation_just_begun_is_in_the_list_while_it_answers(self):
+        p = self.page
+        other = self.conversation("B")
+        self.load("#/chat")
+        p.attendre("!!document.querySelector('.list .entry')")
+        self.slow_answer(8)
+        begun = self.page.evaluer("location.hash").rsplit("/", 1)[-1]
+        self.click_conversation(other, "Answer B1")
+        p.attendre("document.querySelectorAll('.list .entry').length === 2", 7)
+        self.assertIn("répond", p.evaluer("document.querySelector('.list').innerText"))
+        self.ended(begun)
 
     def test_42_coming_back_to_a_first_answer_shows_its_end(self):
         """The answer written while another screen was open is followed from its first event: the thread stayed at its top."""

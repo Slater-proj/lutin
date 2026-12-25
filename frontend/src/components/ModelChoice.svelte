@@ -10,8 +10,10 @@
   import type { PlaceView } from "../lib/answer_place";
   import type { ConversationOptions } from "../lib/types";
 
-  let { choices, automatic = false, localByUse, loaded = false, engineStopped = false, disabled = false, options, online = [], onlineNow = null, budget = null, place = null, onchoose, onchange }: {
+  let { choices, unread = false, automatic = false, localByUse, loaded = false, engineStopped = false, disabled = false, options, online = [], onlineNow = null, budget = null, place = null, onchoose, onchange }: {
     choices: Selector | null;
+    /** The list of the models could not be read: nothing is known, which is not « none is installed ». */
+    unread?: boolean;
     /** Lutin picks a model of this machine for each request (the setting `routing`); picking one by hand ends it. */
     automatic?: boolean;
     localByUse: { use: string; names: string[] }[];
@@ -40,7 +42,7 @@
   const auto = $derived(automatic && several && !onlineNow && !!choices?.current.startsWith("|"));
   const missing = $derived(!none && !onlineNow && choices?.missing ? choices.missing : null);
   const shown = $derived(
-    onlineNow ? onlineNow.model : none || !choices ? t(engineStopped ? "chat.engine_off_model" : "chat.no_model")
+    onlineNow ? onlineNow.model : !choices ? t(unread ? "chat.models_unread" : "diag.loading") : none ? t(engineStopped ? "chat.engine_off_model" : "chat.no_model")
       : missing ? (missing.off ? t("chat.machine_off", missing.model, missing.name) : t("chat.model_missing", missing.model))
         : auto ? t("chat.model_auto_short") : choices.current.slice(choices.current.indexOf("|") + 1),
   );
@@ -72,7 +74,7 @@
   {#snippet trigger()}{#if onlineNow}<Icon name="cloud" size={16} />{:else}<span class="dot" class:loaded class:absent={none || !!missing} aria-hidden="true"></span>{/if}<span class="pick-text" data-model={current}>{shown}</span><Icon name="chevron" size={14} />{/snippet}
   {#if missing}<p class="pop-note missing">{missing.off ? t("chat.machine_off_help", missing.name) : t("chat.model_missing", missing.model)}</p>{/if}
   {#if none}
-    <p class="pop-note">{t(engineStopped ? "chat.engine_off_model" : "chat.no_model_notice")}</p>
+    <p class="pop-note">{t(!choices ? (unread ? "chat.models_unread" : "diag.loading") : engineStopped ? "chat.engine_off_model" : "chat.no_model_notice")}</p>
   {/if}
   {#if !none || online.length}
     <!-- svelte-ignore a11y_no_static_element_interactions (the arrow keys are added to the buttons inside, which work without them) -->

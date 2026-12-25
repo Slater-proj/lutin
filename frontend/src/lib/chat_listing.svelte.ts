@@ -8,6 +8,7 @@ export type Found = ConversationSummary & { extract: string };
 
 export function createListing(openId: () => string | null = () => null) {
   let conversations = $state<ConversationSummary[]>([]);
+  let state = $state<"reading" | "read" | "failed">("reading"); // an empty list is only « no conversation » once it was read
   let remote = $state<Listed[]>([]); // the conversations of the paired machines that grant « lead » (ADR 0016, stage 6)
   let query = $state(""); // what is searched in the conversations (titles and texts, GET /conversations?q=)
   let found = $state<Found[] | null>(null);
@@ -23,12 +24,16 @@ export function createListing(openId: () => string | null = () => null) {
   async function loadList(): Promise<void> {
     const turn = ++asked;
     const [here, others] = await Promise.all([
-      api<{ conversations: ConversationSummary[] }>("GET", "/conversations"),
+      api<{ conversations: ConversationSummary[] }>("GET", "/conversations").catch((cause: unknown) => {
+        if (state === "reading") state = "failed";
+        throw cause;
+      }),
       api<{ conversations: { machine: string; machine_name: string; id: string; title: string }[] }>("GET", "/machines/conversations").catch(() => ({ conversations: [] })),
     ]);
     if (turn < shown) return;
     shown = turn;
     conversations = here.conversations;
+    state = "read";
     // The conversation open on this page is being read: what changed in it (its title proposed after the first answer, a rename, a pin) was seen
     // by the person, so leaving it must not leave a « new » mark behind.
     const open = here.conversations.find((entry) => entry.id === openId());
@@ -54,16 +59,18 @@ export function createListing(openId: () => string | null = () => null) {
   }
 
   /** The turns running and the approvals waiting, for the marks of the list, from what the shell read of /status (the tab mark is the shell's: App.svelte);
-   * a turn that ended reads the list again (its date changed). */
+   * a turn that ended reads the list again (its date changed), and so does one whose conversation is not in it yet (made since). */
   async function followTurns(now: Pick<Status, "active_turns" | "pending_approvals">): Promise<void> {
     const ended = activeNow.some((id) => !now.active_turns.includes(id));
+    const made = now.active_turns.some((id) => !activeNow.includes(id) && !conversations.some((entry) => entry.id === id)); // asked once: a temporary chat is never listed
     activeNow = now.active_turns;
     waitingNow = now.pending_approvals;
-    if (ended) await loadList().catch(() => undefined);
+    if (ended || made || state === "failed") await loadList().catch(() => undefined);
   }
 
   return {
     get conversations() { return conversations; },
+    get state() { return state; },
     get remote() { return remote; },
     get query() { return query; },
     set query(value: string) { query = value; },

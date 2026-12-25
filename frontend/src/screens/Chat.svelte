@@ -333,7 +333,7 @@
   });
   // The list of the models was read while the engine did not answer (busy, or started since): it is empty, not true. Read again once the engine runs.
   $effect(() => {
-    if (status?.engine.running) untrack(() => { if (modelList.models?.running === false) void modelList.loadModels().catch(() => undefined); });
+    if (status?.engine.running) untrack(() => { if (modelList.failed || modelList.models?.running === false) void modelList.loadModels().catch(() => undefined); });
   });
   $effect(() => {
     tabMark.writing = live !== null && liveAt ? liveAt.id : null;
@@ -1217,7 +1217,7 @@
 
 
 <div class="chat" class:list-open={listOpen} class:beside={!!creation || !!source} style:--chat-list={widthCss("list", "var(--list-width)")}>
-  <ConversationList conversations={listing.conversations} found={listing.found} searchFailed={listing.searchFailed} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove}
+  <ConversationList conversations={listing.conversations} listState={listing.state} found={listing.found} searchFailed={listing.searchFailed} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove}
     {projects} onrename={(entry, title) => void change(entry.id, { title })} onpin={(entry) => void change(entry.id, { pinned: !entry.pinned })} onduplicate={(entry) => void duplicate(entry.id)} onmove={(entry, project) => void move(entry.id, project)} onexport={(entry, format) => void exportAs(entry.id, format)} />
 
   <section class="main" class:split={!!creation || !!source} style:--beside={creation ? widthCss("creation", "min(46rem, 56vw)") : widthCss("side", "30rem")}>
@@ -1279,7 +1279,7 @@
             {/if}
             {#if !where && !research && editing === null}<DeepSwitch bind:on={deep} disabled={busy} />{/if}
             {#if !where && !deep && otherPlace(online, place, localModel)}<OtherPlace to={otherPlace(online, place, localModel) as "online" | "here"} model={online ? localModel : (place?.online?.model ?? "")} bind:on={once} disabled={busy} />{/if}
-            {#if !where}<ModelChoice choices={modelList.choices} automatic={!!modelList.models?.automatic} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} online={offered(modelList.online)} onlineNow={online} budget={modelList.online?.budget ?? null} {place} onchoose={chooseModel} onchange={changeOptions} />{/if}
+            {#if !where}<ModelChoice choices={modelList.choices} unread={modelList.failed} automatic={!!modelList.models?.automatic} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} online={offered(modelList.online)} onlineNow={online} budget={modelList.online?.budget ?? null} {place} onchoose={chooseModel} onchange={changeOptions} />{/if}
           {/snippet}
         </Composer>
       {/if}

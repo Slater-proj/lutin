@@ -17,6 +17,7 @@
 
   let {
     conversations,
+    listState,
     found,
     searchFailed = false,
     hosts,
@@ -42,6 +43,7 @@
     onexport,
   }: {
     conversations: ConversationSummary[];
+    listState: "reading" | "read" | "failed"; // an empty list says so only once it was read
     found: Found[] | null;
     searchFailed?: boolean;
     hosts: Host[];
@@ -168,7 +170,7 @@
       </ul>
     {/if}
   {:else if conversations.length === 0}
-    <p class="empty">{t("chat.empty_list")}</p>
+    {#if listState !== "reading"}<p class="empty">{t(listState === "read" ? "chat.empty_list" : "chat.list_unread")}</p>{/if}
   {:else}
     {#if several}
       <fieldset class="scope">
