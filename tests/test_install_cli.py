@@ -923,6 +923,19 @@ class ScriptsDInstallation(unittest.TestCase):
             self.assertEqual([b for b in brut if b > 127], [], "caractère non ASCII dans " + script.name)
         self.assertIn(b"param(", (dossier / "install.ps1").read_bytes())
 
+    def test_the_windows_script_makes_the_environment_of_an_old_python_again(self):
+        script = (Path(__file__).resolve().parent.parent / "installateur" / "install.ps1").read_text(encoding="ascii")
+        self.assertIn("if (-not (Convient-Venv)) {", script)
+        checked = script[script.index("function Convient-Venv") : script.index("function Remettre-Ancien")]
+        self.assertIn("sys.version_info >= (3, 12)", checked)
+        self.assertLess(
+            script.index("Trouver-Python)"), script.index("Move-Item $venv $ancien"), "a Python is found before"
+        )
+        self.assertLess(
+            script.index("$apres = Version-Installee"), script.rindex("Remove-Item -Recurse -Force $ancien")
+        )
+        self.assertIn("Remettre-Ancien }", script[script.index("function Echec") :].splitlines()[0])
+
     def test_installer_script_is_complete(self):
         iss = (Path(__file__).resolve().parent.parent / "installateur" / "windows" / "lutin.iss").read_text(
             encoding="utf-8-sig"
@@ -938,6 +951,93 @@ class ScriptsDInstallation(unittest.TestCase):
             "UninstallDelete",
         ):
             self.assertIn(attendu, iss)
+
+
+# A stand-in for Python: the file `python-version` beside it says which one it is. `-m venv` makes a folder with itself,
+# `-m pip` installs nothing and fails when the source is named « broken ».
+FAKE_PYTHON = """#!/bin/sh
+here="$(dirname "$0")"
+minor="$(cat "$here/python-version")"
+case "$1 $2" in
+  "-c "*) [ "$minor" -ge 12 ] ;;
+  "--version "*) echo "Python 3.$minor" ;;
+  "-m venv") mkdir -p "$3/bin" && cp "$0" "$3/bin/python" && cp "$0" "$3/bin/lutin" && cp "$here/python-version" "$3/bin/" ;;
+  "-m lutin") echo "Lutin 3.$minor" ;;
+  "-m pip") case "$*" in *broken*) exit 1 ;; *" wheel "*) : > "$7/lutin.whl" ;; esac ;;
+esac
+"""
+
+
+@unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
+class InstallShInAFolder(unittest.TestCase):
+    """install.sh run for real, in a temporary folder, with stand-ins for Python and `uname`: nothing is downloaded."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.data = self.root / "data"
+        (self.data / "conversations").mkdir(parents=True)
+        (self.data / "conversations" / "one.json").write_text("{}", encoding="utf-8")
+
+    def python(self, place, minor):
+        place.mkdir(parents=True, exist_ok=True)
+        (place / "python-version").write_text(str(minor), encoding="ascii")
+        for name in ("python3", "python", "lutin"):
+            (place / name).write_text(FAKE_PYTHON, encoding="ascii", newline="\n")
+            (place / name).chmod(0o755)
+
+    def install(self, source="lutin.whl"):
+        script = Path(__file__).resolve().parent.parent / "installateur" / "install.sh"
+        env = {**os.environ, "LUTIN_DOSSIER": self.data.as_posix(), "LUTIN_BIN": (self.root / "bin").as_posix()}
+        env |= {"LUTIN_LANGUE": "en", "LUTIN_SOURCE": source, "PATH": f"{self.root / 'path'}:{env['PATH']}"}
+        return subprocess.run(
+            ["bash", script.as_posix(), "--sans-setup", "--sans-path"],
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+        )
+
+    def environment(self):
+        return (self.data / "venv" / "bin" / "python-version").read_text(encoding="ascii")
+
+    def test_the_environment_of_an_old_python_is_made_again_and_the_data_stays(self):
+        self.python(self.data / "venv" / "bin", 10)
+        (self.data / "venv" / "of-the-old-one").write_text("", encoding="ascii")
+        self.python(self.root / "path", 13)
+        done = self.install()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.environment(), "13")
+        self.assertFalse((self.data / "venv" / "of-the-old-one").exists())
+        self.assertFalse((self.data / "venv.ancien").exists())
+        self.assertTrue((self.data / "conversations" / "one.json").is_file())
+
+    def test_a_failed_installation_puts_the_old_environment_back(self):
+        self.python(self.data / "venv" / "bin", 10)
+        self.python(self.root / "path", 13)
+        self.assertNotEqual(self.install("broken.whl").returncode, 0)
+        self.assertEqual(self.environment(), "10")
+
+    def test_an_environment_that_is_recent_enough_is_kept(self):
+        self.python(self.data / "venv" / "bin", 12)
+        self.python(self.root / "path", 13)
+        self.assertEqual(self.install().returncode, 0)
+        self.assertEqual(self.environment(), "12")
+
+    def test_a_mac_with_an_intel_processor_is_told_why_before_anything(self):
+        self.python(self.root / "path", 13)
+        uname = self.root / "path" / "uname"
+        uname.write_text('#!/bin/sh\n[ "$1" = -s ] && echo Darwin || echo x86_64\n', encoding="ascii", newline="\n")
+        uname.chmod(0o755)
+        sysctl = self.root / "path" / "sysctl"
+        sysctl.write_text("#!/bin/sh\nexit 1\n", encoding="ascii", newline="\n")
+        sysctl.chmod(0o755)
+        done = self.install("")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("Mac with an Intel processor", done.stderr)
+        self.assertFalse((self.data / "venv").exists())
 
 
 def travaux_liste():
@@ -996,6 +1096,11 @@ class ScriptDeLInstallateur(unittest.TestCase):
         base = 'Name: "{app}@@python@@Lib@@site-packages@@'.replace("@@", chr(92))
         self.assertIn(base + 'lutin-*"', self.iss)
         self.assertIn(base + 'lutin"', self.iss)
+
+    def test_the_private_environment_is_never_kept_from_an_older_python(self):
+        """`python -m venv` over the folder of an older Python keeps its libraries: the folder goes first, always."""
+        lines = [line for line in self.iss.splitlines() if 'Name: "{app}\\venv"' in line]
+        self.assertEqual(lines, ['Type: filesandordirs; Name: "{app}\\venv"'])
 
     def test_verification_script_covers_update_over_install(self):
         verifier = (Path(__file__).resolve().parent.parent / "installateur" / "windows" / "verifier.ps1").read_text(

@@ -69,7 +69,8 @@ Name: "path"; Description: "{cm:AddToPath}"
 [InstallDelete]
 ; passer du Python embarque a un Python existant (ou l'inverse) ne laisse pas l'ancien environnement
 Type: filesandordirs; Name: "{app}\python"; Check: not UseEmbedded
-Type: filesandordirs; Name: "{app}\venv"; Check: UseEmbedded
+; l'environnement prive est toujours refait : recree par-dessus, il garderait les bibliotheques d'un Python plus ancien (les donnees de Lutin sont ailleurs)
+Type: filesandordirs; Name: "{app}\venv"
 ; mise a jour par-dessus un Python embarque deja installe : les anciens fichiers de Lutin (et leurs metadonnees de version) partent avant la copie des nouveaux
 Type: filesandordirs; Name: "{app}\python\Lib\site-packages\lutin"
 Type: filesandordirs; Name: "{app}\python\Lib\site-packages\lutin-*"
