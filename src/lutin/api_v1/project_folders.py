@@ -16,6 +16,19 @@ from .routing import ApiError, Binary, CONFIGURATOR, SESSION, route
 # --------------------------------------------------------------------------------------------------------- projects
 # A project is a working folder: where Lutin reads and writes files for the conversations. The present page calls them «
 # dossiers de travail ».
+# What a folder of code holds at its root: the page then suggests to explain it or to fix it, and everyday things elsewhere.
+CODE_MARKS = (
+    ".git",
+    "package.json",
+    "pyproject.toml",
+    "requirements.txt",
+    "Cargo.toml",
+    "go.mod",
+    "pom.xml",
+    "Makefile",
+)
+
+
 def _projects_view():
     state = _m.works_state()
     _projects.sync(_m.read_config())  # a folder added since: its project (P-1)
@@ -35,6 +48,7 @@ def _projects_view():
                 "preset": found.get("preset"),
                 "secret_ids": found.get("secret_ids"),
                 "conversations": found.get("conversations", 0),
+                "code": not problem and any((Path(entry["chemin"]) / mark).exists() for mark in CODE_MARKS),
                 "agents_md": (Path(entry["chemin"]) / "AGENTS.md").is_file(),
             }
         )

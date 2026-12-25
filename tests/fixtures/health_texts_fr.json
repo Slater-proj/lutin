@@ -608,7 +608,7 @@
    "Mémoire vidéo (RTX 4090)",
    "attention",
    "17,0 Go libres sur 24,0 Go ; modèle chargé à 50 % sur la carte",
-   "Une partie du modèle tourne sur le processeur (lent) : ferme ComfyUI ou baisse la fenêtre de contexte."
+   "Ce modèle est plus grand que la carte graphique : une partie tourne sur le processeur, c'est plus lent. Un modèle plus petit répondra plus vite."
   ]
  },
  "vram_toobig": {

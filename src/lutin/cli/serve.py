@@ -133,6 +133,12 @@ def command_serve(args):
     from .. import startup
 
     folders, cfg = context()
+    if not cfg["installe"] and not (sys.stdin is not None and sys.stdin.isatty()):
+        # A service, a script, a shortcut without a window: nobody would see the questions, and an input left open would wait
+        # for ever. The usual folders, this machine only, nothing downloaded: the page asks the rest.
+        setup_wizard.keep_defaults(cfg, folders)
+        print(_t("Première fois, sans terminal : la suite de l'installation se fait dans le navigateur."))
+        folders, cfg = context()
     if not cfg["installe"]:
         code, _browser = _set_up(
             argparse.Namespace(

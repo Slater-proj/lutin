@@ -6,6 +6,7 @@ import json
 import threading
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from .. import embeddings as _embeddings
 from .. import engines
 from .. import fit_assistant as _fit_assistant
 from .. import model_compat as _model_compat
@@ -52,6 +53,30 @@ def setup_state():
     return {"done": False, "needed": not _m.engine_state()["installes"], "skipped": False}
 
 
+# Without the measure of the machine yet: a model of this size answers on an ordinary computer.
+ORDINARY_GB = 8
+
+
+def adopt_installed_model():
+    """A first launch on a machine where models were installed before Lutin: the default model is rarely one of them, and
+    the page would open on « this model is not installed ». The biggest one that this machine carries is taken, once and
+    only while nothing was ever chosen; its name, or "" when there is nothing to change."""
+    if _has_history():
+        return ""
+    engine = _m.engine_state()
+    installed = [name for name in engine["installes"] if not _embeddings.is_search_model(name)]
+    if not installed or _m.settings()["modele"] in installed:
+        return ""
+    profile = _ready_machine()
+    budget = profile.budget_go() if profile is not None else ORDINARY_GB
+    known = engine.get("tailles") or {}
+    catalogue = _m._CATALOGUE.get("modeles") or []
+    sized = sorted(((known.get(name) or 0) / 1e9 or _model_router.size_gb(name, catalogue), name) for name in installed)
+    chosen = ([name for size, name in sized if size <= budget] or [sized[0][1]])[-1]
+    _m.save_settings({"modele": chosen})
+    return chosen
+
+
 @route("GET", "/setup", SESSION)
 def setup(request):
     """`needed`: the guide of the first launch should be shown. `done`: it was finished or skipped. An installation that
@@ -59,6 +84,8 @@ def setup(request):
     guide (the engine, the model, the end) changes the machine, and such a session could not leave it."""
     state = setup_state()
     if not state["needed"]:
+        if not state["done"] and request.handler._configurator():
+            adopt_installed_model()
         return state
     if not request.handler._configurator():
         return {**state, "needed": False}

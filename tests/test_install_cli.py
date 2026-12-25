@@ -125,6 +125,19 @@ class Parcours(unittest.TestCase):
         self.assertEqual((cfg["installe"], cfg["securite"]["niveau"], PULLS), (True, "local", []))
         self.assertTrue(config.load(self.d)["installe"])
 
+    def test_a_port_and_a_folder_already_chosen_are_kept(self):
+        cfg = config.load(self.d)
+        cfg["securite"]["port"] = 8899
+        cfg["emplacements"]["travail"] = self.travail
+        config.save(self.d, cfg)
+        with mock.patch.object(setup_wizard.shutil, "disk_usage", return_value=DISQUE_LARGE):
+            setup_wizard.keep_defaults(config.load(self.d), self.d, GROS)
+        kept = config.load(self.d)
+        self.assertEqual(
+            (kept["installe"], kept["securite"]["port"], kept["emplacements"]["travail"], PULLS),
+            (True, 8899, self.travail, []),
+        )
+
     def test_lutin_starts_when_the_browser_was_chosen(self):
         from lutin.cli import serve
 
@@ -138,6 +151,24 @@ class Parcours(unittest.TestCase):
             ):
                 self.assertEqual(serve.command_setup(args), 0)
             self.assertEqual(server.call_count, started)
+
+    def test_a_first_start_without_a_terminal_asks_nothing_and_downloads_nothing(self):
+        """A service or a script: the questions were written where nobody looks, and an input left open waited for ever."""
+        from lutin.cli import serve
+
+        written = []
+        with (
+            mock.patch.object(serve, "context", lambda: (self.d, config.load(self.d))),
+            mock.patch.object(serve.sys, "stdin", mock.Mock(isatty=lambda: False)),
+            mock.patch.object(serve, "_set_up", side_effect=AssertionError("a question nobody sees")),
+            mock.patch.object(setup_wizard.shutil, "disk_usage", return_value=DISQUE_LARGE),
+            mock.patch("lutin.startup.start_server") as started,
+            mock.patch("builtins.print", lambda *text, **_kw: written.append(" ".join(map(str, text)))),
+        ):
+            code = serve.command_serve(mock.Mock(spec_set=["sans_navigateur", "sans_superviseur"]))
+        self.assertEqual((code, started.call_count, PULLS), (0, 1, []))
+        self.assertTrue(config.load(self.d)["installe"])
+        self.assertIn("navigateur", "\n".join(written))
 
     def test_automatic_mode_installs_only_the_general_model(self):
         e, sortie = es(oui=True)

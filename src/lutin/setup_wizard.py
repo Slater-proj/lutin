@@ -96,9 +96,22 @@ def in_the_browser(es, options, screen):
 
 
 def keep_defaults(cfg, folders, profil=None):
-    """What the browser needs to go on: this machine only, the usual folders, nothing downloaded. The rest is chosen there."""
+    """What the browser needs to go on: this machine only, the usual folders, nothing downloaded. The rest is chosen there.
+    A port, an access or a folder already written in the configuration is kept."""
     quiet = Es(oui=True, sortie=lambda _text="": None)
-    return run(cfg, folders, quiet, {"sans_modeles": True, "sans_ollama": True}, profil)
+    access, places = cfg.get("securite") or {}, cfg.get("emplacements") or {}
+    options = {
+        "sans_modeles": True,
+        "sans_ollama": True,
+        "niveau": access.get("niveau"),
+        "port": access.get("port"),
+        "ecoute": access.get("ecoute"),
+        "url": access.get("url_publique"),
+        "proxy_ips": access.get("proxy_ips"),
+        "travail": places.get("travail"),
+        "dossier_modeles": places.get("modeles") or None,
+    }
+    return run(cfg, folders, quiet, options, profil)
 
 
 def choose_language(es, options, cfg):

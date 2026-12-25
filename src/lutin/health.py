@@ -295,9 +295,11 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                     gb(v["total"]),
                     round(100 * charge["vram"] / charge["taille"]) if charge["taille"] else 0,
                 ),
-                "Une partie du modèle tourne sur le processeur (lent) : ferme ComfyUI ou baisse la fenêtre de contexte."
-                if partial
-                else "",
+                ""
+                if not partial
+                else "Une partie du modèle tourne sur le processeur (lent) : ferme ComfyUI ou baisse la fenêtre de contexte."
+                if (m.get("comfy") or {}).get("actif")
+                else "Ce modèle est plus grand que la carte graphique : une partie tourne sur le processeur, c'est plus lent. Un modèle plus petit répondra plus vite.",
                 used=v["utilise"],
                 total=v["total"],
             )
@@ -513,8 +515,11 @@ def _blockers(r, emit, conv_id=""):
         else ("ram", "engagement", "vram", "comfy", "disque-donnees")
     )
     for i in assessment["items"]:
-        if i["id"] in watched and ALERTS_SEEN.get((conv_id, i["id"]), "ok") != i["niveau"]:
-            ALERTS_SEEN[(conv_id, i["id"])] = i["niveau"]
+        # A model wider than the card stays so: said once per model, not again at the top of every new conversation.
+        lasting = i["id"] == "vram" and charge is not None
+        seen = ("model " + str(r["modele"]) if lasting else conv_id, i["id"])
+        if i["id"] in watched and ALERTS_SEEN.get(seen, "ok") != i["niveau"]:
+            ALERTS_SEEN[seen] = i["niveau"]
             if i["niveau"] == "attention":
                 emit({"type": "info", "texte": "⚠ {} : {}. {}".format(i["nom"], i["valeur"], i["conseil"]).strip()})
     # a model already loaded by its engine asks for no more memory

@@ -45,6 +45,32 @@ class Setup(unittest.TestCase):
             "a machine where a model was installed before Lutin",
         )
 
+    def test_a_model_installed_before_lutin_is_the_one_used(self):
+        """The page opened on « qwen3:8b is not installed » beside models that were: the biggest this machine carries is taken."""
+        profile = mock.Mock(budget_go=lambda: 10)
+        for installed, ready, chosen, expected in (
+            (["small:1b", "right:7b", "huge:70b", "words"], profile, "qwen3:8b", "right:7b"),
+            (["small:1b", "right:7b", "huge:70b"], None, "qwen3:8b", "right:7b"),
+            (["huge:70b"], profile, "qwen3:8b", "huge:70b"),
+            (["small:1b", "right:7b"], profile, "small:1b", None),
+            (["words"], profile, "qwen3:8b", None),
+        ):
+            with (
+                mock.patch.object(api_v1.first_run, "_ready_machine", return_value=ready),
+                mock.patch.object(
+                    api_v1.first_run._embeddings, "is_search_model", side_effect=lambda name: name == "words"
+                ),
+                mock.patch.object(A, "settings", return_value={"modele": chosen}),
+                mock.patch.object(A, "save_settings") as saved,
+            ):
+                state(installed=installed)
+                self.assertEqual(
+                    [call.args[0] for call in saved.call_args_list], [{"modele": expected}] if expected else []
+                )
+                saved.reset_mock()
+                state(installed=installed, history=True)
+                saved.assert_not_called()
+
     def test_a_guide_once_opened_comes_back_until_it_is_finished(self):
         self.assertTrue(state()[1]["needed"], "opened on a new machine")
         self.assertEqual(
