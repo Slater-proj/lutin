@@ -295,6 +295,7 @@ def _options(engine):
         "experts_in_ram": engine_capabilities.of(engine).experts_in_ram,
         "from_disk": engine.id in READS_FROM_DISK,
         "expert_cache": bool(getattr(engine, "expert_cache_possible", lambda: False)()),
+        "left_free": placement.LEFT_BY_FIT if engine_capabilities.of(engine).spills_to_cpu else 0,
     }
 
 

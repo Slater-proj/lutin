@@ -332,6 +332,37 @@ class Speed(unittest.TestCase):
         self.assertTrue(planned(placement.sketch(5 * GIB), MACHINES["large"])["estimated"])
 
 
+class Measured(unittest.TestCase):
+    """Four models timed on a small card that three of them overflow, in conversations of 8192 tokens."""
+
+    TIMED = (
+        ("qwen3:1.7b", 33.9, model(1.260, table=0.163, layers=28, cache=1024)),
+        ("qwen3:4b", 11.5, model(2.320, table=0.297, layers=36, cache=1024, tied_output=True)),
+        ("qwen3:8b", 5.8, model(4.861, table=0.326, layers=36, cache=1024)),
+        ("granite4:tiny-h", 26.5, model(0.531, 3.406, table=0.118, layers=40, cache=51, used=6, tied_output=True)),
+    )
+
+    def test_each_speed_is_in_the_range_announced(self):
+        on = machine(4, 32)
+        on["cards"][0]["memory_speed"], on["memory"]["speed"] = 80e9, 42.6e9
+        reserve = {"vram": round(0.6 * GIB), "ram": 4 * GIB, "disk": 0}
+        for name, real, facts in self.TIMED:
+            if facts["experts"]:
+                facts = dict(facts, experts=64)
+            slow, fast = placement.plan(
+                facts, on, reserve, context=8192, cache_type="f16", left_free=placement.LEFT_BY_FIT
+            )["speed"]
+            with self.subTest(name):
+                self.assertLess(slow, real)
+                self.assertGreater(fast, real)
+
+    def test_what_the_engine_leaves_free_is_not_used(self):
+        facts, on = MODELS["dense 8B"], MACHINES["modest"]
+        plain, left = (planned(facts, on, left_free=free) for free in (0, placement.LEFT_BY_FIT))
+        self.assertLess(left["layers_on_card"], plain["layers_on_card"])
+        self.assertLess(left["speed"][1], plain["speed"][1])
+
+
 class UnknownCard(unittest.TestCase):
     def test_a_small_card_is_not_taken_for_a_fast_one(self):
         """Its speed is not known yet: a card of 4 GB is judged near what such cards do (80 to 128 GB/s), a big one as before."""

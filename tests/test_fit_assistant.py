@@ -128,6 +128,12 @@ def shown(level, whole=False, speed=(20.0, 40.0)):
     return {"level": level, "whole": whole, "speed": None if level == "blocked" else speed}
 
 
+class LeftFree(unittest.TestCase):
+    def test_only_an_engine_that_places_the_layers_itself_leaves_some(self):
+        self.assertEqual(fit_assistant._options(OLLAMA)["left_free"], placement.LEFT_BY_FIT)
+        self.assertEqual(fit_assistant._options(LLAMACPP)["left_free"], 0)
+
+
 class Quantisations(unittest.TestCase):
     def test_the_most_faithful_that_is_whole_on_the_card(self):
         plans = [shown("great", True, (40, 80)), shown("good", True, (36, 70)), shown("good", False, (12, 20))]

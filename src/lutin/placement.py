@@ -26,6 +26,9 @@ COMFORT_CONTEXT = 16384
 # What the engine takes besides the weights and the conversation: its working buffers.
 CARD_OVERHEAD = 600 * MIB
 MEMORY_OVERHEAD = 500 * MIB
+# What an engine that places the layers itself leaves free on the card besides (`--fit` aims at 1 GiB, our figure of its
+# buffers being generous): four models measured on a 4 GB card.
+LEFT_BY_FIT = 600 * MIB
 # A smaller card is left alone, as `hardware` does: its buffers alone would fill it.
 SMALLEST_CARD = 2.9 * GIB
 # llama.cpp leaves a table on the disk past this size only (`--lazy-mode auto`).
@@ -46,6 +49,9 @@ UNKNOWN_DISK_SPEED = 0.5e9
 CARD_SHARE, MEMORY_SHARE, DISK_SHARE = 0.75, 0.6, 0.65
 # What the engine spends on each layer whatever its size, in seconds: at best, at worst.
 LAYER_TIME = (0.05e-3, 0.2e-3)
+# The same for a layer whose experts are not on the card with the rest of it: the token goes to the memory and comes back.
+# Set from a timed model of experts (`tests/test_placement.py`); `calibration` corrects it on each machine.
+TRIP_TIME = (0.1e-3, 0.5e-3)
 SLOW_DISK = 1.5e9
 
 # Predicted tokens per second: under the first the model is blocked (the person may insist), under the second it is slow.
@@ -216,8 +222,9 @@ def _speed(facts, placed, machine, card_speed, expert_cache, calibration):
             gained = on_card**0.5 - on_card
             on_card, in_ram = on_card + gained, max(0.0, in_ram - gained)
         elsewhere = max(0.0, 1 - on_card - in_ram) if experts else 0.0
+        trips = facts["layers"] * (1 - on_card) if experts and card_speed and not machine["unified"] else 0
         read = 0.0 if best else 1.0
-        seconds = facts["layers"] * LAYER_TIME[0 if best else 1]
+        seconds = facts["layers"] * LAYER_TIME[0 if best else 1] + trips * TRIP_TIME[0 if best else 1]
         if card_speed:
             seconds += (vram["dense"] + read * vram["conversation"] + asked * on_card) / (card_speed * CARD_SHARE)
         seconds += (dense_ram + read * ram["conversation"] + asked * in_ram) / (memory_speed * MEMORY_SHARE)
@@ -247,6 +254,7 @@ def plan(
     calibration_spread=None,
     insist=False,
     conversations=1,
+    left_free=0,
 ):
     """The placement of the model `facts` on `machine`, `reserve` left to the other programs.
 
@@ -255,7 +263,8 @@ def plan(
     most a model may take, set by the person. `calibration`: measured speed over predicted speed on this machine;
     `calibration_spread`: the same for a model that is not whole on the card (none: the same figure).
     `insist`: the person asked to try although the model is predicted too slow. `conversations`: how many the engine holds
-    at the same time, each of the length wanted (the weights are there once; `team_room`).
+    at the same time, each of the length wanted (the weights are there once; `team_room`). `left_free`: what the engine
+    itself leaves free on a card, besides the reserve.
 
     Gives {"level", "context", "wanted_context", "vram", "ram", "disk", "room", "speed", "estimated", "notes"}. A note
     is {"code", "blocks", figures…}; `level` is "great", "good", "tight" or "blocked"."""
@@ -263,7 +272,7 @@ def plan(
     memory = machine["memory"]
     shared = machine["unified"]
     room = {
-        "vram": max(0, total - reserve["vram"]),
+        "vram": max(0, total - reserve["vram"] - (0 if shared else left_free)),
         "ram": 0 if shared else max(0, memory["total"] - reserve["ram"]),
     }
     if shared:
