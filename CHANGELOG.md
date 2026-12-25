@@ -2,7 +2,7 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 3.0.0 (in preparation on `lutin/v3.0`, not published)
+## 3.0.0 (in preparation on `lutin/v3.0`; release candidate `3.0.0rc1` published on 2026-12-25)
 
 What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
 
@@ -54,6 +54,31 @@ What changes for you; the state of each step, with what was tried only with fake
 - **Fixed**: the precisions of a model of experts (`qwen4:35b-a3b`) are offered; dates and numbers follow the language of the interface, not of the
   browser; two pages no longer scroll sideways on a phone; `LUTIN_HOME` holds the data even for a script that imports Lutin; a last line without
   an end no longer runs into the next one in the differences of a file.
+
+### Since 3.0.0rc1
+
+A second complete review, of the data, the security, the page and the engines. **With rc1, do not restore a backup over data you still use**: the
+first point below is why.
+
+- **A backup put back takes nothing away**: the notes added since stay; it also works when the database is damaged; who may enter the machine
+  (password, administration from another device) is no longer changed by it. A note or a part of `MEMOIRE.md` written by hand is never lost by its export.
+- **Tasks**: a weekly or one-time task missed while the machine was off is caught up for a week, then only reported; a task turned on again starts from
+  now; the hours of a mission leave out the time it waits for you.
+- **Your question is stored before the model answers**: a machine that stops in the middle loses the answer, not the question.
+- **What you type stays in its conversation**: drafts, attachments, waiting messages, forms and plans no longer pass from one conversation to another,
+  nor vanish during an answer; an answer followed by the page goes on after a cut; a page left open while Lutin restarts loads itself again.
+- **An answer that was cut says so**: a connection lost in the middle was shown as a complete answer, and half a tool call could run.
+- **Engines**: llama.cpp models that always think have room for their answer; the fallback engine gets a request of its own size; a team can be stopped
+  while it plans; Mistral gets call ids in its own format; what Claude puts in its cache is counted at its price.
+- **Security**: the commands always asked about are known by every spelling a shell accepts; a key in a connector's command or address is masked for
+  the other devices; a key no longer follows a redirect; a paired device cannot lift « only this machine »; an import is bounded as a whole.
+- **Installers**: an environment made by an older Python is rebuilt; an Intel Mac is told why it cannot run; whoever tries a pre-release is offered
+  its final version.
+- **Look**: the first launch opens on one picture and one choice; each creation shows what it looks like on its card (nothing of it runs); an empty map
+  shows what it will be and the next step; the commands behind « / » are chosen with the arrows; an approval fits the screen of a laptop; tables keep
+  their alignment and lists to tick their boxes; the memory of a card is written as its maker writes it (12 GB, no longer 12.9).
+- **In a terminal**: `lutin mcp add … --header NAME=VALUE` gives a connector the key it asks for.
+- **Texts**: network errors in plain words, numbers with the comma of French, plurals that agree; a hundred formulas at once no longer freeze the page.
 
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 
