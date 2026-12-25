@@ -19,6 +19,10 @@
   "test_agent_turn": [
    "execution"
   ],
+  "test_answer_going_on": [
+   "integration",
+   "API"
+  ],
   "test_answer_place": [
    "execution",
    "API"
@@ -1321,6 +1325,9 @@
    "integration",
    "end to end",
    "API"
+  ],
+  "test_web_app_answers": [
+   "end to end"
   ],
   "test_web_app_chat": [
    "end to end"

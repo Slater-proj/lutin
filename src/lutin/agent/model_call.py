@@ -72,7 +72,7 @@ RE_CONTEXT = re.compile(
 # On a stored answer, and in the turn's context until it is stored: where it was produced when it was not on this machine
 # ({id: its line in the outbound log, place, service, model, host}).
 SENT_TO = "sent_to"
-# On a stored answer that has no end: « stopped » by the person, or « cut » by the engine or the network.
+# On a stored answer that has no end: « stopped » by the person, « cut » by the engine or the network, or « length »: at its longest.
 UNFINISHED = "unfinished"
 # In the turn's context: the person read this request and lets it leave this time (outbound_preview.py).
 ALLOWED_ONCE = "allowed_once"
@@ -209,6 +209,7 @@ def _report_cut_call(call):
 
 def _tell_length_reached(call):
     """The answer stops at a limit, not at its end: say so, and what to do."""
+    call.ctx["length_reached"] = True  # said on the stored answer too: it can go on
     if call.r.get("num_predict") or answers_online(call.r):
         text = _t(
             "La réponse s'arrête ici parce qu'elle a atteint la longueur maximale, elle n'est pas finie. Écris « continue » pour la suite, ou augmente la réponse la plus longue (Réglages › Général › Réponses)."

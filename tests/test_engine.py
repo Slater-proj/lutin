@@ -165,7 +165,11 @@ class FakeOllama(BaseHTTPRequestHandler):
                 json.dumps({"message": {"role": "assistant", "content": texte}, "done": True}).encode("utf-8")
             )
             return None
+        why = {}
         for m in reponse:
+            if "done_reason" in m:  # why the answer ends ("length": at its longest)
+                why = m
+                continue
             if "attendre" in m:  # the model freezes (it loads, the graphics card is taken...): no data meanwhile
                 time.sleep(m["attendre"])
                 continue
@@ -177,6 +181,7 @@ class FakeOllama(BaseHTTPRequestHandler):
         self.wfile.write(
             ligne(
                 done=True,
+                **why,
                 prompt_eval_count=1234,
                 eval_count=66,
                 prompt_eval_duration=500_000_000,

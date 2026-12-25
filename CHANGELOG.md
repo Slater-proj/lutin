@@ -68,6 +68,10 @@ first point below is why.
 - **What you type stays in its conversation**: drafts, attachments, waiting messages, forms and plans no longer pass from one conversation to another,
   nor vanish during an answer; an answer followed by the page goes on after a cut; a page left open while Lutin restarts loads itself again.
   A message being edited and a file still on its way are kept with it too, and an answer asked from another tab or a phone shows as it is written.
+- **An answer goes on, is corrected, comes back**: « Continue » under an answer without an end takes it up at its last word; a pencil corrects an answer,
+  and the model goes on from your text; asking again keeps the former answer and what followed, with arrows to come back to it.
+- **What you delete is deleted** (Windows): a style, a created file, a model or a GitHub token that something else was reading at that instant could stay on
+  the disk, sometimes without a word; Lutin tries again, and says so when it cannot.
 - **The style of the answers**: in the mode menu, one conversation gets its own instruction, model, time to think and fine settings (temperature, Top P,
   penalties, DRY, XTC, seed, texts that end the answer); five styles are ready and yours are kept under a name.
 - **Your memory, written in two places**: a note added while you edit your memory is kept with your text; when both changed the same words, both are

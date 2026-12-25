@@ -404,6 +404,9 @@ def adjust_context(msgs, num_ctx, factor=1.0, tools=None, report=None):
         m.pop("sent_to", None)
         # And whether it was stopped before its end: the page says it, the text shows it.
         m.pop("unfinished", None)
+        # The other versions of a request (lutin.answer_versions).
+        m.pop("versions", None)
+        m.pop("edited", None)
         # The turn that changed files after this request (lutin.rewind).
         m.pop("tour", None)
         m.pop(ADDED, None)

@@ -411,6 +411,11 @@ def agent_loop(conv, r, emit, ctx, stop):
     if r.get("_brief"):
         brief.answer(conv, r, emit, ctx, stop)  # that text alone leaves: no history, no tool (ADR 0057)
         return
+    if r.get("_continue"):
+        from . import continuation
+
+        continuation.answer(conv, r, emit, ctx, stop)  # the rest of the last answer, added to it
+        return
     _choose_model(conv, r, emit, _last_request(conv))
     p = _prepare_loop(conv, r, emit, ctx)
     max_rounds, tools, last_request, guard, force_end = (
@@ -433,6 +438,7 @@ def agent_loop(conv, r, emit, ctx, stop):
         finished, fallback_requested, content, reasoning, calls = _call_model(
             conv, r, emit, ctx, stop, body, msgs, tools, caps, flat
         )
+        at_its_longest = ctx.pop("length_reached", False)
         if fallback_requested:
             # We redo this turn with the fallback model (capabilities, sampling and context recomputed).
             continue
@@ -522,6 +528,8 @@ def agent_loop(conv, r, emit, ctx, stop):
             continue
         if not calls:
             message["content"] = web.with_sources(content, ctx, last_request)
+            if at_its_longest:
+                message[UNFINISHED] = "length"
         message.setdefault("ts", timestamp())
         conv["messages"].append(stamped(message, ctx))
         if not calls:

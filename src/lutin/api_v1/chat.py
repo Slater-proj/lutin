@@ -8,6 +8,7 @@ import urllib.error
 
 from ..agent import brief, long_reading, second_answer
 from .. import answer_style
+from .. import answer_versions
 from .. import claude_project
 from .. import conversation_import
 from .. import derived_files
@@ -205,6 +206,8 @@ def fork_conversation(request):
     created = _m.conv_new()
     created["titre"] = _t("{} (copie)").format(source.get("titre") or _t("Conversation sans titre"))
     created["messages"] = copy.deepcopy(messages[:end])
+    for message in created["messages"]:
+        message.pop(answer_versions.KEY, None)  # the copy starts with what is on screen, not with the other versions
     if end == len(messages) and source.get("resume"):
         created["resume"] = source["resume"]
     if source.get("travail"):
@@ -1069,11 +1072,43 @@ def actions_log(request):
 
 
 # One message pinned: one of the last gaps of PARITY.md (item 18).
+def _in_its_seat(identifier, change):
+    """`change(conversation)` then the writing, with the seat of the conversation: no answer begins between the two."""
+    conversation = _read(identifier)
+    try:
+        with turn_runner.reserve(conversation):
+            conversation = _read(identifier)
+            change(conversation)
+            _m.conv_write(conversation)
+    except turn_runner.TurnRefused as refusal:
+        raise ApiError(409, refusal.code, _t("Une réponse est en cours dans cette conversation.")) from None
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
+    return _conversation(conversation)
+
+
+@route("PUT", "/conversations/{id}/messages/{index}/version", SESSION)
+def show_version(request):
+    """`{"at": n}` (from 0): puts another version of this request, and of what followed it, on screen. A request asked again or
+    rewritten says where it is with `versions: {at, count}`. Files do not change. Answers the conversation; 400 for a version
+    that does not exist, 409 `turn_running` during an answer."""
+    if set(request.body) != {"at"} or not request.params["index"].isdigit():
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("at"))
+    index, at = int(request.params["index"]), request.body["at"]
+    return _in_its_seat(request.params["id"], lambda conversation: answer_versions.show(conversation, index, at))
+
+
 @route("PATCH", "/conversations/{id}/messages/{index}", SESSION)
 def pin_one_message(request):
     """`{"pinned": true | false}`: a pinned message stays in front of the model (never dropped when the window is
-    trimmed, kept by the summary); eight at most per conversation. 400 with why (an unknown message, too many, an answer
-    running)."""
+    trimmed, kept by the summary); eight at most per conversation. `{"content": "..."}` corrects an answer of the model, which
+    goes on from the corrected words (`edited` on the message); answers the conversation. 400 with why (an unknown message, too
+    many, an answer running)."""
+    if set(request.body) == {"content"} and request.params["index"].isdigit():
+        index, text = int(request.params["index"]), request.body["content"]
+        return _in_its_seat(
+            request.params["id"], lambda conversation: answer_versions.rewrite(conversation, index, text)
+        )
     identifier = request.params["id"]
     _read(identifier)
     try:
@@ -1081,6 +1116,6 @@ def pin_one_message(request):
     except ValueError:
         raise ApiError(400, "invalid_request", _t("Message inconnu.")) from None
     if set(request.body) != {"pinned"} or not isinstance(request.body["pinned"], bool):
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("pinned"))
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("pinned, content"))
     done = _m.pin_message(identifier, index, request.body["pinned"])
     return {"pinned": bool(request.body["pinned"]), "count": int(done.get("epingles", 0))}

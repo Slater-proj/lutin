@@ -72,7 +72,7 @@ routes disappear with the old page, in one deletion.
    | `end` | `conversation`: `{"id", "title"}` |
 
    `tokens` and `speed` are the two events the first inventory missed (their fields come from a variable). The request body: `message` and, optionally,
-   `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine), `queue` (V2 F-9: `true` makes a
+   `continue` (`true` without a message: the last answer goes on from its last word; `unfinished` on a message says that it has no end: `stopped`, `cut` or `length`), `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine), `queue` (V2 F-9: `true` makes a
    conversation that is answering keep the message in its queue, in order, up to four, instead of refusing it; the stream starts with `start` and
    `queued`, and « Stop » empties the queue with a `notice` then `end`). A refusal comes before the stream as an ordinary error: `400 invalid_request`,
    `409 turn_running` (without `queue`, or with a full queue) or `workspace_conflict` (the conversation's folder can no longer be used: a turn in another folder does not wait), `429 too_many_turns`. `memory_choice` was answered with `POST /api/v1/conversations/{id}/memory-choice` (now always `409 no_pending_choice`: no question is asked)
@@ -533,7 +533,9 @@ description}]}` (the `.claude/commands` of the work folder); `GET /project-comma
 
 `POST /mcp-connectors/demo` (configurator, 201). `GET /helper-programs` (session): `{programs: [{name, label, help, installed, by_lutin,
 version}]}`; `POST /helper-programs/{name}/install` (`409 offline`) and `DELETE /helper-programs/{name}` (configurator). `PATCH
-/conversations/{id}/messages/{index}` `{pinned}`: `{pinned, count}`. `POST /web-search/preview` `{q}` (session): `{query, removed, reasons,
+/conversations/{id}/messages/{index}` `{pinned}`: `{pinned, count}`; with `{content}` instead, the text of an answer is replaced by the person's (marked
+`edited`) and the conversation is returned. `PUT /conversations/{id}/messages/{index}/version` `{at}` puts another version of a request on screen, with what
+followed it: the message holds `versions: {at, count}` (`at` from 0), and the conversation is returned; no file changes. Both answer `409 turn_running` during an answer. `POST /web-search/preview` `{q}` (session): `{query, removed, reasons,
 results: [{title, url, extract, date, source, domain}]}`, never sent to the model; `409 offline`.
 
 ## Data migrations and traces (V2)

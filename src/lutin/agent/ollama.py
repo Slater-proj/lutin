@@ -504,6 +504,10 @@ class OllamaEngine(engines.Engine):
     def destination(self):
         return _m.OLLAMA
 
+    def goes_on(self, model):
+        """A last message of the assistant is one being written: the model goes on from its last word."""
+        return True
+
     def wire(self, method, body):
         return body if method == "embeddings" else with_keep_alive(body)
 

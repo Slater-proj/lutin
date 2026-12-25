@@ -127,7 +127,7 @@
 
   /* The model takes what is left, at the end of the row, next to « send »; its name is cut rather than pushed out. */
   .row > :global(.pick-model) {
-    flex: 0 1 auto;
+    flex: 0 100000 auto; /* down to its smallest before the mode gives a pixel: one pixel less is already « Géné… » */
     min-width: var(--target);
     margin-inline-start: auto;
   }

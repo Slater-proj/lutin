@@ -7,6 +7,7 @@ import json
 import threading
 
 from .. import api_v1 as _api_v1
+from ..agent import continuation as _continuation
 from .. import attachments, background_jobs, failures
 from .. import engines as _engines
 from .. import events as _events
@@ -42,7 +43,8 @@ class ChatStreamMixin:
 
     def _chat(self, data):
         message_text = str(data.get("message", "")).strip()
-        if not message_text or len(message_text) > 60000:
+        goes_on = data.get("continuer") is True  # the rest of the last answer: nothing is asked
+        if not (message_text or goes_on) or len(message_text) > 60000:
             return self._turn_refusal(400, "Écris un message (60 000 caractères au maximum).", "invalid_request")
         try:
             images = _images.check_list(data.get("images"))
@@ -92,6 +94,9 @@ class ChatStreamMixin:
                 return self._turn_refusal(
                     400, "Ce message n'existe plus dans la conversation : recharge-la.", "invalid_request"
                 )
+        if goes_on and not _continuation.target(conv):
+            abandon()
+            return self._turn_refusal(400, _t("Il n'y a pas de réponse à continuer."), "invalid_request")
         if isinstance(data.get("options"), dict):
             # The options shown by the page become those of this conversation (created at the first message).
             _m.options_write(conv["id"], data["options"])
@@ -102,7 +107,7 @@ class ChatStreamMixin:
         )
         # "Long mission" mode: this message is the specification (or an instruction), the conversation serves as the
         # report.
-        if wanted_mode == "mission":
+        if wanted_mode == "mission" and not goes_on:
             running_mission = _mission.find_for_conversation(conv["id"])
             if not (running_mission and running_mission["etat"] != "terminee") and conv["id"] in _m.ACTIVE_TURNS:
                 return self._turn_refusal(
@@ -115,7 +120,7 @@ class ChatStreamMixin:
             )
         # A sender that asks for it waits in the conversation's queue instead of a refusal (V2 F-9); not a rewrite of
         # an earlier message, which only means something once the answer in progress is known.
-        queue_wanted = data.get("file") is True and from_index is None
+        queue_wanted = data.get("file") is True and from_index is None and not goes_on
         ticket = seat = None
         try:
             # The turn's seat: same rules for every launcher (ADR 0015).
@@ -168,6 +173,9 @@ class ChatStreamMixin:
             # Another engine for this message alone (« ask it online »): the setting does not change.
             if data.get("moteur") and _engines.valid(str(data["moteur"])):
                 r["moteur"], r["machine"] = str(data["moteur"]), ""
+            if goes_on:
+                r["_continue"], r["plan_dabord"] = True, False
+                message_text = ""
             if data.get("brief"):
                 r["_brief"] = str(data["brief"])  # sent instead of the conversation (lutin.agent.brief)
             if not _modes.is_valid(r["mode"]):

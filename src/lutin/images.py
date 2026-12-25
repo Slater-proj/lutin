@@ -142,11 +142,11 @@ def for_model(messages, sees=True):
 
 def referenced():
     """Return the identifiers cited by at least one conversation."""
-    from . import store
+    from . import answer_versions, store
 
     seen = set()
     for c in store.every():
-        for m in c.get("messages", []):
+        for m in answer_versions.every_message(c):
             seen.update(m.get("images") or [])
             seen.update(m.get("medias") or [])
     return seen

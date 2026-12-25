@@ -837,10 +837,11 @@
 
   /** Sends what the field holds, or `answers` (a form's, a queued message, a request asked `again` in the place of the stored one), which leave the
    *  field, the edit and the attached files alone. `by`: the online model that answers this message, null for this machine. */
-  async function send(answers?: string, by: OnlineChoice | null = online, again: { from: number; files: Attachment[] } | null = null): Promise<void> {
+  async function send(answers?: string, by: OnlineChoice | null = online, again: { from: number; files: Attachment[] } | null = null, goesOn = false): Promise<void> {
+    // `goesOn`: no message, the last answer goes on from its last word
     const own = answers === undefined;
     const message = (own ? draft : answers).trim();
-    if (!message || busy || (own && uploading(attached.list))) return;
+    if ((!message && !goesOn) || busy || (own && uploading(attached.list))) return;
     once = false;
     refusal = null;
     advice = null;
@@ -868,7 +869,7 @@
       }
       cut = from ?? stored;
       liveAt = { id, at };
-      pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
+      if (!goesOn) pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
       live = newTurn();
       setTimeout(() => void modelList.readLoaded(), 1000); // the turn has started on the server: the pill says « loading » at once when the model is not there
       // The pieces of the answer are drawn once per frame (lib/frame_batch.ts), not one by one.
@@ -876,7 +877,7 @@
         if (live) live = events.reduce(applyEvent, live);
       });
       try {
-        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent), ...(by && at === "" ? { engine: by.engine, model: by.model, ...(by.brief ? { brief: by.brief } : {}) } : {}) }, (event) => {
+        await streamTurn(conversationPath(at, id), { ...(goesOn ? { continue: true } : { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent) }), ...(by && at === "" ? { engine: by.engine, model: by.model, ...(by.brief ? { brief: by.brief } : {}) } : {}) }, (event) => {
           if (event.type === "start") dispatchEvent(new Event("lutin-status")); // the server runs it now: the shell reads what runs, so that its mark outlives this screen
           frames.push(event);
         });
@@ -885,7 +886,7 @@
         frames.flush();
         const shown = showing(id, at);
         // refused before anything was written: the message is given back (a request asked again is still in the conversation)
-        if (live !== null && live.blocks.length === 0 && !again) giveBack(shown, fieldKey(id, at), message, sent, from, cause);
+        if (live !== null && live.blocks.length === 0 && !again && !goesOn) giveBack(shown, fieldKey(id, at), message, sent, from, cause);
         if (shown) throw cause;
       } finally {
         // An error of the engine is a block of the turn being written, and the stored conversation does not hold it: reading it again would take the message away at once.
@@ -1090,6 +1091,39 @@
     });
   }
 
+  /** Another version of a request, with what followed it: the conversation of that version is the one that goes on. */
+  async function showVersion(index: number, at: number): Promise<void> {
+    await changeMessage("PUT", `${index}/version`, { at });
+  }
+
+  /** The person's own text in the place of an answer. True once it is kept. */
+  async function correctAnswer(index: number, content: string): Promise<boolean> {
+    return changeMessage("PATCH", `${index}`, { content });
+  }
+
+  async function changeMessage(method: "PUT" | "PATCH", path: string, body: object): Promise<boolean> {
+    const id = conversation?.id;
+    if (!id || where || busy) return false;
+    let kept = false;
+    await guarded(async () => {
+      const changed = await api<Conversation>(method, `/conversations/${encodeURIComponent(id)}/messages/${path}`, body);
+      kept = true;
+      if (!showing(id)) return;
+      clearAdvice();
+      conversation = changed;
+    });
+    return kept;
+  }
+
+  /** What was said about the answer that was on screen does not hold for another one. */
+  function clearAdvice(): void {
+    if (editing !== null) clearField();
+    advice = null;
+    unanswered = "";
+    refusal = null;
+    preparing = null;
+  }
+
   let verifying = $state(false); // a « Verify » is being searched (a few seconds): its button says so and waits
   async function verifyAnswer(question: string): Promise<void> {
     if (verifying) return;
@@ -1286,7 +1320,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn, watching.rejoined !== null) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} project={!!projectNow} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn, watching.rejoined !== null) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} oncontinue={() => void send("", online, null, true)} oncorrect={correctAnswer} onversion={showVersion} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} project={!!projectNow} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
     {#snippet researchCard()}{#if research}<ResearchCard bind:research readOnly={!!status?.access.read_only} ondone={(made) => void researched(made)} />{/if}{/snippet}
 
     <div class="dock">

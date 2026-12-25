@@ -405,6 +405,11 @@
   "right": "session"
  },
  {
+  "method": "PUT",
+  "path": "/api/v1/conversations/{id}/messages/{index}/version",
+  "right": "session"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/conversations/{id}/online-advice",
   "right": "session"

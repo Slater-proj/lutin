@@ -283,11 +283,11 @@ def for_model(messages, budget, depuis=None):
 
 def referenced():
     """Return the identifiers cited by at least one conversation."""
-    from . import store
+    from . import answer_versions, store
 
     seen = set()
     for c in store.every():
-        for m in c.get("messages", []):
+        for m in answer_versions.every_message(c):
             seen.update(p.get("id") for p in (m.get("pieces") or []) if isinstance(p, dict))
     return seen
 

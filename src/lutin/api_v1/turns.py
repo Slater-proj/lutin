@@ -25,6 +25,7 @@ TURN_FIELDS = {
     "engine": "moteur",
     "brief": "brief",
     "queue": "file",
+    "continue": "continuer",
 }
 
 
@@ -37,11 +38,18 @@ def create_turn(request):
     `turn_running`, `workspace_conflict` or `online_only` (setting `answer_place`, and no `engine`), 429 `too_many_turns`. With `"queue": true` a conversation that is answering
     does not refuse: the stream starts with `queued` events (`position`, 1 for the next) and the turn runs when the
     answer in progress ends (V2 F-9); 409 `turn_running` only when the queue is full; « Stop » empties it (a `notice`,
-    then `end`). Once the stream has begun, a failure is an `error`
+    then `end`). `{"continue": true}`, without a message: the last answer, stopped, cut or at its longest, goes on from its
+    last word and what is written is added to it (400 when the last message is not an answer). Once the stream has begun, a failure is an `error`
     event. The turn itself is the one the French route runs (`lutin.server.Gestionnaire._chat`), mission mode
     included."""
     identifier, body = request.params["id"], request.body
-    if set(body) - set(TURN_FIELDS) or not isinstance(body.get("message"), str):
+    goes_on = body.get("continue", False)
+    if (
+        set(body) - set(TURN_FIELDS)
+        or not isinstance(goes_on, bool)
+        or not isinstance(body.get("message", "" if goes_on else None), str)
+        or (goes_on and set(body) & {"replace_from", "images", "attachments", "brief", "queue", "machine"})
+    ):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(TURN_FIELDS)))
     text = body.get("brief")
     if text is not None and not (body.get("engine") and isinstance(text, str) and 0 < len(text.strip()) <= brief.LIMIT):

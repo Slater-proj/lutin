@@ -536,7 +536,8 @@ class OpenAIEngine(engines.Engine):
 
     def _template_facts(self, model):
         """What the template of this model says of its reflection (llama-server, `/props`): (it cannot be turned off, it
-        reads an effort, the efforts it refuses). Nothing (False, False, ()) from another server."""
+        reads an effort, the efforts it refuses, llama-server answered). Nothing (False, False, (), False) from another
+        server."""
         now = time.monotonic()
         cache = self.__dict__.setdefault("_template_cache", {})
         kept = cache.get(model)
@@ -553,8 +554,14 @@ class OpenAIEngine(engines.Engine):
                 model_info.ignores_no_thinking(template),
                 "reasoning_effort" in template,
                 tuple(refused) if isinstance(refused, list) else (),
+                bool(props),
             )
         return kept[1:]
+
+    def goes_on(self, model):
+        """Whether a last message of the assistant is one being written, from which the model goes on: llama-server does so;
+        another server would answer it."""
+        return self._template() and self._template_facts(str(model or ""))[3]
 
     def _with_room(self, body):
         """The request with room for a reflection that cannot be turned off, when llama-server says that its model has
@@ -563,7 +570,7 @@ class OpenAIEngine(engines.Engine):
         wanted = body.get("effort")
         if (body.get("think") is not False and not wanted) or not self._template():
             return body
-        always, effort, refused = self._template_facts(str(body.get("model") or ""))
+        always, effort, refused, _ = self._template_facts(str(body.get("model") or ""))
         if body.get("think") is not False:
             return dict(body, reasoning_effort=wanted) if effort and wanted not in refused else body
         if not always:

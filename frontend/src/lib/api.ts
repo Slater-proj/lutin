@@ -108,7 +108,7 @@ export async function apiRaw(method: "GET" | "POST", path: string, bodyText?: st
 /** Sends a message and calls `onEvent` for each event of the answer, until the stream ends. A refusal before the stream throws an ApiError.
  *  `conversation` is the path of the conversation (lib/place.ts): here, or on the paired machine that holds it. A stream of this machine cut
  *  before its end is taken up from its last seq (lib/resume.ts, V2 F-6): nothing missing, nothing twice. */
-export async function streamTurn(conversation: string, body: { message: string; model?: string; replace_from?: number; queue?: boolean; images?: string[]; attachments?: { id: string; name: string }[] }, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function streamTurn(conversation: string, body: { message?: string; continue?: boolean; model?: string; replace_from?: number; queue?: boolean; images?: string[]; attachments?: { id: string; name: string }[] }, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
   await readResuming({ open: () => send("POST", `${conversation}/turns`, body, signal), again: takeUp(conversation, signal), onEvent, signal });
 }
 

@@ -27,7 +27,7 @@ export interface Sent {
   files: { id: string; name: string }[]; // the documents: downloaded through /api/v1/attachments/{id}
 }
 
-export type Item = ({ role: "user"; text: string; index: number; pinned?: boolean; at?: string } & Sent) | { role: "assistant"; blocks: Block[]; at?: string; sent?: SentTo };
+export type Item = ({ role: "user"; text: string; index: number; pinned?: boolean; at?: string; versions?: { at: number; count: number } } & Sent) | { role: "assistant"; blocks: Block[]; at?: string; sent?: SentTo; written?: number; unfinished?: boolean; edited?: boolean };
 
 export interface Approval {
   id: string;
@@ -152,6 +152,12 @@ export function elsewhereNotice(turn: Pick<TurnState, "state"> | undefined, foll
   return followed ? "chat.elsewhere.followed" : "chat.elsewhere";
 }
 
+/** An answer whose text is being rewritten by the person: what stands above the field, without that text and without what was said of its end. */
+export function aboveCorrection(blocks: Block[]): Block[] {
+  const last = blocks.map((block) => block.kind).lastIndexOf("text");
+  return blocks.filter((block, index) => index !== last && block.kind !== "notice");
+}
+
 /** The stored messages as items to show: one item per user message, and one per answer (its text, its reasoning, its tools and their results together). */
 export function storedToItems(messages: StoredMessage[]): Item[] {
   const items: Item[] = [];
@@ -167,7 +173,7 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
   for (const [index, message] of messages.entries()) {
     current = index;
     if (message.role === "user") {
-      items.push({ role: "user", text: message.content ?? "", index, pinned: !!message.epingle, at: message.ts, images: message.images ?? [], files: (message.pieces ?? []).map((piece) => ({ id: piece.id, name: piece.nom })) });
+      items.push({ role: "user", text: message.content ?? "", index, pinned: !!message.epingle, at: message.ts, ...(message.versions ? { versions: message.versions } : {}), images: message.images ?? [], files: (message.pieces ?? []).map((piece) => ({ id: piece.id, name: piece.nom })) });
       answer = null;
       // A key typed in the message or in an attached file: the lines that said it was used and not saved open the
       // answer, one per source (ADR 0037).
@@ -178,7 +184,12 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
       if (message.sent_to && item.role === "assistant") item.sent = farthest(item.sent, message.sent_to);
       if (message.thinking) blocks.push({ kind: "thinking", text: message.thinking });
       if (message.content) blocks.push({ kind: "text", text: message.content });
-      if (message.unfinished) blocks.push({ kind: "notice", text: t(message.unfinished === "cut" ? "chat.unfinished_cut" : "chat.unfinished_stopped") });
+      if (item.role === "assistant") {
+        if (message.content && !message.tool_calls?.length) item.written = index; // the message to correct, or to go on with
+        if (message.unfinished && !message.tool_calls?.length) item.unfinished = true;
+        if (message.edited) item.edited = true;
+      }
+      if (message.unfinished) blocks.push({ kind: "notice", text: t(`chat.unfinished_${message.unfinished}`) });
       for (const call of message.tool_calls ?? []) {
         blocks.push({ kind: "tool", name: call.function?.name ?? "", arguments: call.function?.arguments ?? null, result: null, produced: nothing() });
       }

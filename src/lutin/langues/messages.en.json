@@ -4009,5 +4009,9 @@
 "Déjà {} styles : supprimes-en un d'abord.": "Already {} styles: delete one first.",
 "« {} » : un texte de {} caractères au plus.": "“{}”: a text of at most {} characters.",
 "« effort » : {}.": "“effort”: {}.",
-"Style inconnu : {}": "Unknown style: {}"
+"Style inconnu : {}": "Unknown style: {}",
+"Cette version n'existe plus : recharge la conversation.": "This version no longer exists: reload the conversation.",
+"Il n'y a pas de réponse à continuer.": "There is no answer to continue.",
+"Seule une réponse écrite se corrige.": "Only a written answer can be corrected.",
+"Écris un texte (200 000 caractères au plus).": "Write a text (at most 200,000 characters)."
 }

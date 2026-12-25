@@ -2,6 +2,7 @@
 scribe."""
 
 from .. import app_context as _context
+from .. import answer_versions
 from .. import attachments as attachments_store
 from .. import text_extraction
 from .. import failures
@@ -106,6 +107,7 @@ class _TurnState:
     read_only: bool
     ctx: dict = field(default_factory=dict)
     spoke: bool = False
+    versions: dict | None = None  # what the request carries when it takes the place of another
 
     def emit(self, event):
         """Send an event to the page, noting that it received an answer (text or error) and that the turn is alive.
@@ -186,7 +188,7 @@ def _prepare_history(state, replace_from):
         i = int(replace_from)
         if not (0 <= i < len(conv["messages"]) and conv["messages"][i].get("role") == "user"):
             raise ValueError(_t("Ce message n'existe plus dans la conversation (recharge-la)."))
-        del conv["messages"][i:]
+        state.versions = answer_versions.set_aside(conv, i)  # what is replaced stays one click away
         # The task list came from the removed rest.
         conv["taches"] = []
         # The context figure of the old rest is no longer true.
@@ -359,6 +361,8 @@ def _remember_command(state, approval, subject):
 def _add_request(state, images, attachments):
     """Add the person's message to the conversation (or resume the one already waiting), and name the conversation."""
     conv, text = state.conv, state.text
+    if state.r.get("_continue"):
+        return  # the last answer goes on: nothing is asked again (`continuation`)
     last = conv["messages"][-1] if conv["messages"] else None
     if last and last.get("role") == "user" and last.get("content") == text:
         state.emit(
@@ -375,6 +379,7 @@ def _add_request(state, images, attachments):
                 {"role": "user", "content": text, "ts": timestamp()},
                 **({"images": list(images)} if images else {}),
                 **({"pieces": list(attachments)} if attachments else {}),
+                **({answer_versions.KEY: state.versions} if state.versions else {}),
             )
         )
     if images and not any(m.get("images") for m in conv["messages"][-1:]):

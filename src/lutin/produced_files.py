@@ -187,13 +187,14 @@ def part_read(piece_id, nom):
 
 def remove(ident, file_id):
     """Remove the card from the conversation and delete the file."""
+    from . import storage
+
     if ident in _m.ACTIVE_TURNS:
         raise ValueError(_t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la."))
     c, m, e = find(ident, file_id)
     deleted = False
     try:
-        p = check(e)
-        p.unlink()
+        storage.delete_file(check(e))
         deleted = True
     except (ValueError, OSError):
         # already gone, or outside the allowed folders: the card is removed, the file is not touched
@@ -248,7 +249,7 @@ def save(entrees, conversation):
 
 def _from_the_conversations():
     """Files already recorded in conversations that predate the registry: taken over once only."""
-    from . import store
+    from . import answer_versions, store
 
     found = []
     for c in store.every():
@@ -256,7 +257,7 @@ def _from_the_conversations():
             when = int(datetime.fromisoformat(str(c.get("maj") or c.get("date"))).timestamp())
         except ValueError:
             when = 0
-        for m in c.get("messages", []):
+        for m in answer_versions.every_message(c):
             found.extend(
                 dict(e, genre="fichier", conversation=c["id"], date=when) for e in m.get("fichiers_joints") or []
             )
@@ -312,13 +313,15 @@ def entries():
 
 def _remove_directly(e):
     """Delete a created file from the disk, and its image bytes when no conversation still cites them."""
-    check(e).unlink()
+    from . import storage
+
+    storage.delete_file(check(e))
     if e.get("genre") == "image":
         from . import images
 
         if e["id"] not in images.referenced():
             try:
-                images.path_of(e["id"]).unlink()
+                storage.delete_file(images.path_of(e["id"]))
             except (OSError, ValueError):
                 pass
 
