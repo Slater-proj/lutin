@@ -125,7 +125,8 @@ class Page:
         )
         port_file = self.profil / "DevToolsActivePort"
         start = time.time()
-        while time.time() - start < 30 and not port_file.is_file():
+        # Several browsers started together on a loaded machine: more than thirty seconds, once.
+        while time.time() - start < 90 and not port_file.is_file():
             time.sleep(0.2)
         if not port_file.is_file():
             self.processus.kill()
