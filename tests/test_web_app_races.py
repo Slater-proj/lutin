@@ -590,6 +590,45 @@ class Races(unittest.TestCase):
         p.attendre(THREAD + ".includes('The end.') && !!" + SEND)
         self.assertEqual(p.evaluer(THREAD).count("Something long"), 1)
 
+    # -- screens that read again by themselves, and devices that only read ------------------------------------------------------------------
+
+    def test_50_a_screen_that_was_left_asks_for_nothing_any_more(self):
+        """Left while a reading was on its way, the goals and the tasks set a timer that nothing stopped: one more at each visit."""
+        p = self.page
+        self.load("#/settings")
+        p.attendre("!!document.querySelector('main h1')")
+        readings = ("GET /goals", "GET /missions", "GET /task-tree")
+        for path in readings:
+            self.rule("GET", "^%s$" % path.split()[1])
+        for screen in ("#/agents/goals", "#/agents/overview"):
+            p.evaluer("location.hash = %s" % js(screen))
+            p.attendre("window.__log.length && !!document.querySelector('main h1')")
+            time.sleep(0.4)
+        self.assertEqual([len(self.asked(path)) for path in readings], [1, 1, 1])
+        p.evaluer("location.hash = '#/settings'")
+        p.attendre("!!document.querySelector('#setting-temperature')")
+        self.let_go()
+        p.evaluer("window.__log.length = 0")
+        time.sleep(16)  # they are read every 15 s at most
+        self.assertEqual([self.asked(path) for path in readings], [[], [], []])
+        self.assertTrue(self.asked("GET /status"), "the page still runs")
+
+    def test_51_a_refusal_stays_until_the_next_action(self):
+        """The next reading of the list erased it, a few seconds after the person pressed the button."""
+        p = self.page
+        self.load("#/agents/goals")
+        p.attendre("!!document.querySelector('.goals form')")
+        said = {"error": {"code": "refused", "message": "Not this goal."}}
+        self.rule("POST", "^/goals$", answer=said, status=400, now=True)
+        self.fill("A goal", "#goal-goal")
+        self.fill("The tests pass", "#goal-criteria")
+        p.evaluer("document.querySelector('.goals form').requestSubmit()")
+        p.attendre("document.querySelector('.goals .problem')?.innerText === 'Not this goal.'")
+        p.evaluer("window.__log.length = 0")
+        self.eventually(lambda: self.asked("GET /goals"), "the goals are read again", 20)
+        time.sleep(0.5)
+        self.assertEqual(p.evaluer("document.querySelector('.goals .problem')?.innerText"), "Not this goal.")
+
 
 if __name__ == "__main__":
     unittest.main()

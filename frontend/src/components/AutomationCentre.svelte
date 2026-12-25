@@ -28,7 +28,8 @@
   let channels = $state<{ id: string; name: string }[]>([]);
   const allowed = $derived(may());
   let busy = $state(false);
-  let problem = $state("");
+  let problem = $state(""); // why the last creation was refused: it stays until the next one
+  let unread = $state(""); // what could not be read: gone with the next reading
   let notice = $state("");
   let waiting = $state<Check[]>([]);
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -47,7 +48,7 @@
     if (seenGoals.status === "fulfilled") goals = seenGoals.value.goals;
     if (seenBeats.status === "fulfilled") beats = seenBeats.value.heartbeats;
     const failed = [seenTasks, seenGoals, seenBeats].find((answer) => answer.status === "rejected");
-    problem = failed ? explainError((failed as PromiseRejectedResult).reason) : "";
+    unread = failed ? explainError((failed as PromiseRejectedResult).reason) : "";
   }
 
   function chooseRecipe(name: string): void {
@@ -104,7 +105,7 @@
 <section class="automation" aria-labelledby="auto-title">
   <h2 id="auto-title">{t("auto.title")}</h2>
   <p class="muted">{t("auto.intro")}</p>
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if problem || unread}<p class="problem" role="alert">{problem || unread}</p>{/if}
   {#if notice}<p class="muted" role="status">{notice}</p>{/if}
   {#if tasks === null && goals === null && beats === null}
     <p class="muted">{t("diag.loading")}</p>

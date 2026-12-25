@@ -16,6 +16,7 @@
   let problem = $state("");
   let histories = $state<Record<string, TreeEvent[] | "loading" | "failed">>({});
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let left = false; // the screen was closed: a reading still on its way sets no new timer
 
   const roots = $derived(nest(data?.nodes ?? []));
   const total = $derived(counts(data?.nodes ?? []));
@@ -28,6 +29,7 @@
     } catch (cause) {
       problem = explainError(cause);
     }
+    if (left) return;
     timer = setTimeout(() => void load(), treeDelay(data?.nodes ?? []));
   }
 
@@ -60,7 +62,10 @@
   }
 
   onMount(() => void load());
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => {
+    left = true;
+    clearTimeout(timer);
+  });
 </script>
 
 {#snippet branch(item: Branch)}

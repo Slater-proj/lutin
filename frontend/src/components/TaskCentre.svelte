@@ -23,7 +23,9 @@
   const allowed = $derived(may());
   let stopping = $state(""); // "mission:<id>" or "task:<id>": the stop waiting for its second click
   let busy = $state(false);
-  let problem = $state("");
+  let problem = $state(""); // why the last stop was refused: it stays until the next one
+  let unread = $state(""); // why the tasks could not be read: gone with the next reading
+  let left = false; // the screen was closed: a reading still on its way sets no new timer
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const counts = $derived(tally(missions ?? [], tasks ?? []));
@@ -34,8 +36,9 @@
     if (seenMissions.status === "fulfilled") missions = seenMissions.value.missions;
     if (seenTasks.status === "fulfilled") tasks = seenTasks.value.tasks;
     const failed = [seenMissions, seenTasks].find((answer) => answer.status === "rejected");
-    problem = failed ? explainError((failed as PromiseRejectedResult).reason) : "";
+    unread = failed ? explainError((failed as PromiseRejectedResult).reason) : "";
     now = Date.now() / 1000;
+    if (left) return;
     timer = setTimeout(() => void load(), centreDelay(missions ?? [], tasks ?? []));
   }
 
@@ -67,7 +70,10 @@
     void load();
     void loadRights();
   });
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => {
+    left = true;
+    clearTimeout(timer);
+  });
 </script>
 
 {#snippet confirm(question: string, yes: string, run: () => Promise<void>)}
@@ -81,7 +87,7 @@
 <section class="centre" aria-labelledby="centre-title">
   <h2 id="centre-title">{t("centre.title")}</h2>
   <p class="muted">{t("centre.intro")}</p>
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if problem || unread}<p class="problem" role="alert">{problem || unread}</p>{/if}
   <p class="summary" role="status">{missions === null && tasks === null ? t("diag.loading") : t("centre.summary", counts.working, counts.waiting)}</p>
 
   {#if missions?.length === 0 && tasks?.length === 0}<p class="empty">{t("centre.nothing")}</p>{/if}
