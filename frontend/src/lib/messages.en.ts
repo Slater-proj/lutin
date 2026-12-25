@@ -1919,6 +1919,7 @@ export const en = {
   "sources.cite": "Source {}: {}",
   "sources.web_cited": "Sources of the answer",
   "sources.web_uncited": "Pages read, which the answer does not cite",
+  "sources.web_unread_figures": "To check, in none of the pages read:",
   "sources.open_page": "Open the page on {}",
   "sources.claim": "The answer says",
   "sources.web_read": "What Lutin read of the page",

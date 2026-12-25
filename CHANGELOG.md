@@ -20,6 +20,7 @@ What changes for you; the state of each step, with what was tried only with fake
 - **An answer from the web says where it comes from**, even when the model forgets: each sentence a page says takes its number, found by the words or
   the figures; a sentence no page says keeps none.
 - **The model of the search by meaning** is no longer offered to answer, neither in the menu of the models nor to compare.
+- **A figure the model made up shows**: under an answer from the web, the dates and numbers that no page read holds are named, without a model.
 - **What a small model gets wrong is caught**: « the file was corrected » with no edit made is sent back to it; a file looked for by its name in the
   search of contents is pointed at; a page wrapped in Markdown is opened as a page; an edit that changes nothing is refused before it is shown for approval, instead of « done »; a page asked
   for without a file name opens beside the conversation, whichever tool the model picked.

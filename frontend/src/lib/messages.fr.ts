@@ -1921,6 +1921,7 @@ export const fr: Record<keyof typeof en, string> = {
   "sources.cite": "Source {} : {}",
   "sources.web_cited": "Sources de la réponse",
   "sources.web_uncited": "Pages lues, que la réponse ne cite pas",
+  "sources.web_unread_figures": "À vérifier, dans aucune des pages lues :",
   "sources.open_page": "Ouvrir la page sur {}",
   "sources.claim": "La réponse dit",
   "sources.web_read": "Ce que Lutin a lu de la page",

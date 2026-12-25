@@ -98,6 +98,47 @@ export function webCited(blocks: Block[]): { cited: WebSource[]; others: WebSour
   return { cited, others: [...all.values()].filter((source) => source.passages.length && !cited.includes(source)) };
 }
 
+const FIGURE = /\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,]\d+)*/g;
+const MOST_FIGURES = 6;
+const plainFigure = (figure: string): string => figure.replace(/[ \u00a0\u202f]/g, "").replace(/,/g, ".");
+
+/** Every way to write a figure that a text allows: « 3.15.0 » also holds « 3.15 », « 1 240 » also « 240 ». */
+function figuresOf(text: string, into: Set<string>): void {
+  for (const [figure] of text.matchAll(FIGURE)) {
+    const parts = plainFigure(figure).split(".");
+    parts.forEach((part, at) => into.add(part).add(parts.slice(0, at + 1).join(".")));
+    into.add(parts.join("")); // 1,240 and 1240
+    for (const run of figure.split(/\D/)) into.add(run);
+  }
+}
+
+/** The figures of an answer that rests on web pages and that nothing read in the turn holds, nor what the person wrote: made up, computed or
+ *  remembered by the model. Each with the word after it (« 25 octobre »). One digit alone says nothing. Nothing without a page read. */
+export function unreadFigures(blocks: Block[], asked: () => string): string[] {
+  if (![...webSources(blocks).values()].some((source) => source.passages.length)) return [];
+  const known = new Set<string>();
+  figuresOf(asked(), known);
+  for (const block of blocks) if (block.kind === "tool" && block.result) figuresOf(block.result, known);
+  const out: string[] = [];
+  for (const block of blocks) {
+    if (block.kind !== "text") continue;
+    const said = block.text
+      .replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`|https?:\/\/\S+/g, " ")
+      .replace(/\[\^?\d{1,3}(?:\s*[,;]\s*\d{1,3})*\]|【[^】]*】/g, " ")
+      .replace(/^\s*\d{1,3}[.)]\s/gm, " ")
+      .replace(/\*\*|__/g, "");
+    for (const match of said.matchAll(FIGURE)) {
+      const figure = plainFigure(match[0]);
+      const digits = figure.replaceAll(".", "");
+      if (digits.length < 2 || known.has(figure) || known.has(digits)) continue;
+      const after = /^[ \u00a0\u202f]?(?:%|°\w?|[€$]|\p{L}{1,14}(?!\p{L}))/u.exec(said.slice(match.index + match[0].length));
+      const shown = match[0] + (after?.[0] ?? "");
+      if (!out.includes(shown)) out.push(shown);
+    }
+  }
+  return out.slice(0, MOST_FIGURES);
+}
+
 /** The name of the site, as a person reads it. */
 export function siteOf(url: string): string {
   try {

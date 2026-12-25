@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Block } from "./turn";
-import { citation, closest, sentenceBefore, siteOf, webCited, webSources } from "./web_sources";
+import { citation, closest, sentenceBefore, siteOf, unreadFigures, webCited, webSources } from "./web_sources";
 
 const tool = (name: string, result: string): Block => ({ kind: "tool", name, arguments: {}, result, produced: { media: [], files: [] } });
 const SEARCH = [
@@ -20,6 +20,27 @@ const SEARCH = [
   "Engine: bing",
 ].join("\n");
 const PAGE = ["[WARNING]", "[2] https://bridge.example/history", "Title: The bridge of the Orle", "characters 0 to 60 of 60", "", "The bridge opened in 1931.", "It was built by the town."].join("\n");
+
+describe("the figures no page holds", () => {
+  const said = (text: string, asked = ""): string[] => unreadFigures([tool("web_chercher", SEARCH), { kind: "text", text }], () => asked);
+  it("names the ones the model made up, with the word after them", () => {
+    expect(said("It opened on 25 October 1931 and is **48 metres** long, about 12.5 % more.")).toEqual(["25 October", "48 metres", "12.5 %"]);
+  });
+  it("leaves the ones a page or the person wrote", () => {
+    expect(said("It opened in 1931 [2], lorries left in 2004. You asked for 30 metres.", "a bridge of 30 metres?")).toEqual([]);
+  });
+  it("leaves one digit, lists, citations, code and addresses", () => {
+    expect(said("12. The bridge has 3 arches [17].\n\n`x = 77`\n```\n1999\n```\nhttps://a.example/5555")).toEqual([]);
+  });
+  it("knows a figure written in another way", () => {
+    const blocks = (page: string, text: string): Block[] => [tool("web_lire", PAGE.replace("The bridge opened in 1931.", page)), { kind: "text", text }];
+    for (const [page, text] of [["1,240 hives", "1240 hives"], ["1240 hives", "1 240 hives"], ["version 3.15.3", "version 3.15"], ["12.5 %", "12,5 %"], ["2026-10-25", "25 October 2026"]])
+      expect(unreadFigures(blocks(page, text), () => ""), page + " / " + text).toEqual([]);
+  });
+  it("says nothing without a page read", () => {
+    expect(unreadFigures([{ kind: "text", text: "In 1789." }], () => "")).toEqual([]);
+  });
+});
 
 describe("the pages of a turn", () => {
   it("reads the numbered results, their summary and the exact passages", () => {

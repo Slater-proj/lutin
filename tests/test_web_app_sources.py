@@ -121,6 +121,13 @@ class Sources(unittest.TestCase):
             self.page.evaluer("document.querySelectorAll('.web-sources .page').length"), 2, "the pages read"
         )
 
+    def test_the_figures_no_page_holds_are_named(self):
+        self.open("The bridge was opened in 1931 [2] and is **48 metres** long. It was painted by 77 people in 1987.")
+        self.assertIn("dans aucune des pages lues : 48 metres · 77 people · 1987", self.text(".web-sources .unread"))
+        self.shot("sources-figures")
+        self.open(ANSWER)
+        self.assertEqual(self.text(".web-sources .unread"), "", "every figure was read")
+
     def test_on_a_phone_nothing_is_wider_than_the_screen(self):
         p = self.page
         p.commande("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)

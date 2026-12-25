@@ -1,14 +1,17 @@
 <script lang="ts">
   // The web pages under an answer: the ones it cites, with the number written in the text; or, when it cites none, the ones Lutin read,
-  // and it says so. Each opens what was read of the page (SourcePanel).
+  // and it says so. Each opens what was read of the page (SourcePanel). The figures of the answer that no page holds are named: a small model
+  // makes up a date as easily as it copies one.
+  import Icon from "./Icon.svelte";
   import { t } from "../lib/messages";
-  import { siteOf, webCited, type WebSource } from "../lib/web_sources";
+  import { siteOf, unreadFigures, webCited, type WebSource } from "../lib/web_sources";
   import type { Block } from "../lib/turn";
 
-  let { blocks, onopen }: { blocks: Block[]; onopen: (source: WebSource) => void } = $props();
+  let { blocks, asked, onopen }: { blocks: Block[]; asked?: () => string; onopen: (source: WebSource) => void } = $props();
 
   const found = $derived(webCited(blocks));
   const pages = $derived((found.cited.length ? found.cited : found.others).slice(0, 12));
+  const unread = $derived(unreadFigures(blocks, asked ?? (() => "")));
 </script>
 
 {#if pages.length}
@@ -23,6 +26,7 @@
         </li>
       {/each}
     </ul>
+    {#if unread.length}<p class="unread"><Icon name="info" size={14} /> <span>{t("sources.web_unread_figures")} <b>{unread.join(" · ")}</b></span></p>{/if}
   </div>
 {/if}
 
@@ -38,6 +42,19 @@
     margin: 0;
     color: var(--color-text-muted);
     font-size: var(--text-xs);
+  }
+
+  .unread {
+    display: flex;
+    gap: var(--space-1);
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .unread b {
+    color: var(--color-text);
+    font-weight: 600;
   }
 
   ul {

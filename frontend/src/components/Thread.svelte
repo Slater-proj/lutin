@@ -134,6 +134,12 @@
     if (value === null || value === undefined) return "";
     return typeof value === "string" ? value : JSON.stringify(value, null, 2);
   }
+
+  /** What was written before an answer, its day and today: the figures in it are not news of the model. */
+  function saidBefore(index: number): string {
+    const said = items.slice(0, index).map((item) => (item.role === "user" ? item.text : item.blocks.map((block) => (block.kind === "text" ? block.text : "")).join(" ")));
+    return [...said, items[index]?.at ?? "", new Date().toLocaleDateString("sv")].join(" "); // "sv": 2026-12-25
+  }
 </script>
 
 {#snippet sentView(sent: Sent)}
@@ -231,7 +237,7 @@
         <h2 class="who"><img src="/logo.svg" alt="" width="22" height="22" />{t("chat.assistant")}</h2>
         {@render blocksView(item.blocks, !live, false)}
         {@render chips(sourcesOfAnswer(item.blocks))}
-        {#if onsource}<WebSources blocks={item.blocks} onopen={(page) => onsource(webRef(page))} />{/if}
+        {#if onsource}<WebSources blocks={item.blocks} asked={() => saidBefore(index)} onopen={(page) => onsource(webRef(page))} />{/if}
         {#if item.sent}{@render went(item.sent)}{/if}
         {#if answerText(item.blocks)}
           <div class="answer-actions">
