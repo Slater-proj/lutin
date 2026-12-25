@@ -8,10 +8,10 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "41 2 * * *"
-  # A schedule and a manual run start only from the default branch: until V2 reaches it, a push that changes the
-  # nightly itself runs it on the V2 branch.
+  # A schedule and a manual run start only from the default branch: until V3 reaches it, a push that changes the
+  # nightly itself runs it on the V3 branch.
   push:
-    branches: [lutin/v2.0]
+    branches: [lutin/v3.0]
     paths:
       - "tools/nightly.py"
       - ".github/workflows/nightly.yml"
