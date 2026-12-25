@@ -5,13 +5,14 @@ knows.
 Hermetic: the fake engine, the temporary folders and the server of tests/test_engine.py."""
 
 import json
+import threading
 import unittest
 import unittest.mock
 from typing import ClassVar
 
 import test_engine as T  # the fake engine, its temporary folders and a server (imported as a module: its tests do not run here)
 
-from lutin import answer_style, backup, openai_engine
+from lutin import answer_style, archive, backup, openai_engine, progress_sheet
 from lutin.agent import ollama
 
 A = T.A
@@ -145,6 +146,35 @@ class Engines(unittest.TestCase):
                 self.assertEqual(sent["think"], expected)
                 self.assertNotIn("effort", sent)
                 self.assertFalse(ollama.as_it_thinks(dict(self.BODY, effort="high", think=False))["think"])
+
+
+class HeldFiles(unittest.TestCase):
+    """On Windows a file that something reads at that instant (the list of the page, an antivirus) cannot be deleted: it is tried again."""
+
+    def held(self, file):
+        """Keeps `file` open for a moment, as a reader does."""
+        opened = open(file, "rb")  # noqa: SIM115  (closed by the timer)
+        release = threading.Timer(0.3, opened.close)
+        release.start()
+        self.addCleanup(release.join)
+
+    def test_a_style_being_read_is_deleted(self):
+        T.appel("PUT", "/styles/Held", {"instruction": "Short."})
+        self.held(answer_style._file("Held"))
+        T.appel("DELETE", "/styles/Held")
+        self.assertEqual(answer_style.listing(), [])
+
+    def test_the_archive_and_the_sheet_of_a_conversation_go_with_it(self):
+        for remove, file in (
+            (archive.remove, archive.path_of("held")),
+            (progress_sheet.delete, progress_sheet.path("held")),
+        ):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("{}", encoding="utf-8")
+            self.held(file)
+            self.assertTrue(remove("held"))
+            self.assertFalse(file.exists())
+            self.assertFalse(remove("held"), "nothing more to delete")
 
 
 if __name__ == "__main__":

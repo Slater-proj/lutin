@@ -165,9 +165,13 @@ def remove(ident):
         f = path_of(ident)
     except ValueError:
         return False
-    existed = f.is_file()
-    f.unlink(missing_ok=True)
-    return existed
+    from . import storage
+
+    try:
+        storage.delete_file(f)
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def clean_orphans(existing_ids):

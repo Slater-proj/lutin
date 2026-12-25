@@ -151,6 +151,6 @@ def write(name, raw) -> dict:
 
 def delete(name) -> None:
     try:
-        _file(name).unlink()
+        storage.delete_file(_file(name))  # the panel may be reading the list at that instant
     except FileNotFoundError:
         raise ValueError(_t("Style inconnu : {}").format(name)) from None

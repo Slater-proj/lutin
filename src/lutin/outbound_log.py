@@ -243,10 +243,12 @@ def payload(ident: str) -> str | None:
 
 def delete_texts() -> int:
     """Delete the texts that left, keep the lines. Returns how many were deleted."""
+    from . import storage
+
     count = 0
     for file in list(_payloads().glob("*.json.gz")) if _payloads().is_dir() else []:
         try:
-            file.unlink()
+            storage.delete_file(file)
             count += 1
         except OSError:
             continue

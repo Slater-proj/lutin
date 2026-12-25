@@ -141,10 +141,12 @@ def _save(ident, model, cache, kept):
 
 def remove(ident):
     """Deletes the vector file of a conversation, without an error when it is already gone."""
+    from . import storage
+
     if vector_store.ready():
         vector_store.remove("conversation:" + str(ident))
     try:
-        _path(ident).unlink(missing_ok=True)
+        storage.delete_file(_path(ident))
     except OSError:
         pass
 

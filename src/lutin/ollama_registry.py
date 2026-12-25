@@ -145,6 +145,8 @@ def remove(model, dossier):
 
     Returns the bytes freed (0 if the model was not there).
     """
+    from . import storage
+
     namespace, name, tag = decompose(model)
     dossier = Path(dossier)
     manifest_path = dossier / "manifests" / HOST / namespace / name / tag
@@ -154,7 +156,7 @@ def remove(model, dossier):
         to_remove = {digest for digest, _, _ in _chunks(json.loads(manifest_path.read_text(encoding="utf-8")))}
     except (OSError, ValueError):
         to_remove = set()
-    manifest_path.unlink()
+    storage.delete_file(manifest_path)
     for other in (dossier / "manifests" / HOST).rglob("*"):
         if other.is_file():
             try:
@@ -165,8 +167,9 @@ def remove(model, dossier):
     for digest in to_remove:
         path = dossier / "blobs" / ("sha256-" + digest)
         try:
-            freed += path.stat().st_size
-            path.unlink()
+            size = path.stat().st_size
+            storage.delete_file(path)
+            freed += size
         except OSError:
             pass
     # The folders that became empty.

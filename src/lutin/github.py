@@ -59,6 +59,7 @@ def save(value):
         )
     # imported here: github.py is read very early (update), before the engine is ready
     from . import core as _m
+    from . import storage  # after core, which loads it
 
     path = _path()
     if value:
@@ -71,9 +72,9 @@ def save(value):
             pass
     else:
         try:
-            path.unlink()
-        except OSError:
-            pass
+            storage.delete_file(path)
+        except FileNotFoundError:
+            pass  # any other failure is said: a token that is still on the disk is not « disconnected »
         secret_files.forget(secret_files.GITHUB, path.parent)
     return view()
 

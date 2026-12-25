@@ -309,7 +309,12 @@ class Store:
     def _release(self, ident: str, kind: str) -> None:
         """The holder that no longer serves forgets the key."""
         if kind == KEY_IN_A_FILE:
-            self.key_file(ident).unlink(missing_ok=True)
+            from . import storage
+
+            try:
+                storage.delete_file(self.key_file(ident))
+            except FileNotFoundError:
+                pass
         elif kind in (KEYCHAIN, SECRET_SERVICE):
             _keyring(kind, "forget", ident)
 
