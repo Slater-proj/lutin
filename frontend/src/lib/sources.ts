@@ -2,12 +2,20 @@
 // (conv:<id>, part:<id>:<n>, file:<path>, the same forms as src/lutin/source_reading.py), shown as chips that open the exact passage in a side
 // panel (GET /api/v1/sources). Pure functions: no DOM, no network (tested in sources.test.ts).
 import type { Block } from "./turn";
+import type { WebSource } from "./web_sources";
 
 export interface SourceRef {
   id: string;
   from?: number; // message positions or file lines, as `lire_source` was called
   to?: number;
+  /** A web page the answer rests on (« web:<n> »): what was read of it is in the conversation, nothing is asked again. */
+  web?: WebSource;
+  /** The sentence of the answer it was opened from. */
+  claim?: string;
 }
+
+/** A chip or a number of a web page, for the side panel. */
+export const webRef = (web: WebSource, claim = ""): SourceRef => ({ id: `web:${web.n}`, web, claim });
 
 /** The tools whose arguments and results name sources. */
 export const SOURCE_TOOLS = new Set(["carte", "rappeler", "lire_source", "sous_question"]);

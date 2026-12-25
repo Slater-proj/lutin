@@ -21,8 +21,10 @@
   import OnlineAdvice from "./OnlineAdvice.svelte";
   import type { Advice } from "../lib/online";
   import ToolCheck from "./ToolCheck.svelte";
-  import { sourcesOfAnswer, toolChips, type SourceRef } from "../lib/sources";
+  import { sourcesOfAnswer, toolChips, webRef, type SourceRef } from "../lib/sources";
   import SourceChips from "./SourceChips.svelte";
+  import WebSources from "./WebSources.svelte";
+  import { webSources } from "../lib/web_sources";
   import { sendAddress, type SentTo } from "../lib/outbound";
 
   // `machine`: the paired machine that holds the conversation ("" for this one): its images and documents are read from it.
@@ -152,7 +154,7 @@
 {#snippet blocksView(blocks: Block[], settled: boolean, writing: boolean)}
   {#each blocks as block, index (index)}
     {#if block.kind === "text"}
-      <Markdown source={block.text} fresh={writing} />
+      <Markdown source={block.text} fresh={writing} cites={webSources(blocks)} oncite={onsource ? (page, sentence) => onsource(webRef(page, sentence)) : undefined} />
     {:else if block.kind === "thinking"}
       <details class="aside unfold">
         <summary>{t("chat.thinking")}</summary>
@@ -219,6 +221,7 @@
         <h2 class="who"><img src="/logo.svg" alt="" width="22" height="22" />{t("chat.assistant")}</h2>
         {@render blocksView(item.blocks, !live, false)}
         {@render chips(sourcesOfAnswer(item.blocks))}
+        {#if onsource}<WebSources blocks={item.blocks} onopen={(page) => onsource(webRef(page))} />{/if}
         {#if item.sent}{@render went(item.sent)}{/if}
         {#if answerText(item.blocks)}
           <div class="answer-actions">

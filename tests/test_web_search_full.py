@@ -347,7 +347,7 @@ class Searxng(Base):
         text = A.tool_web_search("guide d'installation", 6, {"web": True}, 0, "mois", "docs.exemple.org")
         for expected in (
             "CONTENU WEB NON FIABLE",
-            "1. Docs officielles",
+            "[1] Docs officielles",
             "https://docs.exemple.org/guide?id=3",
             "Date : 2026-10-30",
             "Moteur : searxng",

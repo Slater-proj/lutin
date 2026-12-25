@@ -19,6 +19,7 @@ from .core_proxy import lazy_core as _m  # core imports this module back: see co
 from . import net_guard
 from . import web_search
 from . import outbound, outbound_log
+from . import passages
 
 
 # ------------------------------------------------------------------- web access (no key, no account, no installation)
@@ -328,7 +329,10 @@ def address_result(href):
 
 # Number of first results whose excerpt is read right away.
 AUTO_READ = 3
-EXCERPT_CHARACTERS = 700
+# What is kept of each one: the passages that answer the search (lutin.passages). Longer passages support more of what the answer
+# says; a small window gets less (`_excerpt_room`).
+EXCERPT_CHARACTERS = 1500
+EXCERPT_MIN = 700
 # A preview only needs the start of the page: the rest is neither downloaded nor parsed (faster, less memory).
 EXCERPT_BYTES = 500_000
 # Seconds for all the reads together.
@@ -349,8 +353,22 @@ def _page_download(url, **options):
         )
 
 
-def page_excerpt(url):
-    """The readable start of a page (without menus or short lines), or '' if it cannot be read.
+def _excerpt_room(ctx):
+    """The characters kept of each page, from what one tool result may take in the window of the turn."""
+    room = ctx.get("plafond_resultat")
+    return max(EXCERPT_MIN, min(EXCERPT_CHARACTERS, int(room) // 6)) if room else EXCERPT_CHARACTERS
+
+
+def cite_number(ctx, url):
+    """The number of a page in the answers of this turn: the same page keeps it from one search to the next, so that
+    « [2] » in the answer names one page (the page shows it as a chip, frontend/src/lib/sources.ts)."""
+    with LOCK_SEARCH:
+        known = ctx.setdefault("web_sources", {})
+        return known.setdefault(web_search.key_of_duplicate(url), len(known) + 1)
+
+
+def page_excerpt(url, question="", limit=EXCERPT_CHARACTERS):
+    """The passages of a page that answer `question` (without menus or short lines), or '' if it cannot be read.
 
     It lets the model ANSWER from the content, not only list addresses.
     """
@@ -366,8 +384,7 @@ def page_excerpt(url):
         text = raw
     else:
         return ""
-    lines = [line.strip() for line in text.splitlines() if len(line.strip()) >= 40]
-    return " ".join(" ".join(lines).split())[:EXCERPT_CHARACTERS]
+    return passages.best(text, question, limit)
 
 
 def parallel_excerpts(urls, reader=None, timeout=None):
@@ -640,7 +657,9 @@ def tool_web_search(requete, nombre, ctx, reader=None, periode=None, site=None, 
     found, reasons = search_results(requete, nombre, options=options)
     lines, urls = [], []
     for item in found:
-        line = "{}. {}\n   {}\n   {}".format(len(lines) + 1, item["titre"], item["url"], item["extrait"])
+        line = "[{}] {}\n   {}\n   {}".format(
+            cite_number(ctx, item["url"]), item["titre"], item["url"], item["extrait"]
+        )
         if item.get("date"):
             line += "\n   " + _t("Date : ") + item["date"]
         lines.append(line)
@@ -654,9 +673,10 @@ def tool_web_search(requete, nombre, ctx, reader=None, periode=None, site=None, 
         to_read = AUTO_READ if reader is None else max(0, min(5, int(reader)))
     except (TypeError, ValueError):
         to_read = AUTO_READ
-    excerpts = parallel_excerpts(urls[:to_read])
+    room = _excerpt_room(ctx)
+    excerpts = parallel_excerpts(urls[:to_read], lambda url: page_excerpt(url, requete, room))
     for i, excerpt in excerpts.items():
-        lines[i] += "\n   " + _t("Début de la page : ") + excerpt
+        lines[i] += "\n   » " + excerpt
     details = [
         detail
         for detail in (
@@ -668,10 +688,12 @@ def tool_web_search(requete, nombre, ctx, reader=None, periode=None, site=None, 
     ]
     instruction = (
         _t(
-            "\nRésultats pour « {} » (extraits des premières pages inclus ; lis une page entière avec web_lire). Réponds par une synthèse de ces extraits, en citant tes sources, pas par une liste d'adresses :\n\n"
+            "\nRésultats pour « {} » (» : passages exacts des premières pages ; lis une page entière avec web_lire). Réponds par une synthèse, pas par une liste d'adresses, et mets après chaque information le numéro de sa source entre crochets, comme [1] :\n\n"
         )
         if excerpts
-        else _t("\nRésultats pour « {} » (lis une page avec web_lire) :\n\n")
+        else _t(
+            "\nRésultats pour « {} » (lis une page avec web_lire ; cite une source par son numéro entre crochets, comme [1]) :\n\n"
+        )
     )
     footer = _t("\n\nMoteur : {}").format(found[0].get("source", "?")) + (
         " (" + ", ".join(details) + ")" if details else ""
@@ -834,7 +856,12 @@ def tool_web_read(url, debut, ctx, liens=False):
     page = text[debut : debut + WEB_PAGE]
     end = debut + len(page)
     header = _t("{}\n{}{}\ncaractères {} à {} sur {}").format(
-        WARNING_WEB, final, ("\nTitre : " + title) if title else "", debut, end, len(text)
+        WARNING_WEB,
+        f"[{cite_number(ctx, url)}] {final}",
+        ("\nTitre : " + title) if title else "",
+        debut,
+        end,
+        len(text),
     )
     if end < len(text):
         header += _t(" — suite : web_lire avec debut={}").format(end)

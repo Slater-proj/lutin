@@ -4,12 +4,15 @@
 // formulas between « $ », « $$ », « \( \) » and « \[ \] » (their LaTeX is read by lib/math.ts).
 // An answer is parsed again at each piece that arrives, so an unfinished construct (an open code fence, a half-written table) must still give a tree.
 
+import { citation } from "./web_sources";
+
 export type Inline =
   | { kind: "text"; text: string }
   | { kind: "code"; text: string }
   | { kind: "strong"; children: Inline[] }
   | { kind: "em"; children: Inline[] }
   | { kind: "link"; href: string; children: Inline[] }
+  | { kind: "cite"; text: string; numbers: number[] } // « [2] »: a source of the answer when that number has one (lib/web_sources.ts), else its text
   | { kind: "math"; text: string; display: boolean }; // a formula in LaTeX (lib/math.ts); display: on its own line
 
 export type Block =
@@ -257,6 +260,16 @@ export function parseInline(text: string): Inline[] {
         flush();
         out.push({ kind: "link", href: link[2], children: parseInline(link[1]) });
         i += link[0].length;
+        continue;
+      }
+    }
+    if (character === "[" || character === "【") {
+      const cite = citation(rest);
+      if (cite) {
+        plain = plain.replace(/ $/, "\u00a0"); // the number stays on the line of the word it follows
+        flush();
+        out.push({ kind: "cite", text: rest.slice(0, cite.length), numbers: cite.numbers });
+        i += cite.length;
         continue;
       }
     }

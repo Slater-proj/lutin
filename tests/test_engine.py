@@ -2735,10 +2735,10 @@ class Assistant(unittest.TestCase):
             m["content"] for m in A.conv_read(cid)["messages"] if m.get("role") == "tool"
         )  # what the MODEL received
         self.assertIn("CONTENU WEB NON FIABLE", res)
-        self.assertIn("1. Doc officielle", res)
+        self.assertIn("[1] Doc officielle", res)
         self.assertIn("https://exemple.org/doc", res, "l'adresse réelle est retrouvée derrière le lien de redirection")
         self.assertIn("Un extrait utile sur le sujet.", res)
-        self.assertIn("2. Autre page", res)
+        self.assertIn("[2] Autre page", res)
         self.assertIn("Second extrait.", res)
         self.assertNotIn("Publicité", res, "les publicités sont écartées")
         self.assertIn("q=version+r%C3%A9cente+de+ComfyUI", WEB_RECU[0][1])
@@ -2778,18 +2778,18 @@ class Assistant(unittest.TestCase):
             "https://autre.example/page": "",
         }
         vrai, real_auto = _web.page_excerpt, _web.AUTO_READ
-        _web.page_excerpt = lambda url: pages.get(url, "")
+        _web.page_excerpt = lambda url, *_: pages.get(url, "")
         _web.AUTO_READ = 3
         try:
             res = A.tool_web_search("plan écoles", 5, {"web": True})
-            self.assertIn("Début de la page : Le gouvernement a annoncé hier", res)
+            self.assertIn("» Le gouvernement a annoncé hier", res)
             self.assertIn("synthèse", res, "la consigne demande une synthèse sourcée, pas une liste de liens")
-            self.assertEqual(res.count("Début de la page"), 1, "une page illisible ne casse rien et n'ajoute rien")
+            self.assertEqual(res.count("   » "), 1, "une page illisible ne casse rien et n'ajoute rien")
             res0 = A.tool_web_search("plan écoles", 5, {"web": True}, 0)
-            self.assertNotIn("Début de la page", res0, "lire=0 : l'ancien comportement")
-            _web.page_excerpt = lambda url: (_ for _ in ()).throw(RuntimeError("panne"))
+            self.assertNotIn("   » ", res0, "lire=0 : l'ancien comportement")
+            _web.page_excerpt = lambda url, *_: (_ for _ in ()).throw(RuntimeError("panne"))
             self.assertIn(
-                "1. Doc officielle",
+                "[1] Doc officielle",
                 A.tool_web_search("plan écoles", 5, {"web": True}),
                 "même si toutes les lectures échouent, les résultats sont rendus",
             )

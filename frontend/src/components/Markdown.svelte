@@ -3,16 +3,31 @@
   import { t } from "../lib/messages";
   import { parseMarkdown, type Block, type Inline } from "../lib/markdown";
   import { highlight } from "../lib/highlight";
+  import { sentenceBefore, siteOf, type WebSource } from "../lib/web_sources";
   import { isDiagram } from "../lib/diagram";
   import Diagram from "./Diagram.svelte";
   import Formula from "./Formula.svelte";
 
   // `fresh`: the answer is being written; each block (a paragraph, a list, a code block) fades in once when it appears, never letter by letter.
-  let { source, fresh = false }: { source: string; fresh?: boolean } = $props();
+  // `cites`: the numbered web pages of the answer; `oncite`: one of them was chosen, with the sentence it follows.
+  let { source, fresh = false, cites, oncite }: { source: string; fresh?: boolean; cites?: Map<number, WebSource>; oncite?: (source: WebSource, sentence: string) => void } = $props();
 
   const blocks = $derived(parseMarkdown(source));
   const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard; // absent on a page served over plain HTTP from another machine
   let copied = $state("");
+
+  function openCite(event: MouseEvent, page: WebSource): void {
+    const button = event.currentTarget as HTMLElement;
+    const line = button.closest("p, li, td, th, h3, h4, h5, blockquote");
+    let said = "";
+    if (line) {
+      const range = document.createRange();
+      range.setStart(line, 0);
+      range.setEndBefore(button.closest(".cites") ?? button);
+      said = sentenceBefore(range.toString());
+    }
+    oncite?.(page, said);
+  }
 
   async function copy(text: string): Promise<void> {
     try {
@@ -29,7 +44,7 @@
 
 {#snippet inline(nodes: Inline[])}
   <!-- On one line on purpose: a line break between two pieces would become a space inside a word. -->
-  {#each nodes as node, index (index)}{#if node.kind === "text"}{node.text}{:else if node.kind === "code"}<code>{node.text}</code>{:else if node.kind === "strong"}<strong>{@render inline(node.children)}</strong>{:else if node.kind === "em"}<em>{@render inline(node.children)}</em>{:else if node.kind === "link"}<a href={node.href} target="_blank" rel="noopener noreferrer">{@render inline(node.children)}</a>{:else if node.kind === "math"}<Formula source={node.text} display={node.display} />{/if}{/each}
+  {#each nodes as node, index (index)}{#if node.kind === "text"}{node.text}{:else if node.kind === "code"}<code>{node.text}</code>{:else if node.kind === "strong"}<strong>{@render inline(node.children)}</strong>{:else if node.kind === "em"}<em>{@render inline(node.children)}</em>{:else if node.kind === "link"}<a href={node.href} target="_blank" rel="noopener noreferrer">{@render inline(node.children)}</a>{:else if node.kind === "math"}<Formula source={node.text} display={node.display} />{:else if node.kind === "cite"}{#if oncite && node.numbers.some((n) => cites?.has(n))}<span class="cites">{#each node.numbers as n, at (at)}{@const page = cites?.get(n)}{#if page}<button type="button" class="cite" title={page.title || siteOf(page.url)} aria-label={t("sources.cite", n, page.title || siteOf(page.url))} onclick={(event) => openCite(event, page)}>{n}</button>{/if}{/each}</span>{:else}{node.text}{/if}{/if}{/each}
 {/snippet}
 
 {#snippet code(node: Extract<Block, { kind: "code" }>)}
@@ -108,6 +123,39 @@
 
   p {
     white-space: pre-line;
+  }
+
+  .cites {
+    white-space: nowrap;
+  }
+
+  /* The number of a source: small and quiet in the line, yet a real target (24 px, WCAG 2.5.8) thanks to what surrounds it. */
+  .cite {
+    position: relative;
+    min-width: 1.25rem;
+    margin: 0 0 0 0.15em;
+    padding: 0 0.3em;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-text);
+    font: inherit;
+    font-size: 0.72em;
+    font-weight: 650;
+    line-height: 1.55;
+    vertical-align: 0.25em;
+    cursor: pointer;
+  }
+
+  .cite::after {
+    content: "";
+    position: absolute;
+    inset: -0.35rem -0.1rem;
+  }
+
+  .cite:hover {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
   }
 
   /* A block of an answer being written arrives with a short fade: only its opacity changes, and only once (the block that grows keeps its place). */
