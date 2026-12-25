@@ -181,7 +181,8 @@
     background: var(--tone);
   }
 
-  @media (max-width: 720px) {
+  /* the width of the journal (OutboundSends.svelte), not that of the window */
+  @container (max-width: 40rem) {
     .rings {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--space-3);

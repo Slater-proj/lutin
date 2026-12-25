@@ -104,6 +104,10 @@
     else return;
     event.preventDefault();
   }
+
+  let axisWidth = $state(0);
+  /** An hour is written only when « now », at the right end of the same line, leaves it its place (about 6 rem, whatever the width). */
+  const clear = (left: number): boolean => (1 - left / 100) * axisWidth > 96;
 </script>
 
 {#snippet facts(lane: LaneId, block: Block)}
@@ -147,8 +151,8 @@
     {#if !problem}<p class="muted" role="status">{t("journal.loading")}</p>{/if}
   {:else if display === "lanes"}
     <div class="board">
-      <div class="axis" aria-hidden="true">
-        {#each axis as mark (mark.at)}{#if mark.left < 90}<span style:left={mark.left + "%"}>{markLabel(mark.at, shown, language())}</span>{/if}{/each}
+      <div class="axis" aria-hidden="true" bind:clientWidth={axisWidth}>
+        {#each axis as mark (mark.at)}{#if clear(mark.left)}<span style:left={mark.left + "%"}>{markLabel(mark.at, shown, language())}</span>{/if}{/each}
         <span class="now">{t("timeline.now")}</span>
       </div>
       {#each lanes as lane, laneIndex (lane.id)}
@@ -204,6 +208,7 @@
     flex-direction: column;
     gap: var(--space-4);
     min-width: 0;
+    container-type: inline-size;
   }
 
   [data-lane="answers"] {
@@ -576,7 +581,8 @@
     background: var(--color-danger-soft);
   }
 
-  @media (max-width: 44rem) {
+  /* the width of the screen beside the menus, not that of the window: a tablet has a wide window and a narrow journal */
+  @container (max-width: 40rem) {
     .board {
       --names: 0rem;
     }

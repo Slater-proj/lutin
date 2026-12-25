@@ -116,33 +116,35 @@
       {#if shown.length}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="table" tabindex="0" role="region" aria-label={t("journal.table")}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t("journal.when")}</th>
-                <th scope="col">{t("journal.to")}</th>
-                <th scope="col">{t("journal.why")}</th>
-                <th scope="col" class="wide">{t("journal.project")}</th>
-                <th scope="col" class="wide">{t("journal.removed")}</th>
-                <th scope="col" class="wide number">{t("journal.tokens")}</th>
-                <th scope="col">{t("journal.state")}</th>
-                <th scope="col"><span class="visually-hidden">{t("journal.details")}</span></th>
+          <!-- the roles are written: laid as cards (the styles below), a table and its lines lose theirs -->
+          <!-- svelte-ignore a11y_no_redundant_roles -->
+          <table role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">{t("journal.when")}</th>
+                <th role="columnheader" scope="col">{t("journal.to")}</th>
+                <th role="columnheader" scope="col">{t("journal.why")}</th>
+                <th role="columnheader" scope="col" class="wide">{t("journal.project")}</th>
+                <th role="columnheader" scope="col" class="wide">{t("journal.removed")}</th>
+                <th role="columnheader" scope="col" class="wide number">{t("journal.tokens")}</th>
+                <th role="columnheader" scope="col">{t("journal.state")}</th>
+                <th role="columnheader" scope="col"><span class="visually-hidden">{t("journal.details")}</span></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {#each shown.slice(0, drawn) as entry, index (entry.id || entry.at + index)}
-                <tr class:current={opened === entry}>
-                  <td class="nowrap"><time datetime={entry.at}>{when(entry.at)}</time></td>
-                  <td>
+                <tr role="row" class:current={opened === entry}>
+                  <td role="cell" class="nowrap at"><time datetime={entry.at}>{when(entry.at)}</time></td>
+                  <td role="cell" class="to">
                     <strong>{entry.service || t("journal.unnamed")}</strong>{#if entry.model}<span class="muted">{" · " + entry.model}</span>{/if}
                     <span class={"place " + entry.place}><span class="mark" aria-hidden="true"></span>{t(`journal.place.${entry.place}`)}</span>
                   </td>
-                  <td class="why">{#if entry.kind !== "model"}<span class="muted">{t(`journal.kind.${entry.kind}`) + " · "}</span>{/if}{why(entry)}</td>
-                  <td class="wide">{entry.project_name || (entry.project ? entry.project : "—")}</td>
-                  <td class="wide">{removed(entry) || "—"}</td>
-                  <td class="wide number nowrap">{entry.tokens_in || entry.tokens_out ? t("journal.tokens_short", (entry.tokens_in ?? 0).toLocaleString(language()), (entry.tokens_out ?? 0).toLocaleString(language())) : "—"}</td>
-                  <td class={"nowrap state " + entry.status}>{t(`journal.status.${entry.status}`)}</td>
-                  <td><button type="button" class="button quiet" aria-expanded={opened === entry} onclick={(event) => open(entry, event.currentTarget)}><Icon name="eye" size={16} />{t("journal.see")}<span class="visually-hidden">{" " + entry.service + " " + when(entry.at)}</span></button></td>
+                  <td role="cell" class="why">{#if entry.kind !== "model"}<span class="muted">{t(`journal.kind.${entry.kind}`) + " · "}</span>{/if}{why(entry)}</td>
+                  <td role="cell" class="wide">{entry.project_name || (entry.project ? entry.project : "—")}</td>
+                  <td role="cell" class="wide">{removed(entry) || "—"}</td>
+                  <td role="cell" class="wide number nowrap">{entry.tokens_in || entry.tokens_out ? t("journal.tokens_short", (entry.tokens_in ?? 0).toLocaleString(language()), (entry.tokens_out ?? 0).toLocaleString(language())) : "—"}</td>
+                  <td role="cell" class={"nowrap state " + entry.status}>{t(`journal.status.${entry.status}`)}</td>
+                  <td role="cell" class="see"><button type="button" class="button quiet" aria-expanded={opened === entry} onclick={(event) => open(entry, event.currentTarget)}><Icon name="eye" size={16} />{t("journal.see")}<span class="visually-hidden">{" " + entry.service + " " + when(entry.at)}</span></button></td>
                 </tr>
               {/each}
             </tbody>
@@ -178,6 +180,7 @@
     flex-direction: column;
     gap: var(--space-4);
     min-width: 0;
+    container-type: inline-size; /* what is drawn follows the room beside the menus, not the window */
   }
 
   .sends:focus {
@@ -244,7 +247,7 @@
   td {
     padding: var(--space-2) var(--space-3);
     vertical-align: middle;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word; /* a column is never narrower than its longest word */
   }
 
   tbody tr + tr > * {
@@ -311,9 +314,71 @@
   }
 
   /* The columns left out here are in the panel of the line. */
-  @media (max-width: 1100px) {
+  @container (max-width: 56rem) {
     .wide {
       display: none;
+    }
+  }
+
+  /* No room for columns: each send is a small card, the same cells laid on three lines. */
+  @container (max-width: 40rem) {
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    table,
+    tbody {
+      display: block;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--space-1) var(--space-3);
+      align-items: center;
+      padding: var(--space-3) var(--space-4);
+    }
+
+    tbody tr + tr {
+      border-top: 1px solid var(--color-border);
+    }
+
+    tbody tr > td {
+      padding: 0;
+      border: 0;
+    }
+
+    .to {
+      order: 1;
+    }
+
+    .state {
+      order: 2;
+      color: var(--color-text-muted);
+    }
+
+    .state.failed {
+      color: var(--color-danger);
+    }
+
+    .why {
+      order: 3;
+      grid-column: 1 / -1;
+      max-width: none;
+    }
+
+    .at {
+      order: 4;
+      color: var(--color-text-muted);
+      font-size: var(--text-xs);
+    }
+
+    .see {
+      order: 5;
     }
   }
 </style>
