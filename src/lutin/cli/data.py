@@ -92,6 +92,12 @@ def command_restore(args):
                 ", ".join(result["fichiers_bloques"])
             )
         )
+    if result["acces_garde"]:
+        print(
+            _t(
+                "Le niveau d'accès et l'administration à distance restent ceux de cette machine : la sauvegarde en avait d'autres."
+            )
+        )
     if result["memoires"]:
         print(_t("✔ {} mémoire(s) remise(s).").format(result["memoires"]))
     if result["memoires_probleme"]:

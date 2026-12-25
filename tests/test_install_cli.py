@@ -787,6 +787,7 @@ class CommandesDuQuotidien(unittest.TestCase):
         )
 
     def test_backup_and_restore(self):
+        config.save(self.d, config.load(self.d))
         (self.d["memoire"] / "MEMOIRE.md").write_text("version sauvegardée", encoding="utf-8")
         archive = str(Path(self.t.name) / "s.zip")
         code, sortie = self.lancer("sauvegarde", archive)
@@ -800,6 +801,13 @@ class CommandesDuQuotidien(unittest.TestCase):
         self.assertEqual(code, 0, sortie)
         self.assertEqual((self.d["memoire"] / "MEMOIRE.md").read_text(encoding="utf-8"), "version sauvegardée")
         self.assertTrue(list(self.d["cache"].glob("avant-restauration-*.zip")))
+        self.assertNotIn("niveau d'accès", sortie)
+        cfg = config.load(self.d)
+        cfg["admin_a_distance"] = not cfg["admin_a_distance"]
+        config.save(self.d, cfg)
+        code, sortie = self.lancer("restaurer", archive, "--oui")
+        self.assertIn("niveau d'accès", sortie, "the backup had another one: said, and left out")
+        self.assertEqual(config.load(self.d)["admin_a_distance"], cfg["admin_a_distance"])
 
     def test_backup_holds_the_conversations_of_the_folder_asked_for(self):
         """The commands and the core look at the same folder: with LUTIN_HOME the core kept the default one, and the backup had no conversation."""

@@ -83,6 +83,32 @@ class Backup(unittest.TestCase):
         )
         self.assertTrue(answer["kept_before"], "the state before the restore is kept in a zip of its own")
 
+    def test_a_restore_never_changes_who_may_enter(self):
+        path = A.config_path()
+        before = path.read_bytes() if path.is_file() else None
+        self.addCleanup(lambda: path.write_bytes(before) if before is not None else path.unlink(missing_ok=True))
+        cfg = A.read_config()
+        cfg.update(securite=dict(vars(A.SECURITY), proxy_ips=[]), admin_a_distance=True, verifier_maj=True)
+        A.write_config(cfg)
+        archive = raw("GET", "/api/v1/backup", who=V.DEVICE)[2]
+        self.assertIs(json.loads(raw("POST", "/api/v1/backup/restore", archive)[2])["access_kept"], False, "the same")
+        out = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(archive)) as given, zipfile.ZipFile(out, "w") as z:
+            for name in given.namelist():
+                data = given.read(name)
+                if name == "config/config.json":
+                    other = json.loads(data)
+                    other["securite"].update(niveau="proxy", proxy_ips=["203.0.113.7"], proxy_admins=["someone"])
+                    data = json.dumps(dict(other, admin_a_distance=False, verifier_maj=False)).encode()
+                z.writestr(name, data)
+        # a paired device the remote administration lets configure: PATCH /access refuses it, a restore gives no more
+        self.assertEqual(V.call("PATCH", "/api/v1/access", V.DEVICE, {"level": "local"})[0], 403)
+        status, _, body = raw("POST", "/api/v1/backup/restore", out.getvalue(), who=V.DEVICE)
+        self.assertEqual((status, json.loads(body)["access_kept"]), (200, True), body)
+        now = A.read_config()
+        self.assertEqual((now["securite"], now["admin_a_distance"]), (cfg["securite"], True))
+        self.assertFalse(now["verifier_maj"], "the rest of the configuration is back")
+
     def test_the_memory_of_the_projects_comes_back_on_an_empty_machine(self):
         """MEMOIRE.md lists the latest notes of the person only: what a project knows was in no backup."""
         project = "pump"

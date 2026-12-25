@@ -412,9 +412,11 @@ def backup_download(request):
 def backup_restore(request):
     """The bytes of a .zip made by Lutin as the body: checked whole before anything is written, the state before it kept
     in donnees/import/, then put back. Answers {files, files_blocked, memories, memories_problem, work, work_problem,
-    kept_before, version, date, restart_needed}: `files_blocked` names those another program held, `memories` counts those that came back, `memories_problem` says why they could not.
+    kept_before, access_kept, version, date, restart_needed}: `files_blocked` names those another program held,
+    `memories` counts those that came back, `memories_problem` says why they could not.
     `work` counts the scheduled tasks, missions, goals, heartbeats and recipes that came back, all paused, and the
-    creations."""
+    creations. The access level and the remote administration stay those of this machine; `access_kept` is true when the
+    backup had others."""
     import io
     from .. import access
 
@@ -434,6 +436,7 @@ def backup_restore(request):
         },
         "work_problem": done["travail_probleme"],
         "kept_before": done["secours"],
+        "access_kept": bool(done["acces_garde"]),
         "version": done["version"],
         "date": done["date"],
         "restart_needed": bool(done.get("redemarrage_necessaire")),

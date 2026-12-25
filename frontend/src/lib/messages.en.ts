@@ -1197,6 +1197,7 @@ export const en = {
   "backup.work_problem": "Part of the tasks of this backup could not be put back: {}",
   "backup.restart": "Restart Lutin to finish.",
   "backup.kept_before": "The state before is kept in {}.",
+  "backup.access_kept": "The access level and the remote administration stay those of this machine: the backup had others.",
   "lutin.banner_new": "A new version of Lutin is available: {} (you have {}).",
   "lutin.whats_new": "What's new",
   "lutin.update": "Update",

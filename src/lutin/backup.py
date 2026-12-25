@@ -15,7 +15,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import __version__, work_backup
+from . import __version__, config, security, work_backup
 from .i18n import t as _t
 
 MAX_SIZE = 2 * 1024**3
@@ -28,6 +28,7 @@ ROOTS = {
 SUBFOLDERS = {
     "donnees": ("conversations", "options", "prompts", "agents", "memoires", "recipes", "creations")
 }  # the conversations and their options (files of 0.x, ADR 0017), the prompt library, the agent profiles and the memories
+CONFIGURATION = "config/config.json"
 PROJECTS = "donnees/projets.json"  # their names, instructions and presets, read from the database
 MEMORIES = "donnees/memoires/"  # one bundle for the person, one per project (memory_portability), with their history
 NOTES = "memoire/MEMOIRE.md"  # the latest notes of the person, as 1.x reads them
@@ -255,11 +256,36 @@ def _keep_current(folders, safety_zip, in_use):
     return aside, notes
 
 
+def _with_access_of_here(config_folder, content):
+    """The config.json of an archive with who may enter as this machine has it: (bytes, whether the archive said otherwise).
+
+    The access level and the remote administration are changed from this machine alone (`PATCH /access`): a backup, even
+    one of another PC, must not change them through the back door."""
+    try:
+        kept = json.loads(content.decode("utf-8-sig"))
+    except ValueError:
+        kept = None
+    if not isinstance(kept, dict) or not isinstance(kept.get("securite", {}), dict):
+        raise BackupError(_t("La configuration de cette sauvegarde est illisible."))
+    try:
+        here = json.loads((Path(config_folder) / "config.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        here = {}
+    before = _who_enters(kept)
+    kept |= {key: (here if isinstance(here, dict) else {}).get(key, config.DEFAULTS[key]) for key in config.WHO_ENTERS}
+    return json.dumps(kept, ensure_ascii=False, indent=1).encode("utf-8"), before != _who_enters(kept)
+
+
+def _who_enters(cfg):
+    return vars(security.Security.depuis_dict(cfg.get("securite"))), bool(cfg.get("admin_a_distance"))
+
+
 def restore(folders, archive, dossier_secours=None):
-    """Replace the files with the archive content.
+    """Replace the files with the archive content, except who may enter this machine (`_with_access_of_here`).
 
     The current state is first kept in `dossier_secours` (a "before-restore" zip). Returns a summary; `fichiers_bloques`
-    names the files another program held, which stay as they were.
+    names the files another program held, which stay as they were; `acces_garde` says that the archive had another access
+    level or remote administration, which was left out.
     """
     from . import core as _m
     from . import memory_store, storage, store
@@ -267,6 +293,10 @@ def restore(folders, archive, dossier_secours=None):
     manifest = verify(archive)
     in_use = bool(folders.get("donnees")) and Path(folders["donnees"]).resolve() == Path(_m.DATA).resolve()
     safety_zip, aside, notes_before = None, None, ""
+    configuration, access_kept = None, False
+    with zipfile.ZipFile(archive) as z:
+        if CONFIGURATION in z.namelist() and folders.get("config"):
+            configuration, access_kept = _with_access_of_here(folders["config"], z.read(CONFIGURATION))
     if dossier_secours:
         Path(dossier_secours).mkdir(parents=True, exist_ok=True)
         safety_zip = Path(dossier_secours) / "avant-restauration-{}.zip".format(time.strftime("%Y%m%d-%H%M%S"))
@@ -293,7 +323,7 @@ def restore(folders, archive, dossier_secours=None):
             key, _, rest = i.filename.partition("/")
             if not folders.get(key):
                 raise BackupError(_t("Dossier « {} » inconnu pour cette installation.").format(key))
-            put(i.filename, Path(folders[key]) / rest, z.read(i))
+            put(i.filename, Path(folders[key]) / rest, configuration if i.filename == CONFIGURATION else z.read(i))
     memories, problem = 0, ""
     work, work_problem = {}, ""
     with zipfile.ZipFile(archive) as z:
@@ -327,6 +357,7 @@ def restore(folders, archive, dossier_secours=None):
         "travail_probleme": work_problem,
         "fichiers_bloques": blocked,
         "secours": " + ".join(str(path) for path in (safety_zip, aside) if path),
+        "acces_garde": access_kept,
         "version": manifest.get("lutin", ""),
         "date": manifest.get("date", ""),
     }

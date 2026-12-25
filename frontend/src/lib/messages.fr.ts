@@ -1199,6 +1199,7 @@ export const fr: Record<keyof typeof en, string> = {
   "backup.work_problem": "Une partie des tâches de cette sauvegarde n'a pas pu être remise : {}",
   "backup.restart": "Redémarre Lutin pour finir.",
   "backup.kept_before": "L'état d'avant est gardé dans {}.",
+  "backup.access_kept": "Le niveau d'accès et l'administration à distance restent ceux de cette machine : la sauvegarde en avait d'autres.",
   "lutin.banner_new": "Nouvelle version de Lutin disponible : {} (tu as la {}).",
   "lutin.whats_new": "Voir les nouveautés",
   "lutin.update": "Mettre à jour",

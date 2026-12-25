@@ -44,6 +44,8 @@ DEFAULTS = {
     # Strict offline mode: no connection to the Internet (see lutin.offline).
     "hors_ligne": False,
 }
+# What decides who may enter, changed from this machine alone: a backup put back leaves it as it is.
+WHO_ENTERS = ("securite", "admin_a_distance")
 
 
 def system_info():
