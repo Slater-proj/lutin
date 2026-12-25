@@ -84,6 +84,8 @@ first point below is why.
   a menu that was left open.
 - **The style of the answers**: in the mode menu, one conversation gets its own instruction, model, time to think and fine settings (temperature, Top P,
   penalties, DRY, XTC, seed, texts that end the answer); five styles are ready and yours are kept under a name.
+  The instruction is also repeated beside each request, where a small model follows it far more often; and a small model no longer ends a plain
+  answer with questions nobody needed.
 - **Your memory, written in two places**: a note added while you edit your memory is kept with your text; when both changed the same words, both are
   shown and you choose.
 - **An answer that was cut says so**: a connection lost in the middle was shown as a complete answer, and half a tool call could run.
