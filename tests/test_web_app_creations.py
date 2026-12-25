@@ -105,7 +105,7 @@ class Creations(unittest.TestCase):
         self.wait("!document.querySelector('.menu-box')")
         x, y = self.js(
             "(() => { const r = document.querySelector(%s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
-            % json.dumps('.creation-panel button[aria-label="%s"]' % name)
+            % json.dumps('.creation-panel button[aria-label*="%s"]' % name)
         )
         for kind in ("mousePressed", "mouseReleased"):
             self.page.commande("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)

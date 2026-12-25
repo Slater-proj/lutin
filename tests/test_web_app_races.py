@@ -9,6 +9,7 @@ import json
 import threading
 import time
 import unittest
+from unittest import mock
 
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 
@@ -628,6 +629,32 @@ class Races(unittest.TestCase):
         self.eventually(lambda: self.asked("GET /goals"), "the goals are read again", 20)
         time.sleep(0.5)
         self.assertEqual(p.evaluer("document.querySelector('.goals .problem')?.innerText"), "Not this goal.")
+
+    def test_52_a_device_that_only_reads_looks_at_a_creation_and_is_offered_no_change(self):
+        p = self.page
+        identifier = self.conversation("A")
+        made = T.appel(
+            "POST",
+            "/creations",
+            {"conversation": identifier, "kind": "document", "title": "A note", "content": "# A note\n\nSome words."},
+            attendu=201,
+        )["id"]
+        T.appel("PATCH", "/creations/" + made, {"content": "# A note\n\nOther words.", "base": 1})
+        with mock.patch.object(T.A.Handler, "_read_only_device", lambda handler: True):
+            self.load("#/creations/" + made)
+            p.attendre("(document.querySelector('.creation-panel')?.innerText ?? '').includes('Other words.')")
+            p.attendre("!document.querySelector('.creation-panel .views')")
+            self.press(
+                "[...document.querySelectorAll('.creation-panel button')].find(b => b.ariaLabel?.startsWith('Plus d'))"
+            )
+            p.attendre("document.querySelectorAll('.menu-line').length > 1")
+            lines = p.evaluer("[...document.querySelectorAll('.menu-line')].map(line => line.innerText.trim())")
+            self.assertIn("Télécharger", " ".join(lines))
+            for change in ("Renommer", "Supprimer"):
+                self.assertNotIn(change, " ".join(lines))
+            self.axe("on a creation seen from a device that only reads")
+        self.load("#/creations/" + made)
+        p.attendre("!!document.querySelector('.creation-panel .views')")
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@
   import { KIND_ICON, locate, placed, saved, unified, type Creation } from "../lib/creations";
   import { formatMoment } from "../lib/format";
   import { language, t } from "../lib/messages";
-  import { may } from "../lib/rights.svelte";
+  import { may, rights } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
   import CreationPage from "./CreationPage.svelte";
   import Diagram from "./Diagram.svelte";
@@ -52,6 +52,7 @@
   const last = $derived(creation?.versions[0]?.n ?? 0);
   const old = $derived(!!creation && creation.version !== last);
   const dirty = $derived(!!creation && view === "edit" && text !== creation.content);
+  const writes = $derived(!rights.readOnly); // a device that only reads looks, compares and takes a copy: what it would be refused is not offered
   const path = $derived(`/creations/${id}`);
 
   async function read(version?: number): Promise<void> {
@@ -168,7 +169,7 @@
 
   /** A passage selected in the text or in the drawn document. */
   function choose(): void {
-    if (!creation || old) return;
+    if (!creation || old || !writes) return;
     if (view === "edit" && editor && !dirty) {
       const [from, to] = [editor.selectionStart, editor.selectionEnd];
       passage = to - from > 1 && text.slice(from, to).trim() ? { from, to, text: text.slice(from, to) } : null;
@@ -243,9 +244,13 @@
       { label: t("creation.download"), icon: "down", onselect: file() },
       ...(creation.kind === "document" ? [{ label: "PDF", icon: "file", onselect: file("pdf") } as const, { label: "Word", icon: "file", onselect: file("docx") } as const] : []),
       ...(may() ? [{ label: t("creation.save_in_folder"), icon: "projects", onselect: () => (naming = { purpose: "save", value: name + EXTENSION[creation!.kind], replace: false }) } as const] : []),
-      { separator: true },
-      { label: t("creation.rename"), icon: "pencil", onselect: () => (naming = { purpose: "rename", value: creation!.title, replace: false }) },
-      { label: t("creation.delete"), icon: "trash", danger: true, onselect: () => (deleting = true) },
+      ...(writes
+        ? ([
+            { separator: true },
+            { label: t("creation.rename"), icon: "pencil", onselect: () => (naming = { purpose: "rename", value: creation!.title, replace: false }) },
+            { label: t("creation.delete"), icon: "trash", danger: true, onselect: () => (deleting = true) },
+          ] as const)
+        : []),
     ];
   });
 
@@ -282,11 +287,11 @@
 <SidePanel name="creation-panel" panel="creation" usual="min(46rem, 56vw)" fixed={whole} {whole} kind={creation ? t(`creation.kind_${creation.kind}`) : t("creation.area")} title={creation?.title ?? "…"} closeLabel={t("creation.close")} onclose={() => (whole ? (whole = false) : close())}>
   {#if creation}
     <div class="bar" class:editing={view === "edit"}>
-      <div class="views" role="group" aria-label={t("creation.views")}>
+      {#if writes}<div class="views" role="group" aria-label={t("creation.views")}>
         <button type="button" aria-pressed={view === "look"} onclick={() => void show("look")}><Icon name={creation.kind === "page" ? "play" : "eye"} size={16} />{t(creation.kind === "page" ? "creation.run" : "creation.look")}</button>
         <button type="button" aria-pressed={view === "edit"} disabled={old} onclick={() => void show("edit")}><Icon name="pencil" size={16} />{t("creation.edit")}</button>
-      </div>
-      <Menu lines={versionLines} label={t("creation.versions")} triggerClass="creation-tool">{#snippet trigger()}<Icon name="history" size={16} />{t("creation.version", creation!.version)}<Icon name="chevron" size={14} />{/snippet}</Menu>
+      </div>{/if}
+      <Menu lines={versionLines} label={`${t("creation.version", creation!.version)} · ${t("creation.versions")}`} triggerClass="creation-tool">{#snippet trigger()}<Icon name="history" size={16} />{t("creation.version", creation!.version)}<Icon name="chevron" size={14} />{/snippet}</Menu>
       <span class="space"></span>
       {#if view === "edit"}<button type="button" class="tool primary" disabled={!dirty || saving} onclick={() => void save()}><Icon name="check" size={16} />{t("creation.save")}</button>{/if}
       <button type="button" class="tool copy" title={t("chat.copy")} onclick={() => void copy()}><Icon name={copied ? "check" : "copy"} size={16} /><span class="visually-hidden">{copied ? t("chat.copied") : t("chat.copy")}</span></button>
@@ -314,7 +319,7 @@
       <div class="line warn">
         <p>{t("creation.old", creation.version, last)}</p>
         <button type="button" class="tool" onclick={() => (view === "compare" ? (view = "look") : void compare(last))}>{t(view === "compare" ? "creation.look" : "creation.compare")}</button>
-        <button type="button" class="tool primary" disabled={saving} onclick={() => { view = "look"; void send({ restore: creation!.version }, t("creation.restored")); }}>{t("creation.restore")}</button>
+        {#if writes}<button type="button" class="tool primary" disabled={saving} onclick={() => { view = "look"; void send({ restore: creation!.version }, t("creation.restored")); }}>{t("creation.restore")}</button>{/if}
       </div>
     {/if}
     {#if problem}<p class="problem" role="alert">{problem}{#if refused && dirty}{" " + t("creation.close_anyway")}{/if}</p>{/if}
@@ -339,11 +344,11 @@
     {#if trouble && view === "look" && creation.kind === "page"}
       <div class="line warn" role="status">
         <p><strong>{t(trouble.kind === "error" ? "creation.page_error" : "creation.page_blocked")}</strong> <code>{trouble.text}</code></p>
-        {#if onask && !old}<button type="button" class="tool primary" onclick={fix}><Icon name="spark" size={16} />{t("creation.fix")}</button>{/if}
+        {#if onask && !old && writes}<button type="button" class="tool primary" onclick={fix}><Icon name="spark" size={16} />{t("creation.fix")}</button>{/if}
         <button type="button" class="tool" onclick={() => (trouble = null)}><Icon name="close" size={16} /><span class="visually-hidden">{t("creation.hide")}</span></button>
       </div>
     {/if}
-    {#if cited && !passage && view === "look"}<CitedPassage page={cited.page} claim={cited.claim} onclose={() => (cited = null)} />{:else if passage}<PassageBar creation={id} {passage} onkeep={keep} onclose={() => (passage = null)} />{:else if view === "edit" || creation.kind === "document"}<p class="hint">{t(dirty ? "creation.hint_save" : "creation.hint_select")}</p>{/if}
+    {#if cited && !passage && view === "look"}<CitedPassage page={cited.page} claim={cited.claim} onclose={() => (cited = null)} />{:else if passage}<PassageBar creation={id} {passage} onkeep={keep} onclose={() => (passage = null)} />{:else if writes && (view === "edit" || creation.kind === "document")}<p class="hint">{t(dirty ? "creation.hint_save" : "creation.hint_select")}</p>{/if}
   {:else if problem}
     <p class="problem" role="alert">{problem}</p>
   {:else}
