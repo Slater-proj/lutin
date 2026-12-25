@@ -241,15 +241,8 @@ def _ask_approval(state, title, detail, diff, auto=False):
     subject = ctx.get("sujet_accord") or {}
     # Set by the tool when the automatic approval comes from a permission of the project (ADR 0044)
     by_project = ctx.get("accord_par") == "projet"
-    # Why we ask you: never a mystery.
-    reason = (
-        ""
-        if auto
-        else (
-            subject.get("raison")
-            or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation.")
-        )
-    )
+    # Why we ask you, when there is more to say than the action itself: asking is the usual case and explains nothing.
+    reason = "" if auto else (subject.get("raison") or "")
     if not ctx["model_trusted"]():
         # ADR 0059: no automatic approval, no rule to remember, whoever granted it
         auto, subject = False, {**subject, "retenir": False}

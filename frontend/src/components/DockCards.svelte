@@ -173,7 +173,7 @@
   }
 
   .card pre {
-    max-height: 14rem;
+    max-height: min(14rem, 20dvh); /* the card, its buttons and the field stay whole on a laptop: only the change scrolls */
     margin: 0;
     padding: var(--space-3);
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */

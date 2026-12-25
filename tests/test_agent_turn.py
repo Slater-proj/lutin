@@ -484,7 +484,7 @@ class Approvals(Run):
                 "titre": "Write a.txt",
                 "detail": "d",
                 "diff": "+x",
-                "raison": "La case d'accord automatique correspondante n'est pas cochée pour cette conversation.",
+                "raison": "",
                 "suspendu": False,
                 "retenir": False,
             },

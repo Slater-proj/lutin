@@ -29,7 +29,7 @@
    "detail": "Remplace tout le fichier (5 caractères).",
    "diff": "--- avant/keep.txt\n+++ après/keep.txt\n@@ -1 +1 @@\n-original\n+gone\n",
    "id": "<ID>",
-   "raison": "La case d'accord automatique correspondante n'est pas cochée pour cette conversation.",
+   "raison": "",
    "retenir": false,
    "seq": 4,
    "suspendu": false,

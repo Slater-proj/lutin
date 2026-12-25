@@ -29,7 +29,7 @@
    "detail": "Crée le fichier (6 caractères).",
    "diff": "--- avant/hello.txt\n+++ après/hello.txt\n@@ -0,0 +1 @@\n+Hello\n",
    "id": "<ID>",
-   "raison": "La case d'accord automatique correspondante n'est pas cochée pour cette conversation.",
+   "raison": "",
    "retenir": false,
    "seq": 4,
    "suspendu": false,

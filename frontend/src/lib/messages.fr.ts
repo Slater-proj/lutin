@@ -84,7 +84,7 @@ export const fr: Record<keyof typeof en, string> = {
   "trust.waiting_hint": "Ce que Lutin ne fait pas sans ta réponse",
   "trust.waiting_none": "Rien ne t'attend",
   "trust.waiting_count": "{} en attente de ta réponse",
-  "trust.queue": "File d'accord",
+  "trust.queue": "Demandes d'accord",
   "trust.nothing": "Lutin demande ici avant de faire ce qui a besoin de ton accord.",
   "trust.asked_by_conversation": "Dans la conversation « {} »",
   "trust.asked_by_task": "Pour la tâche « {} »",

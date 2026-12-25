@@ -28,7 +28,7 @@
    "detail": "python -c \"import time; time.sleep(30)\"",
    "diff": "",
    "id": "<ID>",
-   "raison": "La case d'accord automatique correspondante n'est pas cochée pour cette conversation.",
+   "raison": "",
    "retenir": true,
    "seq": 4,
    "suspendu": false,
