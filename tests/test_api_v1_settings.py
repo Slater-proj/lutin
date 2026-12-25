@@ -253,6 +253,7 @@ class Settings(unittest.TestCase):
             "ram_threshold_gb",
             "disk_threshold_gb",
             "data_cap_gb",
+            "answer_place",
         )
         self.assertEqual(set(keys) - set(api_v1.TOOL_SAFETY), set(), "a key of this list is not protected")
         for name in keys:
@@ -266,6 +267,16 @@ class Settings(unittest.TestCase):
                     self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))
                 status, answer = V.call("PATCH", "/api/v1/settings/tool-safety", V.OWNER, body=body)
                 self.assertEqual((status, answer[name]), (200, current), "the person at the machine changes it")
+
+    def test_a_paired_device_does_not_lift_only_this_machine(self):
+        """« Only this machine » keeps every answer here (ADR 0049): a paired device reads it and cannot change it."""
+        path = "/api/v1/settings/tool-safety"
+        before = V.call("GET", "/api/v1/settings", V.OWNER)[1]["answer_place"]
+        self.addCleanup(V.call, "PATCH", path, V.OWNER, {"answer_place": before})
+        self.assertEqual(V.call("PATCH", path, V.OWNER, body={"answer_place": "local_only"})[0], 200)
+        self.assertEqual(V.call("PATCH", path, V.DEVICE, body={"answer_place": "prefer_online"})[0], 403)
+        self.assertEqual(V.call("PATCH", "/api/v1/settings", V.DEVICE, body={"answer_place": "prefer_online"})[0], 400)
+        self.assertEqual(V.call("GET", "/api/v1/settings", V.DEVICE)[1]["answer_place"], "local_only")
 
     def test_a_write_is_all_or_nothing(self):
         before = V.call("GET", "/api/v1/settings", V.OWNER)[1]

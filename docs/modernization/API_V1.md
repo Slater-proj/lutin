@@ -132,7 +132,8 @@ routes disappear with the old page, in one deletion.
   `undo_turns`, `undo_file_max_mb`, `learning_auto`, `curator`, `curator_days`, `locked_skills`, `cluster`, `fallback_chain`, `command_ram_limit_gb`
   and `command_process_limit`, then, before 2.0.0rc1, the three safeguards whose turning off needs the same right: `resource_guard`, `loop_guard` and
   `conversation_backup`, and in 2.2 the guard's thresholds and the data cap (`ram_threshold_gb`, `disk_threshold_gb`, `data_cap_gb`: a low
-  threshold empties the guard, a low cap purges the file backups) (`TOOL_SAFETY` in `api_v1/configuration.py` is the list). The chat settings (`model`, `engine`, `machine`, `mode`, `web`,
+  threshold empties the guard, a low cap purges the file backups), and in 3.0 `answer_place`, where the answers come from: « only this machine » is lifted for everybody by
+  whoever may configure Lutin only (`TOOL_SAFETY` in `api_v1/configuration.py` is the list). The chat settings (`model`, `engine`, `machine`, `mode`, `web`,
   `thinking`...) stay with the session.
 
 ## Options of a conversation

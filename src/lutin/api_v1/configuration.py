@@ -309,6 +309,8 @@ TOOL_SAFETY = (
     "ram_threshold_gb",
     "disk_threshold_gb",
     "data_cap_gb",
+    # « Only this machine » is a promise about what leaves it: a paired device must not lift it for everybody
+    "answer_place",
 )
 
 

@@ -9,6 +9,7 @@
   import { NO_PROJECT, type Policies } from "../lib/outbound";
   import { may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
+  import { settingsPath } from "../lib/settings";
   import Icon, { type IconName } from "./Icon.svelte";
 
   let { view }: { view: OnlineView } = $props();
@@ -32,7 +33,8 @@
     if (patch.online_model !== undefined) model = patch.online_model;
     problem = "";
     try {
-      await api("PATCH", "/settings", patch);
+      // one field at a time: the place asks the right to configure Lutin, the model does not
+      await api("PATCH", settingsPath(patch.answer_place ? "answer_place" : "online_model"), patch);
       dispatchEvent(new Event("lutin-models-changed")); // an open conversation reads it again
     } catch (cause) {
       place = before.place;
