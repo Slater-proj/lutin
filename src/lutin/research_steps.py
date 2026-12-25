@@ -241,12 +241,24 @@ def attribute(text, pages, asked):
         wanted = set(passages.terms(RE_CITE.sub("", sentence))) - common
         return {n: len(wanted & words) / len(wanted) for n, words in held} if len(wanted) >= OWN_WORDS else {}
 
+    figures = {page["n"]: _digits(page["title"] + " " + page["text"]) for page in pages}
+
+    def same_figures(sentence, found):
+        """The page that holds every figure of the sentence: a page in another language shares few words with it. Two
+        figures at least, one of three digits: « 3 » alone is everywhere."""
+        wanted = _digits(RE_CITE.sub("", sentence))
+        if len(wanted) < 2 or max(map(len, wanted)) < 3:
+            return None
+        return max((n for n in found if wanted <= figures[n]), key=lambda n: found[n], default=None)
+
     def sourced(sentence, lead):
         found = shares(sentence)
         own = numbers(sentence) or [n for n in lead if found.get(n, 0) >= UNSAID]
         best = max(found, key=lambda n: found[n], default=None)
         if best is not None and found[best] >= SAID and all(found.get(n, 0) < UNSAID for n in own):
             own = [best]
+        elif not own and same_figures(sentence, found) is not None:
+            own = [same_figures(sentence, found)]
         elif numbers(sentence) or not own:
             return sentence
         bare = re.sub(r"\s+(?=[.!?…:;,]|$)", "", RE_CITE.sub("", sentence)).rstrip()

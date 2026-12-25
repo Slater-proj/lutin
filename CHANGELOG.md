@@ -17,7 +17,10 @@ What changes for you; the state of each step, with what was tried only with fake
   the models timed answer within the range announced.
 - **Deep research with a small model gives its sources**: Lutin finds itself, by their words, the page behind a sentence the model left without a
   number, then checks it like the others; the report says how many sentences have no source.
-- **What a small model gets wrong is caught**: an edit that changes nothing is refused before it is shown for approval, instead of « done »; a page asked
+- **An answer from the web says where it comes from**, even when the model forgets: each sentence a page says takes its number, found by the words or
+  the figures; a sentence no page says keeps none.
+- **What a small model gets wrong is caught**: « the file was corrected » with no edit made is sent back to it; a file looked for by its name in the
+  search of contents is pointed at; a page wrapped in Markdown is opened as a page; an edit that changes nothing is refused before it is shown for approval, instead of « done »; a page asked
   for without a file name opens beside the conversation, whichever tool the model picked.
 - **Room for what is open beside**: on an ordinary screen the list of conversations gives its place to a creation or a source; a button brings it back.
 - **A model that always thinks** (`qwen3:4b` since its new edition) no longer writes its reflection as a title, a summary or an answer, and is no

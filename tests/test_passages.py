@@ -47,6 +47,27 @@ class Numbers(unittest.TestCase):
         self.assertEqual(web.cite_number(ctx, "https://www.a.example/x/"), 1)
         self.assertEqual(web.cite_number({}, "https://b.example/"), 1, "each turn counts from one")
 
+    def test_an_answer_without_a_number_takes_those_of_its_pages(self):
+        ctx = {}
+        web.keep_page(ctx, "https://a.example/x", "The market", "The market is held on Tuesdays near the church.")
+        web.keep_page(ctx, "https://b.example/", "The bridge", FACT)
+        said = "The Orle bridge opened in 1931 and closed to lorries in 2004."
+        numbered = "The Orle bridge opened in 1931 and closed to lorries in 2004 [2]."
+        asked = "when was the bridge opened"
+        for written, expected in (
+            (said, numbered),
+            ("Hello.\n\n" + said + "\n", "Hello.\n\n" + numbered + "\n"),
+            ("Bears destroyed every wooden house.", "Bears destroyed every wooden house."),  # no page says it
+            (said + " It is wooden [1].", said + " It is wooden [1]."),  # the model numbers its answer: left alone
+            ("```\n" + said + "\n```", "```\n" + said + "\n```"),
+            ("# " + said, "# " + said),
+            ("| " + said + " |", "| " + said + " |"),
+            ("", ""),
+        ):
+            with self.subTest(written):
+                self.assertEqual(web.with_sources(written, ctx, asked), expected)
+        self.assertEqual(web.with_sources(said, {}, asked), said, "no page read in this turn")
+
     def test_the_page_read_after_the_search_has_the_same_number(self):
         ctx = {"web": True}
         found = [

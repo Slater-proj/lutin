@@ -15,8 +15,8 @@ import re
 
 _PAST = r"\b(?:j'ai|ai|viens de|je l'ai)\s+"
 _PASSIVE = r"\s+(?:a|ont)\s+[ée]t[ée]\s+"
-_WRITTEN = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|ajout[ée]|sauvegard[ée])\b"
-_WRITTEN_PASSIVE = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|sauvegard[ée])s?\b"
+_WRITTEN = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|corrig[ée]|ajout[ée]|sauvegard[ée])\b"
+_WRITTEN_PASSIVE = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|corrig[ée]|sauvegard[ée])e?s?\b"
 _FILE_NAMES = r"(?:fichiers?|dossiers?|scripts?|documents?|pdf|word|rapports?|compose|configs?|configuration|pages?|\.[a-z]{2,5})\b"
 # "j'ai créé le fichier ...": a file-like object in the sentence, otherwise "j'ai ajouté une précision" would trigger.
 _OBJECT = r"[^.\n]{0,80}\b" + _FILE_NAMES
@@ -27,8 +27,17 @@ CATEGORIES = (
     (
         "ecriture",
         re.compile(_PAST + _WRITTEN + _OBJECT + "|" + _OBJECT_BEFORE + _PASSIVE + _WRITTEN_PASSIVE, re.I),
-        {"ecrire", "modifier", "modifier_plusieurs", "creer_document", "executer", "comfy_generer", "installer_module"},
-        "Tu viens de dire que tu as créé ou modifié un fichier, mais tu n'as appelé AUCUN outil d'écriture : rien n'existe sur le disque. Fais-le maintenant en appelant l'outil « ecrire » (chemin et contenu complet), puis seulement dis ce que tu as fait.",
+        {
+            "ecrire",
+            "modifier",
+            "modifier_plusieurs",
+            "creer_document",
+            "creation",
+            "executer",
+            "comfy_generer",
+            "installer_module",
+        },
+        "Tu viens de dire que tu as créé ou modifié un fichier, mais tu n'as appelé AUCUN outil d'écriture : rien n'existe sur le disque. Fais-le maintenant en appelant l'outil « ecrire » (chemin et contenu complet), ou « modifier » pour une correction, puis seulement dis ce que tu as fait.",
     ),
     (
         "commande",

@@ -3225,6 +3225,7 @@ class Assistant(unittest.TestCase):
         self.assertIn("docs/univers.md-3- Le Tonnerre", res, "ligne de contexte après")
         self.assertEqual(A.search_tool("Marly", "docs", 0, "*.py"), "Aucun résultat.", "le filtre de noms de fichiers")
         self.assertIn("docs/univers.md:2:", A.search_tool("Marly", ".", 0, "*.md,*.py"))
+        self.assertIn("docs/univers.md. Ouvre", A.search_tool("univers.md", "docs"), "a file looked for by its name")
         outils = PROJET / "docs" / "tools.py"
         try:
             outils.write_text(

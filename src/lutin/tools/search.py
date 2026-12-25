@@ -73,12 +73,14 @@ def search_tool(motif, dossier=".", contexte=0, fichiers=""):
         contexte = max(0, min(5, int(contexte or 0)))
     except (TypeError, ValueError):
         contexte = 0
-    output, match_count = [], 0
+    output, match_count, named = [], 0, []
     deadline = time.time() + _m.SEARCH_TIMEOUT
     for f in walk_files(d, fichiers):
         if time.time() > deadline:
             output.append(_t("... (recherche arrêtée après {} s : précise le dossier)").format(_m.SEARCH_TIMEOUT))
             break
+        if len(named) < 5 and regex.search(f.name):
+            named.append(rel(f))
         try:
             if not f.is_file() or f.stat().st_size > 2_000_000:
                 continue
@@ -107,6 +109,11 @@ def search_tool(motif, dossier=".", contexte=0, fichiers=""):
             last_shown = min(len(lines) - 1, i + contexte)
             if match_count >= 80 or len(output) >= 200:
                 return "\n".join(output) + _t("\n... (résultats coupés : précise le motif, le dossier ou « fichiers »)")
+    if named and not output:
+        # A small model looks for a file by its name with this tool, and took « no result » for « no such file ».
+        return _t(
+            "Aucun fichier ne contient « {} », mais ce nom est celui de : {}. Ouvre le fichier avec l'outil « lire »."
+        ).format(motif, ", ".join(named))
     return "\n".join(output) or _t("Aucun résultat.")
 
 

@@ -367,6 +367,34 @@ def cite_number(ctx, url):
         return known.setdefault(web_search.key_of_duplicate(url), len(known) + 1)
 
 
+def keep_page(ctx, url, title, text):
+    """Keep what a numbered page gave the model in this turn (`with_sources` compares the answer with it)."""
+    number = cite_number(ctx, url)
+    with LOCK_SEARCH:
+        page = ctx.setdefault("web_pages", {}).setdefault(number, {"n": number, "title": title or "", "text": ""})
+        page["text"] += "\n" + text
+
+
+def with_sources(text, ctx, asked):
+    """The answer with the number of the page after each sentence a page of this turn says.
+
+    A small model reads the pages, answers right and forgets the numbers: the person then has no way to check. An answer
+    that holds one number already is left as the model wrote it; so are code, titles and tables. A sentence no page says
+    gets nothing."""
+    from . import research_steps
+
+    pages = list(ctx.get("web_pages", {}).values())
+    if not pages or not text.strip() or research_steps.RE_CITE.search(text):
+        return text
+    out, code = [], False
+    for line in text.split("\n"):
+        fence = line.lstrip().startswith(("```", "~~~"))
+        code ^= fence
+        kept = fence or code or line.lstrip().startswith(("#", "|")) or line.startswith("    ")
+        out.append(line if kept or not line.strip() else research_steps.attribute(line, pages, asked))
+    return "\n".join(out)
+
+
 def page_excerpt(url, question="", limit=EXCERPT_CHARACTERS):
     """The passages of a page that answer `question` (without menus or short lines), or '' if it cannot be read.
 
@@ -677,6 +705,8 @@ def tool_web_search(requete, nombre, ctx, reader=None, periode=None, site=None, 
     excerpts = parallel_excerpts(urls[:to_read], lambda url: page_excerpt(url, requete, room))
     for i, excerpt in excerpts.items():
         lines[i] += "\n   » " + excerpt
+    for i, item in enumerate(found):
+        keep_page(ctx, item["url"], item["titre"], f"{item['extrait']}\n{excerpts.get(i, '')}")
     details = [
         detail
         for detail in (
@@ -854,6 +884,7 @@ def tool_web_read(url, debut, ctx, liens=False):
             + _t("\nPage vide (elle est peut-être construite par JavaScript, que je ne peux pas exécuter).")
         )
     page = text[debut : debut + WEB_PAGE]
+    keep_page(ctx, url, title, page)
     end = debut + len(page)
     header = _t("{}\n{}{}\ncaractères {} à {} sur {}").format(
         WARNING_WEB,

@@ -3980,5 +3980,6 @@
 "Écris maintenant cette partie. Termine CHAQUE phrase par le numéro de l'extrait d'où elle vient, entre crochets. Exemple : « Le pont date de 1904 [3]. Il a été élargi en 1960 [1][4]. »": "Now write this part. End EVERY sentence with the number of the extract it comes from, in square brackets. Example: “The bridge dates from 1904 [3]. It was widened in 1960 [1][4].”",
 "Lutin se prépare dans ton navigateur, en un bouton.": "Lutin is set up in your browser, with one button.",
 "L'ouvrir maintenant (conseillé)": "Open it now (recommended)",
-"Tout régler ici, dans le terminal": "Set everything here, in the terminal"
+"Tout régler ici, dans le terminal": "Set everything here, in the terminal",
+"Aucun fichier ne contient « {} », mais ce nom est celui de : {}. Ouvre le fichier avec l'outil « lire ».": "No file contains “{}”, but that is the name of: {}. Open the file with the “lire” tool."
 }

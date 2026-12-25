@@ -380,6 +380,11 @@ class Steps(unittest.TestCase):
                 "The hives of the valley are known.",
             ),  # the words of the question only
             ("Bears destroyed every wooden bridge.", "Bears destroyed every wooden bridge."),  # nobody says it
+            (
+                "En 2023, on a compté 1240 ruches.",
+                "En 2023, on a compté 1240 ruches [1].",
+            ),  # another language: the figures say which page
+            ("En 1999, on a compté 1240 ruches.", "En 1999, on a compté 1240 ruches."),  # one of them is nowhere
             ("", ""),
         ):
             with self.subTest(written):

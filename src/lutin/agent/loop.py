@@ -13,6 +13,7 @@ from .. import progress_sheet
 from .. import tool_grammar
 from .. import turn_secrets
 from .. import turn_state
+from .. import web
 from .. import prompt_layout
 from ..i18n import t as _t
 import types
@@ -517,6 +518,8 @@ def agent_loop(conv, r, emit, ctx, stop):
                 }
             )
             continue
+        if not calls:
+            message["content"] = web.with_sources(content, ctx, last_request)
         message.setdefault("ts", timestamp())
         conv["messages"].append(stamped(message, ctx))
         if not calls:

@@ -127,7 +127,7 @@
      "role": "assistant"
     },
     {
-     "content": "Tu viens de dire que tu as créé ou modifié un fichier, mais tu n'as appelé AUCUN outil d'écriture : rien n'existe sur le disque. Fais-le maintenant en appelant l'outil « ecrire » (chemin et contenu complet), puis seulement dis ce que tu as fait.",
+     "content": "Tu viens de dire que tu as créé ou modifié un fichier, mais tu n'as appelé AUCUN outil d'écriture : rien n'existe sur le disque. Fais-le maintenant en appelant l'outil « ecrire » (chemin et contenu complet), ou « modifier » pour une correction, puis seulement dis ce que tu as fait.",
      "role": "user"
     }
    ],
