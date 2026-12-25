@@ -158,6 +158,8 @@ class ChatStreamMixin:
             for k in ("modele", "reflexion", "mode"):
                 if k in data and (k == "modele" or not isinstance(data.get("options"), dict)):
                     r[k] = data[k]
+            if data.get("modele"):
+                r["_modele_choisi"] = True  # named for this turn: the automatic choice leaves it alone
             # The model chosen in the list may be that of another machine ("": this machine).
             if "machine" in data:
                 # Not `conversation_id`: abandon() reads it to know whether the conversation was created for this turn.

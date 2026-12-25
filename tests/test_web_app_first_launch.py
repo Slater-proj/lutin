@@ -7,11 +7,14 @@ first answer of the first conversation is celebrated once, in this browser, and 
 moves, and every use stays. Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME
 to name one)."""
 
+import threading
 import time
 import unittest
+from unittest import mock
 
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 import test_web_app_motion as MOTION
+from lutin import hardware, model_fit, prepare  # noqa: E402
 
 T, js = W.T, W.js
 
@@ -52,6 +55,11 @@ class FirstLaunch(unittest.TestCase):
         p.attendre("!window.__old && (%s)" % ready, 15)
         p.evaluer(RECORD)
 
+    def click(self, label):
+        self.page.evaluer(
+            "[...document.querySelectorAll('.setup .button')].find(b => b.innerText.startsWith(%s)).click()" % js(label)
+        )
+
     def key(self, key, code, vk):
         for kind in ("keyDown", "keyUp"):
             self.page.commande("Input.dispatchKeyEvent", type=kind, key=key, code=code, windowsVirtualKeyCode=vk)
@@ -77,7 +85,10 @@ class FirstLaunch(unittest.TestCase):
         self.assertEqual(p.evaluer("document.querySelectorAll('.welcome .dots button').length"), 3)
         self.assertEqual(p.evaluer("document.querySelectorAll('.setup .language input[type=radio]').length"), 3)
         self.axe("on the first screen of the welcome")
-        p.evaluer("document.querySelector('.setup .button.primary').click()")  # « Suivant »
+        self.assertEqual(
+            p.evaluer("document.querySelector('.setup .button.primary').innerText"), "Prépare Lutin pour moi"
+        )
+        self.click("Suivant")
         p.attendre(SCREEN + " === 'asks'")
         p.attendre("document.activeElement?.tagName === 'H1'", 5)
         self.assertIn("demande", p.evaluer("document.activeElement.innerText"))
@@ -111,10 +122,77 @@ class FirstLaunch(unittest.TestCase):
         # The last screen starts the guide.
         p.evaluer("document.querySelectorAll('.welcome .dots button')[2].click()")
         p.attendre(SCREEN + " === 'choose'")
-        self.assertEqual(p.evaluer("document.querySelector('.setup .button.primary').innerText"), "Commençons")
-        p.evaluer("document.querySelector('.setup .button.primary').click()")
+        self.click("Je choisis moi-même")
         p.attendre("!!document.querySelector('.setup .card')", 15)
         self.assertEqual(p.erreurs, [])
+
+    def test_1b_one_button_prepares_everything(self):
+        """The plan with its sizes, one yes, the list that tells how far it is, then the end; a failure is said on its line."""
+        p = self.page
+        self.first_launch()
+        prepare._reset()
+        self.addCleanup(prepare._reset)
+        self.addCleanup(lambda: T.A.save_settings({"routage": False}))
+        gate, fails = threading.Event(), [True]
+
+        def install(name):
+            T.A.PULLS[name] = pull = {"statut": "en cours", "fait": 3, "total": 10, "texte": "téléchargement"}
+
+            def work():
+                gate.wait(20)
+                if fails and "8b" not in name and fails.pop():
+                    pull.update(statut="erreur", texte="Le disque est plein.")
+                else:
+                    T.INSTALLES.append(name)
+                    pull.update(statut="termine", fait=10)
+
+            threading.Thread(target=work, daemon=True).start()
+            return pull
+
+        for patch in (
+            mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()),
+            mock.patch.object(T.A, "install_model", install),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.visit("", "!!document.querySelector('.setup h1')")
+        self.click("Prépare Lutin pour moi")
+        p.attendre("!!document.querySelector('.prepare .go')", 15)
+        steps = "[...document.querySelectorAll('.prepare .list li')].map(li => li.dataset.step + ' ' + li.className.split(' ')[0])"
+        self.assertEqual(p.evaluer(steps), ["engine done", "model waiting", "settings waiting"])
+        self.assertIn("à télécharger", p.evaluer("document.querySelector('.prepare .go').innerText"))
+        self.axe("on the plan of the preparation")
+        p.evaluer("document.querySelector('.prepare .both input').click()")
+        p.attendre("document.querySelectorAll('.prepare .list li').length === 4")
+        time.sleep(0.6)
+        W.Chat.picture(self, "prepare-plan")
+        p.evaluer("document.querySelector('.prepare .go').click()")
+        p.attendre("document.querySelector('.prepare li.running .download-ring')?.dataset.percent === '30'", 10)
+        time.sleep(0.4)
+        W.Chat.picture(self, "prepare-going")
+        gate.set()
+        p.attendre("!!document.querySelector('.prepare li.failed')", 10)
+        self.assertIn("Le disque est plein.", p.evaluer("document.querySelector('.prepare li.failed').innerText"))
+        W.Chat.picture(self, "prepare-failed")
+        self.click("Reprendre")
+        p.attendre("document.querySelector('.setup h1')?.innerText === 'Tout est prêt'", 15)
+        time.sleep(0.5)
+        W.Chat.picture(self, "prepare-done")
+        self.assertTrue(T.A.settings()["routage"], "both models: the automatic choice is on")
+        self.assertEqual(p.erreurs, [])
+        self.click("Ouvrir le chat")
+        p.attendre("!!document.querySelector('.composer [data-model]')", 15)
+        p.attendre("document.querySelector('.composer [data-model]').innerText === 'Auto'", 10)
+        time.sleep(0.6)
+        W.Chat.picture(self, "prepare-chat")
+        # Picking a model by hand ends the automatic choice.
+        p.evaluer("document.querySelector('.composer [data-model]').closest('button').click()")
+        p.attendre("!!document.querySelector('.models .one.auto[aria-current=true]')")
+        time.sleep(0.5)
+        W.Chat.picture(self, "prepare-menu")
+        p.evaluer("[...document.querySelectorAll('.models .one:not(.auto)')][0].click()")
+        p.attendre("document.querySelector('.composer [data-model]').innerText !== 'Auto'", 10)
+        self.assertFalse(T.A.settings()["routage"])
 
     def test_2_a_download_is_a_ring_that_fills_by_turning(self):
         p = self.page
@@ -205,7 +283,7 @@ class FirstLaunch(unittest.TestCase):
             with self.subTest(motion=value):
                 self.first_launch()
                 self.visit("", "!!document.querySelector('.setup h1')", value)
-                p.evaluer("document.querySelector('.setup .button.primary').click()")
+                self.click("Suivant")
                 p.attendre(SCREEN + " === 'asks'")
                 p.attendre("document.activeElement?.tagName === 'H1'", 5)
                 self.key("ArrowRight", "ArrowRight", 39)

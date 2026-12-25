@@ -34,8 +34,10 @@ export interface EngineView {
   task: EngineTask | null;
 }
 
-export type Step = "welcome" | "engine" | "model" | "done";
+export type Step = "welcome" | "prepare" | "engine" | "model" | "done";
 export const STEPS: readonly Step[] = ["welcome", "engine", "model", "done"];
+/** The way of « Prepare Lutin for me »: one screen does the engine and the model. */
+export const PREPARED: readonly Step[] = ["welcome", "prepare", "done"];
 
 /** What the engine step offers: nothing to do, start it, install it, or nothing the page can do (the person does it by hand). */
 export type EngineStep = "ready" | "start" | "install" | "blocked";

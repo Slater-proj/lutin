@@ -67,6 +67,7 @@ STARTS = {
     "scheduler.py::add::self._tick": SERVICE,  # the one clock of the clients below (ADR 0051)
     "scheduler.py::_tick::self._lend": SERVICE,  # the threads it lends them, ended with it
     # work: each ends with its job
+    "prepare.py::launch::_work": WORK,  # the first launch in one button, stopped by the person
     "research.py::_launch::_guarded": WORK,  # one deep research, paused or stopped by the person
     "access.py::update::work": WORK,
     "agent/long_reading.py::start::work": WORK,  # a long document read for a brief, stopped when the card is closed

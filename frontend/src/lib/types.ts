@@ -118,6 +118,8 @@ export interface Models {
   engine: string;
   running: boolean;
   current: string;
+  /** Lutin picks a model for each request (absent: an older server). */
+  automatic?: boolean;
   models: { name: string; size_bytes: number | null }[];
   downloads: Download[];
   /** The models of the paired machines that answer (lib/machines.ts); empty while the multi-machine mode is off. */

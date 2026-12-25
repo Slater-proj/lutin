@@ -229,6 +229,8 @@ BY_CLASS = {
     "lutin.text_extraction.ExtractionError": VALIDATION,
     "lutin.text_extraction.Suspect": SECURITY,  # a document that decompresses into too much: everything stops
     "lutin.tools.commands._Followed": TOOL,  # not a failure: the command became a followed job (never shown as one)
+    "lutin.prepare.Failed": DEPENDENCY,  # the engine or a download, at the first launch: the step says why
+    "lutin.prepare._Stopped": CANCEL,
     "lutin.creations.CreationError": VALIDATION,  # by its code: see `ERROR_CODES`
     "lutin.research.ResearchError": VALIDATION,  # by its code: see `ERROR_CODES`
     "lutin.research._Stopped": CANCEL,

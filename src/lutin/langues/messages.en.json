@@ -3963,5 +3963,14 @@
 "Resté sans réponse": "Left without an answer",
 "À vérifier avant de t'en servir": "To check before you use it",
 "Sources citées": "Cited sources",
-"affirmations contrôlées : {}": "claims checked: {}"
+"affirmations contrôlées : {}": "claims checked: {}",
+"La préparation installe et télécharge : elle demande une confirmation.": "The preparation installs and downloads: it needs a confirmation.",
+"La préparation est déjà en cours.": "The preparation is already running.",
+"Lutin regarde encore cette machine : réessaie dans un instant.": "Lutin is still looking at this machine: try again in a moment.",
+"Lutin ne peut pas tout préparer ici : choisis toi-même.": "Lutin cannot set everything up here: choose yourself.",
+"le moteur démarre": "the engine is starting",
+"Le moteur est installé, mais il ne répond pas encore. Réessaie dans un instant.": "The engine is installed, but it does not answer yet. Try again in a moment.",
+"Le téléchargement a échoué.": "The download failed.",
+"Lutin ne peut pas installer ce moteur ici.": "Lutin cannot install this engine here.",
+"Le moteur n'a pas pu être préparé.": "The engine could not be set up."
 }

@@ -316,8 +316,8 @@ TOOL_SAFETY = (
 def update_settings(request):
     """Changes some settings: {"temperature": 0.4, "web": false}. All or nothing: one unknown name or one value of the
     wrong kind and nothing is written. The values are then checked and bounded by the function the French route calls;
-    the answer is every setting as it now stands. The settings of TOOL_SAFETY are refused here: they go through PATCH
-    /settings/tool-safety."""
+    the answer is every setting as it now stands. A `model` without `routing` turns `routing` off: a model picked by hand is
+    never replaced. The settings of TOOL_SAFETY are refused here: they go through PATCH /settings/tool-safety."""
     reserved = sorted(set(request.body) & set(TOOL_SAFETY))
     if reserved:
         raise ApiError(
@@ -357,6 +357,8 @@ def _patch_settings(body):
                 400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format(name, expected)
             )
         changed[key] = words[value] if words else value
+    if "modele" in changed and "routage" not in changed:
+        changed["routage"] = False  # a model picked by hand is the one that answers: the automatic choice stops
     stored = _m.save_settings(changed)
     if "mode_equipe" in changed:  # a running team is paused, or goes on, now rather than at the next start
         from .. import team

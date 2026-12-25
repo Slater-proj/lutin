@@ -3,15 +3,17 @@
   // providers (for this conversation only), and how long an answer may be. Choosing one closes the panel: arrow keys only move, they never load a model on their way.
   import Icon from "./Icon.svelte";
   import Pop from "./Pop.svelte";
-  import { choiceValue, type Selector } from "../lib/machines";
+  import { AUTOMATIC, choiceValue, type Selector } from "../lib/machines";
   import { byUse } from "../lib/model_card";
   import { language, t, type MessageKey } from "../lib/messages";
   import { dollars, onlineValue, type Budget, type OnlineChoice, type OnlineProvider } from "../lib/online";
   import type { PlaceView } from "../lib/answer_place";
   import type { ConversationOptions } from "../lib/types";
 
-  let { choices, localByUse, loaded = false, engineStopped = false, disabled = false, options, online = [], onlineNow = null, budget = null, place = null, onchoose, onchange }: {
+  let { choices, automatic = false, localByUse, loaded = false, engineStopped = false, disabled = false, options, online = [], onlineNow = null, budget = null, place = null, onchoose, onchange }: {
     choices: Selector | null;
+    /** Lutin picks a model of this machine for each request (the setting `routing`); picking one by hand ends it. */
+    automatic?: boolean;
     localByUse: { use: string; names: string[] }[];
     /** The model in use is in memory: the next answer starts at once. */
     loaded?: boolean;
@@ -34,11 +36,13 @@
 
   const none = $derived(!onlineNow && (!choices || (choices.local.length === 0 && choices.groups.length === 0)));
   const current = $derived(onlineNow ? onlineValue(onlineNow.engine, onlineNow.model) : (choices?.current ?? ""));
+  const several = $derived((choices?.local.length ?? 0) > 1); // one model only: there is nothing to pick between
+  const auto = $derived(automatic && several && !onlineNow && !!choices?.current.startsWith("|"));
   const missing = $derived(!none && !onlineNow && choices?.missing ? choices.missing : null);
   const shown = $derived(
     onlineNow ? onlineNow.model : none || !choices ? t(engineStopped ? "chat.engine_off_model" : "chat.no_model")
       : missing ? (missing.off ? t("chat.machine_off", missing.model, missing.name) : t("chat.model_missing", missing.model))
-        : choices.current.slice(choices.current.indexOf("|") + 1),
+        : auto ? t("chat.model_auto_short") : choices.current.slice(choices.current.indexOf("|") + 1),
   );
   const groups = $derived.by(() => {
     if (!choices) return [];
@@ -51,7 +55,7 @@
 
   function choose(value: string): void {
     open = false;
-    if (value !== current) onchoose(value);
+    if (value !== (auto ? AUTOMATIC : current)) onchoose(value);
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -73,13 +77,20 @@
   {#if !none || online.length}
     <!-- svelte-ignore a11y_no_static_element_interactions (the arrow keys are added to the buttons inside, which work without them) -->
     <div class="models" {onkeydown}>
+      {#if several}
+        <section aria-label={t("chat.model_auto")}>
+          <ul><li><button type="button" class="one auto" data-value={AUTOMATIC} aria-current={auto ? "true" : undefined} onclick={() => choose(AUTOMATIC)}>
+            <span class="tick"><Icon name={auto ? "check" : "spark"} size={16} /></span><span>{t("chat.model_auto")}<small>{t("chat.model_auto_help")}</small></span>
+          </button></li></ul>
+        </section>
+      {/if}
       {#each groups as group (group.key)}
         <section aria-label={group.name || t("chat.model_title")}>
           {#if group.name}<h3 class="pop-group">{group.name}</h3>{/if}
           <ul>
             {#each group.models as name (name)}
               {@const value = choiceValue(group.machine, name)}
-              {@const chosen = value === current}
+              {@const chosen = value === current && !auto}
               <li><button type="button" class="one" data-value={value} aria-current={chosen ? "true" : undefined} onclick={() => choose(value)}>
                 <span class="tick">{#if chosen}<Icon name="check" size={16} />{/if}</span><span>{name}</span>
               </button></li>
@@ -171,6 +182,13 @@
   .one[aria-current="true"] {
     background: var(--color-accent-soft);
     font-weight: var(--weight-strong);
+  }
+
+  .one small {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: 400;
   }
 
   .tick {

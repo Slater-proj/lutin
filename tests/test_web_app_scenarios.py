@@ -139,7 +139,7 @@ class Stories(unittest.TestCase):
         p.attendre("document.querySelector('.welcome')?.dataset.screen === 'asks'")
         self.click_text(".setup .actions", "Next", exact=True)
         p.attendre("document.querySelector('.welcome')?.dataset.screen === 'choose'")
-        self.click_text(".setup", "Let's start")
+        self.click_text(".setup", "I choose myself")
         p.attendre("!!document.querySelector('.setup .card .state.on')")
         self.click_text(".setup", "Continue", exact=True)
         p.attendre("!!document.querySelector('.setup .guide .pick h3')")

@@ -5,16 +5,18 @@
   import { onMount } from "svelte";
   import Devices from "../components/Devices.svelte";
   import DownloadRing from "../components/DownloadRing.svelte";
+  import LutinFace from "../components/LutinFace.svelte";
   import LanguageChoice from "../components/LanguageChoice.svelte";
   import EngineModels from "../components/EngineModels.svelte";
   import ModelGuide from "../components/ModelGuide.svelte";
   import type { ActivityItem } from "../lib/activity";
   import { may } from "../lib/rights.svelte";
+  import Prepare from "../components/Prepare.svelte";
   import SpeedTest from "../components/SpeedTest.svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
-  import { after, currentEngine, engineStep, type EngineView, readEnginesAgain, type Step, STEPS, working } from "../lib/setup";
+  import { after, currentEngine, engineStep, type EngineView, readEnginesAgain, STEPS, PREPARED, type Step, working } from "../lib/setup";
   import type { Models, Status } from "../lib/types";
   import { percent } from "../lib/format";
   import { WELCOME, welcomeStep, type WelcomeScreen } from "../lib/first_launch";
@@ -24,6 +26,8 @@
 
   const lang = language();
   let step = $state<Step>("welcome");
+  let prepared = $state(false); // everything was done by « Prepare Lutin for me »
+  const shownSteps = $derived(step === "prepare" || prepared ? PREPARED : STEPS);
   let engines = $state<EngineView[] | null>(null);
   let models = $state<Models | null>(null);
   let confirming = $state(false);
@@ -124,6 +128,7 @@
     step = next;
     problem = "";
     confirming = false;
+    prepared = next === "prepare" || (prepared && next === "done");
     if (next === "engine") void guarded(loadEngines);
     if (next === "model" || next === "done") void guarded(loadModels);
   }
@@ -153,8 +158,8 @@
     <img src="/logo.svg" alt="" width="40" height="40" />
     <p class="brand">Lutin</p>
     <ol class="steps" aria-label={t("setup.steps")}>
-      {#each STEPS as name, index (name)}
-        <li aria-current={name === step ? "step" : undefined} class:past={STEPS.indexOf(step) > index}>
+      {#each shownSteps as name, index (name)}
+        <li aria-current={name === step ? "step" : undefined} class:past={shownSteps.indexOf(step) > index}>
           <span class="n" aria-hidden="true">{index + 1}</span><span class="label">{t(("setup.step." + name) as MessageKey)}</span>
         </li>
       {/each}
@@ -202,15 +207,18 @@
           {/each}
         </ol>
         <div class="actions">
+          <button type="button" class="button primary" onclick={() => go("prepare")}>{t("setup.prepare")}</button>
           {#if screen === "choose"}
-            <button type="button" class="button primary" onclick={() => go("engine")}>{t("setup.start")}</button>
+            <button type="button" class="button" onclick={() => go("engine")}>{t("prepare.manual")}</button>
           {:else}
-            <button type="button" class="button primary" onclick={() => showScreen(welcomeStep(screen, 1))}>{t("welcome.next")}</button>
+            <button type="button" class="button" onclick={() => showScreen(welcomeStep(screen, 1))}>{t("welcome.next")}</button>
           {/if}
           {#if screen !== "here"}<button type="button" class="button" onclick={() => showScreen(welcomeStep(screen, -1))}>{t("welcome.back")}</button>{/if}
           <button type="button" class="button quiet" onclick={() => finish(true)}>{t("setup.skip")}</button>
         </div>
       </div>
+    {:else if step === "prepare"}
+      <Prepare onready={() => go("done")} onmanual={() => go("engine")} />
     {:else if step === "engine"}
       <section>
         <h1>{t("setup.engine_title")}</h1>
@@ -295,12 +303,13 @@
       </section>
     {:else}
       <section>
+        <span class="face"><LutinFace mood={hasModel ? "happy" : "idle"} size={88} /></span>
         <h1>{t("setup.done_title")}</h1>
         <p class="lead">{hasModel ? t("setup.done_ready") : downloading ? t("setup.done_downloading") : t("setup.done_no_model")}</p>
         {#if downloading}<p class="muted" aria-live="polite">{t("setup.done_goes_on")}</p>{/if}
         {#if hasModel && !downloading && engine?.id === "ollama"}<SpeedTest />{/if}
-        <div class="card"><Devices compact /></div>
         <div class="actions"><button type="button" class="button primary" onclick={() => finish(false)}>{t("setup.open_chat")}</button></div>
+        <div class="card"><Devices compact /></div>
       </section>
     {/if}
   </main>
@@ -399,6 +408,11 @@
   .lead {
     font-size: var(--text-lg);
     line-height: 1.5;
+  }
+
+  .face {
+    display: block;
+    animation: welcome-in var(--motion-slow) var(--ease-spring) both;
   }
 
   .welcome {

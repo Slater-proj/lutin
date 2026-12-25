@@ -28,7 +28,8 @@ class Models(unittest.TestCase):
     def test_the_list_gives_what_the_model_selector_needs(self):
         status, answer = api("GET", "/api/v1/models")
         self.assertEqual(
-            (status, sorted(answer)), (200, ["current", "downloads", "engine", "models", "remote", "running"])
+            (status, sorted(answer)),
+            (200, ["automatic", "current", "downloads", "engine", "models", "remote", "running"]),
         )
         self.assertEqual(
             (answer["engine"], answer["running"], answer["current"], answer["downloads"]),

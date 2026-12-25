@@ -229,6 +229,11 @@
   "test_api_v1_outbound": [
    "security"
   ],
+  "test_api_v1_prepare": [
+   "execution",
+   "API",
+   "recovery"
+  ],
   "test_api_v1_produced": [
    "integration",
    "API"

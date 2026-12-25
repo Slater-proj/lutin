@@ -4601,11 +4601,14 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def through_the_welcome(self):
-        """The three screens of the welcome (2.2 step 6.5), crossed with their main button: « Suivant », « Suivant », « Commençons »."""
+        """The three screens of the welcome (2.2 step 6.5), crossed to the guide step by step: « Suivant », « Suivant », « Je choisis moi-même »
+        (the main button prepares everything at once: tests/test_web_app_first_launch.py)."""
         p = self.page
-        for screen in ("here", "asks", "choose"):
+        for screen, label in (("here", "Suivant"), ("asks", "Suivant"), ("choose", "Je choisis moi-même")):
             p.attendre("document.querySelector('.welcome')?.dataset.screen === %s" % js(screen))
-            p.evaluer("document.querySelector('.setup .button.primary').click()")
+            p.evaluer(
+                "[...document.querySelectorAll('.setup .button')].find(b => b.innerText === %s).click()" % js(label)
+            )
 
     def first_launch(self):
         """A machine that looks new: no history, no model, no flag. The engine is the fake one, which runs."""

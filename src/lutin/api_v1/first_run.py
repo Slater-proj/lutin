@@ -7,8 +7,13 @@ import threading
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import engines
+from .. import model_compat as _model_compat
+from .. import model_router as _model_router
+from .. import offline as _offline
+from .. import prepare as _prepare
 from .. import storage
 from ..i18n import t as _t
+from . import local_models as _models
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 from .. import app_context as _context
 
@@ -68,6 +73,100 @@ def complete_setup(request):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("skipped"))
     storage.write_atomic(_setup_path(), json.dumps({"done": True, "skipped": bool(request.body.get("skipped"))}))
     return setup_state()
+
+
+# The first launch in one button (`lutin.prepare`): what is proposed is decided here, once, and done only after a yes.
+def _preparation(profile):
+    """What « prepare Lutin for me » would do on this machine, and `blocker`, what stops it: `engine` (it cannot be installed
+    from here: `engine.reason`), `offline`, `no_model`, `no_space`, or null."""
+    engine, state = _m.current_engine(), _m.engine_state()
+    about, installed = engine.status(), set(state["installes"])
+    action = "none" if about["actif"] else "start" if about["installe"] else "install"
+    possible = engine.actions().get({"install": "installer", "start": "demarrer"}.get(action)) or {}
+    chosen = _model_compat.roles_for(profile, _m._CATALOGUE, engine, installed)
+    role = next((one for one in _models.USES["unsure"] if chosen.get(one)), "")
+    main, fast = chosen.get(role), chosen.get("rapide")
+    if engine.id != engines.OLLAMA and not hasattr(engine, "download_from_ollama"):
+        main = None  # this engine finds its models itself: the guide shows them, one is picked there
+    # A second model is worth its place when the automatic choice would really use it: the rule of the router itself.
+    if not main or not fast or fast.id == main.id or main.modele["go"] < fast.modele["go"] * _model_router.FAST_GAIN:
+        fast = None
+    free = _models._free_gb(bool(about["actif"]))
+    missing = bool(main) and main.id not in installed
+    offline = _offline.is_active() and (missing or action == "install")
+    blocker = (
+        "offline"
+        if offline
+        else "engine"
+        if action != "none" and not possible.get("possible")
+        else "no_model"
+        if not main
+        else "no_space"
+        if missing and free is not None and free < main.modele["go"]
+        else None
+    )
+    return {
+        "engine": {"id": engine.id, "name": engine.name, "action": action, "reason": possible.get("raison") or ""},
+        "model": _models._described(role, main, profile, engine, installed) if main else None,
+        "fast": _models._described("rapide", fast, profile, engine, installed) if fast else None,
+        "free_gb": free,
+        "blocker": blocker,
+    }
+
+
+@route("GET", "/setup/prepare", SESSION)
+def preparation(request):
+    """« Prepare Lutin for me ». `state`: `idle`, `running`, `done`, `failed` or `stopped`; `steps`, in order (`engine`, `fast`
+    when it was asked for, `model`, `settings`), each `waiting`, `running`, `done` or `failed` with its `text`, `done` and
+    `total`. `plan`, unless it runs or is done: the engine and what it needs, the model that suits this machine, a second
+    small one for the short questions (null when it would change nothing), the space left and `blocker`. `detected` is
+    false while the machine is still being looked at: ask again in a second."""
+    seen = _prepare.view()
+    if seen["state"] in ("running", "done"):
+        return {**seen, "detected": True, "plan": None}
+    profile = _models.machine_profile()
+    return {**seen, "detected": profile is not None, "plan": _preparation(profile) if profile is not None else None}
+
+
+@route("POST", "/setup/prepare", CONFIGURATOR)
+def start_preparation(request):
+    """`{"confirm": true, "router": false}` does the whole plan in the background (202): install or start the engine,
+    download, choose the model. `router`: the small model too, and Lutin picks one of the two for each question."""
+    body = request.body
+    if set(body) - {"confirm", "router"} or not all(isinstance(value, bool) for value in body.values()):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("confirm, router"))
+    if not body.get("confirm"):
+        raise ApiError(
+            400,
+            "confirmation_required",
+            _t("La préparation installe et télécharge : elle demande une confirmation."),
+        )
+    if _prepare.running():
+        raise ApiError(409, "busy", _t("La préparation est déjà en cours."))
+    profile = _models.machine_profile()
+    if profile is None:
+        raise ApiError(409, "busy", _t("Lutin regarde encore cette machine : réessaie dans un instant."))
+    plan = _preparation(profile)
+    if plan["blocker"]:
+        raise ApiError(409, "action_impossible", _t("Lutin ne peut pas tout préparer ici : choisis toi-même."))
+    main, fast = plan["model"], plan["fast"] if body.get("router") else None
+    models = [("fast", fast), ("model", main)] if fast else [("model", main)]
+    try:
+        _prepare.launch(
+            _m.current_engine(),
+            [(step, choice["model"]["id"], choice["model"]["name"]) for step, choice in models],
+            window=main["context_tokens"],
+            router=bool(fast),
+        )
+    except ValueError as error:
+        raise ApiError(409, "busy", str(error)) from None
+    return 202, _prepare.view()
+
+
+@route("DELETE", "/setup/prepare", CONFIGURATOR)
+def stop_preparation(request):
+    """Stops the preparation; what was downloaded is kept, and starting again goes on from there."""
+    return {"stopped": _prepare.stop()}
 
 
 # A quick speed test, offered at the end of the first launch (a yes/no choice of the person): one short text written by

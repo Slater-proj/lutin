@@ -2000,6 +2000,21 @@
   "right": "configurator"
  },
  {
+  "method": "DELETE",
+  "path": "/api/v1/setup/prepare",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/setup/prepare",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/setup/prepare",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/skill-archive",
   "right": "session"

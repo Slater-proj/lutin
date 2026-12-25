@@ -57,7 +57,7 @@
   import { createFollow } from "../lib/chat_follow.svelte";
   import { createModels } from "../lib/chat_models.svelte";
   import { createListing } from "../lib/chat_listing.svelte";
-  import { parseChoice } from "../lib/machines";
+  import { AUTOMATIC, parseChoice } from "../lib/machines";
   import { approvalPath, byMachine, conversationPath } from "../lib/place";
   import { exportName, toMarkdown } from "../lib/export";
   import { exportHtmlName, toHtml } from "../lib/export_html";
@@ -497,6 +497,7 @@
   }
 
   let projects = $state<Projects | null>(null);
+  const projectNow = $derived(listing.conversations.find((entry) => entry.id === conversation?.id)?.project || projects?.current || "");
   const loadProjects = (): void => void api<Projects>("GET", "/projects").then((answer) => (projects = answer), () => undefined);
 
   function startEdit(item: Extract<Item, { role: "user" }>): void {
@@ -845,7 +846,15 @@
   async function chooseModel(value: string): Promise<void> {
     const far = parseOnline(value, modelList.online?.providers ?? []);
     chooseOnline(far);
-    if (far || value === modelList.choices?.current) return;
+    const automatic = !!modelList.models?.automatic;
+    if (value === AUTOMATIC) {
+      if (!automatic) await guarded(async () => {
+        await api("PATCH", "/settings", { routing: true });
+        await modelList.loadModels();
+      });
+      return;
+    }
+    if (far || (value === modelList.choices?.current && !automatic)) return;
     const { machine, model } = parseChoice(value); // a model of another machine: that machine answers (as on the old page)
     await guarded(async () => {
       await api("PATCH", "/settings", { model, machine });
@@ -1057,7 +1066,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} project={!!projectNow} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
     {#snippet researchCard()}{#if research}<ResearchCard bind:research readOnly={!!status?.access.read_only} ondone={(made) => void researched(made)} />{/if}{/snippet}
 
     <div class="dock">
@@ -1099,11 +1108,11 @@
           {#snippet controls()}
             {#if options}
               <ModeChoice {options} onchange={changeOptions} />
-              <ToolsChoice {options} offline={!!status?.offline} project={listing.conversations.find((entry) => entry.id === conversation?.id)?.project || projects?.current || ""} onchange={changeOptions} />
+              <ToolsChoice {options} offline={!!status?.offline} project={projectNow} onchange={changeOptions} />
             {/if}
             {#if !where && !research && editing === null}<DeepSwitch bind:on={deep} disabled={busy} />{/if}
             {#if !where && !deep && otherPlace(online, place, localModel)}<OtherPlace to={otherPlace(online, place, localModel) as "online" | "here"} model={online ? localModel : (place?.online?.model ?? "")} bind:on={once} disabled={busy} />{/if}
-            {#if !where}<ModelChoice choices={modelList.choices} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} online={offered(modelList.online)} onlineNow={online} budget={modelList.online?.budget ?? null} {place} onchoose={chooseModel} onchange={changeOptions} />{/if}
+            {#if !where}<ModelChoice choices={modelList.choices} automatic={!!modelList.models?.automatic} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} online={offered(modelList.online)} onlineNow={online} budget={modelList.online?.budget ?? null} {place} onchoose={chooseModel} onchange={changeOptions} />{/if}
           {/snippet}
         </Composer>
       {/if}

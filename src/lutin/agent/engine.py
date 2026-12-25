@@ -378,12 +378,19 @@ def apply_choice(r, choice, emit, conv_id, short_reason):
 
 
 def route_request(r, request, images, emit, conv_id):
-    """Automatic model choice (the "routage" setting), once per request, never during a mission.
+    """Automatic model choice (the "routage" setting), once per request, never during a mission, and never in the place of a
+    model picked by hand (for the turn, or in the preset of the project).
 
     Never raises: at worst, the chosen model stays the same.
     """
     try:
-        if not r.get("routage") or r.get("_mission") or r.get("essai_a_blanc") or answers_online(r):
+        if (
+            not r.get("routage")
+            or r.get("_modele_choisi")
+            or r.get("_mission")
+            or r.get("essai_a_blanc")
+            or answers_online(r)
+        ):
             return False
         installed, too_big, remote = agent.routing_context()
         choice = model_router.choose(request, installed, r["modele"], _m.MODELS, images, too_big, remote)

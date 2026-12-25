@@ -42,14 +42,15 @@ def _download(name, stored):
 
 @route("GET", "/models", SESSION)
 def models(request):
-    """What the model selector needs: the models of the chosen engine, the one in use, and the downloads started since
-    Lutin was launched."""
+    """What the model selector needs: the models of the chosen engine, the one in use, whether Lutin picks one for each
+    request (`automatic`, the setting `routing`), and the downloads started since Lutin was launched."""
     state = _m.engine_state()
     sizes = state.get("tailles") or {}
     return {
         "engine": _m.current_engine().id,
         "running": bool(state["actif"]),
         "current": str(_m.settings().get("modele") or ""),
+        "automatic": bool(_m.settings().get("routage")),
         "models": [{"name": name, "size_bytes": sizes.get(name)} for name in state["installes"]],
         "downloads": [_download(name, stored) for name, stored in sorted(_m.PULLS.items())],
         "remote": _remote_models(),
@@ -527,6 +528,21 @@ def models_catalog(request):
     return {"detected": profile is not None, "disclaimer": _m._CATALOGUE.get("avertissement", ""), "models": models}
 
 
+def _described(role, choice, profile, engine, installed):
+    return {
+        "role": ROLES_V1.get(role, role),
+        "model": _catalog_entry(choice.modele, profile, engine, installed),
+        "context_tokens": choice.num_ctx,
+        "memory_gb": choice.memoire_go,
+        "runs_on": RUNS_ON.get(choice.tient, choice.tient),
+    }
+
+
+def _free_gb(engine_running):
+    space = _health.disk_space(models_folder(engine_running))
+    return round(space["libre"] / _health.GB, 1) if space else None
+
+
 @route("GET", "/models/recommendation", SESSION)
 def models_recommendation(request):
     """What to download for a use: `?use=chat|code|documents|unsure`. The model that fits this machine and this engine
@@ -545,16 +561,6 @@ def models_recommendation(request):
     installed = set(state["installes"])
     chosen = _model_compat.roles_for(profile, _m._CATALOGUE, engine, installed)
 
-    def described(role, choice):
-        entry = _catalog_entry(choice.modele, profile, engine, installed)
-        return {
-            "role": ROLES_V1.get(role, role),
-            "model": entry,
-            "context_tokens": choice.num_ctx,
-            "memory_gb": choice.memoire_go,
-            "runs_on": RUNS_ON.get(choice.tient, choice.tient),
-        }
-
     main_role = next((role for role in USES[use] if chosen.get(role)), None)
     main = chosen.get(main_role) if main_role else None
     others, seen = [], {main.id} if main else set()
@@ -562,15 +568,14 @@ def models_recommendation(request):
         choice = chosen.get(role)
         if choice and choice.id not in seen:
             seen.add(choice.id)
-            others.append(described(role, choice))
+            others.append(_described(role, choice, profile, engine, installed))
     to_download = [main.id] if main and main.id not in installed else []
-    space = _health.disk_space(models_folder(bool(state["actif"])))
-    free_gb = round(space["libre"] / _health.GB, 1) if space else None
+    free_gb = _free_gb(bool(state["actif"]))
     size_gb = round(main.modele["go"], 1) if to_download else 0.0
     return {
         "detected": True,
         "use": use,
-        "recommended": described(main_role, main) if main else None,
+        "recommended": _described(main_role, main, profile, engine, installed) if main else None,
         "alternatives": others,
         "download": {
             "models": to_download,

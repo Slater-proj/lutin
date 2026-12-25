@@ -30,7 +30,7 @@ folder you choose, **always with your approval**. In English and French, from th
 
 1. **Install.** Windows (PowerShell): `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
    Linux / macOS: `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker: [below](#installation).
-2. **Run `lutin`.** It opens http://127.0.0.1:8777/ in your browser and starts the guided setup: it looks at your machine and offers the models and the engine that fit.
+2. **Run `lutin`.** It opens http://127.0.0.1:8777/ in your browser and looks at your machine: **Set Lutin up for me** says what it will install and how big it is, then does it all after one yes.
 3. **Talk to it.** Pick a folder to work in, ask for something; every file change or command waits for your approval.
 
 ## Why Lutin

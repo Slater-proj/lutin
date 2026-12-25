@@ -37,6 +37,8 @@
     onprepare,
     onrewind,
     online = false,
+    project = false,
+    onresearch,
     onpin,
     onverify,
     onsource,
@@ -53,6 +55,8 @@
     shownLive: ComponentProps<typeof Thread>["live"];
     busy: boolean;
     where: string; // the machine that holds the conversation: "" for this one
+    project?: boolean; // the conversation works in the folder of a project
+    onresearch?: () => void; // the next message becomes a deep research
     conversationId: string; // "" before the first message
     inMemory: InMemory | null;
     follow: ReturnType<typeof createFollow>;
@@ -97,7 +101,7 @@
     <p class="banner">{modelNotice} <a href="#/models">{t("chat.model_get")}</a></p>
   {/if}
   {#if items.length === 0 && !shownPending && !shownLive}
-    {#if !after}<ChatWelcome {onpick} {online} />{/if}
+    {#if !after}<ChatWelcome {onpick} {online} {project} onresearch={where || status?.access.read_only ? undefined : onresearch} />{/if}
   {:else}
     <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate} redo={busy || where || status?.access.read_only ? [] : redo} redoFrom={busy || where || status?.access.read_only ? undefined : redoFrom} beside={busy || where || status?.access.read_only || !status?.engine.running ? [] : beside} {advice} onadvice={busy || where || status?.access.read_only ? undefined : onadvice} {onprepare} onrewind={busy || where || status?.access.read_only ? undefined : onrewind}
       onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline || status?.access.read_only ? undefined : onverify} onsource={where ? undefined : onsource} oncreation={where ? undefined : oncreation} {creation} onbeside={where || status?.access.read_only ? undefined : onbeside} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
