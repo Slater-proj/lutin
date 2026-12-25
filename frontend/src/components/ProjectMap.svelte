@@ -18,6 +18,7 @@
   import DeleteConversation from "./DeleteConversation.svelte";
   import Icon from "./Icon.svelte";
   import MapConstellation from "./MapConstellation.svelte";
+  import MapEmpty from "./MapEmpty.svelte";
   import MapInspector, { type InspectorTab } from "./MapInspector.svelte";
   import MapList from "./MapList.svelte";
   import type { MenuLine } from "./Menu.svelte";
@@ -300,7 +301,7 @@
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <div class="said" role="status">{#if notice}<p class="notice">{notice}{#if undo}{" "}<button type="button" class="button quiet" onclick={() => { const back = undo; say(""); back?.(); }}>{t("projectmap.undo")}</button>{/if}</p>{/if}</div>
   {#if view}
-    {#if view.state !== "on"}
+    {#if nodes.length && view.state !== "on"}
       <p class="line resting"><span>{t(view.state === "off" ? "projectmap.off_help" : "projectmap.paused_help")}</span>{#if canConfigure}<button type="button" class="button primary" disabled={busy} onclick={() => setState("on")}>{t("projectmap.turn_on")}</button>{/if}</p>
     {/if}
     {#if nodes.length}
@@ -349,8 +350,7 @@
       <!-- the drawing first: the work of the map is looked at now and then -->
       {@render work(view)}
     {:else}
-      {@render work(view)}
-      <p class="muted">{t("projectmap.empty")}</p>
+      <MapEmpty map={view} {busy} {canConfigure} onstate={(state) => void setState(state)} onrun={() => void runNow()} />
     {/if}
   {:else if !problem}
     <p class="muted" role="status">{t("projectmap.loading")}</p>
