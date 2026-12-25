@@ -223,6 +223,11 @@ class TeamPage(unittest.TestCase):
         )
         saved = next(one for one in T.appel("GET", "/agent-profiles")["profiles"] if one["program"] == "claude")
         self.assertEqual((saved["name"], saved["budget"]), ("Claude Code", 1.0))
+        # the words waited for next are also those of a field of the open form: the list read again is the real sign
+        p.attendre(
+            "[...document.querySelectorAll('.team form.start option')].some(o => o.value === %s)"
+            % json.dumps(saved["id"])
+        )
         p.attendre("document.querySelector('.team').innerText.includes('au plus par passage')")
         # this agent alone: no planner, one plan to approve, which says what leaves and what it may cost
         p.evaluer(
