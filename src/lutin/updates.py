@@ -476,12 +476,21 @@ def numbers(version):
     return tuple(int(x) for x in m.groups()) if m else ()
 
 
+def _is_pre_release(version):
+    """True for a published pre-release (3.0.0a2, 3.0.0b1, 3.0.0rc1). The build of a branch (3.0.0rc4+branch) is not one:
+    who runs it chose it, and is not told that the release is out."""
+    return bool(re.fullmatch(r"\d+\.\d+\.\d+(?:a|b|rc)\d+", str(version or "")))
+
+
 def newer(distante, locale):
-    """True when the remote version is strictly newer.
+    """True when the remote version is strictly newer: a higher number, or the release of the pre-release in use.
 
     Never a step back, even when the local version is a candidate or cannot be read.
     """
-    return bool(numbers(distante)) and numbers(distante) > (numbers(locale) or (0, 0, 0))
+    far, here = numbers(distante), numbers(locale) or (0, 0, 0)
+    return bool(far) and (
+        far > here or (far == here and _is_pre_release(locale) and not re.search(r"[a-z]", str(distante)))
+    )
 
 
 def update_command():

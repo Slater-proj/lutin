@@ -43,7 +43,7 @@ Le fichier `tools/release_channel.json`, quand le dépôt en a un, décide de ce
 | `{"channel": "alpha", "target": "1.0.0"}` | des **pré-versions** `1.0.0a1`, `1.0.0a2`… (`beta` : `b1`…, `rc` : `rc1`…) : étiquette `v1.0.0a1`, GitHub Release marquée *pre-release*, images Docker `:1.0.0a1` et `:next` — **jamais** `:latest` |
 | `{"channel": "stable", "target": "1.0.0"}` | la version stable `1.0.0`, puis le calcul habituel |
 
-Une pré-version n'est jamais « la dernière version » pour GitHub : les scripts d'installation, `lutin update` et l'annonce de mise à jour dans la page demandent tous la dernière version, donc aucun ne la propose. Pour en essayer une, il faut la nommer : `docker pull ghcr.io/slater-proj/lutin:next`, ou la roue de cette Release.
+Une pré-version n'est jamais « la dernière version » pour GitHub : les scripts d'installation, `lutin update` et l'annonce de mise à jour dans la page demandent tous la dernière version, donc aucun ne la propose ; la version définitive du même numéro est ensuite proposée à qui en utilise une. Pour en essayer une, il faut la nommer : `docker pull ghcr.io/slater-proj/lutin:next`, ou la roue de cette Release.
 
 Sur une branche qui porte une cible, la candidate s'appelle `1.0.0.devN+branche` (toujours plus petite que `1.0.0a1`). Un fichier illisible ou incohérent arrête le calcul : rien n'est publié, plutôt qu'une version stable par accident.
 
