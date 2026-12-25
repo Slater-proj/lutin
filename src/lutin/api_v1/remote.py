@@ -309,6 +309,7 @@ def upload_remote_attachment(request):
     """A document for the next message of a conversation led on a paired machine: its bytes as the body, its name in
     `X-Name` (URL-encoded); the text is extracted there. Answers {id, name, characters}, as POST /attachments."""
     host = _host(request.params["id"])
+    attachments.refuse_recording(request.raw)
     answer = _relay_json_raw(
         host, "/api/document", request.raw, "application/octet-stream", request.handler.headers.get("X-Name") or ""
     )

@@ -8,7 +8,9 @@ from .. import engines
 from .. import gate
 from .. import engine_capabilities
 from .. import failures
+from .. import attachments
 from .. import images
+from .. import speech
 from .. import provider_retry
 from .. import thinking
 from ..i18n import t as _t
@@ -159,6 +161,7 @@ def _run_attempt(call, attempt, attempt_body):
     attempt_body = dict(
         attempt_body, messages=images.for_model(attempt_body["messages"], call.caps is None or "vision" in call.caps)
     )
+    attempt_body["messages"] = attachments.with_recordings(attempt_body["messages"], lambda: speech.heard_by(call.r))
     current = _Attempt(attempt_body)
     _read_stream(call, current)
     # What the tag detection was still holding back.

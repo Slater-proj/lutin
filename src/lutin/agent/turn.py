@@ -382,6 +382,9 @@ def _add_request(state, images, attachments):
         conv["messages"][-1]["images"] = list(images)
     if attachments and not conv["messages"][-1].get("pieces"):
         conv["messages"][-1]["pieces"] = list(attachments)
+    attachments_store.write_down_missing(
+        conv["messages"][-1].get("pieces"), state.r, lambda text: state.emit({"type": "info", "texte": text})
+    )
     # A key typed by the person, or in a file attached to this request: used in this turn, reported, masked when saved,
     # as a key read by a tool (ADR 0037). The attached file itself is the person's and stays as it was.
     lines = [turn_secrets.note(conv["id"], text, _t("ton message"))]

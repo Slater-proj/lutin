@@ -7,6 +7,7 @@ from .. import news
 from .. import produced_files
 from .. import images
 from .. import attachments
+from .. import speech
 from .. import forms
 from .. import plan_step
 from .. import progress_sheet
@@ -272,7 +273,10 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
     last_user = max((i for i, m in enumerate(conv["messages"]) if m.get("role") == "user"), default=-1)
     # The text of attached files is added here, never in the saved conversation.
     history = attachments.for_model(
-        conv["messages"], attachments.character_budget(r["num_ctx"]), depuis=last_user if last_user >= 0 else None
+        conv["messages"],
+        attachments.character_budget(r["num_ctx"]),
+        depuis=last_user if last_user >= 0 else None,
+        hears=speech.heard_by(r) if any(m.get("pieces") for m in conv["messages"]) else False,
     )
     if p.mask:
         # In one batch, at the start of the request: the request changes only once.
