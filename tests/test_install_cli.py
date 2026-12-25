@@ -98,6 +98,47 @@ class Parcours(unittest.TestCase):
         ):
             return setup_wizard.run(self.cfg, self.d, e, options, profil=GROS)
 
+    def test_a_first_start_asks_one_question_and_goes_on_in_the_browser(self):
+        e, asked = es(["1"])
+        self.assertTrue(setup_wizard.in_the_browser(e, {"niveau": None, "sans_modeles": False}, True))
+        self.assertEqual(sum("1" in line and "[" in line for line in asked), 1, "one question, with its answer ready")
+        self.assertFalse(setup_wizard.in_the_browser(es(["2"])[0], {}, True), "everything here, in the terminal")
+        never = es([])[0]  # a question would find no answer and raise
+        self.assertFalse(setup_wizard.in_the_browser(es(oui=True)[0], {}, True), "--yes")
+        self.assertFalse(setup_wizard.in_the_browser(never, {}, False), "no screen, or nobody to answer")
+        self.assertFalse(setup_wizard.in_the_browser(never, {"niveau": "reseau"}, True), "the command line answers")
+
+    def test_where_a_browser_can_open(self):
+        for system, env, expected in (
+            ("win32", {}, True),
+            ("darwin", {}, True),
+            ("linux", {}, False),
+            ("linux", {"DISPLAY": ":0"}, True),
+            ("linux", {"WAYLAND_DISPLAY": "wayland-0"}, True),
+            ("linux", {"DISPLAY": ":0", "SSH_CONNECTION": "a b"}, False),
+        ):
+            self.assertIs(setup_wizard.has_a_screen(env, system), expected, (system, env))
+
+    def test_the_browser_finds_careful_defaults_and_nothing_downloaded(self):
+        with mock.patch.object(setup_wizard.shutil, "disk_usage", return_value=DISQUE_LARGE):
+            cfg = setup_wizard.keep_defaults(self.cfg, self.d, GROS)
+        self.assertEqual((cfg["installe"], cfg["securite"]["niveau"], PULLS), (True, "local", []))
+        self.assertTrue(config.load(self.d)["installe"])
+
+    def test_lutin_starts_when_the_browser_was_chosen(self):
+        from lutin.cli import serve
+
+        args = mock.Mock(
+            roles=None, oui=False, spec_set=["roles", "oui", *(["niveau", "port", "url", "proxy_ips", "travail"])]
+        )
+        for chosen, started in ((True, 1), (False, 0)):
+            with (
+                mock.patch.object(serve, "_set_up", return_value=(0, chosen)),
+                mock.patch.object(serve, "command_serve", return_value=0) as server,
+            ):
+                self.assertEqual(serve.command_setup(args), 0)
+            self.assertEqual(server.call_count, started)
+
     def test_automatic_mode_installs_only_the_general_model(self):
         e, sortie = es(oui=True)
         cfg = self.lancer(e)

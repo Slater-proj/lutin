@@ -66,7 +66,8 @@ says how many wait); one that replaces another takes its place only when you say
 
 **First launch.** **Set Lutin up for me** shows what will be done on this machine and how big it is: the engine, the model that suits
 it, the settings. One yes, and it all follows, even with the page closed; a stop or a failure keeps what is already done. **I choose
-myself** leads to the step-by-step guide. When two models fit, you take the most capable one, the light one, or both: Lutin then picks
+myself** leads to the step-by-step guide. In a terminal, the first `lutin` asks one question: go on in the browser, or set
+everything there (`lutin setup` later; a machine without a screen goes straight to the terminal). When two models fit, you take the most capable one, the light one, or both: Lutin then picks
 the right one for each question. That is **Automatic** in the menu of the models, under the field. A model you pick yourself, in that
 menu or for a project, is never replaced.
 

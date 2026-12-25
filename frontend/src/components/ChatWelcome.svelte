@@ -29,7 +29,7 @@
     {#each ideas as idea (idea.label)}
       <li><button type="button" class="chip" onclick={() => onpick(t(idea.text ?? idea.label))}><Icon name={idea.icon} size={18} /><span>{t(idea.label)}</span></button></li>
     {/each}
-    {#if onresearch}<li><button type="button" class="chip research" onclick={onresearch}><Icon name="research" size={18} /><span>{t("chat.suggest_research")}</span></button></li>{/if}
+    {#if onresearch}<li><button type="button" class="chip deep" onclick={onresearch}><Icon name="research" size={18} /><span>{t("chat.suggest_research")}</span></button></li>{/if}
   </ul>
 </div>
 

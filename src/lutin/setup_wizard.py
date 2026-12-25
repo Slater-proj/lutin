@@ -8,6 +8,7 @@ having seen the size and confirmed it (except with `--yes`).
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -73,6 +74,31 @@ WARNING_PROXY = (
     "Attention : exposer un assistant capable de lire des fichiers et de lancer des commandes à Internet est risqué. Ne le fais que derrière une "
     "authentification forte (idéalement avec second facteur) et un HTTPS valide. Les accords automatiques se règlent conversation par conversation (désactivés par défaut) : active-les avec prudence."
 )
+
+
+def has_a_screen(env=None, system=sys.platform):
+    """Can a browser open here? Not through SSH, nor on a Linux without a desktop."""
+    env = os.environ if env is None else env
+    if env.get("SSH_CONNECTION") or env.get("SSH_TTY"):
+        return False
+    return system in ("win32", "darwin") or bool(env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"))
+
+
+def in_the_browser(es, options, screen):
+    """The one question of a first start with a screen: go on in the browser, where one button prepares everything, or answer
+    here. Not asked when the command line already answers (an option, --yes) or when nobody is there to answer."""
+    if es.oui or not screen or any(value not in (None, False) for value in options.values()):
+        return False
+    es.dire(_t("Lutin se prépare dans ton navigateur, en un bouton."))
+    es.dire("  1. " + _t("L'ouvrir maintenant (conseillé)"))
+    es.dire("  2. " + _t("Tout régler ici, dans le terminal"))
+    return es.demander(_t("Ton choix"), "1") != "2"
+
+
+def keep_defaults(cfg, folders, profil=None):
+    """What the browser needs to go on: this machine only, the usual folders, nothing downloaded. The rest is chosen there."""
+    quiet = Es(oui=True, sortie=lambda _text="": None)
+    return run(cfg, folders, quiet, {"sans_modeles": True, "sans_ollama": True}, profil)
 
 
 def choose_language(es, options, cfg):

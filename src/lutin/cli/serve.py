@@ -49,8 +49,8 @@ def supervise(spawn, attendre=time.sleep, clock=time.time, maximum=5, fenetre=60
         attendre(timeout)
 
 
-def command_setup(args, es=None):
-    """`lutin setup`: the guided installation, with the options given on the command line."""
+def _set_up(args, es=None):
+    """The guided installation. Returns (exit code, True when the person goes on in the browser)."""
     folders, cfg = context()
     options = {
         "niveau": args.niveau,
@@ -66,13 +66,24 @@ def command_setup(args, es=None):
         "ecoute": getattr(args, "ecoute", None),
         "langue": getattr(args, "langue", None),
     }
+    screen = es is not None or (sys.stdin is not None and sys.stdin.isatty())
     es = es or setup_wizard.Es(oui=args.oui)
     try:
+        if not cfg["installe"] and setup_wizard.in_the_browser(es, options, screen and setup_wizard.has_a_screen()):
+            setup_wizard.keep_defaults(cfg, folders)
+            return 0, True
         setup_wizard.run(cfg, folders, es, options)
     except ValueError as error:
         print("✘ " + str(error), file=sys.stderr)
-        return 2
-    return 0
+        return 2, False
+    return 0, False
+
+
+def command_setup(args, es=None):
+    """`lutin setup`: the guided installation, with the options given on the command line. Lutin starts at once when the person
+    chose to go on in the browser."""
+    code, browser = _set_up(args, es)
+    return command_serve(argparse.Namespace()) if browser else code
 
 
 def _end_as_with_ctrl_c():
@@ -123,8 +134,7 @@ def command_serve(args):
 
     folders, cfg = context()
     if not cfg["installe"]:
-        print(_t("Première utilisation : installation guidée.\n"))
-        if command_setup(
+        code, _browser = _set_up(
             argparse.Namespace(
                 oui=False,
                 niveau=None,
@@ -138,8 +148,9 @@ def command_serve(args):
                 sans_ollama=False,
                 reconfigurer=False,
             )
-        ):
-            return 2
+        )
+        if code:
+            return code
         folders, cfg = context()
     _end_as_with_ctrl_c()
     no_browser = getattr(args, "sans_navigateur", False)

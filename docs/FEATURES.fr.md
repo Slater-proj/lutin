@@ -68,7 +68,8 @@ que tu l'acceptes (l'écran de conversation dit combien attendent) ; une décisi
 
 **Premier lancement.** **Prépare Lutin pour moi** montre ce qui sera fait sur cette machine et combien ça pèse : le moteur, le modèle
 qui lui convient, les réglages. Un seul oui, et tout s'enchaîne, même page fermée ; un arrêt ou une panne garde ce qui est déjà fait.
-**Je choisis moi-même** mène au guide pas à pas. Quand deux modèles tiennent, tu prends le plus capable, le plus léger, ou les deux :
+**Je choisis moi-même** mène au guide pas à pas. Dans un terminal, le premier `lutin` pose une seule question : continuer dans le
+navigateur, ou tout régler là (`lutin setup` plus tard ; une machine sans écran passe directement au terminal). Quand deux modèles tiennent, tu prends le plus capable, le plus léger, ou les deux :
 Lutin choisit alors le bon à chaque question. C'est l'entrée **Automatique** du menu des modèles, sous le champ. Un modèle que tu
 choisis toi-même, dans ce menu ou pour un projet, n'est jamais remplacé.
 

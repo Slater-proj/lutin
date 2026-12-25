@@ -11,7 +11,10 @@ What changes for you; the state of each step, with what was tried only with fake
   thousands of messages opens at once; the last request answered by a second model, beside the first answer.
 - **One button at the first launch**: Lutin looks at the machine, says what it will install and how big it is, and does it all after one yes, the page
   closed or not. The most capable model, a light one, or both, and Lutin picks one for each question: « Automatic » in the menu of the models.
+  In the terminal, the first `lutin` asks one question: go on in the browser, or set everything there.
   **Changed**: picking a model by hand turns the automatic choice off, and a project's own model is never replaced.
+- **Lighter on Windows**: the state of the machine is read from the system itself, in a few milliseconds; it started PowerShell for several seconds,
+  every fifteen seconds, as long as a page was open and an engine ran.
 - **The Log says what happened**: answers, agents, tasks, changes and sends on one timeline, over an hour or a week.
 - **Code in answers** has the colours of a code editor (Shiki), for 37 languages, line by line while it is written.
 - **Formulas in answers** are laid out as in a book (KaTeX), and more of LaTeX is understood.

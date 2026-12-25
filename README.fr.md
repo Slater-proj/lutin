@@ -31,7 +31,7 @@ ligne de commande.
 
 1. **Installer.** Windows (PowerShell) : `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
    Linux / macOS : `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker : [plus bas](#installation).
-2. **Lancer `lutin`.** Il ouvre http://127.0.0.1:8777/ dans ton navigateur et regarde ta machine : **Prépare Lutin pour moi** dit ce qu'il va installer et combien ça pèse, puis fait tout après un seul oui.
+2. **Lancer `lutin`** et appuyer sur Entrée. Il ouvre http://127.0.0.1:8777/ dans ton navigateur et regarde ta machine : **Prépare Lutin pour moi** dit ce qu'il va installer et combien ça pèse, puis fait tout après un seul oui.
 3. **Lui parler.** Choisis un dossier de travail, demande quelque chose ; chaque modification de fichier ou commande attend ton accord.
 
 ## Pourquoi Lutin

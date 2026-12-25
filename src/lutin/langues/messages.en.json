@@ -3973,5 +3973,8 @@
 "Le téléchargement a échoué.": "The download failed.",
 "Lutin ne peut pas installer ce moteur ici.": "Lutin cannot install this engine here.",
 "Le moteur n'a pas pu être préparé.": "The engine could not be set up.",
-"Il n'y a pas assez de place sur le disque pour ces modèles.": "There is not enough room on the disk for these models."
+"Il n'y a pas assez de place sur le disque pour ces modèles.": "There is not enough room on the disk for these models.",
+"Lutin se prépare dans ton navigateur, en un bouton.": "Lutin is set up in your browser, with one button.",
+"L'ouvrir maintenant (conseillé)": "Open it now (recommended)",
+"Tout régler ici, dans le terminal": "Set everything here, in the terminal"
 }
