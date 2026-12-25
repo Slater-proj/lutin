@@ -514,7 +514,11 @@ Le **catalogue** sous la liste propose des serveurs connus (Fichiers, Pages web,
 
 Tout se choisit dans la boîte du message : **Joindre**, **« / »** (commandes et prompts enregistrés), le **mode**, les **outils** (web, réflexion, plan d'abord, essai à blanc, et ce que Lutin fait **sans demander** : fichiers, commandes) et le **modèle**, avec la longueur maximale des réponses. Le bouton des outils montre en petits dessins ce qui est activé ; ce qui se fait sans demander est aussi écrit au-dessus du champ. Ces options sont **propres à la conversation ouverte**. Changer de conversation retrouve ses réglages ; une nouvelle conversation repart avec **Fichiers auto** et **Commandes auto décochés** (ils ne sont jamais un réglage général). Une case cochée ou décochée pendant une réponse compte dès l'outil suivant. Les noms : *Fichiers auto* (« Modifier des fichiers ») accepte tout seul les écritures de fichiers ; *Commandes auto* (« Lancer des commandes ») accepte tout seul les commandes lancées et la génération d'images (les lectures simples ne demandaient déjà rien). Une lecture web dans la demande en cours suspend l'accord automatique jusqu'à la fin de cette demande. Dans le terminal de la page : `/fichiers on|off`, `/commandes on|off`.
 
-Le **modèle** est un choix commun à toutes les conversations : il se règle sous le champ de message, à côté du bouton d'envoi. Sa pastille est pleine quand le modèle est en mémoire.
+Le **modèle** est un choix commun à toutes les conversations : il se règle sous le champ de message, à côté du bouton d'envoi. Sa pastille est pleine quand le modèle est en mémoire. Un style (ci-dessous) peut donner à une conversation un modèle à elle.
+
+### Le style des réponses
+
+En bas du menu du **mode**, **Style des réponses** change la façon de répondre d'une conversation, et d'elle seule. Cinq sont prêts (court, pas à pas, rigoureux, créatif, critique) ; tu peux aussi écrire le tien : une **consigne**, un **modèle**, le **temps de réflexion** (pour les modèles qui ont des niveaux) et les **réglages fins** (température, Top P, Top K, Min P, pénalités, DRY et XTC avec llama.cpp, graine, textes qui terminent la réponse). Une case vide veut dire la valeur conseillée pour le modèle. **Garder ce style** lui donne un nom : tu le retrouves dans toutes tes conversations, et il part dans tes sauvegardes. Chaque conversation a sa propre copie : changer ou supprimer un style ne change jamais les réponses d'une conversation plus ancienne. Un style ne donne aucun droit : ni outil, ni accord.
 
 ## Modes
 

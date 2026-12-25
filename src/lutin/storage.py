@@ -859,6 +859,7 @@ OPTIONS_CONV = (
     "num_predict",
     "mission_duree_h",
     "plan_dabord",
+    "style",
 )
 LENGTHS = (0, 512, 1024, 2048, 4096, 8192, 16384, 32768)
 MISSION_DURATIONS = (1, 2, 4, 8, 12, 24, 48, 72)
@@ -890,6 +891,10 @@ def clean_options(raw):
                     output[k] = int(v)
             except (TypeError, ValueError):
                 pass
+        elif k == "style":
+            from . import answer_style
+
+            output[k] = answer_style.cleaned(v)
         else:
             output[k] = bool(v)
     return output
@@ -933,7 +938,7 @@ def apply_options(r, ident, project=None):
     project of the conversation when the caller knows it better than the store does (the first turn of a conversation
     has just chosen its work folder, which the store only keeps once the turn writes the conversation).
     """
-    from . import projects
+    from . import answer_style, projects
 
     r = dict(r)
     # the project's preset (model, mode, window) under the conversation's own options (P-1)
@@ -946,6 +951,7 @@ def apply_options(r, ident, project=None):
     for k in ("mode", "reflexion", "essai_a_blanc", "web", "num_predict", "plan_dabord"):
         if k in o:
             r[k] = o[k]
+    answer_style.apply(r, o.get("style"))
     if is_temporary(ident):
         # a temporary chat keeps nothing beyond itself: the model is not offered what would (memory notes, progress sheet, tasks)
         r["outils_desactives"] = sorted(set(r.get("outils_desactives") or []) | set(TEMPORARY_WITHOUT_TOOLS))

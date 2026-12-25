@@ -26,7 +26,7 @@ ROOTS = {
     "memoire": None,
 }  # None = the whole folder
 SUBFOLDERS = {
-    "donnees": ("conversations", "options", "prompts", "agents", "memoires", "recipes", "creations")
+    "donnees": ("conversations", "options", "prompts", "styles", "agents", "memoires", "recipes", "creations")
 }  # the conversations and their options (files of 0.x, ADR 0017), the prompt library, the agent profiles and the memories
 CONFIGURATION = "config/config.json"
 PROJECTS = "donnees/projets.json"  # their names, instructions and presets, read from the database

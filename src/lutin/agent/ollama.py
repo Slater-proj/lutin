@@ -23,6 +23,10 @@ from .. import model_info
 CAPABILITIES = {}
 # Model -> True when it thinks whatever it is asked (`model_info.always_thinks`), read in the same answer.
 ALWAYS_THINKS = {}
+# Model -> True when its template reads how long to think (gpt-oss: low, medium, high), read in the same answer.
+THINK_LEVELS = {}
+# What only llama.cpp knows: Ollama would warn about it at each request.
+NOT_OLLAMA = ("dry_multiplier", "xtc_probability")
 
 
 def ollama_capabilities(model):
@@ -40,6 +44,7 @@ def ollama_capabilities(model):
     if isinstance(caps, list):
         CAPABILITIES[model] = set(caps)
         ALWAYS_THINKS[model] = model_info.always_thinks(show)
+        THINK_LEVELS[model] = "ThinkLevel" in str(show.get("template") or "")
         return CAPABILITIES[model]
     return None
 
@@ -66,8 +71,17 @@ def with_keep_alive(body):
 
 
 def as_it_thinks(body):
-    """The request the model can hold: asked not to think, one that always does would write its reflection as the answer."""
+    """The request the model can hold: asked not to think, one that always does would write its reflection as the answer.
+    How long to think (`effort`) goes to a model that has levels; another would refuse it, or think as usual."""
     model = body.get("model")
+    options = body.get("options") or {}
+    if any(name in options for name in NOT_OLLAMA):
+        body = dict(body, options={name: value for name, value in options.items() if name not in NOT_OLLAMA})
+    if "effort" in body:
+        effort = body["effort"]
+        body = {name: value for name, value in body.items() if name != "effort"}
+        if body.get("think") and ollama_capabilities(model) and THINK_LEVELS.get(model):
+            return dict(body, think=effort)
     asked = body.get("think") is False and not body.get("format") and "thinking" in (ollama_capabilities(model) or ())
     return model_info.with_room_to_think(body) if asked and ALWAYS_THINKS.get(model) else body
 

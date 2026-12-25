@@ -329,6 +329,8 @@ class AnthropicEngine(base.OnlineEngine):
             sent["thinking"] = {"type": "adaptive", "display": "summarized"}
             if body.get("think") is False and entry.get("effort"):
                 settings["effort"] = "low"
+            elif body.get("effort") and entry.get("effort"):
+                settings["effort"] = body["effort"]
         schema = plain_schema(body.get("format")) if entry.get("schema") else None
         if schema:
             settings["format"] = {"type": "json_schema", "schema": schema}

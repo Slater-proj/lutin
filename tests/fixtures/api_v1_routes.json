@@ -2105,6 +2105,21 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/styles",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/styles/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/styles/{name}",
+  "right": "configurator"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/takeover",
   "right": "configurator"

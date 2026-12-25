@@ -37,12 +37,13 @@
   let open = $state(false);
 
   const none = $derived(!onlineNow && (!choices || (choices.local.length === 0 && choices.groups.length === 0)));
-  const current = $derived(onlineNow ? onlineValue(onlineNow.engine, onlineNow.model) : (choices?.current ?? ""));
+  const ownModel = $derived(onlineNow ? "" : (options?.style?.model ?? "")); // the model of this conversation alone (StyleChoice)
+  const current = $derived(onlineNow ? onlineValue(onlineNow.engine, onlineNow.model) : ownModel ? choiceValue("", ownModel) : (choices?.current ?? ""));
   const several = $derived((choices?.local.length ?? 0) > 1); // one model only: there is nothing to pick between
-  const auto = $derived(automatic && several && !onlineNow && !!choices?.current.startsWith("|"));
-  const missing = $derived(!none && !onlineNow && choices?.missing ? choices.missing : null);
+  const auto = $derived(automatic && several && !onlineNow && !ownModel && !!choices?.current.startsWith("|"));
+  const missing = $derived(!none && !onlineNow && !ownModel && choices?.missing ? choices.missing : null);
   const shown = $derived(
-    onlineNow ? onlineNow.model : !choices ? t(unread ? "chat.models_unread" : "diag.loading") : none ? t(engineStopped ? "chat.engine_off_model" : "chat.no_model")
+    onlineNow ? onlineNow.model : ownModel ? ownModel : !choices ? t(unread ? "chat.models_unread" : "diag.loading") : none ? t(engineStopped ? "chat.engine_off_model" : "chat.no_model")
       : missing ? (missing.off ? t("chat.machine_off", missing.model, missing.name) : t("chat.model_missing", missing.model))
         : auto ? t("chat.model_auto_short") : choices.current.slice(choices.current.indexOf("|") + 1),
   );
@@ -125,7 +126,7 @@
     </label>
   {/if}
   <p class="pop-note">
-    {#if onlineNow}{t("online.menu_note", onlineNow.name)}{#if budget?.budget}{" " + t("online.menu_budget", dollars(budget.spent, language()), dollars(budget.budget, language()))}{/if}{:else}{t("chat.model_everywhere")}{/if}
+    {#if onlineNow}{t("online.menu_note", onlineNow.name)}{#if budget?.budget}{" " + t("online.menu_budget", dollars(budget.spent, language()), dollars(budget.budget, language()))}{/if}{:else}{t(ownModel ? "chat.model_here_only" : "chat.model_everywhere")}{/if}
   </p>
   <nav class="pop-links" aria-label={t("chat.model")}><a href="#/models" onclick={() => (open = false)}>{t("chat.model_all")}</a><a href="#/models/online" onclick={() => (open = false)}>{place ? t("place.change", t(`place.${place.mode}` as MessageKey)) : t("online.menu_add")}</a></nav>
 </Pop>

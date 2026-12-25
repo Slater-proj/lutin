@@ -349,6 +349,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
         "stream": True,
         "options": options,
         "think": thinks,
+        **({"effort": r["_effort"]} if thinks and r.get("_effort") else {}),
     }
     # "Discussion" mode: no tools, so nothing to send or to report.
     if not last_round and tools:

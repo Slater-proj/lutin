@@ -138,6 +138,12 @@
     white-space: nowrap;
   }
 
+  /* The mode and the style too, when the style has a long name: « send » never leaves the box. */
+  .row > :global(.pick-mode) {
+    flex: 0 1 auto;
+    min-width: var(--target);
+  }
+
   @container (min-width: 42rem) {
     .row > :global(.pick-model) {
       min-width: 8rem; /* enough of its name to know which one answers */

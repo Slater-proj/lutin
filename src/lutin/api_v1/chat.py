@@ -7,6 +7,7 @@ import copy
 import urllib.error
 
 from ..agent import brief, long_reading, second_answer
+from .. import answer_style
 from .. import claude_project
 from .. import conversation_import
 from .. import derived_files
@@ -262,6 +263,7 @@ OPTIONS = {
     "num_predict": ("num_predict", "integer"),
     "mission_hours": ("mission_duree_h", "integer"),
     "plan_first": ("plan_dabord", "boolean"),
+    "style": ("style", "object"),
 }
 OPTION_MODES = dict(
     SETTING_WORDS["mode"], mission="mission"
@@ -276,6 +278,7 @@ def _options_view(identifier):
     shown = {name: effective[key] for name, (key, _) in OPTIONS.items() if key in effective}
     shown["mode"] = OPTION_MODES.get(effective["mode"], effective["mode"])
     shown["mission_hours"] = stored.get("mission_duree_h", MISSION_HOURS_DEFAULT)
+    shown["style"] = stored.get("style") or {}
     return shown
 
 
@@ -291,7 +294,8 @@ def conversation_options(request):
 def update_conversation_options(request):
     """Changes some options of the conversation: {"auto_approve_commands": true, "mode": "technical"}. All or nothing;
     answers every option as it now stands. Allowed while a turn runs, as for the French route: a box ticked during an
-    answer counts from the next tool."""
+    answer counts from the next tool. `style` ({} for none): how this conversation answers, `{name, instruction, model,
+    effort, sampling}`, each optional (`lutin.answer_style`); it replaces the one it had."""
     identifier, body, changed = request.params["id"], request.body, {}
     _read(identifier)
     unknown = sorted(set(body) - set(OPTIONS))
@@ -300,6 +304,12 @@ def update_conversation_options(request):
     words = {v1: stored for stored, v1 in OPTION_MODES.items()}
     for name, value in body.items():
         key, kind = OPTIONS[name]
+        if name == "style":
+            try:
+                changed[key] = answer_style.checked(value)
+            except ValueError as refused:
+                raise ApiError(400, "invalid_request", str(refused)) from refused
+            continue
         if name == "mode":
             valid, expected = value in words, ", ".join(words)
         elif name in OPTION_CHOICES:

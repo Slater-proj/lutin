@@ -1,0 +1,151 @@
+"""How ONE conversation answers (`lutin.answer_style`): its instruction, its model, how long it thinks and how it picks its words, and the styles kept
+under a name. What must hold: the other conversations and the settings do not change, a style gives no right, and each engine receives only what it
+knows.
+
+Hermetic: the fake engine, the temporary folders and the server of tests/test_engine.py."""
+
+import json
+import unittest
+import unittest.mock
+from typing import ClassVar
+
+import test_engine as T  # the fake engine, its temporary folders and a server (imported as a module: its tests do not run here)
+
+from lutin import answer_style, backup, openai_engine
+from lutin.agent import ollama
+
+A = T.A
+STYLE = {
+    "name": "Short",
+    "instruction": "Answer in one sentence, as a sailor.",
+    "effort": "high",
+    "sampling": {
+        "temperature": 0.2,
+        "top_p": 0.5,
+        "presence_penalty": 0.4,
+        "dry_multiplier": 0.8,
+        "seed": 7,
+        "stop": ["END"],
+    },
+}
+
+
+def options(identifier, body, status=200):
+    return T.appel("PATCH", "/conversations/%s/options" % identifier, body, attendu=status)
+
+
+class ConversationStyle(unittest.TestCase):
+    def setUp(self):
+        T.RECUES.clear()
+        self.conversation = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        self.addCleanup(A.conv_delete, self.conversation)
+
+    def answer(self, identifier, **more):
+        T.chat("Where are we?", identifier, reponses=[[{"content": "At sea."}]], **more)
+        return next(body for body in T.RECUES[::-1] if "At sea" not in json.dumps(body) and body.get("stream"))
+
+    def test_a_conversation_answers_in_its_style_and_the_others_do_not(self):
+        self.assertEqual(options(self.conversation, {"style": STYLE})["style"], STYLE)
+        asked = self.answer(self.conversation)
+        self.assertIn("as a sailor", asked["messages"][0]["content"])
+        for name, value in {
+            "temperature": 0.2,
+            "top_p": 0.5,
+            "presence_penalty": 0.4,
+            "seed": 7,
+            "stop": ["END"],
+        }.items():
+            self.assertEqual(asked["options"][name], value, name)
+        self.assertNotIn("dry_multiplier", asked["options"], "Ollama does not know it")
+        self.assertNotIn("effort", asked)
+        other = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        self.addCleanup(A.conv_delete, other)
+        T.RECUES.clear()
+        plain = self.answer(other)
+        self.assertNotIn("as a sailor", plain["messages"][0]["content"])
+        self.assertEqual(plain["options"]["temperature"], A.settings()["temperature"])
+        self.assertNotIn("stop", plain["options"])
+
+    def test_the_model_of_a_conversation_answers_it_only(self):
+        name = T.INSTALLES[-1]
+        self.assertNotEqual(name, A.settings()["modele"], "another model than the one of the settings")
+        before = A.settings()["modele"]
+        options(self.conversation, {"style": {"model": name}})
+        self.assertEqual(self.answer(self.conversation)["model"], name)
+        self.assertEqual(A.settings()["modele"], before)
+
+    def test_no_style_again_and_the_other_options_stay(self):
+        options(self.conversation, {"style": STYLE, "web": False})
+        self.assertEqual(options(self.conversation, {"mode": "chat"})["style"], STYLE)
+        shown = options(self.conversation, {"style": {}})
+        self.assertEqual((shown["style"], shown["web"], shown["mode"]), ({}, False, "chat"))
+
+    def test_a_style_gives_no_right_and_says_what_it_refuses(self):
+        for bad in (
+            "short",
+            {"auto_approve_commands": True},
+            {"effort": "enormous"},
+            {"instruction": "x" * (answer_style.INSTRUCTION_MAX + 1)},
+            {"sampling": {"temperature": 3}},
+            {"sampling": {"top_k": 1.5}},
+            {"sampling": {"seed": True}},
+            {"sampling": {"unknown": 1}},
+            {"sampling": {"stop": ["a"] * 5}},
+            {"sampling": {"stop": [""]}},
+        ):
+            answer = options(self.conversation, {"style": bad}, status=400)
+            self.assertTrue(answer["message"], bad)
+        self.assertEqual(T.appel("GET", "/conversations/%s/options" % self.conversation)["style"], {})
+
+
+class KeptStyles(unittest.TestCase):
+    def tearDown(self):
+        for style in answer_style.listing():
+            answer_style.delete(style["name"])
+
+    def test_a_style_is_kept_listed_replaced_and_deleted(self):
+        kept = T.appel("PUT", "/styles/Prof%20de%20maths", {"instruction": "Explain each step.", "effort": "high"})
+        self.assertEqual(kept["name"], "Prof de maths")
+        T.appel("PUT", "/styles/Prof%20de%20maths", {"instruction": "Explain slowly."})
+        found = T.appel("GET", "/styles")
+        self.assertEqual(found["styles"], [{"name": "Prof de maths", "instruction": "Explain slowly."}])
+        self.assertEqual(found["limits"]["temperature"], [0.0, 2.0])
+        T.appel("DELETE", "/styles/Prof%20de%20maths")
+        self.assertEqual(T.appel("GET", "/styles")["styles"], [])
+        T.appel("DELETE", "/styles/Prof%20de%20maths", attendu=404)
+
+    def test_what_is_refused_and_the_backup(self):
+        for name, body in (("Empty", {}), ("%2E%2E", {"effort": "low"}), ("x" * 61, {"effort": "low"})):
+            self.assertTrue(T.appel("PUT", "/styles/" + name, body, attendu=400)["message"])
+        self.assertIn("styles", backup.SUBFOLDERS["donnees"])
+
+
+class Engines(unittest.TestCase):
+    BODY: ClassVar = {
+        "model": "m",
+        "messages": [{"role": "user", "content": "Hi"}],
+        "options": {"dry_multiplier": 0.8, "xtc_probability": 0.1, "frequency_penalty": 0.2, "stop": ["END"]},
+        "think": True,
+    }
+
+    def test_llama_cpp_receives_everything_and_a_distant_service_only_what_is_common(self):
+        near, far = openai_engine.to_openai(self.BODY, True), openai_engine.to_openai(self.BODY, False)
+        self.assertEqual((near["dry_multiplier"], near["xtc_probability"]), (0.8, 0.1))
+        for sent in (near, far):
+            self.assertEqual((sent["frequency_penalty"], sent["stop"]), (0.2, ["END"]))
+        self.assertFalse({"dry_multiplier", "xtc_probability"} & set(far))
+
+    def test_the_effort_goes_to_an_ollama_model_that_has_levels(self):
+        for levels, expected in ((True, "high"), (False, True)):
+            with (
+                unittest.mock.patch.dict(ollama.CAPABILITIES, {"m": {"thinking"}}),
+                unittest.mock.patch.dict(ollama.THINK_LEVELS, {"m": levels}),
+            ):
+                sent = ollama.as_it_thinks(dict(self.BODY, effort="high"))
+                self.assertEqual(sent["think"], expected)
+                self.assertNotIn("effort", sent)
+                self.assertFalse(ollama.as_it_thinks(dict(self.BODY, effort="high", think=False))["think"])
+
+
+if __name__ == "__main__":
+    unittest.main()

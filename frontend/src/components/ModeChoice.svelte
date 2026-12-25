@@ -1,11 +1,36 @@
 <script lang="ts">
-  // How this conversation answers: its mode, and how long a mission may last.
+  // How this conversation answers: its mode, how long a mission may last, and its style (StylePanel), opened in the same panel: the row of the composer
+  // has no room for one more button.
+  import { tick } from "svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Pop from "./Pop.svelte";
+  import StylePanel from "./StylePanel.svelte";
+  import { tidy } from "../lib/answer_style";
   import { t, type MessageKey } from "../lib/messages";
   import type { ConversationOptions } from "../lib/types";
 
-  let { options, onchange }: { options: ConversationOptions; onchange: (patch: Partial<ConversationOptions>) => void } = $props();
+  let { options, models = [], online = false, styled = true, onchange }: {
+    options: ConversationOptions;
+    models?: string[];
+    online?: boolean;
+    /** Whether this conversation can have a style: not one that another machine keeps. */
+    styled?: boolean;
+    onchange: (patch: Partial<ConversationOptions>) => void;
+  } = $props();
+
+  let open = $state(false);
+  let part = $state<"mode" | "style">("mode");
+  const style = $derived(tidy(options.style ?? {}));
+  const styleName = $derived(styled && Object.keys(style).length ? (style.name ?? t("style.custom")) : "");
+
+  $effect(() => {
+    if (!open) part = "mode"; // opened again, it shows the modes
+  });
+
+  function show(next: "mode" | "style"): void {
+    part = next;
+    void tick().then(() => document.querySelector<HTMLElement>(next === "style" ? ".pop-mode .back" : ".pop-mode .to-style")?.focus());
+  }
 
   type Mode = ConversationOptions["mode"];
   const MODES: [Mode, IconName][] = [["general", "spark"], ["technical", "code"], ["scenario", "write"], ["research", "search"], ["chat", "chat"], ["mission", "flag"]];
@@ -14,8 +39,12 @@
   const icon = $derived(MODES.find(([mode]) => mode === options.mode)?.[1] ?? "spark");
 </script>
 
-<Pop kind="mode" name={t("opt.mode_title")} label={t("opt.mode_button", nameOf(options.mode))} title={t(("opt.mode_help." + options.mode) as MessageKey)}>
-  {#snippet trigger()}<Icon name={icon} size={18} /><span class="pick-text">{nameOf(options.mode)}</span><Icon name="chevron" size={14} />{/snippet}
+<Pop kind="mode" bind:open wide={part === "style"} name={t(part === "style" ? "style.title" : "opt.mode_title")} label={t("opt.mode_button", nameOf(options.mode) + (styleName ? " · " + styleName : ""))} title={t(("opt.mode_help." + options.mode) as MessageKey)}>
+  {#snippet trigger()}<Icon name={icon} size={18} /><span class="pick-text">{nameOf(options.mode)}{#if styleName}<span class="style-name">{" · " + styleName}</span>{/if}</span>{#if styleName}<span class="styled" aria-hidden="true"></span>{/if}<Icon name="chevron" size={14} />{/snippet}
+  {#if part === "style"}
+    <button type="button" class="turn back" onclick={() => show("mode")}><span class="flip"><Icon name="right" size={16} /></span>{t("style.back")}</button>
+    <StylePanel {options} {models} {online} {onchange} />
+  {:else}
   <div class="modes" role="radiogroup" aria-label={t("opt.mode")}>
     {#each MODES as [mode, drawing] (mode)}
       <label>
@@ -33,9 +62,83 @@
       </select>
     </label>
   {/if}
+  {#if styled}
+    <button type="button" class="turn to-style" onclick={() => show("style")}>
+      <span class="drawing"><Icon name="style" size={18} /></span>
+      <span class="words">{t("style.title")}<small>{styleName || t("style.none_help")}</small></span>
+      <Icon name="right" size={16} />
+    </button>
+  {/if}
+  {/if}
 </Pop>
 
 <style>
+  .turn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--target);
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-weight: var(--weight-strong);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .turn:hover {
+    background: var(--color-surface-raised);
+  }
+
+  .to-style {
+    border-top: 1px solid var(--color-border);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+  }
+
+  .words {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .back {
+    gap: var(--space-2);
+    color: var(--color-accent-text);
+  }
+
+  .flip {
+    display: inline-flex;
+    transform: scaleX(-1);
+  }
+
+  .style-name {
+    color: var(--color-accent-text);
+  }
+
+  .pick-text {
+    max-width: 13rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* On a phone the names are left out of the row: a dot says that a style is on. */
+  .styled {
+    display: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--color-accent);
+  }
+
+  @container (max-width: 38rem) {
+    .styled {
+      display: block;
+    }
+  }
+
   .modes {
     display: flex;
     flex-direction: column;

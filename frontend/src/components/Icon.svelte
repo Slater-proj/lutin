@@ -18,6 +18,7 @@
   import Folder from "@lucide/svelte/icons/folder";
   import History from "@lucide/svelte/icons/history";
   import Map from "@lucide/svelte/icons/map";
+  import Sliders from "@lucide/svelte/icons/sliders-horizontal";
   import Menu from "@lucide/svelte/icons/menu";
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import Monitor from "@lucide/svelte/icons/monitor";
@@ -69,6 +70,7 @@
   const ICONS = {
     chat: MessageSquare,
     map: Map,
+    style: Sliders,
     projects: Folder,
     memory: Brain,
     agents: Bot,

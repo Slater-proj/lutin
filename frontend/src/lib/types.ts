@@ -1,4 +1,5 @@
 // The shapes of /api/v1 (docs/modernization/API_V1.md). The server's contract tests fix them: tests/test_api_v1*.py.
+import type { AnswerStyle } from "./answer_style";
 import type { NewVersion } from "./lutin";
 import type { RemoteModels } from "./machines";
 import type { Place, SentTo } from "./outbound";
@@ -104,6 +105,8 @@ export interface ConversationOptions {
   auto_approve_commands: boolean;
   num_predict: number;
   mission_hours: number;
+  /** How this conversation answers (lib/answer_style.ts): nothing in it for Lutin's own style. */
+  style?: AnswerStyle;
 }
 
 export interface Download {

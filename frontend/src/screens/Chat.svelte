@@ -40,6 +40,7 @@
   import { keepChoice, keptChoice, offered, parseOnline, type Advice, type OnlineChoice, type Refusal } from "../lib/online";
   import OptionNotes from "../components/OptionNotes.svelte";
   import ToolsChoice from "../components/ToolsChoice.svelte";
+  import { changed } from "../lib/answer_style";
   import { api, forget, streamTurn } from "../lib/api";
   import { may } from "../lib/rights.svelte";
   import { fromStored, turnFields, uploading, type Attachment } from "../lib/attachments";
@@ -404,6 +405,9 @@
     await listing.loadList().catch(() => undefined);
   }
 
+  let changes = 0;
+  let changing: Promise<unknown> = Promise.resolve();
+
   /** Changes options of the open conversation (or of the next one); true when the server kept them, false when it refused (`problem` says why). */
   async function changeOptions(patch: Partial<ConversationOptions>): Promise<boolean> {
     if (options) options = { ...options, ...patch };
@@ -413,10 +417,16 @@
     }
     const id = conversation.id;
     let kept = false;
+    // one after the other, and only the answer to the last one is shown: two quick changes would undo each other
+    const mine = ++changes;
+    const before = changing;
+    let done = (): void => undefined;
+    changing = new Promise<void>((resolve) => (done = resolve));
+    await before;
     await guarded(async () => {
       try {
         const now = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(id)}/options`, patch);
-        if (showing(id)) options = now; // never over those of another conversation opened meanwhile: they say what is approved without asking
+        if (showing(id) && mine === changes) options = now; // never over those of another conversation opened meanwhile: they say what is approved without asking
         kept = true;
       } catch (cause) {
         // The change was shown at once; the server did not keep it: what is on screen must be what the server holds, above all for an approval.
@@ -425,6 +435,7 @@
         throw cause;
       }
     });
+    done();
     return kept;
   }
 
@@ -1031,6 +1042,8 @@
     const far = parseOnline(value, modelList.online?.providers ?? []);
     chooseOnline(far);
     const automatic = !!modelList.models?.automatic;
+    // picked by hand here: the model this conversation had for itself (its style) gives way
+    if (!far && options?.style?.model) await changeOptions({ style: changed(options.style, { model: "" }) });
     if (value === AUTOMATIC) {
       if (!automatic) await guarded(async () => {
         await api("PATCH", "/settings", { routing: true });
@@ -1262,7 +1275,7 @@
 
   <section class="main" class:split={!!creation || !!source} style:--beside={creation ? widthCss("creation", "min(46rem, 56vw)") : widthCss("side", "30rem")}>
     <Splitter panel="list" edge="right" beside label={t("layout.list")} />
-    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} readOnly={!!status?.access.read_only} online={online?.name ?? ""} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} model={modelList.models?.current ?? ""} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} />
+    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} readOnly={!!status?.access.read_only} online={online?.name ?? ""} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} model={options?.style?.model || (modelList.models?.current ?? "")} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} />
     {#if temporary}
       <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
     {/if}
@@ -1314,7 +1327,7 @@
         <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands} option={slash.list.length ? "slash-" + slash.at : ""}>
           {#snippet controls()}
             {#if options}
-              <ModeChoice {options} onchange={changeOptions} />
+              <ModeChoice {options} models={modelList.choices?.local ?? []} online={!!online} styled={!where} onchange={changeOptions} />
               <ToolsChoice {options} offline={!!status?.offline} project={projectNow} onchange={changeOptions} />
             {/if}
             {#if !where && !research && editing === null}<DeepSwitch bind:on={deep} disabled={busy} />{/if}

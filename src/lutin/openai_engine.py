@@ -102,7 +102,11 @@ def to_openai(body, gabarit=False, extras=False):
         ("top_k", "top_k"),
         ("min_p", "min_p"),
         ("repeat_penalty", "repeat_penalty"),
+        ("presence_penalty", "presence_penalty"),
+        ("frequency_penalty", "frequency_penalty"),
         ("seed", "seed"),
+        ("stop", "stop"),
+        *((("dry_multiplier", "dry_multiplier"), ("xtc_probability", "xtc_probability")) if gabarit else ()),
     ):
         if options.get(source) is not None:
             result[target] = options[source]
@@ -128,6 +132,8 @@ def to_openai(body, gabarit=False, extras=False):
         result["chat_template_kwargs"] = {"enable_thinking": False}
         if body.get("reasoning_effort"):  # a model that always thinks is asked to think little
             result["chat_template_kwargs"]["reasoning_effort"] = body["reasoning_effort"]
+    elif gabarit and body.get("reasoning_effort"):
+        result["reasoning_effort"] = body["reasoning_effort"]
     if stream:
         result["stream_options"] = {"include_usage": True}
     return result
@@ -528,28 +534,44 @@ class OpenAIEngine(engines.Engine):
         """
         return engines.is_local(self.address())
 
-    def _with_room(self, body):
-        """The request with room for a reflection that cannot be turned off, when llama-server says that its model has
-        one (`model_info.ignores_no_thinking`): it counts in the longest answer, and a title came back empty."""
-        if body.get("think") is not False or not self._template():
-            return body
-        model, now = str(body.get("model") or ""), time.monotonic()
+    def _template_facts(self, model):
+        """What the template of this model says of its reflection (llama-server, `/props`): (it cannot be turned off, it
+        reads an effort, the efforts it refuses). Nothing (False, False, ()) from another server."""
+        now = time.monotonic()
         cache = self.__dict__.setdefault("_template_cache", {})
         kept = cache.get(model)
         if not kept or now - kept[0] >= WINDOW_TTL:
             root = self.address().rstrip("/").removesuffix("/v1")
             try:
-                template = self._get_json(root + "/props?model=" + urllib.parse.quote(model, safe=""))["chat_template"]
+                props = _dict(self._get_json(root + "/props?model=" + urllib.parse.quote(model, safe="")))
             except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError):
-                template = ""  # not llama-server
-            kept = cache[model] = (now, model_info.ignores_no_thinking(template), "reasoning_effort" in str(template))
-        _, always, effort = kept
+                props = {}  # not llama-server
+            template = str(props.get("chat_template") or "")
+            refused = _dict(props.get("chat_template_caps")).get("reasoning_effort_rejected")
+            kept = cache[model] = (
+                now,
+                model_info.ignores_no_thinking(template),
+                "reasoning_effort" in template,
+                tuple(refused) if isinstance(refused, list) else (),
+            )
+        return kept[1:]
+
+    def _with_room(self, body):
+        """The request with room for a reflection that cannot be turned off, when llama-server says that its model has
+        one (`model_info.ignores_no_thinking`): it counts in the longest answer, and a title came back empty. How long to
+        think (`effort`) goes to a model that reads it."""
+        wanted = body.get("effort")
+        if (body.get("think") is not False and not wanted) or not self._template():
+            return body
+        always, effort, refused = self._template_facts(str(body.get("model") or ""))
+        if body.get("think") is not False:
+            return dict(body, reasoning_effort=wanted) if effort and wanted not in refused else body
         if not always:
             return body
         options = dict(body.get("options") or {})
         if int(options.get("num_predict") or 0) > 0:
             options["num_predict"] = int(options["num_predict"]) + model_info.THINKING_ROOM
-        return dict(body, options=options, **({"reasoning_effort": "low"} if effort else {}))
+        return dict(body, options=options, **({"reasoning_effort": "low"} if effort and "low" not in refused else {}))
 
     def wire(self, method, body):
         """The body of `/v1/chat/completions` for a chat; the one of `/v1/embeddings` is already in its form."""

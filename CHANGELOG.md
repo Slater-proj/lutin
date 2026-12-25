@@ -68,6 +68,8 @@ first point below is why.
 - **What you type stays in its conversation**: drafts, attachments, waiting messages, forms and plans no longer pass from one conversation to another,
   nor vanish during an answer; an answer followed by the page goes on after a cut; a page left open while Lutin restarts loads itself again.
   A message being edited and a file still on its way are kept with it too, and an answer asked from another tab or a phone shows as it is written.
+- **The style of the answers**: in the mode menu, one conversation gets its own instruction, model, time to think and fine settings (temperature, Top P,
+  penalties, DRY, XTC, seed, texts that end the answer); five styles are ready and yours are kept under a name.
 - **Your memory, written in two places**: a note added while you edit your memory is kept with your text; when both changed the same words, both are
   shown and you choose.
 - **An answer that was cut says so**: a connection lost in the middle was shown as a complete answer, and half a tool call could run.

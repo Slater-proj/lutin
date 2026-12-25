@@ -472,6 +472,21 @@ class ReflectionThatCannotBeTurnedOff(unittest.TestCase):
         self.assertEqual(body["max_tokens"], 60 + model_info.THINKING_ROOM)
         self.assertEqual(body["chat_template_kwargs"]["reasoning_effort"], "low")
 
+    def test_how_long_to_think_goes_to_a_model_that_reads_it(self):
+        """`/props` says it: `reasoning_effort` in the template, and the levels it refuses (a request with one gets a 400)."""
+        for template, refused, expected in (
+            (self.CHANNELS, [], "high"),
+            (self.CHANNELS, ["high"], None),
+            (self.THINKS, [], None),
+        ):
+            props = {"chat_template": template, "chat_template_caps": {"reasoning_effort_rejected": refused}}
+            server, bodies = Server({"/props?model=m": props}, "http://127.0.0.1:8080/v1"), []
+            server._json = lambda _path, body, _timeout, bodies=bodies: bodies.append(body) or {}
+            server.chat({"model": "m", "messages": [], "think": True, "effort": "high", "options": {"num_predict": 60}})
+            self.assertEqual(bodies[0].get("reasoning_effort"), expected)
+            self.assertNotIn("effort", bodies[0])
+            self.assertEqual(bodies[0]["max_tokens"], 60)
+
     def test_the_others_are_asked_as_before(self):
         for template in (self.OBEYS, self.OBEYS_TOO, "{{ messages }}", "", 3, None):
             body = self.sent(template)

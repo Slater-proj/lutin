@@ -143,6 +143,9 @@ routes disappear with the old page, in one deletion.
 (`auto_approve_writes`, `auto_approve_commands`), which never come from the settings: they are false until the user ticks them for this conversation.
 Options: `mode` (`general`, `technical`, `scenario`, `research`, `chat`, and `mission`, which is chosen conversation by conversation and makes the next message the brief of a long task),
 `thinking`, `web`, `dry_run`, `plan_first`, `num_predict` (0, 512, 1024 … 32768) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
+`style` (`{}` for none) is how this conversation answers: `{name?, instruction?, model?, effort?: low | medium | high, sampling?: {temperature, top_p, top_k, min_p, repeat_penalty,
+presence_penalty, frequency_penalty, dry_multiplier, xtc_probability, seed, stop: [texts]}}`; a write replaces the whole style. Each engine receives only what it knows.
+`GET /styles` (session) lists the styles kept under a name with the bounds of each number (`limits`); `PUT /styles/{name}` keeps or replaces one, `DELETE /styles/{name}` removes it (configurator).
 
 The plan (ADR 0032). With `plan_first`, a request starts with a plan step: reads are allowed, anything else is refused at the call, and
 the turn ends with `plan_proposal {steps}` when the model proposed steps. `GET /conversations/{id}/plan` gives `{proposal, approved}`;

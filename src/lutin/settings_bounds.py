@@ -111,9 +111,10 @@ def model_options(r, temperature, **extra):
 
 
 def sampling_options(r, reflechit):
-    """The model profile, then the values the user set by hand on top of it."""
+    """The model profile, then the values the user set by hand on top of it, then those of the style of this conversation."""
     options = sampling_profile(r["modele"], reflechit)
     for key in SAMPLING_BOUNDS:
         if r.get(key) is not None:
             options[key] = r[key]
+    options.update(r.get("_sampling") or {})
     return options

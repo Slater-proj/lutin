@@ -23,6 +23,10 @@
    "execution",
    "API"
   ],
+  "test_answer_style": [
+   "integration",
+   "API"
+  ],
   "test_api_access": [
    "integration",
    "security",
@@ -1402,6 +1406,9 @@
    "end to end"
   ],
   "test_web_app_store": [
+   "end to end"
+  ],
+  "test_web_app_style": [
    "end to end"
   ],
   "test_web_app_team": [

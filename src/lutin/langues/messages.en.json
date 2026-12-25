@@ -4000,5 +4000,14 @@
 "Lutin se prépare dans ton navigateur, en un bouton.": "Lutin is set up in your browser, with one button.",
 "L'ouvrir maintenant (conseillé)": "Open it now (recommended)",
 "Tout régler ici, dans le terminal": "Set everything here, in the terminal",
-"Aucun fichier ne contient « {} », mais ce nom est celui de : {}. Ouvre le fichier avec l'outil « lire ».": "No file contains “{}”, but that is the name of: {}. Open the file with the “lire” tool."
+"Aucun fichier ne contient « {} », mais ce nom est celui de : {}. Ouvre le fichier avec l'outil « lire ».": "No file contains “{}”, but that is the name of: {}. Open the file with the “lire” tool.",
+"\n\n# CONSIGNE DE CETTE CONVERSATION (écrite par la personne)\n": "\n\n# INSTRUCTION OF THIS CONVERSATION (written by the person)\n",
+"Ce style ne change rien : donne-lui une consigne, un modèle ou un réglage.": "This style changes nothing: give it an instruction, a model or a setting.",
+"« {} » : un nombre entre {} et {}.": "“{}”: a number between {} and {}.",
+"« stop » : {} textes au plus, de {} caractères au plus.": "“stop”: at most {} texts, of at most {} characters.",
+"Donne un nom au style ({} caractères au plus).": "Give the style a name (at most {} characters).",
+"Déjà {} styles : supprimes-en un d'abord.": "Already {} styles: delete one first.",
+"« {} » : un texte de {} caractères au plus.": "“{}”: a text of at most {} characters.",
+"« effort » : {}.": "“effort”: {}.",
+"Style inconnu : {}": "Unknown style: {}"
 }

@@ -506,7 +506,11 @@ The **catalogue** under the list brings well-known servers (Files, Web pages, Gi
 
 Everything is chosen in the box of the message: **Attach**, **“/”** (commands and saved prompts), the **mode**, the **tools** (web, reasoning, plan first, dry run, and what Lutin does **without asking**: files, commands) and the **model**, with the longest answer. The button of the tools shows in small drawings what is on; what is done without asking is also written over the field. These options are **specific to the open conversation**. Switching conversation brings back its settings; a new conversation starts with **Auto files** and **Auto commands unticked** (they are never a general setting). A box ticked or unticked during an answer counts from the next tool. The names: *Auto files* (“Change files”) accepts file writes by itself; *Auto commands* (“Run commands”) accepts the commands that are run and image generation (simple reads never asked anything). A web read in the current request suspends automatic approval until the end of that request. In the page's command line: `/fichiers on|off`, `/commandes on|off`.
 
-The **model** is a choice shared by all conversations: it is set under the message field, beside the send button. Its dot is full when the model is in memory.
+The **model** is a choice shared by all conversations: it is set under the message field, beside the send button. Its dot is full when the model is in memory. A style (below) can give one conversation a model of its own.
+
+### The style of the answers
+
+At the bottom of the **mode** menu, **Style of the answers** changes how one conversation answers, and only that one. Five are ready (short, step by step, careful, creative, critic); you can also write yours: an **instruction**, a **model**, the **time to think** (for the models that have levels), and the **fine settings** (temperature, Top P, Top K, Min P, penalties, DRY and XTC with llama.cpp, seed, texts that end the answer). An empty box means the value advised for the model. **Keep this style** gives it a name: you find it again in every conversation, and it goes in your backups. Each conversation holds its own copy: changing or deleting a style never changes how an older conversation answers. A style gives no right: no tool, no approval.
 
 ## Modes
 

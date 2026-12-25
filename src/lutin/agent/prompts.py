@@ -1,6 +1,7 @@
 """Texts and templates sent to the model: the reminders added after a failed answer, the chat templates that refuse
 tools (and the text form of the tools for them), and the system instructions of a conversation."""
 
+from .. import answer_style
 from .. import forms
 from .. import mission
 from .. import images
@@ -244,6 +245,7 @@ def system_instructions(r):
         + _flagged(r, map_index_line(r), "memory")
         + projects.claude_block(_context.root(), r.get("num_ctx"))
         + plan_block(r)
+        + answer_style.instruction_block(r)
         + _t("\n\nDate : ")
         + datetime.now().strftime("%Y-%m-%d")
         + _t(". Dossier du projet : ")
