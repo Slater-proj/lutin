@@ -6,7 +6,6 @@ They prove the mechanics (tool loop, agreements, backups, sandbox, memory, summa
 they say nothing about the quality of a real model's answers.
 """
 
-import atexit
 import base64
 import contextlib
 import io
@@ -28,23 +27,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+import temp_folders  # noqa: F401
+
 ICI = Path(__file__).resolve().parent
 os.environ["LUTIN_LANGUE"] = "fr"  # the messages these tests expect are in French
 os.environ["LUTIN_TESTS"] = (
     "1"  # this file does not import tests/context.py: without it, LUTIN_WEB_LOCAL no longer opens the fake local web (lutin.net_guard.local_test_mode)
 )
 TEMP = Path(tempfile.mkdtemp(prefix="assistant-tests-"))
-
-
-def _remove_temp():
-    """At the end of the process: without it, each run of each file that uses this one left a folder."""
-    if store := sys.modules.get("lutin.store"):
-        with contextlib.suppress(Exception):
-            store.close()
-    shutil.rmtree(TEMP, ignore_errors=True)
-
-
-atexit.register(_remove_temp)
 PROJET = TEMP / "projet"
 for d in ("docs", "appli/moteur", "assistant", ".git", "sorties"):
     (PROJET / d).mkdir(parents=True, exist_ok=True)
