@@ -306,6 +306,7 @@ class Status(unittest.TestCase):
             [
                 "access",
                 "active_turns",
+                "automatic",
                 "can_open_files",
                 "engine",
                 "installed_models",

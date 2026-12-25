@@ -478,6 +478,8 @@ def _blockers(r, emit, conv_id=""):
     if _model_on_another_machine(r):
         # the model runs on another machine: nothing is missing here
         return []
+    from .agent.engine import _warn_once  # the agent imports this module back
+
     engine = (r or {}).get("moteur") or "ollama"
     charge = _m.model_ps(r["modele"])
     need = model_size(r["modele"], charge) + _cache_reserve(r, charge)
@@ -520,7 +522,8 @@ def _blockers(r, emit, conv_id=""):
         seen = ("model " + str(r["modele"]) if lasting else conv_id, i["id"])
         if i["id"] in watched and ALERTS_SEEN.get(seen, "ok") != i["niveau"]:
             ALERTS_SEEN[seen] = i["niveau"]
-            if i["niveau"] == "attention":
+            # the answer itself says it too, once the model is loaded: whichever comes first is enough
+            if i["niveau"] == "attention" and (not lasting or _warn_once(r["modele"])):
                 emit({"type": "info", "texte": "⚠ {} : {}. {}".format(i["nom"], i["valeur"], i["conseil"]).strip()})
     # a model already loaded by its engine asks for no more memory
     blocking = ("ram", "engagement", "vram", "disque-donnees") if charge is None else ("disque-donnees",)

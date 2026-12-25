@@ -88,6 +88,7 @@ def status(request):
             "place": gate.place_shown(engine),
         },
         "model": str(settings.get("modele") or ""),
+        "automatic": bool(settings.get("routage")),  # a model is chosen for each question
         "installed_models": list(state["installes"]),
         "workspace": {"path": str(_context.root())},
         "can_open_files": bool(

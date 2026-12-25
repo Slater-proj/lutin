@@ -291,6 +291,27 @@ class Answers(Base):
         self.assertIn("seulement 40 % du modèle tient sur la carte graphique", warnings[0])
         self.assertFalse([e for e in again if e.get("type") == "info"], "once per half hour and per model")
 
+    def test_the_guard_and_the_answer_do_not_warn_twice(self):
+        """Seen in a real conversation: two notices in a row, both saying that half of the model is on the card."""
+        from lutin import health
+
+        item = {"id": "vram", "nom": "Carte", "niveau": "attention", "valeur": "40 %", "conseil": ""}
+        settings = {"modele": "small", "num_ctx": 4096, "moteur": "ollama", "seuil_ram_go": 1}
+        engine = Scripted([[chunk("ok"), done()]], loaded={"taille": 100, "vram": 40})
+        told = []
+        with (
+            mock.patch.object(_m, "model_ps", lambda model: {"taille": 100, "vram": 40}),
+            mock.patch.object(_m, "system_measures", dict),
+            mock.patch.object(health, "assess_health", lambda *_a: {"items": [item]}),
+            mock.patch.object(health, "_cache_reserve", lambda *_a: 0),
+            mock.patch.dict(health.ALERTS_SEEN, clear=True),
+            mock.patch("lutin.model_fit.ready_profile", lambda: mock.Mock(sans_gpu=lambda: False)),
+        ):
+            self.assertEqual(health._blockers(settings, told.append, "c"), [])
+            _result, events, *_ = self.call(engine)
+        self.assertEqual(len(told), 1)
+        self.assertEqual(self.kinds(events, "info"), [])
+
     def test_a_model_fully_on_the_card_gets_no_warning(self):
         engine = Scripted([[chunk("ok"), done()]], loaded={"taille": 100, "vram": 100})
         _result, events, *_ = self.call(engine)
