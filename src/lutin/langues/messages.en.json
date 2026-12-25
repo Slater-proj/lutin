@@ -3103,6 +3103,7 @@
 "Cet agent n'a pas d'espace.": "This agent has no workspace.",
 "« {} » : un chemin relatif au projet est attendu, sans « .. » (reçu : {}).": "\"{}\": a path relative to the project is expected, without \"..\" (received: {}).",
 "« {} » est une liste de {} chemins au plus.": "\"{}\" is a list of {} paths at most.",
+"« {} » est une liste de textes.": "\"{}\" is a list of texts.",
 "« workers » est une liste de {} à {} agents.": "\"workers\" is a list of {} to {} agents.",
 "{} contrôles au plus.": "{} checks at most.",
 "{} commandes au plus.": "{} commands at most.",

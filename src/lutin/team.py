@@ -94,7 +94,7 @@ _OF_GROUP = {"files": tool_table.names(tool_table.FILES), "commands": tool_table
 LOCK = threading.RLock()
 # `turns`: {mission: the turn it takes on a thread of its own} when several agents work together; `held`: the engine holds
 # more than one conversation for the team.
-ALIVE = {"fil": None, "stop": threading.Event(), "turns": {}, "held": False}
+ALIVE = {"fil": None, "stop": threading.Event(), "turns": {}, "held": False, "planners": {}}
 
 
 class TeamError(ValueError):
@@ -147,6 +147,14 @@ def _paths(value, what, errors):
         except ValueError as error:
             errors.append(str(error))
     return out
+
+
+def _names(value, what, errors):
+    """A list of texts of the plan (names of agents or of checks, commands); anything else is a problem to correct."""
+    if value and not isinstance(value, list):
+        errors.append(_t("« {} » est une liste de textes.").format(what))
+        return []
+    return [item for item in value or [] if isinstance(item, str)]
 
 
 def overlap(a, b):
@@ -217,8 +225,8 @@ def normalise_plan(data, minimum=MAX_WORKERS // 2):
                 "brief": brief[:MAX_BRIEF],
                 "write_set": _paths(item.get("write_set"), "write_set", errors),
                 "read_first": _paths(item.get("read_first"), "read_first", errors),
-                "depends_on": [str(d) for d in item.get("depends_on") or [] if isinstance(d, str)],
-                "checks": [str(c) for c in item.get("checks") or [] if isinstance(c, str)],
+                "depends_on": _names(item.get("depends_on"), "depends_on", errors),
+                "checks": _names(item.get("checks"), "checks", errors),
             }
         )
         if not agent_profiles.writes(agent_profiles.get(workers[-1]["profile"])):
@@ -237,7 +245,7 @@ def normalise_plan(data, minimum=MAX_WORKERS // 2):
         errors.append(_t("Le plan n'a aucun contrôle : sans contrôle, le juge ne peut pas décider (« checks »)."))
     if len(checks) > MAX_CHECKS:
         errors.append(_t("{} contrôles au plus.").format(MAX_CHECKS))
-    commands = [str(c).strip() for c in data.get("commands") or [] if isinstance(c, str) and str(c).strip()]
+    commands = [c.strip() for c in _names(data.get("commands"), "commands", errors) if c.strip()]
     if len(commands) > MAX_COMMANDS:
         errors.append(_t("{} commandes au plus.").format(MAX_COMMANDS))
     ids = {w["id"] for w in workers}
@@ -635,7 +643,10 @@ def _planner_turn(node, prompt):
     conv = _m.conv_new()
     conv["titre"] = "👥 " + node["title"]
     seat = turn_runner.reserve(conv, work=node["project"], wait_s=120, poll_s=0.5, give_up=ALIVE["stop"])
+    ALIVE["planners"][node["id"]] = seat.stop
     try:
+        if _find(_row(node))["state"] in FINISHED:  # stopped while it waited for its seat
+            return ""
         settings = dict(
             _m.settings(),
             mode="technique",
@@ -648,6 +659,7 @@ def _planner_turn(node, prompt):
         )
         seat.run(prompt, lambda event: None, settings, identity="team", read_only=True)
     finally:
+        ALIVE["planners"].pop(node["id"], None)
         seat.release()
     messages = _m.conv_read(conv["id"])["messages"]
     return next((x.get("content") or "" for x in reversed(messages) if x.get("role") == "assistant"), "")
@@ -673,6 +685,8 @@ def _plan_phase(node):
     errors = []
     for attempt in range(2):
         text = ask_planner(node, _prompt(node, errors))
+        if _find(_row(node))["state"] in FINISHED:  # the person stopped the team meanwhile
+            return
         try:
             data = _json_from(text)
             if isinstance(data, dict) and not data.get("checks") and node.get("checks"):
@@ -695,7 +709,10 @@ def _plan_phase(node):
             return
         plan = fallback_plan(node["goal"], node["checks"], node["original"])
         _note(node, "plan_fallback", reason="two invalid answers")
-    _propose(_find(_row(node)), plan)
+    with LOCK:  # a Stop comes before the proposal or after it, never in the middle
+        node = _find(_row(node))
+        if node["state"] not in FINISHED:
+            _propose(node, plan)
 
 
 def machine_lost_hook(mission_id):
@@ -1351,6 +1368,9 @@ def stop(ident):
     node = _find(ident)
     if node["state"] in FINISHED:
         raise TeamError("wrong_phase", _t("Cette équipe a fini."))
+    planner = ALIVE["planners"].get(node["id"])
+    if planner is not None:
+        planner.set()
     _stop_workers(node, "stopped")
     task_tree.cancel(_row(node), _t("Arrêtée par toi."))
     _note(node, "stopped")

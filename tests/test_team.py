@@ -248,6 +248,36 @@ class Planner(TeamCase):
         self.assertEqual([w["id"] for w in view["plan"]["workers"]], ["w1"])
         self.assertEqual(len(self.events(ident, "plan_fallback")), 1)
 
+    def test_a_field_of_the_wrong_type_is_an_invalid_plan_told_to_the_planner(self):
+        for wrong in ({"depends_on": 1}, {"depends_on": "w2"}, {"checks": True}):
+            with self.assertRaises(team.TeamError) as refused:
+                team.normalise_plan(plan(dict(FOUR[0], **wrong), FOUR[1]))
+            self.assertEqual(refused.exception.code, "invalid_plan", wrong)
+        with self.assertRaises(team.TeamError):
+            team.normalise_plan(plan(*FOUR, commands=3))
+        asked = self.planner_says(json.dumps(plan(dict(FOUR[0], depends_on=1), FOUR[1])), json.dumps(plan(*FOUR)))
+        ident = self.begin()
+        team.step()
+        self.assertEqual(team.view(ident)["phase"], "waiting_plan")
+        self.assertIn("depends_on", asked[1], "the second try says what was wrong")
+
+    def test_stop_while_it_plans_stops_the_planner_and_asks_nothing(self):
+        ident, turns = self.begin(), []
+
+        def turn(seat, *_args, **_options):
+            presses = threading.Thread(target=team.stop, args=(ident,))
+            presses.start()
+            presses.join(20)
+            turns.append(seat.stop.is_set())
+
+        with mock.patch.object(team.turn_runner.Seat, "run", turn):
+            team.step()
+        view = team.view(ident)
+        self.assertEqual(turns, [True], "the turn is told to stop, and no other one starts")
+        self.assertEqual((view["state"], view["phase"]), ("cancelled", "planning"))
+        self.assertEqual(self.events(ident, "plan_proposed"), [])
+        self.assertEqual(team.ALIVE["planners"], {})
+
     def test_no_check_no_team_run(self):
         self.planner_says("nope")
         ident = self.begin(checks=[])
