@@ -68,6 +68,14 @@ class Numbers(unittest.TestCase):
                 self.assertEqual(web.with_sources(written, ctx, asked), expected)
         self.assertEqual(web.with_sources(said, {}, asked), said, "no page read in this turn")
 
+    def test_the_pages_are_read_once_whatever_the_length_of_the_answer(self):
+        ctx = {}
+        web.keep_page(ctx, "https://a.example/x", "The market", "The market is held on Tuesdays near the church.")
+        real = passages.terms
+        with mock.patch("lutin.passages.terms", side_effect=real) as counted:
+            web.with_sources("\n".join(["Bears destroyed every wooden house."] * 50), ctx, "market")
+        self.assertEqual(sum("Tuesdays" in call.args[0] for call in counted.call_args_list), 1)
+
     def test_the_page_read_after_the_search_has_the_same_number(self):
         ctx = {"web": True}
         found = [

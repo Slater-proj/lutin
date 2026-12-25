@@ -203,6 +203,17 @@ class Prepare(unittest.TestCase):
         self.assertEqual(self.models, [], "nothing goes on after a stop")
         self.assertEqual(self.ask("DELETE"), (200, {"stopped": False}))
 
+    def test_a_stop_while_a_download_starts_reaches_it(self):
+        def install(name):
+            prepare.stop()  # before the download is in the list: there is nothing to stop yet
+            A.PULLS[name] = {"statut": "en cours", "fait": 0, "total": 5, "texte": ""}
+            return A.PULLS[name]
+
+        with mock.patch.object(A, "install_model", install):
+            self.ask("POST", {"confirm": True})
+            self.assertEqual(self.wait()["state"], "stopped")
+        self.assertEqual([bool(pull.get("arret")) for pull in A.PULLS.values()], [True])
+
     def test_what_stops_the_button_is_said_before_the_click(self):
         self.engine.possible = False
         plan = self.ask()[1]["plan"]

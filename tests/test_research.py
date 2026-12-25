@@ -255,6 +255,59 @@ class Stops(Case):
         self.assertEqual(web.search_results.call_count, 1)
         self.assertIn("1240", creations.view(found["creation"])["content"])
 
+    def test_a_pause_while_a_page_is_read_leaves_no_hole(self):
+        gone = []
+
+        def page(url):
+            if not gone:
+                gone.append(url)
+                research.act(self.ident, "pause")
+            return fake_page(url)
+
+        web.cached_page.side_effect = page
+        self.ident = research.start(self.conv["id"], "Bees?")["id"]
+        self.wait(self.ident, "plan")
+        research.act(self.ident, "start")
+        self.assertEqual(self.wait(self.ident, "paused")["pages"], [])
+        research.RUN.get("thread") and research.RUN["thread"].join(10)
+        research.act(self.ident, "resume")
+        found = self.wait(self.ident, "done")
+        self.assertIn("https://bees.example/count", [page["url"] for page in found["pages"]])
+
+    def test_try_again_after_nothing_was_found_searches_again(self):
+        web.search_results.side_effect = lambda *a, **k: ([], ["DuckDuckGo : limit"])
+        ident = self.done()["id"]
+        web.search_results.side_effect = fake_search
+        research.act(ident, "resume")
+        found = self.wait(ident, "done", "failed")
+        self.assertEqual((found["state"], len(found["pages"])), ("done", 2))
+
+    def test_what_a_project_holds_does_not_become_a_search(self):
+        passage = {"m": {"source": "notes.md", "titre": "Hives", "texte": "The secret hive is under the old mill."}}
+        with (
+            mock.patch("lutin.research._sources", lambda *a: {"web": True, "documents": True}),
+            mock.patch("lutin.project_index.recall_passages", lambda *a, **k: ([passage], None)),
+        ):
+            self.done()
+        given = {kind: "".join(user for k, user in self.model.asked if k == kind) for kind in ("gap", "section")}
+        self.assertIn("old mill", given["section"], "the report uses it")
+        self.assertIn("1240", given["gap"])
+        self.assertNotIn("old mill", given["gap"])
+
+    def test_a_refused_start_changes_nothing(self):
+        ident = research.start(self.conv["id"], "Bees?")["id"]
+        self.wait(ident, "plan")
+        other = A.conv_new()
+        A.conv_write(other)
+        self.addCleanup(A.conv_delete, other["id"])
+        self.model = Model(plan=lambda user: time.sleep(0.5) or PLAN)
+        research.start(other["id"], "Trains?")
+        with self.assertRaises(research.ResearchError) as refused:
+            research.act(ident, "start", [{"question": "Another?", "query": "another"}])
+        self.assertEqual(refused.exception.code, "busy")
+        kept = research.view(ident)
+        self.assertEqual((kept["state"], len(kept["parts"])), ("plan", 2))
+
     def test_the_engine_refuses(self):
         self.model = Model(section=mock.Mock(side_effect=ValueError("the engine is gone")))
         ident = research.start(self.conv["id"], "Bees?", direct=True)["id"]
@@ -299,6 +352,15 @@ class Stops(Case):
         time.sleep(0.7)
         with self.assertRaises(research.ResearchError):  # what was under way did not write it back
             research.view(ident)
+
+    def test_a_report_ending_during_the_deletion_is_not_kept(self):
+        order = []
+        with (
+            mock.patch("lutin.research.forget_conversation", side_effect=lambda i: order.append("research")),
+            mock.patch("lutin.creations.forget_conversation", side_effect=lambda i: order.append("creations")),
+        ):
+            A.conv_delete(self.conv["id"])
+        self.assertEqual(order, ["research", "creations"], "a research under way could write its report in between")
 
     def test_a_temporary_chat_leaves_nothing(self):
         conv = A.conv_new(temporary=True)
@@ -389,8 +451,17 @@ class Steps(unittest.TestCase):
         ):
             with self.subTest(written):
                 self.assertTrue(
-                    steps.attribute(written, pages, asked).endswith(expected), steps.attribute(written, pages, asked)
+                    steps.attribute(written, steps.held(pages), asked).endswith(expected),
+                    steps.attribute(written, steps.held(pages), asked),
                 )
+
+    def test_a_model_that_writes_blanks_without_end(self):
+        began = time.time()
+        for blank in (" ", "\n", "\t"):
+            text = "The survey counted 1240 hives" + blank * 60_000 + "x [1]."
+            self.assertIn("[1]", steps.clean_section(text, [1]))
+            steps.attribute(text, [], "bees")
+        self.assertLess(time.time() - began, 5)
 
     def test_a_query_written_as_an_address(self):
         plan = steps.clean_plan([{"question": "Which shrubs?", "requete": "which-shrubs-keep-berries"}, "air-eau"])

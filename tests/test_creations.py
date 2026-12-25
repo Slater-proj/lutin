@@ -111,6 +111,17 @@ class Tool(Case):
         self.assertIn("words of the person", self.call(id=ident))
         self.assertIn("version 3", self.call(id=ident, contenu="mine, with the words of the person, and more"))
 
+    def test_a_small_change_of_the_model_does_not_hide_the_one_of_the_person(self):
+        ident = ident_of(self.call(titre="T", contenu="mine"))
+        creations.change(ident, "mine, with the words of the person")
+        self.assertIn("version 3", self.call(id=ident, ancien="mine", nouveau="ours"))
+        with self.assertRaises(A.ToolError) as refused:
+            self.call(id=ident, contenu="something else")
+        self.assertIn("relis-la", str(refused.exception))
+        self.call(id=ident)
+        self.assertIn("version 4", self.call(id=ident, contenu="ours, with the words of the person, and more"))
+        self.assertIn("version 5", self.call(id=ident, contenu="its own text again"))
+
     def test_a_long_text_is_read_in_parts(self):
         ident = ident_of(self.call(titre="T", contenu="a" * 30 + "b" * 30))
         first = change_review.call_tool("creation", {"id": ident}, {"conv": self.conv, "plafond_resultat": 30})

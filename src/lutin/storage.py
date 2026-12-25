@@ -903,12 +903,10 @@ def conv_delete(ident):
     _m.cancel_scribe(ident)  # the background scribe must not rebuild the sheet of a deleted conversation
     from .agent import long_reading, second_answer
 
-    from . import creations
+    from . import creations, research
 
+    research.forget_conversation(ident)  # first: the one under way stops, and writes no report after the line below
     creations.forget_conversation(ident)  # its documents, pages and diagrams, those of a temporary chat too
-    from . import research
-
-    research.forget_conversation(ident)  # and what was read for its reports; the one under way stops
     second_answer.cancel(
         ident
     )  # another model still answering it, and its document still being read: both hold its text

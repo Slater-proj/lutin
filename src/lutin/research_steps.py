@@ -20,14 +20,20 @@ FENCE = re.compile(r"</?(?:question|partie|extraits|affirmation|rapport)>", re.I
 RE_THINKING = re.compile(r"(?s)<think>.*?(?:</think>|$)")
 RE_CITE = re.compile(r"\[(\d{1,3}(?:\s*[,;]\s*\d{1,3})*)\]|【(\d{1,3})[^】]*】")
 RE_SENTENCE = re.compile(r"(?<=[.!?…])((?:\s*(?:\[[\d,;\s]+\]))*)\s+(?=[^\W\d_a-zà-ÿ]|[\"«“\d])")
+RE_GAP = re.compile(r"\s{60,}")
 RE_NUMBER = re.compile(r"\d+(?:[.,  ]\d+)*")
 YES = re.compile(r"^\W*(?:oui|yes)\b", re.IGNORECASE)
 NO = re.compile(r"^\W*(?:non|no)\b", re.IGNORECASE)
 
 
+def _short_gaps(text):
+    """The text with its endless blanks cut: a model that loops writes thousands, on which the rules below would spend minutes."""
+    return RE_GAP.sub(lambda gap: "\n\n" if "\n" in gap.group() else " ", text)
+
+
 def plain(answer):
     """The answer of a model without its thinking and without the tags of the request."""
-    return FENCE.sub("", RE_THINKING.sub("", str(answer or ""))).strip()
+    return _short_gaps(FENCE.sub("", RE_THINKING.sub("", str(answer or "")))).strip()
 
 
 def _untrusted():
@@ -227,21 +233,25 @@ SAID, UNSAID, OWN_WORDS = 0.6, 0.35, 3
 RE_LEADING = re.compile(r"^(\s*(?:[-*•]\s+|\d{1,2}[.)]\s+)?)((?:\[\d{1,3}\]\s*)+)(?=[^\s\[])")
 
 
-def attribute(text, pages, asked):
+def held(pages):
+    """What `attribute` compares with, of each page: `[(number, its words, its figures)]`."""
+    whole = [(page["n"], page["title"] + " " + page["text"]) for page in pages]
+    return [(n, set(passages.terms(text)), _digits(text)) for n, text in whole]
+
+
+def attribute(text, known, asked):
     """The text with a source after each sentence that a page says too, found by their words, without a model.
 
     A small model writes a right sentence and forgets its number, or numbers its paragraphs « [1], [2] » as a list. The
     words of the question are in every page: only the others tell two pages apart. A sentence no page says stays without
     a number; one whose own number leads to a page that does not say it takes the page that does. What is added here is
-    checked afterwards like the rest."""
+    checked afterwards like the rest. `known`: the pages, as `held` gives them."""
     common = set(passages.terms(asked))
-    held = [(page["n"], set(passages.terms(page["title"] + " " + page["text"]))) for page in pages]
+    figures = {n: digits for n, _, digits in known}
 
     def shares(sentence):
         wanted = set(passages.terms(RE_CITE.sub("", sentence))) - common
-        return {n: len(wanted & words) / len(wanted) for n, words in held} if len(wanted) >= OWN_WORDS else {}
-
-    figures = {page["n"]: _digits(page["title"] + " " + page["text"]) for page in pages}
+        return {n: len(wanted & words) / len(wanted) for n, words, _ in known} if len(wanted) >= OWN_WORDS else {}
 
     def same_figures(sentence, found):
         """The page that holds every figure of the sentence: a page in another language shares few words with it. Two
@@ -266,7 +276,7 @@ def attribute(text, pages, asked):
         return bare[: stop.start()] + " " + "".join(f"[{n}]" for n in own) + stop.group()
 
     lines = []
-    for line in text.splitlines():
+    for line in _short_gaps(text).splitlines():
         lead = RE_LEADING.match(line)
         first = numbers(lead.group(2)) if lead else []
         if lead:

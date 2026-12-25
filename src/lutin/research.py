@@ -264,11 +264,16 @@ def start(conversation, question, depth="normal", sources=None, direct=False):
     return view(state["id"], whole=False)
 
 
+def _free(ident):
+    """One research at a time: asked before anything of `ident` changes."""
+    running = RUN.get("id")
+    if running and running != ident and RUN["thread"].is_alive():
+        raise ResearchError("busy", _t("Une autre recherche est en cours : attends sa fin ou mets-la en pause."))
+
+
 def _launch(state, work):
     with _LOCK:
-        running = RUN.get("id")
-        if running and running != state["id"] and RUN["thread"].is_alive():
-            raise ResearchError("busy", _t("Une autre recherche est en cours : attends sa fin ou mets-la en pause."))
+        _free(state["id"])
         _halt(state["id"])
         stop = threading.Event()
         thread = threading.Thread(target=_guarded, args=(state, work, stop), daemon=True, name="research")
@@ -294,6 +299,8 @@ def act(ident, action, parts=None):
         }
         if now not in allowed.get(action, ()):
             raise ResearchError("wrong_state", _t("Cette recherche a changé d'état : regarde où elle en est."))
+        if action in ("start", "resume", "finish"):
+            _free(ident)
         if action == "start":
             plan = steps.clean_plan(parts, steps.PARTS_MAX) if parts is not None else state["parts"]
             if not plan:
@@ -317,6 +324,8 @@ def act(ident, action, parts=None):
                     raise ResearchError("invalid", _t("Rien n'a encore été lu : il n'y a rien à écrire."))
                 for part in state["parts"]:
                     part["read"] = True
+            else:
+                _again(state)
             state["closed"] = False
             state["state"] = "searching" if state["parts"] else "planning"
             _launch(state, _run if state["parts"] else _plan)
@@ -333,6 +342,18 @@ def _part(plan):
         "checks": [],
         "checked": False,
     }
+
+
+def _again(state):
+    """A research that found nothing starts afresh when the person tries again: what was searched is searched again, and
+    what the model could not write from the pages is asked again."""
+    if not state["pages"]:
+        state.update(notes=[], read_seconds=0.0)
+        for part in state["parts"]:
+            part.update(read=False, searches=[])
+    if not any(part["text"] for part in state["parts"]):
+        for part in state["parts"]:
+            part.pop("empty", None)
 
 
 def _count_time(state):
@@ -517,46 +538,60 @@ def _read_part(state, part, r, stop, limits, share):
         _read_documents(state, part, stop)
     if not state["sources"]["web"]:
         return
-    query, mine = part["query"], 0
+    query, index = part["query"], state["parts"].index(part)
+    # what was read before a pause counts
+    mine = sum(1 for page in state["pages"] if page["part"] == index and page["url"])
     for turn in range(limits["rounds"]):
         spent = state["read_seconds"] >= limits["minutes"] * 60
-        if not query or query in part["searches"] or mine >= share or len(state["pages"]) >= limits["pages"] or spent:
+        if not query or mine >= share or len(state["pages"]) >= limits["pages"] or spent:
             break
-        _keep(state, stop, now=query)
-        found, reasons = web.search_results(query, 10)
-        part["searches"].append(query)
-        if not found and reasons:
-            state["notes"] = [*state["notes"], _t("Recherche sans réponse : {}").format(" ; ".join(reasons)[:200])][-5:]
-        seen = {web_search.key_of_duplicate(page["url"]) for page in state["pages"] if page["url"]}
-        found = [item for item in found if web_search.key_of_duplicate(item["url"]) not in seen]
-        goal = min(share, mine + max(2, -(-share // limits["rounds"])))
-        while found and mine < goal and len(state["pages"]) < limits["pages"]:
-            _check(stop)
-            began = time.time()
-            group = []
-            sites = {}
-            for page in state["pages"]:
-                sites[page["site"]] = sites.get(page["site"], 0) + 1
-            while found and len(group) < min(TOGETHER, goal - mine + 1):
-                item = found.pop(0)
-                site = web_search.domain(item["url"])
-                if sites.get(site, 0) < PER_SITE:
-                    sites[site] = sites.get(site, 0) + 1
-                    group.append(item)
-            asked = part["question"] + " " + query
-            _keep(state, stop, now=", ".join(web_search.domain(item["url"]) for item in group) or query)
-            read = web.parallel_excerpts([item["url"] for item in group], _reader(group, asked), PAGE_S)
-            _check(stop)
-            for place in sorted(read):
-                if len(state["pages"]) < limits["pages"]:
-                    _add(state, part, read[place])
-                    mine += 1
-            state["read_seconds"] += time.time() - began
-            _keep(state, stop)
-        if turn + 1 < limits["rounds"] and mine:
-            given = steps.extracts(_pages_of(state, part), _room(r))
-            asking = steps.gap_messages(state["question"], part["question"], given)
+        if query not in part["searches"]:
+            mine = _search(state, part, query, mine, stop, limits, share)
+        elif turn:
+            break
+        web_pages = [page for page in _pages_of(state, part) if page["url"]]
+        if turn + 1 < limits["rounds"] and mine and web_pages:
+            # The answer becomes a search on the web: the model that writes it sees no document of the project.
+            asking = steps.gap_messages(state["question"], part["question"], steps.extracts(web_pages, _room(r)))
             query = steps.read_gap(_ask(r, asking, 160, stop, form=steps.GAP_FORM))
+
+
+def _search(state, part, query, mine, stop, limits, share):
+    """Searches and reads what is found; returns how many pages the part has. The search counts once its pages are read:
+    a pause in between does it again, without the pages it has."""
+    _keep(state, stop, now=query)
+    found, reasons = web.search_results(query, 10)
+    if not found and reasons:
+        state["notes"] = [*state["notes"], _t("Recherche sans réponse : {}").format(" ; ".join(reasons)[:200])][-5:]
+    seen = {web_search.key_of_duplicate(page["url"]) for page in state["pages"] if page["url"]}
+    found = [item for item in found if web_search.key_of_duplicate(item["url"]) not in seen]
+    goal = min(share, mine + max(2, -(-share // limits["rounds"])))
+    while found and mine < goal and len(state["pages"]) < limits["pages"]:
+        _check(stop)
+        began = time.time()
+        group = []
+        sites = {}
+        for page in state["pages"]:
+            sites[page["site"]] = sites.get(page["site"], 0) + 1
+        while found and len(group) < min(TOGETHER, goal - mine + 1):
+            item = found.pop(0)
+            site = web_search.domain(item["url"])
+            if sites.get(site, 0) < PER_SITE:
+                sites[site] = sites.get(site, 0) + 1
+                group.append(item)
+        asked = part["question"] + " " + query
+        _keep(state, stop, now=", ".join(web_search.domain(item["url"]) for item in group) or query)
+        read = web.parallel_excerpts([item["url"] for item in group], _reader(group, asked), PAGE_S)
+        _check(stop)
+        for place in sorted(read):
+            if len(state["pages"]) < limits["pages"]:
+                _add(state, part, read[place])
+                mine += 1
+        state["read_seconds"] += time.time() - began
+        _keep(state, stop)
+    part["searches"].append(query)
+    _keep(state, stop)
+    return mine
 
 
 def _reader(group, asked):
@@ -612,7 +647,9 @@ def _write_part(state, number, part, r, stop):
     if given:
         answer = _ask(r, steps.section_messages(state["question"], part["question"], given), 900, stop, 0.3, told)
         read = [page for page in pages if page["n"] in shown]
-        text = steps.attribute(steps.clean_section(answer, shown), read, state["question"] + " " + part["question"])
+        text = steps.attribute(
+            steps.clean_section(answer, shown), steps.held(read), state["question"] + " " + part["question"]
+        )
         text = turn_secrets.mask(text)
     part.update(text=text, empty=not text, checks=[], checked=False)
     _keep(state, stop)
@@ -655,7 +692,9 @@ def _summarise(state, r, stop):
     _keep(
         state,
         stop,
-        summary=turn_secrets.mask(steps.attribute(steps.clean_section(answer, allowed), read, state["question"])),
+        summary=turn_secrets.mask(
+            steps.attribute(steps.clean_section(answer, allowed), steps.held(read), state["question"])
+        ),
     )
 
 

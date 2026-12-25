@@ -161,8 +161,12 @@ def _model(step, name, stop):
     if name in _m.engine_state()["installes"]:
         return
     with _LOCK:
+        if stop.is_set():
+            raise _Stopped
         RUN["download"] = name
     _m.install_model(name)
+    if stop.is_set() and (_m.PULLS.get(name) or {}).get("statut") == "en cours":
+        _m.stop_or_forget_download(name)  # asked while the download was being started: `stop` saw none
     while True:
         pull = dict(_m.PULLS.get(name) or {"statut": "arrete"})
         _note(step, text=pull.get("texte", ""), done=pull.get("fait", 0), total=pull.get("total", 0))

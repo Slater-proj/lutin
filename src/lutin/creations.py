@@ -147,8 +147,13 @@ def _add_version(connection, ident, author, content, request):
         (ident, last + 1, author, " ".join(str(request or "").split())[:MAX_REQUEST], content, now),
     )
     connection.execute("DELETE FROM creation_versions WHERE creation = ? AND n <= ?", (ident, last + 1 - MAX_VERSIONS))
-    seen = ", seen = %d" % (last + 1) if author == "lutin" else ""
-    connection.execute(f"UPDATE creations SET updated = ?{seen} WHERE id = ?", (now, ident))
+    connection.execute("UPDATE creations SET updated = ? WHERE id = ?", (now, ident))
+    if author == "lutin":  # it knows its own text, unless a change of the person it never read is under it
+        connection.execute(
+            "UPDATE creations SET seen = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM creation_versions v"
+            " WHERE v.creation = creations.id AND v.author = 'person' AND v.n > creations.seen)",
+            (last + 1, ident),
+        )
     return last + 1
 
 
@@ -480,11 +485,11 @@ def tool(args, ctx):
             part = text[start : start + min(READ_MAX, int(ctx.get("plafond_resultat") or READ_MAX))]
             more = _t("\n[suite : debut={}]").format(start + len(part)) if start + len(part) < len(text) else ""
             return f"creation:{ident} « {found['title']} » (version {found['version']})\n\n{part}{more}"
-        author = found["versions"][0]["author"]
         if old is not None:
             text = _replaced(found["content"], str(old), str(args.get("nouveau") or ""))
         else:
-            if author == "person" and not copied and _last_seen(ident) < found["version"]:
+            seen = _last_seen(ident)
+            if not copied and any(v["author"] == "person" and v["n"] > seen for v in found["versions"]):
                 raise CreationError(
                     "invalid",
                     _t(

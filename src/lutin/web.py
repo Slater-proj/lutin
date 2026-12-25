@@ -386,12 +386,13 @@ def with_sources(text, ctx, asked):
     pages = list(ctx.get("web_pages", {}).values())
     if not pages or not text.strip() or research_steps.RE_CITE.search(text):
         return text
+    known = research_steps.held(pages)
     out, code = [], False
     for line in text.split("\n"):
         fence = line.lstrip().startswith(("```", "~~~"))
         code ^= fence
         kept = fence or code or line.lstrip().startswith(("#", "|")) or line.startswith("    ")
-        out.append(line if kept or not line.strip() else research_steps.attribute(line, pages, asked))
+        out.append(line if kept or not line.strip() else research_steps.attribute(line, known, asked))
     return "\n".join(out)
 
 
