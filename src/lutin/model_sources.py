@@ -483,7 +483,10 @@ class LlamaCppSource(CatalogueSource):
         if not possible["possible"]:
             raise ValueError(possible["raison"])
         return engines.launch_task(
-            self.engine, "telecharger", lambda action, progress: self.engine.download_model(ref, revision, progress)
+            self.engine,
+            # the model is named in the task: without it the bar said « downloading llama.cpp », as if it were the engine
+            f"telecharger:{ref}@{revision}",
+            lambda action, progress: self.engine.download_model(ref, revision, progress),
         )
 
 

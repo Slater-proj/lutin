@@ -8,6 +8,7 @@ from ..i18n import t as _t
 import json
 import re
 import threading
+import time
 import urllib.request
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
@@ -197,7 +198,7 @@ def install_model(model):
                     PULLS[model].update({"texte": _t("téléchargement"), "fait": done, "total": total})
 
                 agent.current_engine().download_from_ollama(model, progress)
-                PULLS[model]["statut"] = "termine"
+                PULLS[model].update({"statut": "termine", "fin": time.time()})
                 return
             req = urllib.request.Request(
                 _m.OLLAMA + "/api/pull",
@@ -221,7 +222,7 @@ def install_model(model):
                             "total": event.get("total", PULLS[model]["total"]),
                         }
                     )
-            PULLS[model]["statut"] = "termine"
+            PULLS[model].update({"statut": "termine", "fin": time.time()})
         except _Stopped:
             PULLS[model].update({"statut": "arrete", "texte": _t("Téléchargement arrêté.")})
         except Exception as error:  # noqa: BLE001

@@ -3,6 +3,7 @@
 import re
 import shutil
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -125,7 +126,7 @@ def _download(url, destination_folder):
                 partial.replace(target)
             finally:
                 partial.unlink(missing_ok=True)
-        state["etat"] = "fini"
+        state.update(etat="fini", fin=time.time())
         CACHE["modeles"] = (0, None)
     except addons.AddonError as error:
         state.update(etat="erreur", erreur=str(error))

@@ -11,6 +11,7 @@ from .. import addons as _addons
 from .. import mcp as _mcp
 from .. import mcp_catalog as _mcp_catalog
 from .. import offline as _offline
+from .. import operations as _operations
 from .. import secret_detector
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
@@ -605,7 +606,8 @@ def install_mcp_catalog_entry(request):
         raise ApiError(404, "not_found", _t("Connecteur du catalogue introuvable."))
     if entry["manque"] and not body.get("confirm"):
         raise ApiError(400, "confirmation_required", entry["manque"])
-    done = _mcp_catalog.install(entry["id"], body.get("input") or {})
+    with _operations.track("connector", entry["nom"], "install") as follow:
+        done = _mcp_catalog.install(entry["id"], body.get("input") or {}, follow=follow)
     return {"connector": done["id"], "tool_count": done["outils"], "allowed_count": done["autorises"]}
 
 
@@ -659,7 +661,10 @@ def install_helper_program(request):
     from .. import external_programs as _helpers
 
     _offline.require_online(_t("installer un programme"))
-    _helpers.install(request.params["name"])
+    name = request.params["name"]
+    label = _helpers.TOOLS.get(name, {}).get("libelle", name)
+    with _operations.track("program", label, "install") as follow:  # seen by the bar of every screen
+        _helpers.install(name, follow=follow)
     return _helpers_view()
 
 

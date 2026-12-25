@@ -4,6 +4,8 @@ same way (ADR 0020)."""
 from __future__ import annotations
 
 import concurrent.futures
+import time
+import urllib.parse
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import engine_updates as _engine_updates
@@ -358,14 +360,34 @@ def engines(request):
 ACTIVITY_SKIPPED_ACTIONS = ("arreter",)  # stopping a server is over before anyone could read it
 
 
+def _item(ident, kind, name, action, state, text="", done=0, total=0, finished_at=0, target="", stop=""):
+    """One line of GET /activity. `target` is the model as the person asked for it (its card shows the progress), `stop`
+    the address a DELETE is sent to in order to stop it, empty when it cannot be stopped."""
+    running = state == "running"
+    return {
+        "id": ident,
+        "kind": kind,
+        "name": name,
+        "action": action,
+        "state": state,
+        "text": str(text or ""),
+        "done": int(done or 0) if running else 0,
+        "total": int(total or 0) if running else 0,
+        "finished_at": int(finished_at or 0),
+        "target": target,
+        "stop": stop if running else "",
+    }
+
+
 def _activity_items():
     """What Lutin is downloading or installing right now, whatever started it, in one shape: `{id, kind, name, action,
-    state, text, done, total, finished_at}` (`state`: `running`,
+    state, text, done, total, finished_at, target, stop}` (`state`: `running`,
     `done` or `failed`; `text` is the last line of progress, or the result, or the error). Engine tasks (install,
     download of a model by the engine, start) and the downloads of Ollama
     are read where they are kept; one that ended is kept a moment (`engines.END_RESULT_S`, `END_ERROR_S`) so that
     nothing disappears without saying how it ended."""
     items = []
+    now = time.time()
     names = {engine.id: engine.name for engine in _engines.entries()}
     ended = {end["id"]: end for end in _engines.recent_ends()}
     for identifier, task in _engines.all_tasks().items():
@@ -379,127 +401,102 @@ def _activity_items():
             (name for name, stored in ENGINE_ACTIONS.items() if stored == raw),
             "download" if verb == "telecharger" else {"preparer": "prepare", "copier": "copy_model"}.get(verb, raw),
         )
-        name = names[identifier] if not target else "{} ({})".format(target.partition("@")[0], names[identifier])
+        name = names[identifier]
+        if target:
+            repo, _, revision = target.partition("@")
+            # llama.cpp takes one file of a repository: its name says more than the name of the repository
+            shown = revision.rpartition("/")[2] if revision.lower().endswith(".gguf") else repo
+            name = f"{shown} ({name})"
+        ident = "engine:" + identifier
         if task.get("statut") == "en cours":
+            text = task.get("texte") or task.get("dernier", "")
+            stop = "/engines/" + identifier + "/task"
             items.append(
-                {
-                    "id": "engine:" + identifier,
-                    "kind": "engine",
-                    "name": name,
-                    "action": action,
-                    "state": "running",
-                    "text": task.get("texte") or task.get("dernier", ""),
-                    "done": int(task.get("fait") or 0),
-                    "total": int(task.get("total") or 0),
-                    "finished_at": 0,
-                }
+                _item(
+                    ident,
+                    "engine",
+                    name,
+                    action,
+                    "running",
+                    text,
+                    task.get("fait"),
+                    task.get("total"),
+                    target=target,
+                    stop=stop,
+                )
             )
         elif identifier in ended:
             end = ended[identifier]
+            state = "failed" if end["statut"] == "erreur" else "done"
             items.append(
-                {
-                    "id": "engine:" + identifier,
-                    "kind": "engine",
-                    "name": name,
-                    "action": action,
-                    "state": "failed" if end["statut"] == "erreur" else "done",
-                    "text": end["texte"],
-                    "done": 0,
-                    "total": 0,
-                    "finished_at": int(end["fin"]),
-                }
+                _item(ident, "engine", name, action, state, end["texte"], finished_at=end["fin"], target=target)
             )
     for name, stored in sorted(_m.PULLS.items()):
-        if stored.get("statut") == "en cours":
+        ident, status, text = "model:" + name, stored.get("statut"), stored.get("texte")
+        if status == "en cours":
+            stop = "/models/downloads/" + urllib.parse.quote(name, safe="")
             items.append(
-                {
-                    "id": "model:" + name,
-                    "kind": "model",
-                    "name": name,
-                    "action": "download",
-                    "state": "running",
-                    "text": str(stored.get("texte") or ""),
-                    "done": int(stored.get("fait") or 0),
-                    "total": int(stored.get("total") or 0),
-                    "finished_at": 0,
-                }
+                _item(
+                    ident,
+                    "model",
+                    name,
+                    "download",
+                    "running",
+                    text,
+                    stored.get("fait"),
+                    stored.get("total"),
+                    target=name,
+                    stop=stop,
+                )
             )
-        elif stored.get("statut") == "erreur":
-            items.append(
-                {
-                    "id": "model:" + name,
-                    "kind": "model",
-                    "name": name,
-                    "action": "download",
-                    "state": "failed",
-                    "text": str(stored.get("texte") or ""),
-                    "done": 0,
-                    "total": 0,
-                    "finished_at": 0,
-                }
-            )
+        elif status == "erreur":
+            items.append(_item(ident, "model", name, "download", "failed", text, target=name))
+        elif status == "termine" and now - (stored.get("fin") or 0) < _engines.END_RESULT_S:
+            items.append(_item(ident, "model", name, "download", "done", finished_at=stored["fin"], target=name))
     items.extend(_background_items())
-    items.extend(_operations.items())  # a model or a conversation removed by a request, from any screen
-    from .. import embeddings as _embeddings
-
-    install = _embeddings.state()["installation"]
-    if install["etat"] == "en cours":
-        items.append(
-            {
-                "id": "meaning",
-                "kind": "meaning",
-                "name": _embeddings.model_name(),
-                "action": "install",
-                "state": "running",
-                "text": "",
-                "done": int(install["fait"] or 0),
-                "total": int(install["total"] or 0),
-                "finished_at": 0,
-            }
-        )
+    items.extend(dict(one, target="", stop="") for one in _operations.items())  # what one request does, from any screen
     return items
 
 
 def _background_items():
     """The long background tasks of the programs Lutin drives besides the engines: a model downloaded into ComfyUI, the
-    copy of the models of Ollama to another folder.
+    copy of the models of Ollama to another folder, the update of Lutin itself.
     Running ones are listed; a failure stays until it is closed (as for the downloads of Ollama); one that ended well
-    leaves quietly. The update of Lutin itself has its own banner.
-    The installations of third-party skills and of add-ons end with their request, so there is nothing to follow."""
+    says so for a moment when it knows when it ended."""
+    from .. import access as _access
     from .. import addons_comfyui as _comfyui
     from .. import locations as _locations
 
     items = []
     download = _comfyui.DOWNLOAD
-    if download["etat"] in ("en cours", "erreur"):
+    name = "{} (ComfyUI)".format(download["nom"])
+    if download["etat"] == "en cours":
         items.append(
-            {
-                "id": "comfyui:download",
-                "kind": "comfyui",
-                "name": "{} (ComfyUI)".format(download["nom"]),
-                "action": "download",
-                "state": "running" if download["etat"] == "en cours" else "failed",
-                "text": "" if download["etat"] == "en cours" else str(download["erreur"]),
-                "done": int(download["fait"] or 0),
-                "total": int(download["total"] or 0),
-                "finished_at": 0,
-            }
+            _item("comfyui:download", "comfyui", name, "download", "running", "", download["fait"], download["total"])
         )
+    elif download["etat"] == "erreur":
+        items.append(_item("comfyui:download", "comfyui", name, "download", "failed", download["erreur"]))
+    elif download["etat"] == "fini" and time.time() - (download.get("fin") or 0) < _engines.END_RESULT_S:
+        items.append(_item("comfyui:download", "comfyui", name, "download", "done", finished_at=download["fin"]))
     copy = _locations.COPY
     if copy["etat"] in ("en cours", "erreur"):
+        running = copy["etat"] == "en cours"
         items.append(
-            {
-                "id": "copy:models",
-                "kind": "copy",
-                "name": _t("modèles d'Ollama"),
-                "action": "copy",
-                "state": "running" if copy["etat"] == "en cours" else "failed",
-                "text": str(copy.get("fichier") or "") if copy["etat"] == "en cours" else str(copy["erreur"]),
-                "done": int(copy["fait"] or 0),
-                "total": int(copy["total"] or 0),
-                "finished_at": 0,
-            }
+            _item(
+                "copy:models",
+                "copy",
+                _t("modèles d'Ollama"),
+                "copy",
+                "running" if running else "failed",
+                copy.get("fichier") if running else copy["erreur"],
+                copy["fait"],
+                copy["total"],
+            )
         )
+    update = _access.UPDATE
+    state = {"en cours": "running", "erreur": "failed", "redemarrage": "running"}.get(update["etat"])
+    if state:
+        items.append(_item("lutin:update", "lutin", "Lutin", "update", state, (update["lignes"] or [""])[-1]))
     return items
 
 

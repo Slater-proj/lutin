@@ -325,7 +325,7 @@ class LlamaCpp(InUse):
                 V.OWNER,
                 {"ref": "owner/Model-GGUF", "revision": "Model-Q4_K_M.gguf", "confirm": True},
             )
-            self.assertEqual((status, tasks), (202, [("llamacpp", "telecharger")]))
+            self.assertEqual((status, tasks), (202, [("llamacpp", "telecharger:owner/Model-GGUF@Model-Q4_K_M.gguf")]))
             status, answer = V.call(
                 "POST",
                 "/api/v1/engines/llamacpp/models/downloads",

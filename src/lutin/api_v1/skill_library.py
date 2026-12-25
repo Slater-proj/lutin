@@ -11,6 +11,7 @@ from .. import github as _github
 from .. import invisible_text
 from .. import network_words
 from .. import offline as _offline
+from .. import operations as _operations
 from .. import skill_versions as _versions
 from .. import storage as _storage
 from .. import store as _store
@@ -631,13 +632,14 @@ def install_third_party_skill(request):
     _require_online(_t("installer une skill"))
     repo = _skill_repo(body.get("repo"))
     _, root = _skill_project(body.get("project"))
-    done = _skills.install(
-        repo,
-        body.get("dir", ""),
-        root,
-        danger_ok=bool(body.get("accept_danger")),
-        licence_ok=bool(body.get("accept_no_license")),
-    )
+    with _operations.track("skill", str(body.get("dir") or repo).rstrip("/").rpartition("/")[2], "install"):
+        done = _skills.install(
+            repo,
+            body.get("dir", ""),
+            root,
+            danger_ok=bool(body.get("accept_danger")),
+            licence_ok=bool(body.get("accept_no_license")),
+        )
     return 201, _skill_done(done, repo, body.get("dir", ""))
 
 
@@ -661,15 +663,16 @@ def update_third_party_skill(request):
     )
     if current is None:
         raise ApiError(404, "not_found", _t("Cette skill n'a pas été installée par Lutin."))
-    done = _skills.install(
-        current["depot"],
-        current["dir"],
-        root,
-        danger_ok=bool(body.get("accept_danger")),
-        licence_ok=bool(body.get("accept_no_license")),
-        remplacer=True,
-        nom=current["nom"],
-    )
+    with _operations.track("skill", current["nom"], "update"):
+        done = _skills.install(
+            current["depot"],
+            current["dir"],
+            root,
+            danger_ok=bool(body.get("accept_danger")),
+            licence_ok=bool(body.get("accept_no_license")),
+            remplacer=True,
+            nom=current["nom"],
+        )
     return _skill_done(done, current["depot"], current["dir"])
 
 
