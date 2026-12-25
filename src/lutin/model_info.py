@@ -64,6 +64,18 @@ def with_room_to_think(body):
     return dict(body, think=True, options=options)
 
 
+def ignores_no_thinking(template):
+    """Does a model think even when asked not to, from the template llama-server uses (`/props`, Jinja)?
+
+    It handles a reflection (`</think>`, or the analysis channel of gpt-oss) and reads no setting that turns it off:
+    DeepSeek-R1, QwQ, Qwen3-Thinking... The server puts the reflection apart; the answer still needs its own room."""
+    template = str(template or "")
+    if "</think>" not in template and "<|channel|>analysis" not in template:
+        return False
+    tags = " ".join(re.findall(r"\{%.*?%\}|\{\{.*?\}\}", template, re.S))
+    return not re.search(r"enable_thinking|(?<![.\w'\"])thinking\b(?!['\"])", tags)
+
+
 def extract(show):
     """The useful figures of a /api/show answer: {params_b, actifs_b, ctx_max, kv_mo_1k, capacites}.
 

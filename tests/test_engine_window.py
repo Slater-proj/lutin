@@ -44,11 +44,11 @@ class Server(openai_engine.OpenAIEngine):
 
     id, name = "fake", "Fake"
 
-    def __init__(self, answers):
-        self.answers, self.asked = answers, []
+    def __init__(self, answers, url="http://127.0.0.1:8080/v1"):
+        self.answers, self.asked, self.url = answers, [], url
 
     def address(self):
-        return "http://127.0.0.1:8080/v1"
+        return self.url
 
     def _listening(self):
         return True
@@ -429,6 +429,52 @@ class Recovery(unittest.TestCase):
             stack.enter_context(mock.patch.object(model_call, "fallback_model", lambda model, kind: "qwen3-coder:30b"))
             self.assertTrue(model_call._fall_back(call, "outil"))
         self.assertEqual((r["modele"], r["num_ctx"]), ("qwen3-coder:30b", 8192))
+
+
+class ReflectionThatCannotBeTurnedOff(unittest.TestCase):
+    """llama-server gives the template of its model: one that thinks whatever it is asked gets room for it."""
+
+    THINKS = "{%- if add_generation_prompt %}{{- '<|im_start|>assistant\\n<think>\\n' }}{%- endif %}{{ c.split('</think>')[-1] }}"
+    OBEYS = "{%- if enable_thinking is false %}{{- '<think>\\n\\n</think>' }}{%- endif %}"
+    OBEYS_TOO = "{%- if thinking %}{{- '<think>' }}{%- else %}{{- '</think>' }}{%- endif %}"
+    CHANNELS = "{{- '<|start|>assistant<|channel|>analysis' + message.thinking }}{{- reasoning_effort }}"
+
+    def sent(self, template, think=False, tokens=60, model="a/b c", url="http://127.0.0.1:8080/v1"):
+        path = "/props?model=" + "a%2Fb%20c"
+        server = Server({path: {"chat_template": template}} if template is not None else {}, url)
+        bodies = []
+        server._json = lambda _path, body, _timeout: bodies.append(body) or {}
+        body = {"model": model, "messages": [], "think": think, "options": {"num_predict": tokens}}
+        for _ in range(2):
+            server.chat(body)
+        self.assertEqual(body["options"], {"num_predict": tokens}, "the request given is left as it is")
+        self.assertEqual(bodies[0], bodies[1])
+        self.asked = server.asked
+        return bodies[0]
+
+    def test_room_is_added_for_a_model_that_always_thinks(self):
+        body = self.sent(self.THINKS)
+        self.assertEqual(body["max_tokens"], 60 + model_info.THINKING_ROOM)
+        self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(len(self.asked), 1, "the template is kept a moment")
+
+    def test_a_model_with_levels_is_asked_to_think_little(self):
+        body = self.sent(self.CHANNELS)
+        self.assertEqual(body["max_tokens"], 60 + model_info.THINKING_ROOM)
+        self.assertEqual(body["chat_template_kwargs"]["reasoning_effort"], "low")
+
+    def test_the_others_are_asked_as_before(self):
+        for template in (self.OBEYS, self.OBEYS_TOO, "{{ messages }}", "", 3, None):
+            body = self.sent(template)
+            self.assertEqual(body["max_tokens"], 60, repr(template))
+            self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(self.sent(self.THINKS, tokens=0).get("max_tokens"), None, "no limit stays no limit")
+
+    def test_nothing_is_asked_of_a_reflection_wanted_or_of_a_distant_server(self):
+        self.assertEqual(self.sent(self.THINKS, think=True)["max_tokens"], 60)
+        self.assertEqual(self.asked, [])
+        self.assertEqual(self.sent(self.THINKS, url="https://example.test/v1")["max_tokens"], 60)
+        self.assertEqual(self.asked, [])
 
 
 if __name__ == "__main__":

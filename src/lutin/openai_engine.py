@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import engines
+from . import engines, model_info
 from .i18n import t as _t
 
 
@@ -126,6 +126,8 @@ def to_openai(body, gabarit=False, extras=False):
         # TabbyAPI, vLLM, LM Studio) read it from the variables of the model's template. Without it a Qwen3 model
         # thought for minutes before a one-line answer, and the request timed out.
         result["chat_template_kwargs"] = {"enable_thinking": False}
+        if body.get("reasoning_effort"):  # a model that always thinks is asked to think little
+            result["chat_template_kwargs"]["reasoning_effort"] = body["reasoning_effort"]
     if stream:
         result["stream_options"] = {"include_usage": True}
     return result
@@ -505,6 +507,29 @@ class OpenAIEngine(engines.Engine):
         """
         return engines.is_local(self.address())
 
+    def _with_room(self, body):
+        """The request with room for a reflection that cannot be turned off, when llama-server says that its model has
+        one (`model_info.ignores_no_thinking`): it counts in the longest answer, and a title came back empty."""
+        if body.get("think") is not False or not self._template():
+            return body
+        model, now = str(body.get("model") or ""), time.monotonic()
+        cache = self.__dict__.setdefault("_template_cache", {})
+        kept = cache.get(model)
+        if not kept or now - kept[0] >= WINDOW_TTL:
+            root = self.address().rstrip("/").removesuffix("/v1")
+            try:
+                template = self._get_json(root + "/props?model=" + urllib.parse.quote(model, safe=""))["chat_template"]
+            except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError):
+                template = ""  # not llama-server
+            kept = cache[model] = (now, model_info.ignores_no_thinking(template), "reasoning_effort" in str(template))
+        _, always, effort = kept
+        if not always:
+            return body
+        options = dict(body.get("options") or {})
+        if int(options.get("num_predict") or 0) > 0:
+            options["num_predict"] = int(options["num_predict"]) + model_info.THINKING_ROOM
+        return dict(body, options=options, **({"reasoning_effort": "low"} if effort else {}))
+
     def wire(self, method, body):
         """The body of `/v1/chat/completions` for a chat; the one of `/v1/embeddings` is already in its form."""
         return (
@@ -513,8 +538,10 @@ class OpenAIEngine(engines.Engine):
 
     def chat(self, body, timeout=60):
         """A complete answer in Ollama's format."""
-        return from_openai_full(self._json("/chat/completions", self.wire("chat", body), timeout))
+        return from_openai_full(self._json("/chat/completions", self.wire("chat", self._with_room(body)), timeout))
 
     def chat_stream(self, body, timeout=900):
         """The events of a streamed answer, in Ollama's format."""
-        return OpenAIStream(self._request("/chat/completions", self.wire("chat_stream", body), timeout, True))
+        return OpenAIStream(
+            self._request("/chat/completions", self.wire("chat_stream", self._with_room(body)), timeout, True)
+        )
