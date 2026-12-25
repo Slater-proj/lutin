@@ -11,6 +11,7 @@ from .. import speech
 from .. import forms
 from .. import plan_step
 from .. import progress_sheet
+from .. import answer_style
 from .. import tool_grammar
 from .. import turn_secrets
 from .. import turn_state
@@ -292,6 +293,12 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
         history = list(history)
         history[last_user] = dict(
             history[last_user], content=(history[last_user].get("content") or "") + "\n\n[" + directive + "]"
+        )
+    asked_of_all = answer_style.reminder(r)
+    if asked_of_all and last_user >= 0:
+        history = list(history)
+        history[last_user] = dict(
+            history[last_user], content=(history[last_user].get("content") or "") + "\n\n" + asked_of_all
         )
     # Just BEFORE the last question: everything before it is identical from one answer to the next (engine cache).
     msgs += prompt_layout.before_last_question(list(history), prompt_layout.turn_block(sheet, excerpts, recall_text))

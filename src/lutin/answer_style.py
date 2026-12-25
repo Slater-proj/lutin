@@ -20,6 +20,7 @@ from .i18n import t as _t
 FIELDS = ("name", "instruction", "model", "effort", "sampling")
 EFFORTS = ("low", "medium", "high")
 INSTRUCTION_MAX = 8000
+REMINDED = 600  # characters: the longest instruction said again beside each request
 NAME_MAX = 60
 MOST_STYLES = 100
 STOPS_MAX, STOP_MAX = 4, 40  # the smallest limits among the engines
@@ -112,6 +113,14 @@ def instruction_block(r) -> str:
     """What the person asks of every answer of this conversation, at the end of the instructions."""
     text = str(r.get("_instruction") or "").strip()
     return _t("\n\n# CONSIGNE DE CETTE CONVERSATION (écrite par la personne)\n") + text if text else ""
+
+
+def reminder(r) -> str:
+    """The same words beside the request, which is what a small model follows: with the tools and the rest of the instructions
+    before it, one of 1.7 billion parameters answered in the asked language 8 times in 12 with it, never without (0 in 8).
+    The words around it count: « [À suivre dans ta réponse : …] » gave 3 in 12. A long instruction is said once."""
+    text = " ".join(str(r.get("_instruction") or "").split())
+    return _t("(Consigne à suivre : {})").format(text) if 0 < len(text) <= REMINDED else ""
 
 
 # ------------------------------------------------------------------------------------------------------ kept styles

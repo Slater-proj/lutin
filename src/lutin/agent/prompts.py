@@ -276,8 +276,9 @@ def questions_block(r):
         return _t(
             "\n\n# QUESTIONS À L'UTILISATEUR\nQuand tu as des questions à poser à l'utilisateur (préciser sa demande, choisir, valider, tester son niveau ou ses connaissances, quiz), appelle « demander » au lieu de les écrire : il y répond dans un formulaire (choix, cases à cocher, texte, oui/non). Pour un quiz, une question par entrée avec ses options, sans « defaut »."
         )
+    # Short and without a sample of the form: a small model copied « ? a) b) c) » under answers that needed no question.
     return _t(
-        "\n\n# QUESTIONS À L'UTILISATEUR\nQuand tu as des questions à poser à l'utilisateur, mets-les à la fin de ta réponse, une par ligne, numérotées et terminées par « ? », avec les choix possibles en dessous (a), b), c)) : Lutin les lui montre dans un formulaire."
+        "\n\n# QUESTIONS À L'UTILISATEUR\nQuand il te manque une information, demande-la à la fin de ta réponse, une question par ligne, numérotée."
     )
 
 

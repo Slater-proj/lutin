@@ -49,6 +49,9 @@ class ConversationStyle(unittest.TestCase):
         self.assertEqual(options(self.conversation, {"style": STYLE})["style"], STYLE)
         asked = self.answer(self.conversation)
         self.assertIn("as a sailor", asked["messages"][0]["content"])
+        self.assertIn(
+            "as a sailor", asked["messages"][-1]["content"], "and beside the request, where a small model follows it"
+        )
         for name, value in {
             "temperature": 0.2,
             "top_p": 0.5,
@@ -63,7 +66,7 @@ class ConversationStyle(unittest.TestCase):
         self.addCleanup(A.conv_delete, other)
         T.RECUES.clear()
         plain = self.answer(other)
-        self.assertNotIn("as a sailor", plain["messages"][0]["content"])
+        self.assertNotIn("as a sailor", json.dumps(plain["messages"]))
         self.assertEqual(plain["options"]["temperature"], A.settings()["temperature"])
         self.assertNotIn("stop", plain["options"])
 
