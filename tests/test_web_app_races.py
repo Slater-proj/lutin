@@ -158,6 +158,160 @@ class Races(unittest.TestCase):
         self.assertTrue(T.appel("GET", "/conversations/%s/options" % first)["auto_approve_writes"])
         W.close_panel(p, "tools")
 
+    # -- nothing that was typed is lost, nor sent elsewhere -------------------------------------------------------------------------------
+
+    def test_10_an_edit_that_could_not_leave_never_reaches_another_conversation(self):
+        """It used to come back in the field of the conversation on screen, still as an edit: the next message replaced that one's messages."""
+        p = self.page
+        first, second = self.conversation("A"), self.conversation("B", turns=2)
+        self.visit(first, "Answer A1")
+        self.rule("POST", "/turns$", fail=True)
+        self.press("document.querySelector('.thread .mine .edit')")
+        self.fill("Request A1, said better")
+        self.enter()
+        self.click_conversation(second, "Answer B2")
+        self.fill("Typed in B")
+        self.let_go()
+        self.assertEqual(self.field(), "Typed in B")
+        self.assertFalse(p.evaluer("!!document.querySelector('.editing')"))
+        self.assertFalse(p.evaluer("!!document.querySelector('.dock .problem')"), "nothing went wrong in this one")
+        T.SCENARIO[:] = [[{"content": "Answer B3"}]]
+        self.enter()
+        p.attendre(THREAD + ".includes('Answer B3')")
+        self.ended(second)
+        self.assertEqual(
+            self.stored(second), ["Request B1", "Answer B1", "Request B2", "Answer B2", "Typed in B", "Answer B3"]
+        )
+        self.click_conversation(first, "Answer A1")
+        self.assertEqual(self.field(), "Request A1, said better", "it waits in its own conversation")
+        self.assertTrue(p.evaluer("!!document.querySelector('.dock .problem')"), "which says why it did not leave")
+
+    def test_11_a_message_that_could_not_leave_comes_back_before_what_was_typed_since(self):
+        self.visit(self.conversation("A"), "Answer A1")
+        self.rule("POST", "/turns$", fail=True)
+        self.fill("First")
+        self.enter()
+        self.page.attendre(FIELD + " === ''")
+        self.fill("Second")
+        self.let_go()
+        self.page.attendre("!!document.querySelector('.dock .problem')")
+        self.assertEqual(self.field(), "First\n\nSecond")
+
+    def test_12_enter_pressed_twice_makes_one_conversation_and_sends_one_message(self):
+        p = self.page
+        self.load("#/chat")
+        p.attendre("!!document.querySelector('.welcome')")
+        self.rule("POST", "^/conversations$")
+        T.SCENARIO[:] = [[{"content": "Answer one"}], [{"content": "Answer two"}]]
+        self.fill("Once")
+        self.enter()
+        self.enter()
+        self.fill("And then")  # written while the conversation is being made: it waits, and goes in the same one
+        self.enter()
+        self.let_go()
+        p.attendre(THREAD + ".includes('Answer two')")
+        kept = T.appel("GET", "/conversations")["conversations"]
+        self.assertEqual(len(kept), 1)
+        self.ended(kept[0]["id"])
+        self.assertEqual(self.stored(kept[0]["id"]), ["Once", "Answer one", "And then", "Answer two"])
+
+    def test_13_what_is_being_written_stays_with_its_conversation(self):
+        """Another conversation, another screen, a new conversation and a reload: the text is there again, in its own conversation only."""
+        p = self.page
+        first, second = self.conversation("A"), self.conversation("B")
+        self.visit(first, "Answer A1")
+        self.fill("Not sent yet, for A")
+        self.click_conversation(second, "Answer B1")
+        self.assertEqual(self.field(), "")
+        self.fill("Not sent yet, for B")
+        p.evaluer("location.hash = '#/models'")
+        p.attendre("!document.querySelector('#message')")
+        self.click_conversation(first, "Answer A1")
+        self.assertEqual(self.field(), "Not sent yet, for A")
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.welcome')")
+        self.assertEqual(self.field(), "")
+        self.click_conversation(second, "Answer B1")
+        self.visit(second, "Answer B1")
+        self.assertEqual(self.field(), "Not sent yet, for B", "after a reload too")
+        T.SCENARIO[:] = [[{"content": "Answer B2"}]]
+        self.enter()
+        p.attendre(THREAD + ".includes('Answer B2')")
+        self.ended(second)
+        self.visit(second, "Answer B2")
+        self.assertEqual(self.field(), "", "sent: it does not come back")
+
+    def test_14_a_message_that_waits_leaves_in_its_own_conversation_only(self):
+        p = self.page
+        first, second = self.conversation("A"), self.conversation("B")
+        self.visit(first, "Answer A1")
+        T.SCENARIO[:] = [
+            [{"content": "Being written "}, {"attendre": 2}, {"content": "done."}],
+            [{"content": "Answer A3"}],
+        ]
+        self.fill("Request A2")
+        self.enter()
+        p.attendre(THREAD + ".includes('Being written')")
+        self.fill("Request A3")
+        self.enter()
+        p.attendre("document.querySelector('.queue')?.innerText.includes('Request A3')")
+        self.click_conversation(second, "Answer B1")
+        self.assertFalse(p.evaluer("!!document.querySelector('.queue')"))
+        self.ended(first)
+        time.sleep(1)
+        self.assertEqual(self.stored(second), ["Request B1", "Answer B1"])
+        self.click_conversation(first, "Being written done.")
+        p.attendre(THREAD + ".includes('Answer A3')")
+        self.ended(first)
+        self.assertEqual(self.stored(first)[2:], ["Request A2", "Being written done.", "Request A3", "Answer A3"])
+        self.assertEqual(self.stored(second), ["Request B1", "Answer B1"])
+
+    def test_15_asking_again_editing_and_a_suggestion_leave_what_is_being_written(self):
+        p = self.page
+        self.visit(self.conversation("A"), "Answer A1")
+        self.fill("Being written")
+        T.SCENARIO[:] = [[{"content": "Another answer"}], [{"content": "Answer to the edit"}]]
+        self.press("[...document.querySelectorAll('.thread button')].find(b => b.innerText === 'Répondre de nouveau')")
+        p.attendre(THREAD + ".includes('Another answer') && !!" + SEND)
+        self.assertEqual(self.field(), "Being written")
+        self.press("document.querySelector('.thread .mine .edit')")
+        p.attendre(FIELD + " === 'Request A1'")
+        p.evaluer("document.querySelector('.editing button').click()")
+        p.attendre(FIELD + " === 'Being written'")
+        self.press("document.querySelector('.thread .mine .edit')")
+        self.fill("Request A1, edited")
+        self.enter()
+        p.attendre(THREAD + ".includes('Answer to the edit') && !!" + SEND)
+        self.assertEqual(self.field(), "Being written")
+        self.assertNotIn("Another answer", p.evaluer(THREAD), "the edit took the place of the request")
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.suggestions .chip')")
+        self.fill("My own words")
+        p.evaluer("document.querySelector('.suggestions .chip').click()")
+        p.attendre(FIELD + " === 'My own words\\n\\nAide-moi à rédiger un message'")
+
+    def test_16_the_request_is_shown_once_when_the_person_comes_back_to_its_answer(self):
+        p = self.page
+        first, second = self.conversation("A"), self.conversation("B")
+        self.visit(first, "Answer A1")
+        T.SCENARIO[:] = [
+            [T.appel_outil("lister", chemin=".")],
+            [{"content": "After the tool "}, {"attendre": 3}, {"content": "done."}],
+        ]
+        self.fill("Asked once")
+        self.enter()
+        p.attendre(THREAD + ".includes('After the tool')")
+        self.click_conversation(second, "Answer B1")
+        self.click_conversation(first, "Asked once")
+        p.attendre(THREAD + ".includes('After the tool')")
+        shown = p.evaluer(THREAD)
+        self.assertNotIn("done.", shown, "the answer is still being written")
+        self.assertEqual(shown.count("Asked once"), 1)
+        self.assertIn("Answer A1", shown)
+        self.ended(first)
+        p.attendre(THREAD + ".includes('done.') && !!" + SEND)
+        self.assertEqual(p.evaluer(THREAD).count("Asked once"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

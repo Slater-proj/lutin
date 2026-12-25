@@ -119,6 +119,7 @@ export const fr: Record<keyof typeof en, string> = {
   "error.generic": "Quelque chose s'est mal passé ({}).",
   "chat.conversations": "Conversations",
   "chat.wait_to_send": "Des fichiers joints ou un message en cours de modification partent une fois cette réponse finie : renvoie-le alors.",
+  "chat.wait_upload": "Un fichier joint est encore en cours d'envoi : attends qu'il soit là pour modifier un message.",
   "chat.new": "Nouvelle conversation",
   "temporary.new": "Nouvelle conversation temporaire",
   "temporary.help": "Une conversation qui n'est pas gardée : rien n'est enregistré, listé ni cherché, et elle disparaît quand tu la fermes",

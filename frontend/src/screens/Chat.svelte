@@ -41,7 +41,7 @@
   import ToolsChoice from "../components/ToolsChoice.svelte";
   import { api, forget, streamTurn } from "../lib/api";
   import { may } from "../lib/rights.svelte";
-  import { fromStored, turnFields, uploading } from "../lib/attachments";
+  import { fromStored, turnFields, uploading, type Attachment } from "../lib/attachments";
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
   import { markSeen } from "../lib/marks";
@@ -62,6 +62,7 @@
   import { exportName, toMarkdown } from "../lib/export";
   import { exportHtmlName, toHtml } from "../lib/export_html";
   import { language, t } from "../lib/messages";
+  import { fieldKey, joined, joinedFiles, keptFields } from "../lib/kept_fields";
   import { saveText } from "../lib/save_file";
   import { batched } from "../lib/frame_batch";
     import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
@@ -145,8 +146,17 @@
     }
   }
 
+  let proposed = ""; // the text Lutin put in the field last: another one takes its place while the person has not changed it
+
+  /** A text Lutin proposes goes in the field, after what the person is writing there. */
+  function propose(text: string): void {
+    const free = !draft.trim() || draft === proposed;
+    draft = free ? text : joined(draft, text);
+    if (free) proposed = text;
+  }
+
   function askAbout(text: string): void {
-    draft = text;
+    propose(text);
     document.querySelector<HTMLTextAreaElement>("#message")?.focus();
   }
 
@@ -199,7 +209,67 @@
   let changesTick = $state(0); // moved at the end of each turn: the changes of the last request are read again
   let titleBox = $state<HTMLInputElement | null>(null);
   let editing = $state<number | null>(null); // the stored position of the message being rewritten
-  let cut = $state<number | null>(null); // while the new answer is written, what followed that message is no longer shown
+  let cut = $state<number | null>(null); // while the new answer is written, what the conversation holds from there is that answer: it is shown as it comes, not twice
+
+  // What the field holds belongs to the conversation on screen: it is put away with it, and comes back with it (lib/kept_fields.ts).
+  let aside: { draft: string; files: Attachment[] } | null = null; // what was being written when an edit took the field: it comes back after the edit
+  let entered = false; // the field holds what was kept for the conversation on screen
+  let waitingQueue: string[] = []; // the messages kept for it: they leave once the page knows whether an answer is still being written there
+  let visit = 0; // moved each time another conversation comes on screen
+
+  /** What the person is writing, the message being edited left out. */
+  function writing(): { draft: string; files: Attachment[] } {
+    const under = aside ?? { draft: "", files: [] };
+    return editing !== null ? under : { draft: joined(draft, under.draft), files: joinedFiles(attached.list, under.files) };
+  }
+
+  /** The text of the field leaves, or its edit is given up: what it had put aside comes back. */
+  function clearField(): void {
+    draft = aside?.draft ?? "";
+    attached.list = aside?.files ?? [];
+    aside = null;
+    editing = null;
+  }
+
+  /** Keeps the field of the conversation on screen (a temporary chat keeps nothing). */
+  function keepField(): void {
+    if (entered && !temporary) keptFields.keep(fieldKey(conversation?.id ?? "", where), { ...writing(), queue: [...waitingQueue, ...queue] });
+  }
+
+  /** The field of the next conversation, before it comes on screen. `before`: what the field held when that one was asked for; what was typed since is for it. */
+  function changeField(key: string, before: string = draft): void {
+    const text = editing === null && (held || !entered || draft !== before) ? draft : null;
+    const files = held ? attached.list : [];
+    if (text !== null) {
+      draft = held && text === before ? "" : before;
+      if (held) attached.list = [];
+    }
+    keepField();
+    const kept = keptFields.take(key);
+    aside = held ? kept : null; // the message that waits leaves as it was written
+    draft = held ? (text ?? "") : joined(kept.draft, text ?? "");
+    attached.list = held ? files : kept.files;
+    editing = null;
+    queue = [];
+    waitingQueue = kept.queue;
+    problem = kept.problem;
+    entered = true;
+  }
+
+  /** A message that did not leave comes back where it was written, with its files, still as an edit if it was one; what was typed since stays. */
+  function giveBack(shown: boolean, key: string, text: string, files: Attachment[], from: number | null, cause: unknown): void {
+    if (!shown) keptFields.giveBack(key, { draft: text, files, problem: explain(cause) });
+    else if (editing !== null) aside = { draft: joined(text, aside?.draft ?? ""), files: joinedFiles(files, aside?.files ?? []) };
+    else if (from !== null) {
+      aside = writing();
+      draft = text;
+      attached.list = files;
+      editing = from;
+    } else {
+      draft = joined(text, draft);
+      attached.list = [...joinedFiles(files, attached.list), ...attached.list.filter((file) => file.state === "uploading")];
+    }
+  }
 
   /** Reads the open conversation again from the machine that holds it: after an undo, or a produced file or image deleted from the thread. */
   async function reloadConversation(): Promise<void> {
@@ -226,7 +296,8 @@
     onchanged: () => onchanged(),
   });
 
-  const busy = $derived(live !== null || watching.elsewhere);
+  let sending = $state(false); // from the press on « Send » to the end of the answer: nothing else leaves meanwhile
+  const busy = $derived(sending || live !== null || watching.elsewhere);
   // an answer rejoined after a reload is shown live: what it already stored after the person's message is not shown twice
   const rejoinedCut = $derived(watching.rejoined && conversation ? rejoinCut(conversation.messages, watching.turn?.messages_from) : undefined);
   const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : rejoinedCut)));
@@ -326,6 +397,7 @@
   /** Opens a conversation of this machine, or of the paired machine `machine`: that one keeps it, runs its turns and has its own options. */
   async function open(id: string, machine = ""): Promise<void> {
     const ticket = opening.begin();
+    const before = draft;
     let settle = (): void => undefined;
     const mine = { id, machine, settled: new Promise<void>((resolve) => (settle = resolve)) };
     reading = mine;
@@ -343,9 +415,11 @@
         throw cause;
       }
       if (!opening.current(ticket)) return; // another conversation was clicked since: its answer is the one to show
-      if (conversation?.id !== read.id) {
+      if (showing(id, machine)) cancelEdit();
+      else {
+        changeField(fieldKey(id, machine), before);
         discardTemporary();
-        queue = []; // what waited after an answer of the conversation left is not sent into this one
+        visit += 1;
         verify = null; // the sources checked for an answer of the conversation left
         commandNotice = ""; // and what a « / » command said there
       }
@@ -362,10 +436,8 @@
       // What the screen held for the conversation left is cleared as this one is shown, not after its options are read: a rename, an edit
       // or a file attached once the conversation is on screen is not undone by the end of the opening (CI on Linux, Python 3.10: the
       // title box opened by a click in that moment was shut again).
-      attached.list = [];
       listOpen = false;
       renaming = false;
-      cancelEdit();
       showAddress(machine ? null : id); // one of another machine is not kept in the address
       if (!machine) listing.seen = markSeen(id, read.updated_at);
       toolsOpen = false;
@@ -380,6 +452,17 @@
       else await watching.watch(id);
     });
     settled(); // not read, or another one was asked for since
+    if (!opening.current(ticket)) return;
+    if (!entered) {
+      const why = problem; // the conversation of the address could not be read: the field is the one of a new conversation
+      changeField("");
+      problem = why;
+    } else if (waitingQueue.length && showing(id, machine)) {
+      await placeRead;
+      if (!opening.current(ticket)) return;
+      queue = [...waitingQueue, ...queue];
+      waitingQueue = [];
+    }
   }
 
   /** Who answers this conversation (null: the next one), and the online model it starts with unless something was chosen in it. */
@@ -405,8 +488,14 @@
   }
 
   function startNew(): void {
+    const along = temporary ? writing() : null; // a temporary chat keeps nothing: what is being written goes on in the next one
+    changeField("");
+    if (along) {
+      draft = joined(draft, along.draft);
+      attached.list = joinedFiles(attached.list, along.files);
+    }
     discardTemporary();
-    queue = []; // what waited after an answer is not sent into the new conversation
+    visit += 1;
     verify = null;
     commandNotice = "";
     temporaryNext = false;
@@ -429,8 +518,6 @@
     listOpen = false;
     renaming = false;
     optionsToSend = {};
-    attached.list = [];
-    cancelEdit();
     void guarded(async () => {
       options = await newConversationOptions();
     });
@@ -514,19 +601,21 @@
   const loadProjects = (): void => void api<Projects>("GET", "/projects").then((answer) => (projects = answer), () => undefined);
 
   function startEdit(item: Extract<Item, { role: "user" }>): void {
+    if (uploading(attached.list)) return void (commandNotice = t("chat.wait_upload"));
     const stored = conversation?.messages[item.index];
+    aside = writing();
     editing = item.index;
     draft = item.text;
     attached.list = stored ? fromStored(stored) : []; // answering again from this message needs what was sent with it
     box?.focus();
   }
 
-  /** Answers again from the last request: the same text and files, as an edit of that message that is sent at once. */
+  /** Answers again from the last request: the same text and files, in the place of that message. What is being written stays in the field. */
   function regenerate(by: OnlineChoice | null = online): void {
     const last = [...items].reverse().find((item): item is Extract<Item, { role: "user" }> => item.role === "user");
     if (!last || busy) return;
-    startEdit(last);
-    void send(undefined, by);
+    const stored = conversation?.messages[last.index];
+    void send(last.text, by, { from: last.index, files: stored ? fromStored(stored) : [] });
   }
 
   /** « Branch »: a new conversation that starts as this one, up to the end of the answer (`upto`, null: to the end); it opens at once, the first one is untouched. */
@@ -562,11 +651,7 @@
   }
 
   function cancelEdit(): void {
-    if (editing !== null) {
-      draft = "";
-      attached.list = [];
-    }
-    editing = null;
+    if (editing !== null) clearField();
   }
 
   let deleting = $state<{ id: string; title: string } | null>(null); // the conversation whose deletion dialog is open (this machine's own)
@@ -583,7 +668,8 @@
     await guarded(async () => {
       if (trash.length) await api("POST", `${conversationPath(machine, entry.id)}/delete`, { trash_files: trash });
       else await api("DELETE", conversationPath(machine, entry.id));
-      if (conversation?.id === entry.id && where === machine) startNew(); // the same clean page as « New conversation »: address, options, watching
+      if (showing(entry.id, machine)) startNew(); // the same clean page as « New conversation »: address, options, watching
+      keptFields.forget(fieldKey(entry.id, machine));
       await listing.loadList();
     });
   }
@@ -605,20 +691,34 @@
     return send(text, by);
   }
 
-  /** Sends what the field holds, or `answers` (a form's), which leave the field, the edit and the attached files alone. `by`: the online model that
-   *  answers this message, null for this machine. */
+  let making: Promise<Conversation> | null = null; // the conversation being made: asked for twice, it is made once
+
   /** The open conversation, made now when there is none: the first message, or the first research, makes it. */
-  async function ensureConversation(): Promise<Conversation> {
-    if (conversation !== null) return conversation;
+  function ensureConversation(): Promise<Conversation> {
+    if (conversation !== null) return Promise.resolve(conversation);
+    making ??= makeConversation().finally(() => (making = null));
+    return making;
+  }
+
+  async function makeConversation(): Promise<Conversation> {
+    const asked = visit;
+    const [chosen, by, here] = [optionsToSend, online, stayed];
     const made = await api<Conversation>("POST", "/conversations", temporaryNext ? { temporary: true } : {});
-    conversation = made;
-    temporaryNext = false;
-    keepChoice(tabStorage, made.id, online);
-    keepHere(tabStorage, made.id, stayed);
-    if (!made.temporary) showAddress(made.id); // its address too (a temporary chat has none: a reload starts afresh)
-    if (Object.keys(optionsToSend).length) {
-      options = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(made.id)}/options`, optionsToSend);
-      optionsToSend = {};
+    keepChoice(tabStorage, made.id, by);
+    keepHere(tabStorage, made.id, here);
+    if (!gone && visit === asked) {
+      // still the page it was asked for: it does not come over another conversation opened meanwhile
+      conversation = made;
+      temporaryNext = false;
+      keptFields.forget("");
+      if (!made.temporary) showAddress(made.id); // its address too (a temporary chat has none: a reload starts afresh)
+    }
+    if (Object.keys(chosen).length) {
+      const now = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(made.id)}/options`, chosen);
+      if (showing(made.id)) {
+        options = now;
+        optionsToSend = {};
+      }
     }
     return made;
   }
@@ -644,13 +744,28 @@
     const question = draft.trim();
     if (!question || busy) return;
     researchStarts = true;
+    sending = true;
+    const asked = visit;
+    draft = ""; // a research takes no file: those of the field stay for the next message
     await guarded(async () => {
       const fresh = conversation === null;
-      const { id, temporary } = await ensureConversation();
-      const found = await api<Research>("POST", `/conversations/${encodeURIComponent(id)}/research`, { question, depth });
-      draft = "";
-      deep = false;
-      if (conversation?.id === id) research = found;
+      let id = conversation?.id ?? "";
+      let temporary = false;
+      try {
+        ({ id, temporary = false } = await ensureConversation());
+        const found = await api<Research>("POST", `/conversations/${encodeURIComponent(id)}/research`, { question, depth });
+        if (showing(id)) {
+          deep = false;
+          research = found;
+        }
+      } catch (cause) {
+        const shown = !gone && visit === asked;
+        giveBack(shown, id, question, [], null, cause);
+        if (shown) throw cause;
+        return;
+      } finally {
+        sending = false;
+      }
       if (fresh && !temporary) void change(id, { title: question.length > 60 ? question.slice(0, 59).trimEnd() + "…" : question });
       follow.toBottom();
     });
@@ -670,7 +785,9 @@
     }
   }
 
-  async function send(answers?: string, by: OnlineChoice | null = online): Promise<void> {
+  /** Sends what the field holds, or `answers` (a form's, a queued message, a request asked `again` in the place of the stored one), which leave the
+   *  field, the edit and the attached files alone. `by`: the online model that answers this message, null for this machine. */
+  async function send(answers?: string, by: OnlineChoice | null = online, again: { from: number; files: Attachment[] } | null = null): Promise<void> {
     const own = answers === undefined;
     const message = (own ? draft : answers).trim();
     if (!message || busy || (own && uploading(attached.list))) return;
@@ -679,19 +796,27 @@
     advice = null;
     unanswered = "";
     preparing = null;
+    const fresh = conversation === null; // this message makes the conversation: once answered, it is named from what it says
+    const at = where; // a new conversation is always one of this machine
+    const asked = visit;
+    const from = own ? editing : (again?.from ?? null);
+    const sent = own ? attached.list : (again?.files ?? []);
+    const repeated = from !== null && conversation?.messages[from]?.content === message; // the same request: its answer was not good enough
+    const stored = conversation?.messages.length ?? 0;
+    if (own) clearField(); // at once: a second press on Enter finds nothing to send
+    sending = true;
     await guarded(async () => {
-      const fresh = conversation === null; // this message makes the conversation: once answered, it is named from what it says
-      const { id } = await ensureConversation();
-      const at = where; // a new conversation is always one of this machine
-      const from = own ? editing : null;
-      const sent = own ? attached.list : [];
-      const again = from !== null && conversation?.messages[from]?.content === message; // the same request: its answer was not good enough
-      if (own) {
-        draft = "";
-        editing = null;
-        attached.list = [];
+      let id = conversation?.id ?? "";
+      try {
+        ({ id } = await ensureConversation());
+      } catch (cause) {
+        sending = false;
+        const shown = !gone && visit === asked;
+        giveBack(shown, id, message, sent, from, cause);
+        if (shown) throw cause;
+        return;
       }
-      cut = from;
+      cut = from ?? stored;
       liveAt = { id, at };
       pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
       live = newTurn();
@@ -708,14 +833,10 @@
         frames.flush();
       } catch (cause) {
         frames.flush();
-        if (live !== null && live.blocks.length === 0 && own) {
-          draft = message; // refused before anything was written: the message is given back, with its files, still as an edit if it was one
-          editing = from;
-          attached.list = sent;
-        } else if (live !== null && live.blocks.length === 0 && !draft.trim()) {
-          draft = message; // answers refused before anything was written: given back in the empty field rather than lost
-        }
-        throw cause;
+        const shown = showing(id, at);
+        // refused before anything was written: the message is given back (a request asked again is still in the conversation)
+        if (live !== null && live.blocks.length === 0 && !again) giveBack(shown, fieldKey(id, at), message, sent, from, cause);
+        if (shown) throw cause;
       } finally {
         // An error of the engine is a block of the turn being written, and the stored conversation does not hold it: reading it again would take the message away at once.
         // It stays above the field until the next message or another conversation.
@@ -731,13 +852,14 @@
         pending = null;
         live = null;
         liveAt = null;
+        sending = false;
         if (document.hidden) tabMark.doneUnseen = true; // ended while the person was in another tab
         if (failed && conversation?.id === id) {
           if (failed.refused) refusal = { rule: "", place: "", host: "", project: "", preview: "", ...failed.refusal, message: failure, asked: by };
           else problem = failure;
-        }
+        } else if (failed && !failed.refused) keptFields.giveBack(fieldKey(id, at), { problem: failure }); // said when that conversation is opened again
         if (by) void modelList.readOnline(); // what it cost
-        else if (at === "" && !failed?.refused) void askAdvice(id, again);
+        else if (at === "" && !failed?.refused) void askAdvice(id, repeated);
         if (failed && !failed.refused && at === "" && conversation?.id === id) unanswered = by ? "online" : "here";
         passMood(failure ? "angry" : "happy"); // the logo is glad for a moment, or cross when the engine failed
         changesTick += 1;
@@ -763,7 +885,7 @@
   }
 
   async function stop(): Promise<void> {
-    queue = []; // Stop means stop: what waited after the answer does not leave either
+    queue = waitingQueue = []; // Stop means stop: what waited after the answer does not leave either
     // the answer written in another conversation than the one shown is the one the button stops
     const target = live !== null && liveAt && !liveHere ? liveAt : conversation ? { id: conversation.id, at: where } : null;
     if (target) await guarded(async () => void (await api("POST", conversationPath(target.at, target.id) + "/stop", {})));
@@ -955,17 +1077,23 @@
     if (held || editing !== null) return false; // sent once; an edit belongs to the conversation that is being left
     held = true;
     const { id, machine } = reading;
-    const files = attached.list; // attached for this message: showing the conversation clears the field's files
     while (reading) await reading.settled;
     held = false;
-    if (gone || conversation?.id !== id || where !== machine) return false;
-    attached.list = files;
-    return true;
+    return showing(id, machine);
   }
+
+  let submitting = false; // Enter was pressed and what it needs is still being read: a second press is not a second message
 
   /** What « send » does: a « / » command is carried out here; a message typed while an answer runs waits in the queue and leaves after it. */
   async function submitDraft(): Promise<void> {
+    if (submitting) return;
+    submitting = true;
+    await submit().finally(() => (submitting = false));
+  }
+
+  async function submit(): Promise<void> {
     if (!draft.trim() || !(await onceRead())) return;
+    await making?.catch(() => undefined); // the conversation of the message before is being made: this one waits in it
     const typed = draft.trim();
     if (!typed) return;
     recallAt = -1;
@@ -978,13 +1106,14 @@
     if (busy) {
       if (!attached.list.length && editing === null) {
         queue = [...queue, typed];
-        draft = "";
+        clearField();
       } else commandNotice = t("chat.wait_to_send"); // files or an edit leave with the next message, once this answer ends
       return;
     }
-    if (deep && !where && !research && editing === null) return startResearch(); // read by the model of this machine, whoever answers the conversation
+    if (deep && !where && !research && editing === null) return void startResearch(); // read by the model of this machine, whoever answers the conversation
+    const asked = visit;
     await placeRead; // who answers is known before the message leaves
-    void sendTyped();
+    if (visit === asked && !gone) void sendTyped(); // another conversation came on screen: what was typed is kept with its own
   }
 
   $effect(() => {
@@ -1034,6 +1163,11 @@
       placeRead = settlePlace(conversation?.id ?? null);
     };
     addEventListener("lutin-models-changed", onModels);
+    const onHidden = (): void => {
+      if (document.visibilityState === "hidden") keepField(); // a reload, or a phone that closes the tab: what is being written is there again
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    addEventListener("pagehide", keepField);
     addEventListener("pagehide", discardTemporary); // the tab is closed or reloaded: a temporary chat goes with it
     void refreshCommands();
     void guarded(async () => {
@@ -1042,7 +1176,10 @@
     });
     const named = conversationOf(location.hash);
     if (named) void open(named);
-    else placeRead = settlePlace(null);
+    else {
+      changeField("");
+      placeRead = settlePlace(null);
+    }
     // The browser's Back and Forward buttons (or a link to a conversation) change the address: the page shows the conversation it names.
     const onHash = (): void => {
       const wanted = conversationOf(location.hash);
@@ -1051,7 +1188,11 @@
     addEventListener("hashchange", onHash);
     const marks = seenInterval(() => void modelList.readLoaded(), 5000);
     return () => {
+      keepField();
       gone = true;
+      opening.begin(); // a conversation still being read does not take the field kept for it
+      document.removeEventListener("visibilitychange", onHidden);
+      removeEventListener("pagehide", keepField);
       removeEventListener("lutin-new-conversation", onNew);
       removeEventListener("lutin-projects", loadProjects);
       removeEventListener("lutin-models-changed", onModels);
@@ -1083,7 +1224,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} project={!!projectNow} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} project={!!projectNow} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
     {#snippet researchCard()}{#if research}<ResearchCard bind:research readOnly={!!status?.access.read_only} ondone={(made) => void researched(made)} />{/if}{/snippet}
 
     <div class="dock">

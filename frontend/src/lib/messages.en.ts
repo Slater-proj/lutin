@@ -117,6 +117,7 @@ export const en = {
   "error.generic": "Something went wrong ({}).",
   "chat.conversations": "Conversations",
   "chat.wait_to_send": "Files attached or a message being edited leave once this answer ends: send again then.",
+  "chat.wait_upload": "An attached file is still being uploaded: wait until it is there to edit a message.",
   "chat.new": "New conversation",
   "temporary.new": "New temporary chat",
   "temporary.help": "A chat that is not kept: nothing is saved, listed or searched, and it is gone when you close it",
