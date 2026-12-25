@@ -887,11 +887,17 @@
   }
 
   async function stop(): Promise<void> {
-    queue = waitingQueue = []; // Stop means stop: what waited after the answer does not leave either
+    const waited = [...waitingQueue, ...queue]; // Stop means stop: what waited after the answer does not leave either, it goes back in the field
+    queue = waitingQueue = [];
+    if (waited.length) giveBack(true, "", waited.join("\n\n"), [], null, null);
     // the answer written in another conversation than the one shown is the one the button stops
     const target = live !== null && liveAt && !liveHere ? liveAt : conversation ? { id: conversation.id, at: where } : null;
     if (target) await guarded(async () => void (await api("POST", conversationPath(target.at, target.id) + "/stop", {})));
   }
+    if (target && !showing(target.id, target.at)) {
+      const kept = keptFields.take(fieldKey(target.id, target.at)); // the same for what waited there
+      keptFields.giveBack(fieldKey(target.id, target.at), { ...kept, draft: joined(kept.queue.join("\n\n"), kept.draft), queue: [] });
+    }
 
   async function answerApproval(approved: boolean, remember: "once" | "chat" | "always" = "once", restore = false): Promise<void> {
     const approval = live?.approval ?? watching.waitingCards[0];

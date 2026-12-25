@@ -425,6 +425,23 @@ class Races(unittest.TestCase):
 
     # -- an answer that goes on while the person looks elsewhere ------------------------------------------------------------------------------
 
+    def test_40_stop_puts_the_message_that_waited_back_in_the_field(self):
+        p = self.page
+        identifier = self.conversation("A")
+        self.visit(identifier, "Answer A1")
+        self.slow_answer(3)
+        self.fill("It waits")
+        self.enter()
+        p.attendre("!!document.querySelector('.queue')")
+        self.fill("Typed since")
+        self.press("document.querySelector('.composer .stop')")
+        p.attendre("!document.querySelector('.queue')")
+        self.assertEqual(self.field(), "It waits\n\nTyped since")
+        self.ended(identifier)
+        p.attendre("!!" + SEND)
+        time.sleep(0.5)
+        self.assertNotIn("It waits", self.stored(identifier), "stop means stop: it does not leave")
+
     def test_42_coming_back_to_a_first_answer_shows_its_end(self):
         """The answer written while another screen was open is followed from its first event: the thread stayed at its top."""
         p = self.page
