@@ -406,6 +406,8 @@ def _add_request(state, images, attachments):
     if conv["titre"] == "Nouvelle conversation":
         conv["titre"] = " ".join(text.split())[:60]
     _m.repair_conversation(conv)
+    # Kept before the model is asked: a stop of Lutin or of the PC, or a reload of the page, never loses the question.
+    _m.conv_write(conv)
 
 
 def _run_agent_loop(state):

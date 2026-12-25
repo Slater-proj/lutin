@@ -95,6 +95,13 @@ class Request(Run):
         )
         self.assertEqual(self.of_type("erreur"), [])
 
+    def test_the_request_is_stored_before_the_model_answers(self):
+        """Lutin stopped in the middle of an answer, or the page read again, showed a conversation without its question."""
+        seen = []
+        self.run_turn("What time is it?", lambda conv, *_: seen.append(_m.conv_read(conv["id"])))
+        self.assertEqual([m["content"] for m in seen[0]["messages"]], ["What time is it?"])
+        self.assertEqual(seen[0]["titre"], "What time is it?")
+
     def test_a_new_conversation_takes_the_start_of_the_request_as_its_title(self):
         self.run_turn("  one   two\nthree " + "x" * 100, self.answering())
         self.assertEqual(self.conv["titre"], ("one two three " + "x" * 100)[:60])
