@@ -801,6 +801,9 @@ class SeveralConversations(Base):
             threads = [threading.Thread(target=self.ask, daemon=True) for _ in range(2)]
             for t in threads:
                 t.start()
+            limit = time.monotonic() + 30
+            while not self.lancements() and time.monotonic() < limit:
+                time.sleep(0.05)  # the server says it was started once its own process runs: late on a busy machine
             time.sleep(1.5)
             self.assertTrue(all(t.is_alive() for t in threads), "a request went on before the model was in memory")
             ready.set()
