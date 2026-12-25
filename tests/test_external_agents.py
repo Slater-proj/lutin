@@ -207,7 +207,7 @@ class Runs(Fakes):
         for change, error, word in (
             (lambda: setattr(self, "allowed", False), external_agents.Refused, "Internet"),
             (lambda: self.keys.clear(), external_agents.Refused, "clé"),
-            (lambda: budget.put(1), budget.Exceeded, "2.00"),
+            (lambda: budget.put(1), budget.Exceeded, "2,00"),
             (
                 lambda: (self.bin / ("claude.cmd" if os.name == "nt" else "claude")).unlink(),
                 external_agents.Refused,
