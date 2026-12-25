@@ -69,6 +69,14 @@ _LISTED_PROGRAMS = frozenset(
     )
 )  # fmt: skip
 
+# git with the options that may stand before its verb (`git -C folder push`): possessive, so that a long line of options
+# is read once.
+_GIT = r"""\bgit(?:\.exe)?(?:\s+(?:-c\s+(?:"[^"]*"|'[^']*'|\S+)|--(?:git-dir|work-tree|namespace)\s+\S+|-\S+))*+\s+"""
+# Where PowerShell starts a command: its short names (`ri`) are ordinary letters anywhere else.
+_POWERSHELL = r"(?:^|[;&|(){}]|\s-c(?:ommand)?\s|\b(?:powershell|pwsh)(?:\.exe)?\s)\s*"
+# A folder and all it holds, as each shell writes it: -r, -Rv, --recursive; -rec, -Recurse.
+_RECURSIVE = r"\s(?:-[dfirv]*r[dfirv]*|--r[a-z]*|-re(?:c(?:u(?:r(?:se?)?)?)?)?)(?![\w-])"
+
 # What no rule and no automatic approval lets through without a question.
 # Each entry: (pattern, what it does, said to the person).
 HARDLINE_LIST = (
@@ -77,10 +85,25 @@ HARDLINE_LIST = (
         r"\brm\s+(?=(?:-\S+\s+)*-[a-z-]*r)(?=(?:-\S+\s+)*-[a-z-]*f)",
         "deletes folders without asking",
     ),
+    # git's own `rm -r` refuses to lose what is not committed
+    (r"(?<![\w.-])(?<!git )rm\b[^|&;]*" + _RECURSIVE, "deletes a folder and everything in it"),
     (r"\b(?:del|erase)\b[^|&]*\s/[sq]\b", "deletes files in every sub-folder"),
     (r"\b(?:rd|rmdir)\b[^|&]*\s/s\b", "deletes a folder and everything in it"),
+    # cmd needs no space before a switch: rd/s/q x, del /f/s x, rd x/s
+    (
+        r"(?<![\w/\\.-])(?:del|erase)\b(?:[^|&]*\s)?[^\s/|&]*(?:/[a-z](?::[^\s/]*)?)*/[sq](?![\w.-])",
+        "deletes files in every sub-folder",
+    ),
+    (
+        r"(?<![\w/\\.-])(?:rd|rmdir)\b(?:[^|&]*\s)?[^\s/|&]*(?:/[a-z])*/s(?![\w.-])",
+        "deletes a folder and everything in it",
+    ),
     (r"\bremove-item\b[^|;]*-recurse\b", "deletes a folder and everything in it"),
+    # PowerShell takes the beginning of a parameter, and other names for the command
+    (r"\bremove-item\b[^|;]*" + _RECURSIVE, "deletes a folder and everything in it"),
+    (_POWERSHELL + r"(?:ri|rd|rmdir|del|erase)\b[^|;]*" + _RECURSIVE, "deletes a folder and everything in it"),
     (r"\bformat\s+[a-z]:", "formats a disk"),
+    (r"(?<![\w.-])format(?:\.com)?(?:\s*/[\w:]+)+\s+[a-z]:", "formats a disk"),
     (r"\bmkfs(?:\.\w+)?\b", "formats a disk"),
     (r"\bdiskpart\b", "changes the partitions of a disk"),
     (r"\bdd\b[^|&]*\bof=", "writes straight to a disk or a file"),
@@ -91,9 +114,16 @@ HARDLINE_LIST = (
         "runs a program downloaded from the internet",
     ),
     (r"\s-(?:e|ec|enc|encodedcommand)\s+[A-Za-z0-9+/=]{20,}", "runs a hidden (encoded) PowerShell command"),
-    (r"\bgit\s+push\b[^|&]*(?:--force\b|--force-with-lease\b|\s-f\b)", "overwrites the history of a remote repository"),
-    (r"\bgit\s+(?:reset\s+--hard|clean\s+-[a-z]*f)", "throws away work that is not committed"),
-    (r"\b(?:chmod|chown)\s+-[a-z]*r[a-z]*\s", "changes the rights of a whole tree"),
+    # +branch is --force for that branch
+    (
+        _GIT + r"push\b[^|&]*(?:--force\b|\s-[vqnu46]*f[vqnu46]*\b|\s\+[^\s+])",
+        "overwrites the history of a remote repository",
+    ),
+    (
+        _GIT + r"(?:reset\b[^|&;]*\s--hard\b|clean\b[^|&;]*\s(?:-[a-z]*f|--force\b))",
+        "throws away work that is not committed",
+    ),
+    (r"\b(?:chmod|chown)\s+(?:-[a-z]*r[a-z]*|--recursive)\s", "changes the rights of a whole tree"),
     (r":\(\)\s*\{", "a fork bomb"),
     (r"\b(?:net\s+user|useradd|usermod|passwd)\b", "changes the accounts of the machine"),
     (r">\s*/dev/(?:sd|nvme|disk)", "writes straight to a disk"),

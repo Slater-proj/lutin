@@ -123,6 +123,128 @@ class NoRule(unittest.TestCase):
         self.assertIsNone(evaluate("npm test", posix=False).plan)
         self.assertIsNone(evaluate("rd /s /q build", posix=False).plan)
 
+    def test_the_other_spellings_a_shell_accepts_are_on_the_hardline_list(self):
+        for command in (
+            "rd/s/q build",
+            "rd/s build",
+            "rd build/s/q",
+            "rmdir/s/q build",
+            "@rd/q/s build",
+            "cmd /c rd/s/q build",
+            "echo a & rd/s/q build",
+            "del/s/q build",
+            "del /f/s/q build",
+            "del /a:h/s build",
+            "erase/f/q *",
+            "Remove-Item build -r",
+            "Remove-Item -rec -fo build",
+            "remove-item build -Recur",
+            "ri -r build",
+            "ri build -Recurse",
+            "gci old | ri -rec",
+            "powershell ri -r build",
+            'powershell -Command "ri -r build"',
+            "powershell -NoProfile -c rmdir -r build",
+            "rm -r build",
+            "rm -R build",
+            "rm -rv build",
+            "rm --recursive build",
+            "rm build -rf",
+            "rm build -Recurse",
+            "/bin/rm -r build",
+            "format/q c:",
+            "format /fs:ntfs /q d:",
+            "format.com /q c:",
+            "git -C . push --force",
+            'git -C "my folder" push --force',
+            "git -c user.name=x push -f",
+            "git --git-dir x/.git --work-tree x push -f",
+            "git --no-pager push --force-with-lease",
+            "git.exe push --force",
+            "C:\\Git\\bin\\git.exe push origin -f",
+            "git push -uf origin main",
+            "git push origin +main",
+            "git push origin +main:main",
+            "git -C . reset --hard",
+            "git reset HEAD~1 --hard",
+            "git reset -q --hard",
+            "git -C . clean -fd",
+            "git clean -d -f",
+            "git clean --force",
+            "chmod --recursive 777 .",
+        ):
+            for posix in (False, True):
+                with self.subTest(command=command, posix=posix):
+                    self.assertTrue(S.hardline(command, posix))
+
+    def test_what_only_looks_like_one_is_not(self):
+        for command in (
+            "rd build",
+            "rmdir build",
+            "type third/s.txt",
+            "type rd/s.txt",
+            "dir src/rd/s",
+            "echo word/s",
+            "del notes.txt",
+            "del /f notes.txt",
+            "del /a:s notes.txt",
+            "python tool.py model/s",
+            "dir /s",
+            "Remove-Item notes.txt",
+            "Remove-Item -Force notes.txt",
+            "Remove-Item my-r.txt",
+            "Remove-Item x -ErrorAction Stop",
+            "Get-ChildItem src -Recurse",
+            "echo ri -r",
+            "python uri.py -r x",
+            "rm file",
+            "rm -f file",
+            "rm -i file",
+            "rm notes-r.txt",
+            "rm a.txt && ls -r",
+            "docker run --rm image ls -r",
+            "git rm -r --cached build",
+            "npm run farm -r",
+            "ruff format src",
+            "echo format",
+            "clang-format /style:file c:/a.c",
+            "git format-patch -1",
+            "git push origin main",
+            "git push -u origin main",
+            "git push --follow-tags",
+            "git push origin feature-f",
+            "git push origin a+b",
+            "git -C . push origin main",
+            "git log --force-something",
+            "git log --grep push -f",
+            "git stash push -m x",
+            "git -C . status",
+            "git reset --soft HEAD~1",
+            "git reset HEAD file",
+            "git clean -n",
+            "git checkout reset-hard",
+            "chmod +r file",
+            "chmod 644 file",
+        ):
+            for posix in (False, True):
+                with self.subTest(command=command, posix=posix):
+                    self.assertEqual(S.hardline(command, posix), "")
+
+    def test_a_long_line_is_read_quickly(self):
+        import time  # noqa: PLC0415
+
+        began = time.monotonic()
+        for start, piece in (
+            ("git", " -c -c"),
+            ("git", " --git-dir -p"),
+            ("del ", "/a"),
+            ("rd ", "/a"),
+            ("rm ", "-r"),
+            ("format", " /q"),
+        ):
+            S.hardline(start + piece * 2000 + " x", False)
+        self.assertLess(time.monotonic() - began, 5)
+
     def test_a_hardline_decision_says_what_the_command_does(self):
         self.assertEqual(evaluate("rd /s /q build", posix=False).reason, "deletes a folder and everything in it")
 
