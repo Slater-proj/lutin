@@ -320,8 +320,29 @@ def remove(ident):
         _delete(connection, "id", ident)
 
 
+def _hand_over(conversation):
+    connection = _database()
+    with _lock():
+        own = {row[0] for row in connection.execute("SELECT id FROM creations WHERE conversation = ?", (conversation,))}
+        if not own:
+            return
+        cited = connection.execute(
+            "SELECT m.conversation, m.body FROM messages m JOIN conversations c ON c.id = m.conversation"
+            " WHERE m.conversation <> ? AND m.body LIKE '%creation:%' ORDER BY c.maj DESC",
+            (conversation,),
+        )
+        heirs = {}
+        for other, body in cited:
+            for ident in own.intersection(RE_MENTION.findall(body)):
+                heirs.setdefault(ident, other)  # the last used of those that show it
+        for ident, other in heirs.items():
+            connection.execute("UPDATE creations SET conversation = ? WHERE id = ?", (other, ident))
+
+
 def forget_conversation(conversation):
-    """The conversation is deleted: its creations too, wherever they are."""
+    """The conversation is deleted: its creations too, wherever they are. One that another conversation still shows (a
+    copy, a branch: the text cites it) goes to that one instead."""
+    _hand_over(conversation)
     for connection in (_database(), _MEMORY.get("connection")):
         if connection is not None:
             _delete(connection, "conversation", conversation)

@@ -271,6 +271,22 @@ class Routes(Case):
         with self.assertRaises(creations.CreationError):
             creations.view(made["id"])
 
+    def test_a_copy_keeps_what_it_shows_when_the_first_one_is_deleted(self):
+        shown = ident_of(self.call(titre="Letter", type="document", contenu="# Letter\n\nDear mayor."))
+        alone = ident_of(self.call(titre="Draft", type="document", contenu="# Draft\n\nNot cited."))
+        self.conv["messages"].append({"role": "assistant", "content": "It is there: creation:" + shown})
+        A.conv_write(self.conv)
+        status, copy = self.ask("POST", "/conversations/%s/fork" % self.conv["id"], {})
+        self.assertEqual(status, 201)
+        A.conv_delete(self.conv["id"])
+        found = creations.view(shown)
+        self.assertEqual((found["conversation"], found["content"]), (copy["id"], "# Letter\n\nDear mayor."))
+        with self.assertRaises(creations.CreationError):
+            creations.view(alone)
+        A.conv_delete(copy["id"])
+        with self.assertRaises(creations.CreationError):
+            creations.view(shown)
+
     def test_a_backup_holds_them_with_their_versions(self):
         made = self.make()
         creations.change(made["id"], "second")
