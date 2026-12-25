@@ -14,6 +14,7 @@
   let { source, fresh = false, cites, oncite, onbeside }: { source: string; fresh?: boolean; cites?: Map<number, WebSource>; oncite?: (source: WebSource, sentence: string) => void; onbeside?: (language: string, text: string) => void } = $props();
 
   const blocks = $derived(parseMarkdown(source));
+
   function openCite(event: MouseEvent, page: WebSource): void {
     const button = event.currentTarget as HTMLElement;
     const line = button.closest("p, li, td, th, h3, h4, h5, blockquote");

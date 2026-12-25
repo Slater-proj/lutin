@@ -75,6 +75,10 @@
     color: var(--color-text-muted);
   }
 
+  .beside {
+    margin-left: auto;
+  }
+
   figcaption button {
     min-height: 2rem;
     padding: 0 var(--space-3);
