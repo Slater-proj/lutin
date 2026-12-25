@@ -53,6 +53,8 @@ _ANTHROPIC = {
 }
 # Beyond this many tokens read, the whole request costs more: model -> (tokens, input, output, cached).
 _ANTHROPIC_LONG = {"claude-haiku-5-5": (100_000, 0.50, 2.50, 0.05)}
+# What a token put in the cache costs, against a token read: only Claude says how many were (`prompt_cache_write_count`).
+CACHE_WRITE = 1.25
 # The maker's name in OpenRouter's list, for each provider.
 MAKERS = {"anthropic": "anthropic", "openai_online": "openai", "gemini": "google", "mistral": "mistralai"}
 _DATED = re.compile(r"-(?:\d{4}-\d{2}-\d{2}|20\d{6})$")
@@ -230,11 +232,13 @@ def of(provider, model, aliases=()):
     return _listed(provider, model, aliases)
 
 
-def cost(price, read, written, cached=0):
-    """What a request costs, in dollars: tokens read (those found in the cache included) and written."""
+def cost(price, read, written, cached=0, stored=0):
+    """What a request costs, in dollars: tokens read (those found in the cache, or `stored` in it, included) and written."""
     rates = price
     for tier in sorted(price.get("tiers") or [], key=lambda tier: tier["above"]):
         if read > tier["above"]:
             rates = tier
     cached = max(0, min(cached, read))
-    return ((read - cached) * rates["input"] + cached * rates["cached"] + written * rates["output"]) / 1e6
+    stored = max(0, min(stored, read - cached))
+    fresh = read - cached + stored * (CACHE_WRITE - 1)
+    return (fresh * rates["input"] + cached * rates["cached"] + written * rates["output"]) / 1e6

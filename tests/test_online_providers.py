@@ -314,6 +314,7 @@ class ThePrices(Base):
         price = prices.of("anthropic", "claude-opus-5-6")
         self.assertAlmostEqual(prices.cost(price, 1_000_000, 0), 4)
         self.assertAlmostEqual(prices.cost(price, 1_000_000, 1_000_000, cached=1_000_000), 20.2)
+        self.assertAlmostEqual(prices.cost(price, 1_000_000, 0, cached=500_000, stored=500_000), 0.1 + 2.5)
         flash = prices.of("gemini", "gemini-9-flash")
         self.assertAlmostEqual(prices.cost(flash, 100_000, 0), 0.1)
         self.assertAlmostEqual(prices.cost(flash, 300_000, 0), 0.6)
@@ -384,6 +385,17 @@ class TheBudget(Base):
         self.assertEqual(budget.state()["state"], budget.REACHED)
         Provider.received = []
         self.assertIn("7.00", str(self.refused(self.claude, "claude-opus-5-6")))
+
+    def test_what_claude_puts_in_its_cache_is_counted_at_its_price(self):
+        budget.put(100)
+        usage = {"input_tokens": 0, "cache_creation_input_tokens": 1_000_000, "output_tokens": 0}
+        Provider.whole = dict(self.WHOLE, usage=usage)
+        self.ask(self.claude, "claude-opus-5-6")
+        self.assertAlmostEqual(budget.state()["spent"], 5)  # 1 M at 4 $, and a quarter more to be kept
+        body = {"model": "claude-opus-5-6", "messages": [{"role": "user", "content": "b" * 300_000}], "options": {}}
+        ready = gate._ready(self.claude, self.origin(), FAR, "chat", body)
+        least = prices.cost(ready.price, ready.read, base.ANSWER_MAX) + ready.read * 4 * 0.25 / 1e6
+        self.assertAlmostEqual(ready.estimate, least, msg="the reservation counts it too")
 
     def test_a_smaller_budget_for_one_provider(self):
         budget.put(100, {"anthropic": 0.01})

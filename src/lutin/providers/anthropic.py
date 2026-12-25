@@ -155,7 +155,7 @@ def plain_schema(schema):
 
 
 def counts(usage):
-    """The figures of an answer in Ollama's names. What was found in the cache counts in what was read."""
+    """The figures of an answer in Ollama's names. What was found in the cache, or put in it, counts in what was read."""
     usage = _dict(usage)
     fresh, kept, found = (
         _count(usage.get(key)) or 0
@@ -165,6 +165,7 @@ def counts(usage):
         "prompt_eval_count": fresh + kept + found,
         "eval_count": _count(usage.get("output_tokens")) or 0,
         "prompt_cached_count": found,
+        "prompt_cache_write_count": kept,
     }
 
 
@@ -260,6 +261,7 @@ class AnthropicEngine(base.OnlineEngine):
     base = "https://api.anthropic.com/v1"
     key_page = "https://platform.claude.com/settings/keys"
     site = "https://www.anthropic.com"
+    writes_cache = True  # what is read may be put in the cache, which is billed more (`prices.CACHE_WRITE`)
 
     def _identity(self):
         return {"x-api-key": self.api_key(), "anthropic-version": VERSION}

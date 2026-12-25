@@ -218,7 +218,8 @@ def without_secrets(body):
 @dataclass
 class _Ready:
     """A request ready to leave. `body` is what the engine gets, `wire` what it will send, `names` the stand-ins to put
-    back (None: none was used), `estimate` the most it can cost and `price` how it is counted (None: it costs nothing)."""
+    back (None: none was used), `estimate` the most it can cost and `price` how it is counted (None: it costs nothing).
+    `stored`: what the service may put in its cache of the tokens it reads."""
 
     body: dict
     wire: dict
@@ -227,6 +228,7 @@ class _Ready:
     names: object = None
     price: dict | None = None
     read: int = 0
+    stored: int = 0
     estimate: float = 0.0
 
 
@@ -272,7 +274,8 @@ def _ready(engine, origin, place, method, body):
         ready.read = characters // CHARACTERS_PER_TOKEN + pictures * PICTURE_TOKENS
         ready.price = _price(engine, str(body.get("model") or ""))
         if ready.price:
-            ready.estimate = prices.cost(ready.price, ready.read, written)
+            ready.stored = ready.read if getattr(engine, "writes_cache", False) is True else 0
+            ready.estimate = prices.cost(ready.price, ready.read, written, stored=ready.stored)
         ready.body = clean
     wire = getattr(engine, "wire", None)
     ready.wire = wire(method, ready.body) if callable(wire) else ready.body
@@ -351,10 +354,11 @@ class _Send:
         read, written = (_number(event.get(key)) for key in ("prompt_eval_count", "eval_count"))
         cost = None
         if self.provider:
+            cached, stored = (_number(event.get(key)) for key in ("prompt_cached_count", "prompt_cache_write_count"))
             if answered and not read and not written:  # the service did not say: counted from what went and came
                 read, written = self.ready.read, self.received // CHARACTERS_PER_TOKEN
-            cached = _number(event.get("prompt_cached_count"))
-            cost = prices.cost(self.ready.price, read, written, cached)
+                stored = self.ready.stored
+            cost = prices.cost(self.ready.price, read, written, cached, stored)
             try:
                 budget.settle(self.id, self.provider, self.project, cost, read, written)
             except OSError:
