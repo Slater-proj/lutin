@@ -35,10 +35,13 @@ def http_get(url, headers=None, timeout=10, opener=urllib.request.urlopen, taill
     if not url.startswith("https://"):
         raise OSError(t("adresse non sécurisée refusée"))
     offline.guard(url)
-    # the GitHub account (optional) lifts the request limit; it is only sent to api.github.com
-    req = urllib.request.Request(
-        url, headers=dict(github.headers_for(url), **dict(headers or {}), **{"User-Agent": "lutin"})
-    )
+    req = urllib.request.Request(url, headers={"User-Agent": "lutin"})
+    # the GitHub account (optional) lifts the request limit; it is only sent to api.github.com, never after a redirect
+    for name, value in {**github.headers_for(url), **(headers or {})}.items():
+        if name.lower() == "authorization":
+            req.add_unredirected_header(name, value)
+        else:
+            req.add_header(name, value)
     try:
         with opener(req, timeout=timeout) as r:
             body = r.read((taille_max or MAX_SIZE) + 1)

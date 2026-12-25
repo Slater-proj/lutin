@@ -360,13 +360,16 @@ class OpenAIEngine(engines.Engine):
         request = urllib.request.Request(
             base + path,
             data=None if body is None else json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json", **self._identity()},
+            headers={"Content-Type": "application/json"},
             method="GET" if body is None else "POST",
         )
+        for name, value in self._identity().items():
+            request.add_unredirected_header(name, value)
         return self._open(request, timeout)
 
     def _identity(self):
-        """The headers that say who asks."""
+        """The headers that say who asks. They hold the key: they go to the address asked for, never to the one a redirect
+        gives."""
         return {"Authorization": "Bearer " + self.api_key()} if self.api_key() else {}
 
     def _open(self, request, timeout):
@@ -445,8 +448,10 @@ class OpenAIEngine(engines.Engine):
         own routes at the root)."""
         if engines.CONTEXT["hors_ligne"]() and not engines.is_local(url):
             raise urllib.error.URLError(_t("mode hors ligne : ce moteur distant n'est pas joint"))
-        headers = {"Authorization": "Bearer " + self.api_key()} if self.api_key() else {}
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as response:
+        request = urllib.request.Request(url)
+        if self.api_key():
+            request.add_unredirected_header("Authorization", "Bearer " + self.api_key())
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             return _loads(response.read().decode("utf-8"))
 
     def window_limit(self, model):

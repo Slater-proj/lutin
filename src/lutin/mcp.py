@@ -407,12 +407,14 @@ class Connection:
     def _poster(self, message):
         """POST one message to an HTTP connector and hand over the answers it sends back."""
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-        headers.update({str(k): str(v) for k, v in (self.serveur.get("entetes") or {}).items()})
-        if self.session_http:
-            headers["Mcp-Session-Id"] = self.session_http
         req = urllib.request.Request(
             self.serveur["url"], data=json.dumps(message).encode("utf-8"), headers=headers, method="POST"
         )
+        # the keys of the person and the session are for this address, never for the one a redirect gives
+        for name, value in (self.serveur.get("entetes") or {}).items():
+            req.add_unredirected_header(str(name), str(value))
+        if self.session_http:
+            req.add_unredirected_header("Mcp-Session-Id", self.session_http)
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT_CALL_S) as r:
                 self.session_http = r.headers.get("Mcp-Session-Id") or self.session_http

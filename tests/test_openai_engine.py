@@ -6,6 +6,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import context  # noqa: F401
+from redirecting_servers import redirecting
 from lutin import openai_engine as openai_engine
 
 RECEIVED = []
@@ -169,6 +170,18 @@ class WithAServer(unittest.TestCase):
         self.assertEqual(
             self.engine.in_memory("qwen-test"), {"taille": 0, "vram": 0}, "prêt : pas de « chargement » annoncé"
         )
+
+    def test_a_redirect_does_not_carry_the_key_away(self):
+        with redirecting(b'{"data": []}') as (address, first, second):
+
+            class Moved(Trial):
+                def address(self):
+                    return address + "/v1"
+
+            Moved()._request("/models").close()
+            Moved()._get_json(address + "/props")
+        self.assertEqual([seen.get("authorization") for seen in first], ["Bearer secret"] * 2)
+        self.assertEqual([seen.get("authorization") for seen in second], [None, None])
 
     def test_an_absent_server_is_inactive_without_error(self):
         class Missing(Trial):

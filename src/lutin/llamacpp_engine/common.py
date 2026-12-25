@@ -121,15 +121,16 @@ def _http_json(url, timeout=20, pauses=(2, 5)):
 
     A passing failure (502, 503, 504, 429, a dropped connection) is waited out: three attempts before giving up.
     """
-    headers = {"Accept": "application/json", "User-Agent": "Lutin"}
     from .. import github
 
-    # The GitHub account (GITHUB_TOKEN variable or settings): only for the GitHub API, where it raises the request limit.
-    headers.update(github.headers_for(url))
     # Strict offline mode: Hugging Face and GitHub are refused here, before any connection (the old library route
     # checked it, the new family did not).
     offline.guard(url)
-    req = urllib.request.Request(url, headers=headers)
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "Lutin"})
+    # The GitHub account (GITHUB_TOKEN variable or settings): only for the GitHub API, where it raises the request limit,
+    # and never for the address a redirect gives.
+    for name, value in github.headers_for(url).items():
+        req.add_unredirected_header(name, value)
     for pause in (*pauses, None):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as response:

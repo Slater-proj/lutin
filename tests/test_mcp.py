@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import context  # noqa: F401
+from redirecting_servers import redirecting
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-mcp-"))
 for key, value in {
@@ -183,6 +184,17 @@ class Mcp(unittest.TestCase):
         self.addCleanup(mcp.remove, ident)
         mcp.set_value(ident, actif=False)
         self.assertEqual(mcp.read()["serveurs"][ident]["commande"][-1], "Zq8vR2mK7p", "kept as it was")
+
+    def test_a_redirect_does_not_carry_the_keys_of_a_connector_away(self):
+        with redirecting() as (address, first, second):
+            server = {"type": "http", "url": address + "/mcp", "entetes": {"Authorization": "Bearer abc", "X-Key": "k"}}
+            open_one = mcp.Connection("moved", server)
+            open_one.session_http = "session-1"
+            open_one._poster({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        names = ("authorization", "x-key", "mcp-session-id")
+        self.assertEqual([first[0].get(name) for name in names], ["Bearer abc", "k", "session-1"])
+        self.assertEqual([second[0].get(name) for name in names], [None, None, None])
+        self.assertIn("text/event-stream", second[0]["accept"], "what is not a key goes with the request")
 
     def test_program_not_found_and_bad_input(self):
         ident = mcp.add("Fantôme", ["programme-qui-n-existe-pas-xyz"])
