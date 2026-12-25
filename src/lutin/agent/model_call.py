@@ -657,6 +657,9 @@ def _fall_back_to_chain(call, kind, error, is_http, detail, engine_label):
     call.emit({"type": "fournisseur", "moteur": engine_id, "modele": model, "nom": engine.name or engine_id})
     # The engine named in the chain answers here, not through a paired machine.
     r["moteur"], r["modele"], r["machine"] = engine_id, model, ""
+    # The step is redone with this engine, whose window is its own.
+    agent.fit_window(r, call.emit, call.conv["id"])
+    agent.apply_window(ctx, r)
     call.fallback_requested = True
     return True
 

@@ -272,6 +272,14 @@ class FallbackChain(MC.Base):
         self.assertTrue(any("Fallback" in text and "other-model" in text for text in self.notices(events)))
         self.assertEqual([e for e in events if e.get("type") == "erreur"], [], "the failure is a notice, not the end")
 
+    def test_the_request_is_fitted_to_the_window_of_the_engine_that_takes_over(self):
+        # the harness gives the same engine for every setting: it answers here for the two models
+        primary = Scripted([refused(), refused(), refused()])
+        primary.window_limit = lambda model: 2048 if model == "other-model" else None
+        _result, _events, r, ctx = self.run_chain([f"{Elsewhere.id}:other-model"], primary=primary)
+        self.assertEqual(r["num_ctx"], 2048, "it was fitted to 4096, the window of the engine that stopped")
+        self.assertIs(ctx["requete"], r, "what the tools may return follows that window")
+
     def test_each_engine_of_the_chain_is_tried_once_per_turn(self):
         chain = [f"{Elsewhere.id}:other-model"]
         _result, _events, r, ctx = self.run_chain(chain)
