@@ -75,7 +75,8 @@ class Images(unittest.TestCase):
             self.assertEqual((status, answer["error"]["code"]), (413, "too_large"), attempt)
 
     def test_the_only_routes_without_the_page_token_read_files_and_nothing_else_does(self):
-        # The three of this machine (images, documents sent, files a tool produced: tests/test_api_v1_produced.py), and the same three for a conversation
+        # The four of this machine (images, documents sent, files a tool produced: tests/test_api_v1_produced.py, a creation as a file: always a
+        # download, under a sandbox policy: tests/test_creations.py), and the first three for a conversation
         # held by a paired machine (ADR 0016, stage 7: relayed, read from that machine, with the same sandboxing headers). Any other route that skips the
         # page token fails here.
         entries = [entry for entry in api_v1.table() if entry["right"] == api_v1.READ]
@@ -84,6 +85,7 @@ class Images(unittest.TestCase):
             [
                 ("GET", "/api/v1/attachments/{id}"),
                 ("GET", "/api/v1/conversations/{id}/files/{file}"),
+                ("GET", "/api/v1/creations/{id}/file"),
                 ("GET", "/api/v1/images/{id}"),
                 ("GET", "/api/v1/machines/{id}/attachments/{attachment}"),
                 ("GET", "/api/v1/machines/{id}/conversations/{conversation}/files/{file}"),

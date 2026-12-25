@@ -34,8 +34,8 @@ RE_ID = re.compile(r"^[0-9a-f]{8}$")
 RE_MENTION = re.compile(r"creation:([0-9a-f]{8})")
 RE_LANGUAGE = re.compile(r"^[A-Za-z0-9+#.\-]{0,24}$")
 
-_MEMORY = {"connection": None}  # the creations of the temporary chats
-_READY = {"connection": None}
+_MEMORY = {}  # the connection that holds the creations of the temporary chats
+_READY = {}  # the connection whose tables were looked for
 
 
 class CreationError(ValueError):
@@ -64,14 +64,14 @@ def _database():
     from . import store
 
     connection = store.ready()
-    if _READY["connection"] is not connection:
+    if _READY.get("connection") is not connection:
         _tables(connection)
         _READY["connection"] = connection
     return connection
 
 
 def _in_memory():
-    if _MEMORY["connection"] is None:
+    if _MEMORY.get("connection") is None:
         _MEMORY["connection"] = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
         _tables(_MEMORY["connection"])
     return _MEMORY["connection"]
@@ -96,7 +96,7 @@ def _now():
 def _where(ident):
     """(connection, row) of a creation, kept or in memory."""
     if isinstance(ident, str) and RE_ID.match(ident):
-        for connection in (_database(), _MEMORY["connection"]):
+        for connection in (_database(), _MEMORY.get("connection")):
             row = (
                 connection
                 and connection.execute(
@@ -304,7 +304,7 @@ def remove(ident):
 
 def forget_conversation(conversation):
     """The conversation is deleted: its creations too, wherever they are."""
-    for connection in (_database(), _MEMORY["connection"]):
+    for connection in (_database(), _MEMORY.get("connection")):
         if connection is not None:
             _delete(connection, "conversation", conversation)
 
@@ -517,10 +517,10 @@ def _last_request(conv):
 
 def _reset():
     """A new context (the tests): the temporary creations go away, the tables are looked for again."""
-    _READY["connection"] = None
-    if _MEMORY["connection"] is not None:
+    _READY.clear()
+    if _MEMORY.get("connection") is not None:
         _MEMORY["connection"].close()
-        _MEMORY["connection"] = None
+    _MEMORY.clear()
 
 
 _context.register(__name__, _MEMORY, _READY, reset=_reset)

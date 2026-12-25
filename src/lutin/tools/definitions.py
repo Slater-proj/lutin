@@ -553,7 +553,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "creation",
-            "description": "Écrit un document, une page web, un schéma ou du code dans la zone de création, ouverte à côté de la conversation, où la personne le voit, le modifie et retrouve chaque version. À utiliser pour un texte long ou à retravailler (rapport, lettre, page, jeu, outil, schéma), pas pour une réponse courte. Rien n'est écrit dans ses fichiers : pour un fichier du dossier de travail, prends « ecrire ». Nouvelle création : titre, type, contenu. Retouche : id, ancien (passage exact) et nouveau. Relire : id seul (fais-le avant de réécrire tout, la personne a pu la modifier).",
+            "description": "Écrit un document, une page web, un schéma ou du code à côté de la conversation, où la personne le voit et le modifie. Pour un texte long ou à retravailler (rapport, lettre, page, jeu), pas pour une réponse courte ni un fichier du dossier de travail (« ecrire »). Nouvelle création : titre, type, contenu. Retouche : id, ancien, nouveau. Relire : id seul (avant de tout réécrire : la personne a pu la modifier).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -561,11 +561,11 @@ TOOLS = [
                     "type": {
                         "type": "string",
                         "enum": ["document", "page", "schema", "code"],
-                        "description": "document : Markdown ; page : UN fichier HTML complet, style et script dedans, sans rien charger d'internet ; schema : Mermaid ; code : un seul fichier.",
+                        "description": "document : Markdown ; page : UN fichier HTML complet, sans rien charger d'internet ; schema : Mermaid ; code : un fichier.",
                     },
                     "contenu": {"type": "string", "description": "Le contenu complet."},
                     "langage": {"type": "string", "description": "Pour du code : python, css…"},
-                    "id": {"type": "string", "description": "La création à relire ou à modifier (8 caractères)."},
+                    "id": {"type": "string", "description": "La création à relire ou à modifier."},
                     "ancien": {"type": "string", "description": "Le passage exact à remplacer."},
                     "nouveau": {"type": "string", "description": "Ce qui le remplace."},
                     "debut": {"type": "integer", "description": "Pour relire la suite d'un long texte."},

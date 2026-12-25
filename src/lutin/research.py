@@ -43,7 +43,7 @@ OPEN = (*ACTIVE, "plan", "paused", "stopped", "failed")
 
 HELD: dict = {}  # id -> state, for what runs and for the temporary chats
 RUN: dict = {}  # "id", "stop", "thread": one research at a time, the machine has one model at work
-_READY = {"connection": None}
+_READY = {}  # the connection whose tables were looked for
 _LOCK = threading.RLock()
 
 
@@ -68,7 +68,7 @@ def _database():
     from . import store
 
     connection = store.ready()
-    if _READY["connection"] is not connection:
+    if _READY.get("connection") is not connection:
         connection.execute(
             "CREATE TABLE IF NOT EXISTS researches (id TEXT PRIMARY KEY, conversation TEXT NOT NULL, creation TEXT NOT NULL DEFAULT '',"
             " updated TEXT NOT NULL, state TEXT NOT NULL)"
@@ -689,8 +689,8 @@ def _close():
             RUN["stop"].set()
         RUN.clear()
         HELD.clear()
-        _READY["connection"] = None
+        _READY.clear()
     return [thread] if thread else []
 
 
-_context.register(__name__, RUN, HELD, close=_close)
+_context.register(__name__, RUN, HELD, _READY, close=_close)

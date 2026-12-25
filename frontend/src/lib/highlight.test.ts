@@ -150,6 +150,25 @@ describe("a block of code being written", () => {
     expect(other.shown(text)).toEqual({ lines: [], rest: text });
   });
 
+  it("keeps the colours already drawn when the stored answer comes before its code was read to the end", async () => {
+    const text = "early = 1\nlate = 2\nlast = 3";
+    await tokenizer("python");
+    const writing = block("python");
+    writing.colouring.write(text.slice(0, 14), false);
+    await writing.settle();
+    const drawn = writing.colouring.shown(text);
+    expect(drawn.lines).toHaveLength(1);
+    const stored = block("python");
+    stored.colouring.write(text, true); // the one being written is closed after this one is there
+    writing.colouring.close();
+    expect(stored.colouring.shown(text)).toEqual(drawn);
+    await stored.settle();
+    expect(stored.colouring.shown(text)).toEqual(await colour(text, "python"));
+    const other = block("python").colouring;
+    other.write("other = 1\nx", true);
+    expect(other.shown("other = 1\nx").lines).toEqual([]);
+  });
+
   it("stays as written when the colours cannot be had", async () => {
     let asked = 0;
     const colouring = new Colouring("python", () => undefined, () => ({ read: () => ((asked += 1), Promise.resolve(null)), close() {} }));

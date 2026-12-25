@@ -19,6 +19,10 @@
   "test_agent_turn": [
    "execution"
   ],
+  "test_answer_place": [
+   "execution",
+   "API"
+  ],
   "test_api_access": [
    "integration",
    "security",
@@ -433,6 +437,11 @@
   "test_coverage_team": [
    "API",
    "security"
+  ],
+  "test_creations": [
+   "execution",
+   "API",
+   "recovery"
   ],
   "test_cron": [
    "unit"
@@ -881,6 +890,9 @@
   "test_fit_assistant": [
    "integration"
   ],
+  "test_passages": [
+   "unit"
+  ],
   "test_placement": [
    "integration"
   ],
@@ -984,6 +996,11 @@
   ],
   "test_replay": [
    "integration",
+   "recovery"
+  ],
+  "test_research": [
+   "execution",
+   "API",
    "recovery"
   ],
   "test_rewind": [
@@ -1302,6 +1319,9 @@
   "test_web_app_chat_motion": [
    "end to end"
   ],
+  "test_web_app_creations": [
+   "end to end"
+  ],
   "test_web_app_first_launch": [
    "end to end"
   ],
@@ -1353,6 +1373,9 @@
   "test_web_app_placement": [
    "end to end"
   ],
+  "test_web_app_research": [
+   "end to end"
+  ],
   "test_web_app_secrets": [
    "end to end",
    "security"
@@ -1361,6 +1384,9 @@
    "end to end"
   ],
   "test_web_app_shell": [
+   "end to end"
+  ],
+  "test_web_app_sources": [
    "end to end"
   ],
   "test_web_app_store": [

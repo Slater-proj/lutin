@@ -101,6 +101,18 @@ function remember(key: string, lines: readonly Line[]): void {
   if (remembered.size > REMEMBERED) remembered.delete(remembered.keys().next().value as string);
 }
 
+// The blocks that are being read, the last ones first out. A stored answer that comes before its code was read to the end begins with the colours the
+// screen already shows, while it is read again from its first line: they never go away and come back.
+const UNDERWAY = 12;
+type Progress = { grammar: string; read: string; lines: readonly Line[] };
+const underway = new Map<object, Progress>();
+
+function begun(grammar: string, text: string): Progress | undefined {
+  let best: Progress | undefined;
+  for (const one of underway.values()) if (one.grammar === grammar && text.startsWith(one.read) && one.read.length > (best?.read.length ?? 0)) best = one;
+  return best;
+}
+
 /** The coloured lines of a block of code, and what follows them, still plain. */
 export type Coloured = { lines: readonly Line[]; rest: string };
 
@@ -109,6 +121,7 @@ export type Coloured = { lines: readonly Line[]; rest: string };
 export class Colouring {
   #read = ""; // the lines already coloured, each with its line break
   #lines: readonly Line[] = [];
+  #before: Progress | undefined; // what another block had read of the same code: drawn until this one has read as much
   #code = "";
   #whole = false;
   #reader: Reader | null = null;
@@ -128,14 +141,20 @@ export class Colouring {
       this.#read = code + "\n";
       this.#lines = known;
       this.changed();
+    } else if (!this.#read && !this.#before) {
+      this.#before = begun(this.grammar, code + "\n");
+      if (this.#before) this.changed();
     }
     void this.#advance();
   }
 
   /** What to draw for `code`: put end to end, with a line break between two lines, it is the code to the character, whatever has been coloured. */
   shown(code: string): Coloured {
-    if (!this.#read || !(code + "\n").startsWith(this.#read)) return { lines: [], rest: code };
-    return { lines: this.#lines, rest: code.slice(this.#read.length - 1) };
+    const text = code + "\n";
+    const before = this.#before && this.#before.read.length > this.#read.length && text.startsWith(this.#before.read) ? this.#before : null;
+    const { read, lines } = before ?? { read: this.#read, lines: this.#lines };
+    if (!read || !text.startsWith(read)) return { lines: [], rest: code };
+    return { lines, rest: code.slice(read.length - 1) };
   }
 
   close(): void {
@@ -154,6 +173,8 @@ export class Colouring {
     this.#busy = false;
     this.#read = "";
     this.#lines = [];
+    this.#before = undefined;
+    underway.delete(this);
   }
 
   async #advance(): Promise<void> {
@@ -173,7 +194,10 @@ export class Colouring {
       if (this.#follows(text.slice(0, to))) {
         this.#read = text.slice(0, to);
         this.#lines = [...this.#lines, ...lines];
+        underway.delete(this);
         if (to === text.length) remember(this.grammar + "\n" + this.#code, this.#lines);
+        else underway.set(this, { grammar: this.grammar, read: this.#read, lines: this.#lines });
+        if (underway.size > UNDERWAY) underway.delete(underway.keys().next().value as object);
         this.changed();
       } else this.#restart();
     }

@@ -2,6 +2,7 @@
 what goes away with the conversation."""
 
 import json
+import os
 import re
 import unittest
 from unittest import mock
@@ -193,7 +194,9 @@ class Routes(Case):
         word = Path(saved["folder"]) / "reports" / "one.docx"
         self.addCleanup(word.unlink, True)
         self.assertEqual(word.read_bytes()[:2], b"PK")
-        for bad in ("../out.md", "/etc/x", ".git/config", "C:\\x.md"):
+        # A drive letter leaves the folder on Windows only: elsewhere « C:\x.md » is the plain name of a file inside it.
+        drive = ("C:\\x.md",) if os.name == "nt" else ()
+        for bad in ("../out.md", "/etc/x", ".git/config", *drive):
             self.assertEqual(self.ask("POST", path, {"path": bad})[0], 403, bad)
 
     def test_the_file_of_a_creation(self):

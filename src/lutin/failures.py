@@ -229,6 +229,10 @@ BY_CLASS = {
     "lutin.text_extraction.ExtractionError": VALIDATION,
     "lutin.text_extraction.Suspect": SECURITY,  # a document that decompresses into too much: everything stops
     "lutin.tools.commands._Followed": TOOL,  # not a failure: the command became a followed job (never shown as one)
+    "lutin.creations.CreationError": VALIDATION,  # by its code: see `ERROR_CODES`
+    "lutin.research.ResearchError": VALIDATION,  # by its code: see `ERROR_CODES`
+    "lutin.research._Stopped": CANCEL,
+    "lutin.research._GiveWay": CANCEL,  # not a failure: the person talks first, the step is asked again
     "lutin.trash.TrashError": VALIDATION,  # `code` refused: a path that leaves its folder, answered `path_refused`
     "lutin.turn_runner.TurnRefused": RATE_LIMIT,  # by its code: see `_by_code`
     "lutin.updates.VerificationError": SECURITY,
@@ -303,6 +307,11 @@ ERROR_CODES = {
     "skill_changed": SECURITY,  # a third-party skill changed since its analysis: validation refused
     "method_not_allowed": VALIDATION,
     "exists": VALIDATION,
+    "online_only": VALIDATION,  # the person chose « only online » and no online model can answer
+    "changed": VALIDATION,  # a creation has a newer version than the one the change was made from
+    "wrong_state": VALIDATION,  # a research that is no longer where the page thought
+    "write_failed": PERSISTENCE,
+    "empty": MODEL,  # the model proposed nothing for a passage
     "conflict": VALIDATION,
     "stale": VALIDATION,
     "unknown_project": VALIDATION,

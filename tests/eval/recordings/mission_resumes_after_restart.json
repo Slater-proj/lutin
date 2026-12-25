@@ -137,7 +137,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "44855f457987"
+   "tools": "1105c3f17940"
   },
   {
    "messages": [
@@ -188,7 +188,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "44855f457987"
+   "tools": "1105c3f17940"
   },
   {
    "messages": [
@@ -247,7 +247,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "44855f457987"
+   "tools": "1105c3f17940"
   },
   {
    "messages": [
@@ -325,7 +325,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "44855f457987"
+   "tools": "1105c3f17940"
   }
  ],
  "saved": [
@@ -402,7 +402,7 @@
  ],
  "task": "mission_resumes_after_restart",
  "tools": {
-  "44855f457987": [
+  "1105c3f17940": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -900,7 +900,7 @@
    },
    {
     "function": {
-     "description": "Écrit un document, une page web, un schéma ou du code dans la zone de création, ouverte à côté de la conversation, où la personne le voit, le modifie et retrouve chaque version. À utiliser pour un texte long ou à retravailler (rapport, lettre, page, jeu, outil, schéma), pas pour une réponse courte. Rien n'est écrit dans ses fichiers : pour un fichier du dossier de travail, prends « ecrire ». Nouvelle création : titre, type, contenu. Retouche : id, ancien (passage exact) et nouveau. Relire : id seul (fais-le avant de réécrire tout, la personne a pu la modifier).",
+     "description": "Écrit un document, une page web, un schéma ou du code à côté de la conversation, où la personne le voit et le modifie. Pour un texte long ou à retravailler (rapport, lettre, page, jeu), pas pour une réponse courte ni un fichier du dossier de travail (« ecrire »). Nouvelle création : titre, type, contenu. Retouche : id, ancien, nouveau. Relire : id seul (avant de tout réécrire : la personne a pu la modifier).",
      "name": "creation",
      "parameters": {
       "properties": {
@@ -917,7 +917,7 @@
         "type": "integer"
        },
        "id": {
-        "description": "La création à relire ou à modifier (8 caractères).",
+        "description": "La création à relire ou à modifier.",
         "type": "string"
        },
        "langage": {
@@ -933,7 +933,7 @@
         "type": "string"
        },
        "type": {
-        "description": "document : Markdown ; page : UN fichier HTML complet, style et script dedans, sans rien charger d'internet ; schema : Mermaid ; code : un seul fichier.",
+        "description": "document : Markdown ; page : UN fichier HTML complet, sans rien charger d'internet ; schema : Mermaid ; code : un fichier.",
         "enum": [
          "document",
          "page",
