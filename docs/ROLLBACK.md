@@ -42,7 +42,7 @@ The file name tells which version it was made from: `lutin-0.22.0-20261107-10150
 
 ### From 3.0 back to 2.2
 
-2.2 opens the data of 3.0: the database only gained columns, which it ignores. Two things to do **before** you go back:
+2.2 opens the data of 3.0: the database only gained columns and tables (the creations, their versions and the researches), which it ignores: they are there again when you come back to 3.0. Two things to do **before** you go back:
 
 - **If you moved your keys to the encrypted store** (Settings › Safety), run `lutin secrets undo` first: 2.2 cannot read that store. Without it, nothing is lost, but you type the keys again.
 - 3.0 needs Python 3.12 or later; 2.2 runs on it too, so nothing has to be reinstalled.

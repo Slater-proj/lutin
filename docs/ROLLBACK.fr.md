@@ -42,7 +42,7 @@ Le nom du fichier dit de quelle version il vient : `lutin-0.22.0-20261107-101500
 
 ### De la 3.0 à la 2.2
 
-La 2.2 ouvre les données de la 3.0 : la base n'a fait que gagner des colonnes, qu'elle ignore. Deux choses **avant** de revenir :
+La 2.2 ouvre les données de la 3.0 : la base n'a fait que gagner des colonnes et des tables (les créations, leurs versions et les recherches), qu'elle ignore : elles sont de nouveau là quand tu reviens à la 3.0. Deux choses **avant** de revenir :
 
 - **Si tu as mis tes clés dans le coffre chiffré** (Réglages › Sécurité), lance d'abord `lutin secrets undo` : la 2.2 ne sait pas lire ce coffre. Sans cela rien n'est perdu, mais tu retapes les clés.
 - La 3.0 demande Python 3.12 ou plus récent ; la 2.2 tourne aussi dessus, il n'y a donc rien à réinstaller.
