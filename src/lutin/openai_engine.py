@@ -10,9 +10,11 @@ Lutin keeps Ollama's format internally (messages, tools, stream of events). This
 It knows nothing about installing a server: see llamacpp_engine.py. No dependency.
 """
 
+import base64
 import json
 import math
 import re
+import secrets
 import socket
 import time
 import urllib.error
@@ -39,6 +41,21 @@ def image_type(base64_texte):
     if start.startswith("UklG"):
         return "image/webp"
     return "image/png"
+
+
+def form(fields, data, kind):
+    """(the body, its content type) of a form that sends a recording, as `/v1/audio/transcriptions` reads it."""
+    limit = "lutin" + secrets.token_hex(16)
+    head = "".join(
+        f'--{limit}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+        for name, value in fields.items()
+    )
+    head += (
+        f'--{limit}\r\nContent-Disposition: form-data; name="file"; filename="recording.{kind}"\r\n'
+        f"Content-Type: audio/{'mpeg' if kind == 'mp3' else kind}\r\n\r\n"
+    )
+    body = head.encode("utf-8") + data + f"\r\n--{limit}--\r\n".encode()
+    return body, "multipart/form-data; boundary=" + limit
 
 
 def to_openai(body, gabarit=False, extras=False):
@@ -84,12 +101,13 @@ def to_openai(body, gabarit=False, extras=False):
                         ),
                     }
                 )
-        elif message.get("images") and role == "user":
+        elif (message.get("images") or message.get("audio")) and role == "user":
             parts = [{"type": "text", "text": message.get("content") or ""}]
             parts += [
                 {"type": "image_url", "image_url": {"url": f"data:{image_type(image)};base64,{image}"}}
-                for image in message["images"]
+                for image in message.get("images") or ()
             ]
+            parts += [{"type": "input_audio", "input_audio": dict(sound)} for sound in message.get("audio") or ()]
             messages.append({"role": "user", "content": parts})
         else:
             messages.append({"role": role or "user", "content": message.get("content") or ""})
@@ -373,11 +391,13 @@ class OpenAIEngine(engines.Engine):
             raise urllib.error.URLError(_t("aucune adresse pour ce moteur"))
         if engines.CONTEXT["hors_ligne"]() and not engines.is_local(base):
             raise urllib.error.URLError(_t("mode hors ligne : ce moteur distant n'est pas joint"))
+        content_type = "application/json"
+        if isinstance(body, tuple):  # a form, ready (`form`)
+            body, content_type = body
+        elif body is not None:
+            body = json.dumps(body).encode("utf-8")
         request = urllib.request.Request(
-            base + path,
-            data=None if body is None else json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="GET" if body is None else "POST",
+            base + path, data=body, headers={"Content-Type": content_type}, method="GET" if body is None else "POST"
         )
         for name, value in self._identity().items():
             request.add_unredirected_header(name, value)
@@ -458,6 +478,53 @@ class OpenAIEngine(engines.Engine):
         ):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
         return [item["embedding"] for item in data]
+
+    # -- what a person says
+    audio_kinds = ("wav", "mp3", "flac")  # what llama-server decodes
+    audio_in_chat = True
+
+    def hears(self, model):
+        """What the server says of this model: its `architecture` in `/v1/models` (a router answers it without loading
+        anything), else the `modalities` of `/props`. Kept for WINDOW_TTL seconds; asked only on this machine."""
+        if not engines.is_local(self.address()) or not self._listening():
+            return False
+        cache, now = self.__dict__.setdefault("_hears_cache", {}), time.monotonic()
+        kept = cache.get(model)
+        if not kept or now - kept[0] >= WINDOW_TTL:
+            kept = cache[model] = (now, self._says_it_hears(model))
+        return kept[1]
+
+    def _says_it_hears(self, model):
+        base = self.address().rstrip("/")
+        try:
+            for entry in _dict(self._get_json(base + "/models")).get("data") or []:
+                reads = _dict(_dict(entry).get("architecture")).get("input_modalities")
+                if _dict(entry).get("id") == model and isinstance(reads, list):
+                    return "audio" in reads
+            props = self._get_json(base.removesuffix("/v1") + "/props?model=" + urllib.parse.quote(model, safe=""))
+            return _dict(_dict(props).get("modalities")).get("audio") is True
+        except (urllib.error.URLError, OSError, ValueError, TypeError):
+            return False
+
+    def transcribe(self, data, kind, model, context=0, timeout=600):
+        """The words said in a recording, through `/v1/audio/transcriptions`; a server too old to have it is asked in a
+        chat."""
+        try:
+            fields = {"model": model, "response_format": "json"}
+            said = self._json("/audio/transcriptions", form(fields, data, kind), timeout)
+            return _text(_dict(said).get("text"))
+        except urllib.error.HTTPError as error:
+            if error.code not in (404, 405, 501):
+                raise
+            error.close()
+        asked = {
+            "role": "user",
+            "content": "Write down this recording word for word, in the language spoken. Answer with these words only.",
+            "audio": [{"data": base64.b64encode(data).decode("ascii"), "format": kind}],
+        }
+        body = {"model": model, "messages": [asked], "stream": False, "think": False, "options": {"temperature": 0}}
+        answer = from_openai_full(self._json("/chat/completions", to_openai(body, self._template()), timeout))
+        return answer["message"]["content"]
 
     def _get_json(self, url, timeout=1.0):
         """A JSON answer from an address of this server (not necessarily under /v1: llama-server and LM Studio keep their

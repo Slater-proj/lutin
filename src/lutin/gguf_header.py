@@ -137,7 +137,7 @@ def layers_and_experts(path, ahead=False):
 
 
 def write(path, entries):
-    """Write a GGUF header with these metadata entries ({key: str | int}) and no tensor: for the tests."""
+    """Write a GGUF header with these metadata entries ({key: str | int | bool}) and no tensor: for the tests."""
     out = [MAGIC, struct.pack("<IQQ", 3, 0, len(entries))]
     for key, value in entries.items():
         raw = key.encode("utf-8")
@@ -150,6 +150,8 @@ def write(path, entries):
             for item in value:
                 data = item.encode("utf-8")
                 out.append(struct.pack("<Q", len(data)) + data)
+        elif isinstance(value, bool):
+            out.append(struct.pack("<I?", 7, value))
         else:
             out.append(struct.pack("<II", 4, int(value)))
     with open(path, "wb") as handle:

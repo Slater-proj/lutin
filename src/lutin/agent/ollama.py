@@ -23,6 +23,8 @@ from .. import model_info
 CAPABILITIES = {}
 # Model -> True when it thinks whatever it is asked (`model_info.always_thinks`), read in the same answer.
 ALWAYS_THINKS = {}
+# The models Ollama only relays: they run on its cloud, not on this machine (same answer).
+RELAYED = set()
 
 
 def ollama_capabilities(model):
@@ -40,6 +42,8 @@ def ollama_capabilities(model):
     if isinstance(caps, list):
         CAPABILITIES[model] = set(caps)
         ALWAYS_THINKS[model] = model_info.always_thinks(show)
+        if show.get("remote_host") or show.get("remote_model"):
+            RELAYED.add(model)
         return CAPABILITIES[model]
     return None
 
@@ -487,6 +491,25 @@ class OllamaEngine(engines.Engine):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
         return vectors
 
+    def hears(self, model):
+        """Ollama announces "audio" for a model that hears. One that runs on its cloud is left out: a recording stays here."""
+        if str(model).rpartition(":")[2].endswith("cloud"):
+            return False
+        return "audio" in (ollama_capabilities(model) or ()) and model not in RELAYED
+
+    def transcribe(self, data, kind, model, context=0, timeout=600):
+        """`/v1/audio/transcriptions` of Ollama: WAV only (docs.ollama.com/api/audio-transcriptions). Its documentation has no
+        recording in a chat: `audio_in_chat` stays false, and an attached recording is written down instead."""
+        from ..openai_engine import form
+
+        body, content_type = form({"model": model, "response_format": "json"}, data, kind)
+        req = urllib.request.Request(
+            _m.OLLAMA + "/v1/audio/transcriptions", data=body, headers={"Content-Type": content_type}
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            said = json.loads(r.read().decode("utf-8"))
+        return str(said.get("text") or "") if isinstance(said, dict) else ""
+
     def destination(self):
         return _m.OLLAMA
 
@@ -542,4 +565,4 @@ def ollama_path():
 
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
-_context.register(__name__, CAPABILITIES, ALWAYS_THINKS)
+_context.register(__name__, CAPABILITIES, ALWAYS_THINKS, RELAYED)
