@@ -77,13 +77,14 @@ export function saveFile(content: Blob, name: string): void {
 }
 
 /** Sends a file as the raw body of a POST (the bytes, not JSON). The name goes in `X-Name`, URL-encoded, for a document. */
-export async function upload<T>(path: string, file: File, name?: string): Promise<T> {
+export async function upload<T>(path: string, file: Blob, name?: string, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { "X-Token": pageToken(), "Content-Type": file.type || "application/octet-stream" };
   if (name !== undefined) headers["X-Name"] = encodeURIComponent(name);
   let response: Response;
   try {
-    response = await fetch(PREFIX + path, { method: "POST", headers, body: file, credentials: "same-origin" });
-  } catch {
+    response = await fetch(PREFIX + path, { method: "POST", headers, body: file, credentials: "same-origin", signal });
+  } catch (cause) {
+    if (signal?.aborted) throw cause;
     throw new ApiError(0, "unreachable", "");
   }
   if (!response.ok) throw await failure(response);

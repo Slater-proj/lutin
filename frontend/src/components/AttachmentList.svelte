@@ -3,7 +3,7 @@
   import { imageUrl } from "../lib/place";
   import Icon from "./Icon.svelte";
   import type { Attachment } from "../lib/attachments";
-  import { t } from "../lib/messages";
+  import { t, type MessageKey } from "../lib/messages";
 
   let { attachments, onremove, machine = "" }: { attachments: Attachment[]; onremove: (key: string) => void; machine?: string } = $props();
 </script>
@@ -15,10 +15,10 @@
         {#if item.kind === "image" && item.state === "ready"}
           <img src={imageUrl(machine, item.id)} alt="" width="28" height="28" />
         {:else}
-          <Icon name="file" size={18} />
+          <Icon name={item.sound ? "aloud" : "file"} size={18} />
         {/if}
         <span class="name">{item.kind === "image" && item.state === "ready" ? t("chat.image") : item.name}</span>
-        {#if item.state === "uploading"}<span class="state">{t("chat.attach_uploading")}</span>{/if}
+        {#if item.sound}<span class="state" role="status">{t(("voice.attached." + item.sound) as MessageKey)}</span>{:else if item.state === "uploading"}<span class="state">{t("chat.attach_uploading")}</span>{/if}
         <button type="button" class="remove" onclick={() => onremove(item.key)}><Icon name="close" size={14} /><span class="visually-hidden">{t("chat.attach_remove", item.name)}</span></button>
       </li>
     {/each}

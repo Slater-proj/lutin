@@ -4,8 +4,12 @@
   import type { Snippet } from "svelte";
   import AttachmentBar from "./AttachmentBar.svelte";
   import AttachmentList from "./AttachmentList.svelte";
+  import DictateButton from "./DictateButton.svelte";
+  import DictationStrip from "./DictationStrip.svelte";
   import Icon from "./Icon.svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { uploading, type Attachment } from "../lib/attachments";
+  import { createDictation, inserted } from "../lib/dictation.svelte";
   import { t } from "../lib/messages";
 
   let {
@@ -26,6 +30,8 @@
     onstop,
     oncommands,
     option = "",
+    answering = "",
+    conversation = "",
     controls,
   }: {
     attachments: Attachment[];
@@ -45,15 +51,41 @@
     onstop: () => Promise<void>;
     oncommands: () => void; // shows the list of the « / » commands
     option?: string; // the marked line of that list, while it is open: the field keeps the focus
+    answering?: string; // who will answer, for what is dictated (lib/sound_files.ts)
+    conversation?: string; // what is dictated for one does not go in another
     /** What is chosen for this conversation: its mode, its tools, its model. */
     controls?: Snippet;
   } = $props();
+
+  // What is said goes where the cursor is, and the person goes on from there: nothing is sent by itself.
+  const dictation = createDictation({
+    answering: () => answering,
+    oninsert: (said) => {
+      const end = draft.length;
+      const put = inserted(draft, box?.selectionStart ?? end, box?.selectionEnd ?? end, said);
+      draft = put.text;
+      void tick().then(() => {
+        box?.focus();
+        box?.setSelectionRange(put.caret, put.caret);
+      });
+    },
+  });
+  let shown = untrack(() => conversation);
+  $effect(() => {
+    if (conversation !== shown) dictation.cancel();
+    shown = conversation;
+  });
+  onDestroy(() => dictation.cancel());
 </script>
 
 <form class="composer" {onsubmit} ondragover={(event) => event.preventDefault()} {ondrop}>
   <AttachmentList {attachments} {onremove} machine={where} />
+  <DictationStrip {dictation} />
   <label class="visually-hidden" for="message">{t("chat.message")}</label>
-  <textarea id="message" rows="1" placeholder={t("chat.placeholder")} aria-describedby="keys" aria-autocomplete={option ? "list" : undefined} aria-controls={option ? "slash-list" : undefined} aria-activedescendant={option || undefined} bind:value={draft} bind:this={box} {onkeydown} {onpaste}></textarea>
+  <div class="field">
+    <textarea id="message" rows="1" placeholder={t("chat.placeholder")} aria-describedby="keys" aria-autocomplete={option ? "list" : undefined} aria-controls={option ? "slash-list" : undefined} aria-activedescendant={option || undefined} bind:value={draft} bind:this={box} {onkeydown} {onpaste}></textarea>
+    <DictateButton {dictation} />
+  </div>
   <div class="row">
     <AttachmentBar {onadd} disabled={busy} />
     <button type="button" class="round commands" title={t("slash.open")} onclick={oncommands}><Icon name="slash" /><span class="visually-hidden">{t("slash.open")}</span></button>
@@ -97,8 +129,15 @@
       var(--shadow-raised);
   }
 
+  /* The microphone is at the end of the field, on its last line. */
+  .field {
+    display: flex;
+    align-items: flex-end;
+  }
+
   textarea {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     min-height: var(--target);
     max-height: 12rem;
     padding: 0.6rem var(--space-2);

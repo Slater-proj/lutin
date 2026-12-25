@@ -52,6 +52,8 @@
   import { explain } from "../lib/explain";
   import { newConversationOptions } from "../lib/new_options";
   import { createAttachments } from "../lib/chat_attachments.svelte";
+  import { answering } from "../lib/sound_files";
+  import { answerEnded } from "../lib/answer_notice";
   import { createElsewhere } from "../lib/chat_elsewhere.svelte";
   import { rejoinCut } from "../lib/resume";
   import { leavesRecall, sentHistory, takesArrow } from "../lib/recall";
@@ -307,7 +309,13 @@
   const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : rejoinedCut)));
   const creationStamp = $derived(written.filter((made) => made.id === creation).length + items.length * 1000); // the open one may have changed: read again
 
-  const attached = createAttachments({ where: () => where, fail: (text) => (problem = text) });
+  const whoAnswers = $derived(answering(where ? "" : (conversation?.id ?? ""), online)); // for a recording: which model has to hear it
+  let attachProblem = ""; // the last one said: files added again take it away, and leave any other problem in place
+  function sayAttachProblem(text: string): void {
+    if (text || problem === attachProblem) problem = text;
+    attachProblem = text;
+  }
+  const attached = createAttachments({ where: () => where, answering: () => whoAnswers, fail: sayAttachProblem });
 
   async function guarded(action: () => Promise<void>): Promise<void> {
     try {
@@ -824,6 +832,7 @@
       }
       cut = from ?? stored;
       liveAt = { id, at };
+      const began = Date.now();
       pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
       live = newTurn();
       setTimeout(() => void modelList.readLoaded(), 1000); // the turn has started on the server: the pill says « loading » at once when the model is not there
@@ -860,6 +869,7 @@
         liveAt = null;
         sending = false;
         if (document.hidden) tabMark.doneUnseen = true; // ended while the person was in another tab
+        answerEnded(began, stored?.title ?? "", !!failed);
         if (failed && conversation?.id === id) {
           if (failed.refused) refusal = { rule: "", place: "", host: "", project: "", preview: "", ...failed.refusal, message: failure, asked: by };
           else problem = failure;
@@ -1278,7 +1288,7 @@
         {#if deep && !where}<DeepNote bind:depth offline={!!status?.offline || options?.web === false} />{/if}
         {#if !where && !online && placeNote(place)}<PlaceNote why={placeNote(place) as Exclude<PlaceView["why"], "">} nowhere={place?.first === "nowhere"} />{/if}
         <ComposerPanels {editing} suggested={slash.list} marked={slash.at} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands} option={slash.list.length ? "slash-" + slash.at : ""}>
+        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands} option={slash.list.length ? "slash-" + slash.at : ""} answering={whoAnswers} conversation={where + "/" + (conversation?.id ?? "")}>
           {#snippet controls()}
             {#if options}
               <ModeChoice {options} onchange={changeOptions} />
