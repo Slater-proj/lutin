@@ -408,6 +408,18 @@ address (`openai`) lists the models it serves and downloads nothing (`400 action
 (nothing is asked of ollama.com or Hugging Face), and `variants` and `downloads` answer `409 offline`. The older families `/managed-servers/{id}/*` and
 `/engines/{id}/library*` were removed at stage 4 (2026-11-22).
 
+**Files of this machine, adapters and draft models** (3.0, llama.cpp managed by Lutin; `api_v1.model_files`). A path is a whole path of this machine: a
+`.gguf` file, or a folder for `check`; a path or a link to another machine is refused before the disk is asked.
+`POST /engines/llamacpp/files/check {path}` (configurator): `{folder, more, network, files: [{path, name, size_bytes, quantization, architecture, parts,
+projector, fit, problem, listed_as}]}`; `problem` says why a file cannot be added, nothing is changed. `POST /engines/llamacpp/files {paths, copy?}`
+(configurator): `{added, copying}`; used in place unless `copy` is true (202, then the action `copy_model` of `/activity`). `DELETE
+/engines/llamacpp/models/{name}` takes such a model off the list and never deletes its file (action `forget` of `/activity`).
+`GET /engines/llamacpp/adapters?model=` and `PUT` `{model, adapters: [{path, strength}]}` (configurator, strength 0.05 to 2): the LoRA adapters loaded with a
+model. `GET /engines/llamacpp/drafts?model=` (session) and `PUT` `{model, draft, words?}` (configurator, `words` 1 to 16, an empty `draft` removes it):
+`{model, draft, words, in_use, reason, possible: [{name, size_bytes}]}`. `POST /engines/llamacpp/sweep {model, draft, words?}` measures a draft model
+with and without, and keeps it only when it is faster. `409` during an answer. Each entry of `GET /engines/llamacpp/models` also has `in_place`,
+`missing`, `adapters: [{name, strength, missing}]` and `draft`, without any path.
+
 ## GitHub account
 
 `GET /github` (session): `{github: {configured, source: environment | settings}, offline}`, never the token. `PATCH /github` `{token}` ("" removes
@@ -421,6 +433,8 @@ colibri?, lmstudio?, exllamav3?}`, never the key. `PATCH /engines/{id}/settings`
 models_kept, cpu_moe_layers, pinned_version, install_folder, models_folder, server, colibri_model, colibri_port, lmstudio_port, exllamav3_port,
 ngram_speculation`. 2.1: `advanced` also carries `ngram_speculation` (on by default) and `ngram_speculation_possible` (this llama-server
 lists `--spec-type ngram-cache`).
+3.0: `advanced` also carries `cache_type` (`auto | f16 | q8_0 | q4_0`) and `flash_attention` (`auto | on | off`), each with its `…_possible`, and
+`cache_refused` (llama.cpp did not start with these choices and runs without them); `PATCH` takes both.
 2.1: `GET /engines/llamacpp/tuning` (session) `{state, model, layers, current, trials: [{cpu_moe_layers, tokens_per_s, error}], best, advice}`; `POST /engines/llamacpp/tuning` (configurator) `{model}` starts the search for the best experts placement (202; 400 with the reason when it cannot run, 409 `busy`), `{stop: true}` stops it; nothing is applied (the page then sends `PATCH …/settings {cpu_moe_layers}`). `GET /engines/llamacpp/tuning/models` (session) `{models: [{name, experts}]}`: the installed models, `experts` true for the mixture-of-experts ones, the only ones the page offers (read in their headers, nothing starts; empty for an external server).
 `GET`/`PATCH /engines/folder` `{path}`. `GET /engines/measures`, `POST /engines/{id}/measure {model, mode}` (configurator, 202, `409 busy`).
   A measure keeps the speed the planner had predicted, and corrects with it the predicted speeds of the other models of that engine. An

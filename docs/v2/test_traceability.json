@@ -810,6 +810,11 @@
   "test_model_compat": [
    "integration"
   ],
+  "test_model_files": [
+   "security",
+   "execution",
+   "API"
+  ],
   "test_model_fit": [
    "integration"
   ],
@@ -1375,6 +1380,9 @@
    "security"
   ],
   "test_web_app_map": [
+   "end to end"
+  ],
+  "test_web_app_model_files": [
    "end to end"
   ],
   "test_web_app_moe_tuning": [

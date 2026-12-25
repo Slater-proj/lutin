@@ -362,13 +362,7 @@ def plan(ident, gguf):
 
 def _images(asked):
     """The part that reads images, when it is beside the GGUF; the converter wants to be told when there is none."""
-    source = Path(asked["source"])
-    beside = gguf_parts.projector_of(source)
-    if beside is None:  # one with another name belongs to this model only when the folder holds no other
-        files = list(source.parent.glob("*.gguf"))
-        images = [file for file in files if "mmproj" in file.name.lower()]
-        models = {gguf_parts.whole_name(file.name) for file in files if file not in images}
-        beside = images[0] if len(images) == 1 and len(models) == 1 else None
+    beside = gguf_parts.projector_near(Path(asked["source"]))
     return ["--mmproj", str(beside)] if beside else ["--no-vision"]
 
 

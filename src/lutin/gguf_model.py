@@ -100,7 +100,14 @@ _BLOCK = re.compile(r"blk\.(\d{1,5})\.(.+)")
 _EXPERTS = re.compile(r"_(?:ch)?exps(?:\.|$)")
 _VISION = re.compile(r"(?:v|mm|a|vit|resampler)\.")
 _KINDS = {"mmproj": "projector", "adapter": "adapter", "imatrix": "matrix"}
-_KEPT = {"general.architecture", "general.name", "general.type", "general.file_type", "general.alignment"}
+_KEPT = {
+    "general.architecture",
+    "general.name",
+    "general.type",
+    "general.file_type",
+    "general.alignment",
+    "adapter.type",
+}
 
 
 def _count(value, most=MAX_SIZE):
@@ -125,8 +132,9 @@ def _metadata(handle, entries):
     return kept
 
 
-def _tensors(handle, count):
-    """[(name, type, bytes or None, offset)] of the tensors the header lists."""
+def _tensors(handle, count, shapes=None):
+    """[(name, type, bytes or None, offset)] of the tensors the header lists. `shapes`: a dictionary that receives the
+    dimensions of each."""
     found = []
     for _ in range(count):
         name = _string(handle)
@@ -137,6 +145,8 @@ def _tensors(handle, count):
         kind, offset = struct.unpack("<IQ", _read(handle, 12))
         if offset > MAX_SIZE:
             raise _Damaged()
+        if shapes is not None:
+            shapes[name] = shape
         size = None
         if kind in TYPES:
             _label, block, bytes_ = TYPES[kind]
@@ -323,7 +333,7 @@ def _facts(files):
     return facts
 
 
-def _parsed(handle, size):
+def _parsed(handle, size, shapes=None):
     """(metadata, tensors, start of the data, size) of the GGUF file open in `handle`, or None."""
     try:
         if _read(handle, 4) != MAGIC:
@@ -332,7 +342,7 @@ def _parsed(handle, size):
         if version not in VERSIONS or entries > MAX_ENTRIES or tensors > MAX_TENSORS:
             return None
         metadata = _metadata(handle, entries)
-        listed = _tensors(handle, tensors)
+        listed = _tensors(handle, tensors, shapes)
         alignment = metadata.get("general.alignment", 32)
         if not _count(alignment, MAX_ALIGNMENT):
             return None
@@ -341,12 +351,12 @@ def _parsed(handle, size):
         return None
 
 
-def _opened(path):
+def _opened(path, shapes=None):
     try:
         with open(path, "rb") as handle:
             size = handle.seek(0, 2)
             handle.seek(0)
-            return _parsed(handle, size)
+            return _parsed(handle, size, shapes)
     except (OSError, ValueError):
         # ValueError: a path with a NUL character (`open` refuses it).
         return None
@@ -390,6 +400,36 @@ def read(path):
     """The facts of the model at `path`, all its files together, or {} when it is not a readable GGUF."""
     files = [_opened(file) for file in files_of(path)]
     return _facts(files) if files[0] else {}
+
+
+def why_not_adapter(path, model):
+    """Why the file at `path` is not a LoRA adapter for the model at `model`: "" when it is one, "unreadable", "other_kind"
+    (not an adapter), "not_lora", "architecture" or "shape" (the same family, another size). llama.cpp makes the same
+    checks when it starts (`src/llama-adapter.cpp`), and refuses to start."""
+    shapes, base_shapes = {}, {}
+    own = _opened(path, shapes)
+    bases = [_opened(file, base_shapes) for file in files_of(model)]
+    if own is None or not all(bases):
+        return "unreadable"
+    metadata, base = own[0], bases[0][0]
+    if metadata.get("general.type") != "adapter":
+        return "other_kind"
+    if metadata.get("adapter.type") != "lora":
+        return "not_lora"
+    if metadata.get("general.architecture") != base.get("general.architecture"):
+        return "architecture"
+    pairs = {name[: -len(".lora_a")] for name in shapes if name.endswith(".lora_a")}
+    for name in pairs:
+        first, second, target = shapes[name + ".lora_a"], shapes.get(name + ".lora_b"), base_shapes.get(name)
+        if not second or not target or min(len(first), len(second), len(target)) < 2:
+            return "shape"
+        if name.endswith("token_embd.weight"):
+            suits = (target[0], target[1]) == (second[1], first[1])
+        else:
+            suits = (target[0], target[1]) == (first[0], second[1])
+        if not suits:
+            return "shape"
+    return "" if pairs else "unreadable"
 
 
 def cache_bytes(facts, context, key_type="f16", value_type="f16", sequences=1, batch=512):

@@ -192,6 +192,10 @@
     --part: var(--color-warning);
   }
 
+  .layer.draft {
+    --part: color-mix(in srgb, var(--color-warning) 50%, var(--color-text));
+  }
+
   .layer.vision {
     --part: color-mix(in srgb, var(--color-automation) 50%, var(--color-text));
   }

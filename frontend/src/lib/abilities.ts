@@ -10,6 +10,7 @@ export const ABILITIES = [
   { id: "research", icon: "research", target: "ask:research" },
   { id: "voice", icon: "mic", target: "#/settings/general" },
   { id: "image", icon: "spark", target: "#/extensions/addons" },
+  { id: "files", icon: "models", target: "#/models/installed" },
   { id: "api", icon: "machines", target: "#/machines/api" },
   { id: "phone", icon: "machines", target: "#/machines/devices" },
   { id: "lend", icon: "machines", target: "#/machines/lending" },

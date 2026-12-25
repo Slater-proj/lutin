@@ -296,6 +296,7 @@ def _options(engine):
         "from_disk": engine.id in READS_FROM_DISK,
         "expert_cache": bool(getattr(engine, "expert_cache_possible", lambda: False)()),
         "left_free": placement.LEFT_BY_FIT if engine_capabilities.of(engine).spills_to_cpu else 0,
+        **({"cache_type": kind} if (kind := getattr(engine, "cache_type", lambda: None)()) else {}),
     }
 
 
@@ -324,7 +325,7 @@ def _plan(engine, facts, on, profile, **options):
 
 def compact(plan):
     """What a line of a list shows of a plan."""
-    parts = ("dense", "conversation", "experts", "vision", "overhead", "lazy")
+    parts = ("dense", "conversation", "experts", "vision", "draft", "overhead", "lazy")
     return {
         "level": plan["level"],
         "vram": sum(plan["vram"].get(part, 0) for part in parts),
@@ -339,15 +340,24 @@ def compact(plan):
     }
 
 
-def verdict(engine, size, entry=None, name="", download=True, profile=None, **can):
+def draft_bytes(path, context):
+    """The memory of the draft model at `path` beside another one: its weights, and its own copy of a conversation of
+    `context` tokens (at 16 bits, what llama.cpp does)."""
+    facts = of_file(path)
+    if not facts:
+        return 0
+    return sum(facts["bytes"].values()) + (gguf_model.cache_bytes(facts, context) or 0)
+
+
+def verdict(engine, size, entry=None, name="", download=True, profile=None, facts=None, **can):
     """{"niveau", "texte", "placement"} of a model of `size` bytes with this engine; None while the machine is not known
     or when the size is not. `download`: it would have to be downloaded first. `can`: what the engine does, when the
-    caller knows it better than `engine_capabilities`."""
+    caller knows it better than `engine_capabilities`. `facts`: those of its file, when it was read."""
     profile = profile or model_fit.ready_profile()
     on = machine(profile, models_folder(engine)) if profile is not None and size else None
     if on is None:
         return None
-    facts = from_catalogue(round(size), entry, name)
+    facts = facts or from_catalogue(round(size), entry, name)
     plan = _plan(engine, facts, _settled(on), profile, download=round(size) if download else 0, **can)
     if not download:
         plan["measured"] = measured_speed.of_model(engine.id, name or (entry or {}).get("id", ""))
@@ -497,6 +507,9 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
     options = {"insist": insist, "projector": projector, "download": 0 if installed else size or whole}
     if context:
         options["context"] = context
+    companion = getattr(engine, "draft_bytes", None) if installed else None
+    if companion:
+        options["draft"] = companion(ref, context or int(_m.settings().get("num_ctx") or placement.WANTED_CONTEXT))
     busy = engine_loaded(engine)
     plan = _plan(engine, facts, _settled(on) if busy else on, profile, **options)
     plan["measured"] = measured_speed.of_model(engine.id, ref) if installed else None
@@ -556,7 +569,7 @@ def engine_loaded(engine):
         return True
 
 
-def launch_plan(engine, path, context, projector=0, conversations=1):
+def launch_plan(engine, path, context, projector=0, conversations=1, draft=0):
     """The plan for starting the file at `path` now, or None when it cannot be made (the launch is then the usual one).
 
     With `margin`, the bytes to leave free on the card at that moment: of what the person keeps for the rest of the PC,
@@ -566,7 +579,7 @@ def launch_plan(engine, path, context, projector=0, conversations=1):
     facts = of_file(path) if on is not None else {}
     if not facts or facts["kind"] != "model":
         return None
-    wanted = {"context": context, "projector": projector, "conversations": conversations}
+    wanted = {"context": context, "projector": projector, "conversations": conversations, "draft": draft}
     plan = _plan(engine, facts, _settled(on), profile, insist=True, **wanted)
     cards = [card for card in on["cards"] if not card["integrated"]]
     taken = sum(card["vram_total"] - card["vram_free"] for card in cards if card["vram_free"] is not None)

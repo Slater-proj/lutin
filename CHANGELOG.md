@@ -73,6 +73,9 @@ first point below is why.
   can be attached. A recording never goes to an online model nor to another machine. Off by default: a notification when a long answer is ready.
 - **An image is changed, not only made** (ComfyUI): attach a photo, or press « Change » under an image, and say what to change; lightly, moderately or strongly.
   It works with the workflows delivered, for checkpoints, Flux, Qwen-Image and Z-Image.
+- **Your own model files** (llama.cpp): a `.gguf` already on this PC, LM Studio's for example, is used where it is or copied; taking it off the list never
+  deletes it. **LoRA adapters** are put on a model, each with its strength. A small **helper model** guesses the next words of a bigger one, and is kept
+  only when measured faster. The cache type and flash attention are in the advanced settings, automatic by default.
 - **An answer goes on, is corrected, comes back**: « Continue » under an answer without an end takes it up at its last word; a pencil corrects an answer,
   and the model goes on from your text; asking again keeps the former answer and what followed, with arrows to come back to it.
 - **What you delete is deleted** (Windows): a style, a created file, a model or a GitHub token that something else was reading at that instant could stay on

@@ -7,6 +7,7 @@ under a running answer, and reports its state and actions.
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -33,6 +34,7 @@ from .common import (
 )
 from .config_file import normalize_address, read_config, write_config
 from .install import LlamaCppInstallMixin, find_server_in
+from .local_files import LlamaCppLocalFilesMixin
 from .model_files import LlamaCppModelFilesMixin
 
 # the keys of the servers started here, for as long as Lutin runs: engine id -> key
@@ -65,6 +67,9 @@ class _CountedStream:
         return getattr(self.stream, name)
 
 
+# What llama-server writes when it cannot use an adapter (`common/common.cpp`, `src/llama-adapter.cpp`).
+_ADAPTER_REFUSED = re.compile(r"(?:fail|error|unable)[^\n]{0,80}lora|wrong base model", re.IGNORECASE)
+
 SLOTS_KEPT = 8  # the caches of conversations kept on disk, one per model and setting
 SLOTS_MAX_BYTES = 4 * 1024**3  # and their room at most: the oldest go first
 
@@ -77,7 +82,7 @@ def projector_beside(path, shared):
     return gguf_parts.projector_of(Path(path))
 
 
-class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine):
+class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLocalFilesMixin, OpenAIEngine):
     """llama.cpp as an engine: managed by Lutin, or an external `llama-server` reached by its address."""
 
     id = engines.LLAMACPP
@@ -178,23 +183,75 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
 
         return llamacpp_sweep.clean((self.config().get(llamacpp_sweep.SETTING) or {}).get(model))
 
-    def _planned(self, help_text, variant, path, ctx, projector=None, places=1):
+    def draft_file(self, options):
+        """The file of the draft model among these options of a model (`_measured`), None when there is none or when it is
+        not here any more."""
+        if not options.get("brouillon"):
+            return None
+        try:
+            return self._model_file(options["brouillon"])
+        except EngineError:
+            return None
+
+    def draft_bytes(self, model, context, options=None):
+        """The memory the draft model of `model` takes for a conversation of `context` tokens; 0 without one."""
+        from .. import fit_assistant
+
+        if self.router_active():
+            return 0
+        path = self.draft_file(self._measured(model) if options is None else options)
+        return fit_assistant.draft_bytes(path, context) if path else 0
+
+    def cache_choice(self):
+        """(type of the conversation cache, « flash » attention) the person chose, "" for automatic. Automatic too once this
+        machine refused to start with them, until the next change."""
+        config = self.config()
+        kind, attention = config.get("type_cache"), config.get("attention_flash")
+        if SERVER.get("cache_8_refuse"):
+            return "", ""
+        return (
+            kind if kind in command_line.CACHE_KINDS else "",
+            attention if attention in command_line.ATTENTION else "",
+        )
+
+    def cache_type(self):
+        """The type of the conversation cache when the person's choices decide it, None when it is automatic."""
+        kind, attention = self.cache_choice()
+        return kind or ("f16" if attention == "off" else None)
+
+    def _cache_arguments(self, help_text, variant):
+        if SERVER.get("cache_8_refuse"):
+            return []
+        return command_line.cache_arguments(help_text, variant, *self.cache_choice())
+
+    def _planned(self, *asked, **more):
         """The options that put this model where the planner said (`command_line.planned`), [] for the usual start."""
+        return self._placed(*asked, **more)[0]
+
+    def _placed(self, help_text, variant, path, ctx, projector=None, places=1, draft=None):
+        """(`_planned`, the plan behind it or None). `draft`: the file of the draft model that goes with this one."""
         if variant not in ("cuda", "vulkan", "metal") or SERVER.get("plan_refuse"):
-            return []
+            return [], None
         if self.config().get("placement_planifie", True) is False:
-            return []
+            return [], None
         from .. import fit_assistant
 
         try:
             size = Path(projector).stat().st_size if projector else 0
-            plan = fit_assistant.launch_plan(self, path, ctx, size, places)
-            return command_line.planned(help_text, plan, plan["margin"]) if plan else []
+            companion = fit_assistant.draft_bytes(draft, ctx * places) if draft else 0
+            beside = {"draft": companion} if companion else {}
+            plan = fit_assistant.launch_plan(self, path, ctx, size, places, **beside)
+            if not plan:
+                return [], None
+            margin = plan["margin"]
+            if companion and "--spec-draft-model" not in help_text:
+                margin += plan["vram"].get("draft", 0)  # an older `--fit` does not count the draft model itself
+            return command_line.planned(help_text, plan, margin), plan
         except Exception as error:  # noqa: BLE001  (a plan must never prevent a start)
             (engines.CONTEXT.get("journal") or (lambda text: None))(
                 f"Placement non calculé pour {Path(path).name} ({error}) : démarrage habituel."
             )
-            return []
+            return [], None
 
     def router_possible(self):
         """Tell whether this llama-server can run in router mode."""
@@ -316,6 +373,11 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 if name not in sizes:
                     names.append(name)
                     sizes[name] = size
+        # The files used where another tool put them; one that is away (a disk unplugged) cannot answer: not listed here.
+        for name, entry in self.added().items():
+            if name not in sizes and entry["taille"] is not None:
+                names.append(name)
+                sizes[name] = entry["taille"]
         shared = self.shared()
         # Under their Ollama names: the same list of models from one engine to the other.
         for name in sorted(shared):
@@ -589,7 +651,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             # A version that does not read the variable: the old way.
             elif "--api-key" in help_text:
                 command += ["--api-key", self._server_key()]
-            shared = self.shared().get(str(model))
+            adapters = self._ready_adapters(model, router)
             places = 1 if router else SERVER["places_voulues"]
             try:
                 size_gb = Path(model_file).stat().st_size / 1e9
@@ -621,7 +683,15 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 command += ["-m", str(model_file), "-c", str(ctx * places)]
                 if places > 1:
                     command += command_line.places(help_text, places, ctx)
-                eyes = projector_beside(model_file, shared)
+                command += command_line.adapters(help_text, adapters)
+                eyes = self._projector(model, model_file)
+                tried = SERVER.get("essai_options")  # {}: the usual options, measured first
+                measured = self._measured(model) if tried is None else tried
+                if model in SERVER["mesures_refuse"]:
+                    measured = {}
+                # Not with images: llama.cpp refuses a draft model beside a projector.
+                draft = self.draft_file(measured) if command_line.draft_names(help_text) and not eyes else None
+                plan = None
                 if eyes:
                     command += ["--mmproj", str(eyes)]
                 if moe and "--n-cpu-moe" in help_text:
@@ -633,7 +703,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     planned = []
                 else:
                     projector = command[command.index("--mmproj") + 1] if "--mmproj" in command else None
-                    planned = self._planned(help_text, variant, model_file, ctx, projector, places)
+                    planned, plan = self._placed(help_text, variant, model_file, ctx, projector, places, draft)
                 if planned:
                     machine_args, fitted = command_line.without_fit(machine_args), True
                     for option, value in planned:
@@ -653,7 +723,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     # The file is not left in RAM once its weights are in the card (otherwise: 22 GB in VRAM AND 22 GB
                     # in RAM, and a PC that saturates).
                     command += command_line.without_projector(help_text)
-                command += [] if SERVER.get("cache_8_refuse") else command_line.compressed_cache(help_text, variant)
+                command += self._cache_arguments(help_text, variant)
                 if "--slot-save-path" in help_text:
                     # the cache of a conversation kept on disk when Lutin leaves this model, given back when it returns
                     self._slot_folder().mkdir(parents=True, exist_ok=True)
@@ -661,11 +731,10 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 projector = "--mmproj" in command  # not measured with images: left out there
                 if self.config().get("speculation_ngram", True) and not projector and not SERVER.get("ngram_refuse"):
                     command += command_line.ngram_speculation(help_text)
-                tried = SERVER.get("essai_options")  # {}: the usual options, measured first
-                measured = self._measured(model) if tried is None else tried
                 usual = command
-                if measured and model not in SERVER["mesures_refuse"]:
-                    command = command_line.with_measured(command, measured, help_text)
+                if measured:
+                    layers = None if not gpu else 99 if plan is None or plan["vram"].get("draft") else 0
+                    command = command_line.with_measured(command, measured, help_text, draft, layers)
                 SERVER["mesures"] = command != usual
             log_path = self.folder() / "serveur.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -688,7 +757,11 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     "modele": ROUTER if router else model,
                     "ctx": ctx,
                     "places": places,
-                    "cache_8": "-ctk" in command or "cache-type-k = q8_0" in (preset_content if router else ""),
+                    "cache_8": "-ctk" in command or "cache-type-k = " in (preset_content if router else ""),
+                    "attention": "-fa" in command or "flash-attn = " in (preset_content if router else ""),
+                    "cache_autre": self._cache_said(command)
+                    + "".join(f"|{a['fichier']}:{a['force']}" for a in adapters),
+                    "adaptateurs": bool(adapters),
                     "ngram": "--spec-type" in command,
                     "plan": "--fit-target" in command or "fit-target = " in (preset_content if router else ""),
                 }
@@ -706,6 +779,13 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     _t("Le serveur llama.cpp a été arrêté ou remplacé pendant son démarrage : relance la demande.")
                 )
             if started.poll() is not None:
+                if SERVER.get("adaptateurs") and _ADAPTER_REFUSED.search(self._log_tail(4000)):
+                    # Never started without: the answers would not be the ones of the model the person set up.
+                    raise EngineError(
+                        _t(
+                            "llama.cpp refuse un adaptateur de « {} » : retire-le depuis la carte du modèle (Modèles › Installés). {}"
+                        ).format(model, self._log_tail())
+                    )
                 if SERVER.get("mesures") and model not in SERVER["mesures_refuse"]:
                     # What a search measured is refused now (another version, less memory free): started without.
                     SERVER["mesures_refuse"] = SERVER["mesures_refuse"] | {model}  # this model only
@@ -720,7 +800,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                         f"llama-server s'est arrêté au démarrage avec le placement prévu ({self._log_tail()}) : relancé sans."
                     )
                     return self.start(model, ctx, wait, own)
-                if SERVER.get("cache_8") and not SERVER.get("cache_8_refuse"):
+                if (SERVER.get("cache_8") or SERVER.get("attention")) and not SERVER.get("cache_8_refuse"):
                     # A model or a card that refuses flash attention: started as before, for the rest of the session.
                     SERVER["cache_8_refuse"] = True
                     # through the context: importing core here would replace the engines' context (its data folder)
@@ -738,6 +818,8 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 tail = self._log_tail()
                 raise EngineError(_t("llama-server s'est arrêté au démarrage : {}").format(tail) + library_help(tail))
             if self._is_ready():
+                if adapters and not router:
+                    self._set_strengths(adapters)
                 # The model is in memory: until now the pill says "loading".
                 SERVER["pret"] = True
                 self._restore_slot()
@@ -754,7 +836,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 path = self._model_file(name)
             except EngineError:
                 continue
-            models.append((name, path, projector_beside(path, self.shared().get(str(name)))))
+            models.append((name, path, self._projector(name, path)))
         threads = int(machine_args[machine_args.index("--threads") + 1]) if "--threads" in machine_args else 0
         moe = moe if moe and self.option_available("--n-cpu-moe") else 0
         # Experts imposed: all layers on the card (see `demarrer`).
@@ -782,10 +864,14 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             "chargement_direct": bool(
                 gpu and not moe and not self.option_available("--no-mmap") and self.option_available("--load-mode")
             ),
-            "cache_8_bits": not SERVER.get("cache_8_refuse")
-            and variant in ("cuda", "metal")
-            and all(self.option_available(option) for option in ("--cache-type-k", "--cache-type-v", "--flash-attn")),
+            "cache": command_line.preset_cache(self._cache_arguments(help_text, variant)),
         }
+        own = settings.setdefault("par_modele", {})
+        for name in self.adapters() if "--lora" in help_text else ():
+            present = [item for item in self.adapters(name) if item["present"]]
+            said = command_line.preset_adapters(present, Path(exe).parent)
+            if said:
+                own[name] = [*own.get(name, []), *(("--" + option, value) for option, value in said)]
         return tuple(n for n, _, _ in models), command_line.preset_text(models, ctx, settings)
 
     # -- the cache of a conversation kept on disk (slot save and restore)
@@ -800,7 +886,8 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             info = Path(model_file).stat()
         except OSError:
             return ""
-        cache = "q8_0" if SERVER.get("cache_8") else "f16"
+        # Another type, another attention, adapters: another cache too (nothing is added for the usual one).
+        cache = ("q8_0" if SERVER.get("cache_8") else "f16") + SERVER.get("cache_autre", "")
         key = "|".join((str(Path(model_file)), str(info.st_size), str(int(info.st_mtime)), str(int(ctx)), cache))
         return "lutin-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:24] + ".bin"
 
@@ -889,12 +976,11 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         except (urllib.error.URLError, OSError, ValueError):
             return False
 
-    def _log_tail(self):
-        """Return the last lines of the server log (300 characters at most)."""
+    def _log_tail(self, most=300):
+        """Return the last lines of the server log: three of them, or as many as `most` characters hold."""
         try:
-            return " ".join(
-                (self.folder() / "serveur.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()[-3:]
-            )[-300:]
+            lines = (self.folder() / "serveur.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()
+            return " ".join(lines[-3:] if most == 300 else lines[-200:])[-most:]
         except OSError:
             return ""
 
@@ -921,7 +1007,67 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 except OSError:
                     pass
 
+    def _projector(self, model, path):
+        """The image projector that goes with this model, or None."""
+        added = self._added_file(model)
+        if added is not None:
+            eyes = added["projecteur"]
+            return eyes if eyes and eyes.is_file() else None
+        return projector_beside(path, self.shared().get(str(model)))
+
+    def _ready_adapters(self, model, router):
+        """The adapters `model` is to be started with; EngineError when they cannot be used, for the answers would be those
+        of another model without a word."""
+        adapters = self.adapters(model)
+        away = [item["fichier"].name for item in adapters if not item["present"]]
+        if away:
+            raise EngineError(
+                _t(
+                    "L'adaptateur « {} » n'est plus là où il était : remets le fichier, ou retire l'adaptateur depuis la carte du modèle (Modèles › Installés)."
+                ).format(away[0])
+            )
+        if router and command_line.preset_adapters(adapters, Path(self.server_ready()).parent) is None:
+            raise EngineError(
+                _t(
+                    "En mode routeur, un adaptateur rangé sur un autre disque que llama.cpp ne marche qu'avec une force de 1 : règle-la à 1, ou désactive le mode routeur."
+                )
+            )
+        return adapters
+
+    def _set_strengths(self, adapters):
+        """Give the server that has just started the strength of each adapter, in the order of the command line."""
+        if all(item["force"] == 1 for item in adapters):
+            return
+        port = int(self.config().get("port") or DEFAULT_PORT)
+        request = urllib.request.Request(
+            "http://127.0.0.1:%d/lora-adapters" % port,
+            data=json.dumps([{"id": place, "scale": item["force"]} for place, item in enumerate(adapters)]).encode(),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + self._server_key()},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                response.read()
+        except (urllib.error.URLError, OSError) as error:
+            self.stop()
+            raise EngineError(_t("llama.cpp n'a pas pris la force des adaptateurs : {}").format(error)) from error
+
+    @staticmethod
+    def _cache_said(command):
+        """What makes the cache of this server another one than usual, for the name of its file; "" when it is usual."""
+        kind = command[command.index("-ctk") + 1] if "-ctk" in command else ""
+        kind = "|" + kind if kind not in ("", "q8_0") else ""
+        attention = "|fa-off" if "-fa" in command and command[command.index("-fa") + 1 :][:1] == ["off"] else ""
+        return kind + attention
+
     def _model_file(self, model):
+        added = self._added_file(model)
+        if added is not None:
+            if added["taille"] is None:
+                raise EngineError(
+                    _t("Le fichier de « {} » n'est plus là où il était : {}").format(model, added["fichier"])
+                )
+            return added["fichier"]
         shared = self.shared().get(str(model))
         if shared is not None and not gguf_parts.first_file(self.models_folder(), model).is_file():
             # An Ollama model: its GGUF file, read in place.

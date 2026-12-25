@@ -73,7 +73,7 @@
   async function load(): Promise<void> {
     const [answer, activity] = await Promise.all([api<Models>("GET", "/models"), api<{ items: ActivityItem[] }>("GET", "/activity").catch(() => null)]);
     models = answer;
-    if (activity) engineDownloads = activity.items.filter((item) => item.kind === "engine" && item.action === "download");
+    if (activity) engineDownloads = activity.items.filter((item) => item.kind === "engine" && (item.action === "download" || item.action === "copy_model"));
     // nothing installed and no part named: the recommended ones are the first useful part (the list of a wide screen marks it too)
     if (chosen === null && models.models.length === 0 && !matchMedia("(max-width: 720px)").matches) {
       history.replaceState(null, "", "#/models/recommended");
@@ -168,7 +168,7 @@
         <li class="card" data-state={item.state}>
           <div class="line">
             <strong>{item.name}</strong>
-            <span class="tag" class:bad={item.state === "failed"}>{t(item.state === "running" ? "models.state_downloading" : item.state === "failed" ? "models.state_failed" : "models.state_done")}</span>
+            <span class="tag" class:bad={item.state === "failed"}>{t(item.state === "running" ? (item.action === "copy_model" ? "mfile.state_copying" : "models.state_downloading") : item.state === "failed" ? "models.state_failed" : "models.state_done")}</span>
           </div>
           {#if item.state === "running"}
             <div class="ring-line">

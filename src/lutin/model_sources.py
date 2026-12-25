@@ -261,7 +261,7 @@ class CatalogueSource(ModelSource):
                 name,
                 name,
                 size_gb=round(sizes[name] / 1e9, 1) if sizes.get(name) else None,
-                fit=judge(sizes[name] / 1e9, entry=known.get(name), name=name, download=False)
+                fit=judge(sizes[name] / 1e9, entry=known.get(name), name=name, download=False, **self._beside(name))
                 if sizes.get(name)
                 else None,
                 installed=True,
@@ -269,6 +269,10 @@ class CatalogueSource(ModelSource):
             )
             for name in state.get("installes", [])
         ]
+
+    def _beside(self, name):
+        """What is loaded with this model and counts in its memory, as options of the judge."""
+        return {}
 
     def recommended(self):
         from . import fit_assistant, model_compat
@@ -395,6 +399,34 @@ class OllamaSource(CatalogueSource):
 
 class LlamaCppSource(CatalogueSource):
     """llama.cpp managed by Lutin: the catalogue, then a search of Hugging Face repositories with their GGUF files."""
+
+    def installed(self):
+        """Its entries also say `in_place` (a file used where another tool put it, which Lutin never deletes), `missing`
+        (that file is away), the LoRA `adapters` [{name, strength, missing}] and the `draft` model."""
+        from . import llamacpp_sweep
+
+        added, adapters, kept = self.engine.added(), self.engine.adapters(), llamacpp_sweep.options_kept(self.engine)
+        kept = {} if self.engine.is_external() else kept
+        out = super().installed()
+        here = {item["name"] for item in out}
+        out += [entry(name, name, installed=True) for name in added if name not in here]
+        for item in out:
+            name = item["name"]
+            own = self.engine._added_file(name) if name in added else None
+            item.update(
+                in_place=own is not None,
+                missing=own is not None and own["taille"] is None,
+                adapters=[
+                    {"name": one["fichier"].stem, "strength": one["force"], "missing": not one["present"]}
+                    for one in adapters.get(name, [])
+                ],
+                draft=llamacpp_sweep.clean(kept.get(name)).get("brouillon", ""),
+            )
+        return out
+
+    def _beside(self, name):
+        draft = self.engine.draft_bytes(name, int(_m.settings().get("num_ctx") or 8192))
+        return {"draft": draft} if draft else {}
 
     def _library(self, words, page, installed, order, capability):
         # Hugging Face is searched for words; without them the catalogue above is the list.

@@ -676,6 +676,36 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/engines/llamacpp/adapters",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/engines/llamacpp/adapters",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/engines/llamacpp/drafts",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/engines/llamacpp/drafts",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/engines/llamacpp/files",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/engines/llamacpp/files/check",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/engines/llamacpp/sweep",
   "right": "session"
  },

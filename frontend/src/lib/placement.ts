@@ -3,7 +3,7 @@
 
 export type Level = "great" | "good" | "tight" | "blocked";
 export type Place = "vram" | "ram" | "disk";
-export type Part = "overhead" | "dense" | "conversation" | "vision" | "experts" | "lazy" | "file";
+export type Part = "overhead" | "dense" | "conversation" | "vision" | "draft" | "experts" | "lazy" | "file";
 export type Speed = readonly [number, number]; // tokens per second, at worst and at best
 
 /** What a line of a list knows of the plan (`fit.placement`), in bytes. */
@@ -113,8 +113,8 @@ export interface Tank {
 }
 
 const ORDER: Record<Place, readonly Part[]> = {
-  vram: ["overhead", "dense", "conversation", "vision", "experts", "lazy"],
-  ram: ["overhead", "dense", "conversation", "vision", "experts", "lazy"],
+  vram: ["overhead", "dense", "conversation", "vision", "draft", "experts", "lazy"],
+  ram: ["overhead", "dense", "conversation", "vision", "draft", "experts", "lazy"],
   disk: ["experts", "lazy", "file"],
 };
 /** The smallest tank stays readable next to one eight times larger. */

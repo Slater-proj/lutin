@@ -57,7 +57,8 @@ def _source_list(action):
 
 @route("GET", "/engines/{id}/models", SESSION)
 def engine_models(request):
-    """The models installed with this engine: `{"engine", "models": [entry]}`."""
+    """The models installed with this engine: `{"engine", "models": [entry]}`. With llama.cpp an entry also has
+    `in_place`, `missing`, `adapters` [{name, strength, missing}] and `draft` (see `lutin.model_sources`)."""
     engine, source = _source(request)
     return {"engine": engine.id, "models": _source_list(source.installed)}
 
@@ -223,9 +224,11 @@ def engine_models_remove(request):
     """Removes an installed model of the engine in use. The model in use may be removed: the answer says which one Lutin
     switched to (`current`)."""
     engine, source = _source(request)
+    # a file used where another tool put it only leaves the list: the page must not say that it was deleted
+    in_place = engine.id == "llamacpp" and request.params["name"] in engine.added()
     try:
         with _operations.track(
-            "model", "{} ({})".format(request.params["name"], engine.name), "remove"
+            "model", "{} ({})".format(request.params["name"], engine.name), "forget" if in_place else "remove"
         ):  # seen by the activity bar of every screen
             _sourced(lambda: source.remove(request.params["name"]))
     except ValueError as invalid:
@@ -374,7 +377,7 @@ def _activity_items():
         )  # « telecharger:owner/model@4.0bpw », « preparer:name »: an action on one model of the engine
         action = next(
             (name for name, stored in ENGINE_ACTIONS.items() if stored == raw),
-            "download" if verb == "telecharger" else "prepare" if verb == "preparer" else raw,
+            "download" if verb == "telecharger" else {"preparer": "prepare", "copier": "copy_model"}.get(verb, raw),
         )
         name = names[identifier] if not target else "{} ({})".format(target.partition("@")[0], names[identifier])
         if task.get("statut") == "en cours":

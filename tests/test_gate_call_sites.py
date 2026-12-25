@@ -86,6 +86,10 @@ LISTED = {
         1,
         "the server started here: save or restore its cache",
     ),
+    ("llamacpp_engine/llamacpp.py", "LlamaCppEngine._set_strengths"): (
+        1,
+        "the server started here: the strength of its LoRA adapters",
+    ),
     ("lmstudio.py", "_script"): (1, "the engine's installer"),
     ("lmstudio.py", "install"): (1, "the engine's installer"),
     ("lmstudio.py", "responds"): (1, "does the engine answer here?"),

@@ -29,6 +29,8 @@
     licence = null,
     loaded = false,
     asks = false,
+    inPlace = false,
+    extras = [],
     actions,
   }: {
     name: string;
@@ -46,6 +48,8 @@
     strengths?: string[]; // the roles it is good at, when its source rates them (the catalogue of Lutin)
     licence?: Licence;
     loaded?: boolean; // in the memory of this machine now
+    inPlace?: boolean; // its file is where another tool put it: Lutin only reads it
+    extras?: { text: string; missing?: boolean }[]; // what completes it: its LoRA adapters, its helper model
     asks?: boolean; // not trusted: each of its actions asks the person (ADR 0059)
     actions?: Snippet;
   } = $props();
@@ -90,6 +94,8 @@
     {#if facts.format}<li title={t(("help.format_" + facts.format) as MessageKey)}>{facts.format.toUpperCase()}</li>{/if}
     {#each facts.uses as use (use)}<li>{useLabel(use)}</li>{/each}
     {#if licence}<li class="licence" class:free={licence.free} title={t(licence.free ? "card.licence_free_help" : "card.licence_help")}>{licence.free ? t("card.licence_free", licence.name) : licence.name}</li>{/if}
+    {#if inPlace}<li title={t("mfile.badge_help")}>{t("mfile.badge")}</li>{/if}
+    {#each extras as extra, index (index)}<li class="extra" class:missing={extra.missing}>{extra.text}</li>{/each}
   </ul>
   <p class="summary">{describe()}</p>
   {#if strengths.length}<p class="plus">{t("models.cat.strong", strengths.map((role) => t(("guide.role." + role) as MessageKey)).join(", "))}</p>{/if}
@@ -214,6 +220,16 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-pill);
     font-size: var(--text-xs);
+  }
+
+  .chips .extra {
+    border-color: var(--color-accent);
+    overflow-wrap: anywhere;
+  }
+
+  .chips .missing {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
   }
 
   .chips .size {

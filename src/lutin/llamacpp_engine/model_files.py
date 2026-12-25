@@ -185,7 +185,8 @@ class LlamaCppModelFilesMixin:
         return installed_name(filename)
 
     def delete_model(self, name):
-        """Delete a model: a file of the models folder, or one downloaded from the Ollama library (never Ollama's own)."""
+        """Delete a model: a file of the models folder, or one downloaded from the Ollama library (never Ollama's own). One
+        used where another tool put it only leaves the list."""
         shared = self.shared().get(str(name))
         if shared is not None and not gguf_parts.first_file(self.models_folder(), name).is_file():
             if shared.get("origine") == "ollama":
@@ -200,11 +201,17 @@ class LlamaCppModelFilesMixin:
                 if SERVER["modele"] == name:
                     self.stop()
             ollama_registry.remove(str(name), self.library())
+            self.forget_extras(name)
             SHARED_CACHE.clear()
+            return
+        if self._added_file(name) is not None:
+            self.forget_added(name)  # used where it is: only Lutin's list changes
+            self.forget_extras(name)
             return
         model_file = self._model_file(name)
         with SERVER["verrou"]:
             if SERVER["modele"] == name:
                 self.stop()
+        self.forget_extras(name)
         for file in (*gguf_parts.files_of(model_file.name), gguf_parts.projector_name(model_file.name)):
             model_file.with_name(file).unlink(missing_ok=True)
