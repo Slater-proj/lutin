@@ -2,10 +2,10 @@
   // An answer written in Markdown, drawn with real elements from the tree of lib/markdown.ts. Nothing here interprets HTML.
   import { t } from "../lib/messages";
   import { parseMarkdown, type Block, type Inline } from "../lib/markdown";
-  import { highlight } from "../lib/highlight";
   import { sentenceBefore, siteOf, type WebSource } from "../lib/web_sources";
   import { worthOpening } from "../lib/creations";
   import { isDiagram } from "../lib/diagram";
+  import Code from "./Code.svelte";
   import Diagram from "./Diagram.svelte";
   import Formula from "./Formula.svelte";
 
@@ -14,9 +14,6 @@
   let { source, fresh = false, cites, oncite, onbeside }: { source: string; fresh?: boolean; cites?: Map<number, WebSource>; oncite?: (source: WebSource, sentence: string) => void; onbeside?: (language: string, text: string) => void } = $props();
 
   const blocks = $derived(parseMarkdown(source));
-  const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard; // absent on a page served over plain HTTP from another machine
-  let copied = $state("");
-
   function openCite(event: MouseEvent, page: WebSource): void {
     const button = event.currentTarget as HTMLElement;
     const line = button.closest("p, li, td, th, h3, h4, h5, blockquote");
@@ -29,18 +26,6 @@
     }
     oncite?.(page, said);
   }
-
-  async function copy(text: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = text;
-      setTimeout(() => {
-        if (copied === text) copied = "";
-      }, 1500);
-    } catch {
-      copied = "";
-    }
-  }
 </script>
 
 {#snippet inline(nodes: Inline[])}
@@ -49,16 +34,7 @@
 {/snippet}
 
 {#snippet code(node: Extract<Block, { kind: "code" }>)}
-  <figure class="code">
-    <figcaption>
-      <span>{node.language || t("md.code")}</span>
-      {#if onbeside && node.closed && worthOpening(node.language, node.text)}<button type="button" class="beside" onclick={() => onbeside(node.language, node.text)}>{t("creation.open_beside")}</button>{/if}
-      {#if canCopy}<button type="button" onclick={() => copy(node.text)}>{copied === node.text ? t("md.copied") : t("md.copy")}</button>{/if}
-    </figcaption>
-    <!-- A long line makes this block scroll sideways: it takes the keyboard focus, so that the arrow keys can scroll it (WCAG 2.1.1). -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre tabindex="0"><code>{#each highlight(node.text, node.language) as run, at (at)}{#if run.kind === "plain"}{run.text}{:else}<span class={run.kind}>{run.text}</span>{/if}{/each}</code></pre>
-  </figure>
+  <Code text={node.text} language={node.language} whole={node.closed || !fresh} onbeside={node.closed && worthOpening(node.language, node.text) ? onbeside : undefined} />
 {/snippet}
 
 {#snippet block(nodes: Block[])}
@@ -221,54 +197,6 @@
     border-radius: var(--radius-sm);
     background: var(--color-code-bg);
     font-size: 0.9em;
-  }
-
-  .code {
-    margin: 0;
-    overflow: hidden;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-code-bg);
-  }
-
-  figcaption {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-    border-bottom: 1px solid var(--color-border);
-    font-size: var(--text-xs);
-    color: var(--color-text-muted);
-  }
-
-  figcaption button {
-    min-height: 2rem;
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--color-text-muted);
-    cursor: pointer;
-  }
-
-  figcaption button:hover {
-    background: var(--color-surface-raised);
-    color: var(--color-text);
-  }
-
-  .comment { color: var(--color-syntax-comment); font-style: italic; }
-  .string { color: var(--color-syntax-string); }
-  .number, .literal { color: var(--color-syntax-number); }
-  .keyword { color: var(--color-syntax-keyword); font-weight: 600; }
-
-  pre {
-    margin: 0;
-    padding: var(--space-3);
-    position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
-    overflow-x: auto;
-    line-height: 1.45;
-    tab-size: 4;
   }
 
   blockquote {

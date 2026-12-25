@@ -72,6 +72,27 @@
       "licence": "Apache-2.0",
       "adr": "0058",
       "admitted": "2026-12-23"
+    },
+    "@shikijs/primitive": {
+      "need": "The colouring of code: what applies a grammar of VS Code to a text (the core of Shiki without its writing of HTML).",
+      "backing": "Shiki organisation (three owners on npm, many contributors); used by VitePress, Astro and the documentation of many projects",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-25"
+    },
+    "@shikijs/engine-javascript": {
+      "need": "The regular expressions of the grammars run by the browser itself: its WebAssembly engine would need the page's policy loosened.",
+      "backing": "Shiki organisation (three owners on npm, many contributors); used by VitePress, Astro and the documentation of many projects",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-25"
+    },
+    "@shikijs/langs": {
+      "need": "The grammars of 37 languages, fetched one by one.",
+      "backing": "Shiki organisation (three owners on npm, many contributors); used by VitePress, Astro and the documentation of many projects",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-25"
     }
   },
   "vendored": {

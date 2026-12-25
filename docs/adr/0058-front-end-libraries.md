@@ -47,3 +47,23 @@ Each library is wrapped in one component or module; the hand-made renderers stay
 - **bits-ui** is used for the menus and the approval queue, wrapped in `Menu.svelte` and `ApprovalTray.svelte`.
 - **Texts are loaded for one language only**, which took the JavaScript of the first screen from 250.7 KB to about
   199 KB after compression, for a budget of 250 KB.
+
+## Update of 2026-12-25: Shiki colours the code
+
+Lutin's own Markdown reader stays (`lib/markdown.ts`); the hand-made scanner of `lib/highlight.ts` is replaced.
+
+- **Three packages of Shiki instead of `shiki`**: `@shikijs/primitive`, `@shikijs/engine-javascript` and `@shikijs/langs`,
+  4.6.1. The whole package brings some thirty more (the writing of HTML, WebAssembly, the themes) that nothing here uses.
+  With them come `@shikijs/types`, `@shikijs/vscode-textmate`, two packages of types, and `oniguruma-to-es` with its four
+  small parts, which turn the expressions of the grammars into those of the browser; these five have a single author,
+  short of rule 2 of ADR 0053. All are MIT.
+- **No WebAssembly**: `script-src 'self'` stays as it is.
+- **In a worker** (`highlight_worker.ts`), started with the first block whose language is known. Reading a grammar takes
+  up to a third of a second the first time; the page is not held, and a text that would make an expression loop costs
+  its colours only (the worker is stopped after 20 s).
+- **37 languages, a file each**, fetched when met; the names models give them are in `highlight.ts`.
+- **No colour from Shiki**: a "theme" gives each scope a kind (keyword, string, function…), drawn as a class whose
+  colour is a token of `tokens.css`, so every theme works. A test measures their contrast (4.5:1 at least). The policy
+  refuses style attributes, and the code is never HTML: each run is a text node.
+- **While an answer is written**, a line is coloured once, when it is whole; the text is there first and nothing moves.
+- Known limit: in C++, the names of functions stay plain.

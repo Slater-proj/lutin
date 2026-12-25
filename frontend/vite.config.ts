@@ -57,5 +57,6 @@ export default defineConfig({
   base: "/app/",
   plugins: [svelte(), stamp()],
   build: { outDir: out, emptyOutDir: true, assetsDir: "assets", target: "es2022", sourcemap: false, assetsInlineLimit: 0 },
+  worker: { format: "es" }, // the worker of lib/highlight.ts fetches one grammar at a time
   test: { environment: "node", include: ["src/**/*.test.ts"], setupFiles: ["src/lib/messages.all.ts"], css: { include: [/styles\/.+\.css/] } }, // the style sheets are read as text by lib/tokens.test.ts
 });

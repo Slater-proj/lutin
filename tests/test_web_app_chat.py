@@ -6,6 +6,7 @@ an action waits for an approval given on the page, the theme changes, and nothin
 Set LUTIN_SCREENSHOTS to a folder to keep pictures of each step."""
 
 import base64
+import itertools
 import json
 import os
 import shutil
@@ -287,6 +288,7 @@ class Chat(unittest.TestCase):
             0,
             "an answer never becomes HTML",
         )
+        p.attendre("!!document.querySelector('.thread figure.code pre .string')")  # the colours come after the text
         self.assertEqual(
             p.evaluer("[...document.querySelectorAll('.thread figure.code pre .string')].map(e => e.innerText)"),
             ["'<b>hi</b>'"],
@@ -1205,6 +1207,57 @@ class Chat(unittest.TestCase):
         self.picture("3j-formulas")
         if AXE.is_file():
             self.axe("on an answer with formulas")
+        self.assertEqual(p.evaluer("window.__violations"), [])
+        self.assertEqual(p.erreurs, [])
+
+    def test_3j2_code_takes_its_colours_line_by_line_while_it_is_written(self):
+        """Shiki (ADR 0058) under the policy of the page: its worker and its grammars come from Lutin and nothing is blocked."""
+        p = self.page
+        python = "def f(x):\n    # " + "a long line " * 20 + '\n    return "a" + 42'
+        # What is on the screen at each change of the thread: the text of the code never goes back, and what is coloured keeps its colour.
+        p.evaluer("""(() => { window.__seen = []; const look = () => { const pre = [...document.querySelectorAll('.thread .markdown')].at(-1)?.querySelector('pre');
+            if (pre) window.__seen.push([pre.textContent, [...pre.querySelectorAll('span')].map(e => e.className.split(' ')[0] + ':' + e.textContent)]); };
+            window.__look = new MutationObserver(look); window.__look.observe(document.querySelector('.scroll'), {childList: true, subtree: true, characterData: true}); })()""")
+        answer = "```python\n" + python + "\n```\n\n```unheard-of\ndef g(): pass\n```\n"
+        T.SCENARIO[:] = [[{"content": answer[at : at + 2]} for at in range(0, len(answer), 2)]]
+        self.write("Show me code")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        p.attendre("!!document.querySelector('.composer button[type=submit]')")
+        last = "[...document.querySelectorAll('.thread .markdown')].at(-1)"
+        p.attendre("%s.querySelectorAll('pre .number').length === 1" % last)
+        self.assertEqual(
+            p.evaluer(
+                "[...%s.querySelectorAll('pre')].map(e => [e.innerText, e.querySelectorAll('span').length > 0])" % last
+            ),
+            [[python, True], ["def g(): pass", False]],
+            "the text is the one written; an unknown language stays plain",
+        )
+        kinds = p.evaluer(
+            "[...%s.querySelectorAll('pre span')].map(e => [e.className.split(' ')[0], e.textContent.trim(), getComputedStyle(e).color])"
+            % last
+        )
+        self.assertEqual([k for k, _, _ in kinds], ["keyword", "function", "comment", "keyword", "string", "number"])
+        self.assertEqual(len({colour for _, _, colour in kinds}), 5, "each kind has its colour of the design")
+        seen = p.evaluer("window.__look.disconnect(), window.__seen")
+        code = [(text, spans) for text, spans in seen if text and python.startswith(text)]
+        self.assertGreater(len(code), 2, "the code was watched while it was written")
+        for (_, before), (_, after) in itertools.pairwise(code):
+            self.assertEqual(
+                after[: len(before)],
+                before,
+                "a coloured line keeps its colours, up to the stored answer that takes its place",
+            )
+        self.assertEqual(
+            p.evaluer(
+                "(() => { const c = %s.querySelector('pre'), s = document.querySelector('.scroll');"
+                " return [c.scrollWidth > c.clientWidth, c.tabIndex, s.scrollWidth <= s.clientWidth]; })()" % last
+            ),
+            [True, 0, True],
+            "a line that is too long scrolls in the block, with the keyboard too, and the thread does not",
+        )
+        self.picture("3j2-code")
+        if AXE.is_file():
+            self.axe("on an answer with code in colours")
         self.assertEqual(p.evaluer("window.__violations"), [])
         self.assertEqual(p.erreurs, [])
 
