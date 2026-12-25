@@ -9,6 +9,8 @@ describe("the search of the options", () => {
     expect(optionsName(trial({}))).toBe(t("search.usual"));
     expect(optionsName(trial({ batch: 1024 }))).toContain("1,024");
     expect(optionsName(trial({ batch: 1024, guess_ahead: true }))).toContain(" + ");
+    expect(optionsName(trial({ draft: "small-model" }))).toContain("small-model");
+    expect(optionsName(trial({ draft: "" }))).toBe(t("search.usual"));
   });
 
   it("draws each figure against the best of its kind, and nothing for a trial that did not start", () => {

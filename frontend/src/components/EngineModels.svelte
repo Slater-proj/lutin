@@ -11,8 +11,10 @@
   import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, libraryQuery, recommendedPath, removePath, searchPath, sizesShown, variantsPath, type Entry } from "../lib/library";
   import { language, t, type MessageKey } from "../lib/messages";
   import { byUse } from "../lib/model_card";
+  import AddModelFile from "./AddModelFile.svelte";
   import MachineSummary from "./MachineSummary.svelte";
   import ModelCard from "./ModelCard.svelte";
+  import ModelExtras from "./ModelExtras.svelte";
   import ModelHelp from "./ModelHelp.svelte";
   import ModelVariants from "./ModelVariants.svelte";
   import PlacementPanel from "./PlacementPanel.svelte";
@@ -67,6 +69,7 @@
   let variants = $state<Record<string, Entry[]>>({});
   let proposals = $state<Entry[] | null>(null);
   let updates = $state<Entry[] | null>(null);
+  let completing = $state(""); // llama.cpp: the installed model whose adapters and helper model are open
   let precisions = $state(""); // Ollama: the installed model whose other precisions are open
   let other = $state({ repo: "", revision: "" });
   let asking = $state(""); // the download or the deletion waiting for its second click
@@ -252,6 +255,16 @@
       onchanged();
     });
 
+  /** What the card of a model of llama.cpp says is loaded with it. */
+  const extrasOf = (entry: Entry): { text: string; missing?: boolean }[] => [
+    ...(entry.adapters ?? []).map((one) => ({ text: t(one.missing ? "extras.adapter_missing" : "extras.adapter", one.name, one.strength), missing: one.missing })),
+    ...(entry.draft ? [{ text: t("extras.draft", entry.draft) }] : []),
+  ];
+  const changedHere = (): void => {
+    void loadInstalled();
+    onchanged();
+  };
+
   const variantsLabel = (): string => t(engine === "ollama" ? "variants.open" : engine === "llamacpp" ? "emodels.files" : "emodels.quants");
   // An Ollama tag can be taken as it is, with its default precision; a repository of Hugging Face needs one of its files or quantisations first.
   const direct = (entry: Entry): boolean => !entry.has_variants || engine === "ollama";
@@ -425,13 +438,16 @@
     <h2 id="engine-models-title">{t("emodels.installed_title", engineName)}</h2>
     {#if part === "installed" && problem}<p class="problem" role="alert">{problem}</p>{/if}
     <p class="notice" role="status">{notice}</p>
+    {#if engine === "llamacpp" && canConfigure}<AddModelFile onchanged={changedHere} {onstarted} />
+    {:else if engine === "ollama" && canConfigure}<p class="muted">{t("mfile.ollama")} <a href="#/models/engines">{t("models.tab_engines")}</a></p>{/if}
     {#if installed && installed.length === 0}<p class="muted">{t("models.none")} {t("emodels.find_more")}</p>{/if}
     {#if installed?.length}
       <!-- By use (maintainer, 2026-11-22: « tri des modèles par usage »), conversation first; one heading per use when there is more than one. -->
       {#snippet installedCard(entry: Entry)}
-          <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} fit={entry.fit} installed inUse={entry.in_use} incomplete={entry.incomplete} loaded={!!loaded && loaded === entry.name} asks={!trusted(entry.name)} {engine}>
+          <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} fit={entry.fit} installed inUse={entry.in_use} incomplete={entry.incomplete} loaded={!!loaded && loaded === entry.name} asks={!trusted(entry.name)} inPlace={entry.in_place} extras={extrasOf(entry)} {engine}>
             {#snippet actions()}
-              {#if !entry.in_use && engine !== "colibri"}<button type="button" class="button primary" disabled={busy} onclick={() => use(entry)}>{t("models.use")}</button>{/if}
+              {#if entry.missing}<p class="problem">{t("mfile.missing")}</p>
+              {:else if !entry.in_use && engine !== "colibri"}<button type="button" class="button primary" disabled={busy} onclick={() => use(entry)}>{t("models.use")}</button>{/if}
               {#if canConfigure}
                 <button type="button" class="button quiet" disabled={busy} title={t("trust.help")} onclick={() => setTrust(entry.name, !trusted(entry.name))}>{t(trusted(entry.name) ? "trust.take" : "trust.give")}<span class="visually-hidden"> {entry.name}</span></button>
               {/if}
@@ -440,17 +456,21 @@
               {/if}
               {#if entry.removable && canConfigure}
                 {#if asking === "delete:" + entry.name}
-                  <span>{t("upkeep.delete_confirm", entry.name)}</span>
-                  <button type="button" class="button danger" disabled={busy} onclick={() => remove(entry)}>{t("upkeep.delete_yes")}</button>
+                  <span>{t(entry.in_place ? "mfile.forget_confirm" : "upkeep.delete_confirm", entry.name)}</span>
+                  <button type="button" class="button danger" disabled={busy} onclick={() => remove(entry)}>{t(entry.in_place ? "mfile.forget_yes" : "upkeep.delete_yes")}</button>
                   <button type="button" class="button" onclick={() => (asking = "")}>{t("chat.cancel")}</button>
                 {:else}
-                  <button type="button" class="button quiet danger" disabled={busy} onclick={() => (asking = "delete:" + entry.name)}>{t("models.delete")}<span class="visually-hidden"> {entry.name}</span></button>
+                  <button type="button" class="button quiet danger" disabled={busy} onclick={() => (asking = "delete:" + entry.name)}>{t(entry.in_place ? "mfile.forget" : "models.delete")}<span class="visually-hidden"> {entry.name}</span></button>
                 {/if}
+              {/if}
+              {#if entry.adapters && canConfigure && !entry.missing}
+                <button type="button" class="button quiet" aria-expanded={completing === entry.name} onclick={() => (completing = completing === entry.name ? "" : entry.name)}>{t("extras.open")}<span class="visually-hidden"> {entry.name}</span></button>
               {/if}
               {@render placementButton(entry, "installed:" + entryKey(entry))}
               {#if precisions === entry.name}<div class="variants"><ModelVariants model={entry.name} {onstarted} /></div>{/if}
             {/snippet}
           </ModelCard>
+          {#if completing === entry.name}<li class="placement-row"><ModelExtras model={entry.name} onchanged={changedHere} onclose={() => (completing = "")} /></li>{/if}
           {@render placementRow(entry, "installed:" + entryKey(entry))}
       {/snippet}
       {#each installedByUse as group (group.use)}

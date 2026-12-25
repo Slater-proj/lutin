@@ -10,6 +10,7 @@ export interface Figures {
 export interface Options {
   batch: number | null; // tokens read at once; null: the usual 512
   guess_ahead: boolean;
+  draft?: string; // the helper model that guesses the next words, "" for none
 }
 
 export type Trial = Options & Figures & { error: string; kept: boolean; least_free: { ram: number | null; vram: number | null } };
@@ -28,7 +29,7 @@ export interface Search {
 
 /** The options in words. */
 export function optionsName(options: Options): string {
-  const said = [...(options.batch ? [t("search.batch", options.batch)] : []), ...(options.guess_ahead ? [t("search.ahead")] : [])];
+  const said = [...(options.batch ? [t("search.batch", options.batch)] : []), ...(options.guess_ahead ? [t("search.ahead")] : []), ...(options.draft ? [t("search.draft", options.draft)] : [])];
   const name = said.join(" + ") || t("search.usual");
   return name[0].toUpperCase() + name.slice(1);
 }

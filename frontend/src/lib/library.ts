@@ -27,6 +27,11 @@ export interface Entry {
   advised?: string; // among the precisions of a model: why this one is the one to take (whole, faithful, spread, lightest), "" for the others
   licence?: Licence; // null: its source does not say it
   strengths?: string[]; // the roles it is good at, when the source rates them (the catalogue of Lutin)
+  // llama.cpp alone: a file used where another tool put it (never deleted by Lutin), that file away, what completes the model
+  in_place?: boolean;
+  missing?: boolean;
+  adapters?: { name: string; strength: number; missing: boolean }[];
+  draft?: string;
 }
 
 export interface SearchOptions {

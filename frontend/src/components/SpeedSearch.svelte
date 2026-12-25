@@ -116,7 +116,7 @@
   {#if inUse}
     <div class="in-use">
       <Icon name={inUse.in_use ? "check" : "info"} size={18} />
-      <p><b>{t(inUse.in_use ? "search.in_use" : "search.not_in_use", optionsName(inUse))}</b>{" "}<span class="muted">{gain(inUse.before, inUse.after)}</span></p>
+      <p><b>{t(!inUse.in_use ? "search.not_in_use" : inUse.after.writing ? "search.in_use" : "search.chosen", optionsName(inUse))}</b>{" "}<span class="muted">{gain(inUse.before, inUse.after)}</span></p>
       {#if canConfigure}<button type="button" class="button quiet" disabled={busy || running} onclick={() => send({ forget: model }, true)}>{t("search.forget")}</button>{/if}
     </div>
   {/if}
