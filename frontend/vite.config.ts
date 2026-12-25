@@ -42,6 +42,15 @@ function licences(): string {
   return texts.join("\n\n\n") + "\n";
 }
 
+// KaTeX offers each of its fonts in three formats; every browser that runs the interface reads the first (woff2), the others would only make Lutin heavier.
+function woff2Only(): Plugin {
+  return {
+    name: "lutin-woff2-only",
+    enforce: "pre",
+    transform: { filter: { id: /katex[^/]*\.css$/ }, handler: (css) => ({ code: css.replace(/,url\([^)]*\.(?:woff|ttf)\) format\("[a-z]+"\)/g, ""), map: null }) },
+  };
+}
+
 function stamp(): Plugin {
   return {
     name: "lutin-build-stamp",
@@ -55,7 +64,7 @@ function stamp(): Plugin {
 
 export default defineConfig({
   base: "/app/",
-  plugins: [svelte(), stamp()],
+  plugins: [svelte(), woff2Only(), stamp()],
   build: { outDir: out, emptyOutDir: true, assetsDir: "assets", target: "es2022", sourcemap: false, assetsInlineLimit: 0 },
   worker: { format: "es" }, // the worker of lib/highlight.ts fetches one grammar at a time
   test: { environment: "node", include: ["src/**/*.test.ts"], setupFiles: ["src/lib/messages.all.ts"], css: { include: [/styles\/.+\.css/] } }, // the style sheets are read as text by lib/tokens.test.ts

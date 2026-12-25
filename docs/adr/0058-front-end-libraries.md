@@ -48,9 +48,13 @@ Each library is wrapped in one component or module; the hand-made renderers stay
 - **Texts are loaded for one language only**, which took the JavaScript of the first screen from 250.7 KB to about
   199 KB after compression, for a budget of 250 KB.
 
-## Update of 2026-12-25: Shiki colours the code
+## Update of 2026-12-25: Shiki colours the code, KaTeX draws the formulas
 
-Lutin's own Markdown reader stays (`lib/markdown.ts`); the hand-made scanner of `lib/highlight.ts` is replaced.
+Lutin's own Markdown reader stays (`lib/markdown.ts`); the hand-made scanner of `lib/highlight.ts` and the reader of LaTeX of
+`lib/math.ts` (ADR 0011) are replaced. The JavaScript of the first screen, with the texts of one language, went from
+242.0 KB to 235.6 KB after compression.
+
+**Shiki**
 
 - **Three packages of Shiki instead of `shiki`**: `@shikijs/primitive`, `@shikijs/engine-javascript` and `@shikijs/langs`,
   4.6.1. The whole package brings some thirty more (the writing of HTML, WebAssembly, the themes) that nothing here uses.
@@ -67,3 +71,18 @@ Lutin's own Markdown reader stays (`lib/markdown.ts`); the hand-made scanner of 
   refuses style attributes, and the code is never HTML: each run is a text node.
 - **While an answer is written**, a line is coloured once, when it is whole; the text is there first and nothing moves.
 - Known limit: in C++, the names of functions stay plain.
+
+**KaTeX** 0.19.1 (MIT; it brings `commander`, for its command line, which is not in the build)
+
+- **Fetched with the first formula** (`lib/math_engine.ts`, 78 KB compressed, and its style). Until then, and when a
+  formula cannot be read, its source is shown: nothing is guessed. Its fonts are served by Lutin, in woff2 only.
+- **The policy is not loosened**: KaTeX places its pieces with inline styles, which `style-src 'self'` refuses in markup.
+  The formula is built as elements, whose styles are set through the DOM, which the policy allows; no HTML is read. The
+  two commands that would write a style attribute are replaced (`\pmb`, `\fcolorbox`).
+- **What a model writes is held**: no link, picture, HTML or definition (`\href`, `\includegraphics`, `\def`…), 4,000
+  characters, 1,000 expansions, sizes of 20 em at most. Colours asked by a formula are left out: they may not be readable
+  on the theme in use.
+- **What models write and the old reader took is still taken**, by small replacements (`\label`, `\mbox`, `eqnarray`, `multline`, `align` inside
+  a sentence, aligned lines without their environment). Reviewed differences: in a sentence, the limits of a sum are
+  beside it, as in TeX; `^2` alone is drawn. The lines of `align` are not numbered.
+- For those who listen, the same formula is there in MathML and the drawing is hidden from them.

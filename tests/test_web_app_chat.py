@@ -1147,29 +1147,32 @@ class Chat(unittest.TestCase):
         )
         self.assertEqual(p.erreurs, [])
 
-    def test_3j_formulas_are_laid_out_by_the_browser_and_prices_stay_text(self):
+    def test_3j_formulas_are_drawn_with_their_mathml_and_prices_stay_text(self):
         p = self.page
+        wide = "\\frac{" + " + ".join("a_{%d}" % n for n in range(60)) + "}{b}"
         T.SCENARIO[:] = [
             [
                 {
                     "content": "Inline $x_i^2$ and prices from $5 to $10.\n\n$$\n\\frac{a+b}{2} = \\sum_{i=1}^{n} x_i\n$$\n\n"
                 },
                 {
-                    "content": "Unknown: \\(\\ce{H2O}\\)\n\n\\[ \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix} \\]\n\nStill written: $$ y = "
+                    "content": "A term $"
+                    + wide
+                    + "$ in a sentence.\n\nUnknown: \\(\\ce{H2O}\\)\n\n\\[ \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix} \\]\n\nStill written: $$ y = "
                 },
             ]
         ]
         self.write("Show me formulas")
         p.evaluer("document.querySelector('.composer button[type=submit]').click()")
         p.attendre(
-            "document.querySelectorAll('.thread math').length >= 3 && !!document.querySelector('.thread code.formula-source')"
+            "document.querySelectorAll('.thread .katex').length >= 4 && !!document.querySelector('.thread code.formula-source')"
         )
         p.attendre("!!document.querySelector('.composer button[type=submit]')")
         last = "[...document.querySelectorAll('.thread .markdown')].at(-1)"
         mathml = "http://www.w3.org/1998/Math/MathML"
         self.assertEqual(
             p.evaluer("[...%s.querySelectorAll('math')].map(m => [m.namespaceURI, m.getAttribute('display')])" % last),
-            [[mathml, "inline"], [mathml, "block"], [mathml, "block"]],
+            [[mathml, None], [mathml, "block"], [mathml, None], [mathml, "block"]],
         )
         self.assertEqual(
             p.evaluer("[...new Set([...%s.querySelectorAll('math *')].map(e => e.namespaceURI))]" % last),
@@ -1181,14 +1184,20 @@ class Chat(unittest.TestCase):
                 "[...%s.querySelector('math').querySelectorAll('*')].map(e => e.localName + (e.children.length ? '' : ':' + e.textContent))"
                 % last
             ),
-            ["msubsup", "mi:x", "mi:i", "mn:2"],
+            ["semantics", "mrow", "msubsup", "mi:x", "mi:i", "mn:2", "annotation:x_i^2"],
+            "what a screen reader says",
+        )
+        self.assertEqual(
+            p.evaluer("[...%s.querySelectorAll('.katex-html')].map(e => e.getAttribute('aria-hidden')).join()" % last),
+            "true,true,true,true",
+            "the drawing is not said a second time",
         )
         self.assertTrue(
             p.evaluer(
-                "(() => { const f = %s.querySelector('mfrac'); const [above, below] = [...f.children].map(c => c.getBoundingClientRect()); return above.height > 0 && above.bottom <= below.top + 1; })()"
-                % last
+                "(() => { const f = %s.querySelector('.katex-html .mfrac'); const at = text => [...f.querySelectorAll('.mord')].find(e => e.textContent === text).getBoundingClientRect();"
+                " return at('a').height > 0 && at('a').bottom <= at('2').top + 1; })()" % last
             ),
-            "the browser lays the fraction out: what is above is above",
+            "the styles KaTeX sets through the DOM are applied: what is above is above",
         )
         self.assertEqual(p.evaluer("%s.querySelectorAll('mtable mtr').length" % last), 2)
         self.assertEqual(
@@ -1200,9 +1209,21 @@ class Chat(unittest.TestCase):
         self.assertIn("prices from $5 to $10.", text, "a price is not a formula")
         self.assertIn("Still written: $$ y =", text, "a formula still being written stays text")
         self.assertEqual(
-            p.evaluer("%s.querySelectorAll('[style]').length" % last),
-            0,
-            "no inline style: the policy of the page forbids them",
+            p.evaluer(
+                "[%s.querySelectorAll('math [style], math[style]').length, document.fonts.check('italic 1em KaTeX_Math')]"
+                % last
+            ),
+            [0, True],
+            "no style written as an attribute, which the policy of the page forbids; the fonts are Lutin's own",
+        )
+        p.attendre("!!%s.querySelector('.formula.wide')" % last)
+        self.assertEqual(
+            p.evaluer(
+                "(() => { const w = %s.querySelector('.formula.wide'), s = document.querySelector('.scroll');"
+                " return [w.scrollWidth > w.clientWidth, w.tabIndex, s.scrollWidth <= s.clientWidth]; })()" % last
+            ),
+            [True, 0, True],
+            "a term wider than the line scrolls in its own box, with the keyboard too, and the thread does not",
         )
         self.picture("3j-formulas")
         if AXE.is_file():

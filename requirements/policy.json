@@ -93,6 +93,13 @@
       "licence": "MIT",
       "adr": "0058",
       "admitted": "2026-12-25"
+    },
+    "katex": {
+      "need": "The formulas of the answers: the LaTeX the models write, laid out as in a book, with its MathML for screen readers.",
+      "backing": "Khan Academy and the KaTeX organisation (seven owners on npm)",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-25"
     }
   },
   "vendored": {

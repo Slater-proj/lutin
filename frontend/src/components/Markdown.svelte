@@ -80,8 +80,7 @@
         </table>
       </div>
     {:else if node.kind === "math"}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="math" tabindex="0"><Formula source={node.text} display /></div>
+      <Formula source={node.text} display />
     {:else if node.kind === "rule"}
       <hr />
     {/if}
@@ -209,14 +208,9 @@
     color: var(--color-text-muted);
   }
 
-  .table,
-  .math {
+  .table {
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
     overflow-x: auto;
-  }
-
-  .math {
-    text-align: center;
   }
 
   table {
