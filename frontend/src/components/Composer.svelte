@@ -151,7 +151,7 @@
     margin-inline-start: auto;
   }
 
-  @container (max-width: 34rem) {
+  @container (max-width: 38rem) {
     .row > .commands {
       display: none; /* « / » typed in the field opens the same list */
     }
@@ -173,6 +173,20 @@
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+  }
+
+  /* Short of room, the arrows of the choices go first: the name of the model is worth more. */
+  @container (max-width: 46rem) {
+    .row > :global(.pick > .icon:last-child) {
+      display: none;
+    }
+  }
+
+  /* The narrowest phones, or a panel pulled wide: « send » goes under the choices rather than out of the box. */
+  @container (max-width: 20rem) {
+    .row {
+      flex-wrap: wrap;
     }
   }
 

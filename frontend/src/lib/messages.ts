@@ -27,12 +27,25 @@ export function known(key: string, lang: Language = language()): string | undefi
   return all && Object.hasOwn(all, key) ? all[key as MessageKey] : undefined;
 }
 
+/** The text with its values. « (s) » agrees with the number just before it, or with the first one when none comes before: « 1 fichier », « 3 fichiers ». */
 export function translate(lang: Language, key: MessageKey, ...values: (string | number)[]): string {
-  let text = known(key, lang) ?? key;
-  for (const value of values) {
-    text = text.replace("{}", String(value));
-  }
-  return text;
+  const text = known(key, lang) ?? key;
+  if (!values.length) return text;
+  let next = 0;
+  let count = howMany(values.find((value) => howMany(value) !== null));
+  return text.replace(/\{\}|(?<=\p{L})\(s\)/gu, (found) => {
+    if (found === "(s)") return count === null ? found : (lang === "fr" ? count >= 2 : count !== 1) ? "s" : "";
+    if (next >= values.length) return found;
+    const value = values[next++];
+    count = howMany(value) ?? count;
+    return String(value);
+  });
+}
+
+/** The number a value says, written « 1 234 » or not; null for a name or a size. */
+function howMany(value: string | number | undefined): number | null {
+  if (typeof value === "number") return value;
+  return typeof value === "string" && /^\d[\d\s,.]*$/u.test(value) ? Number(value.replace(/[\s,.]/gu, "")) : null;
 }
 
 export function t(key: MessageKey, ...values: (string | number)[]): string {

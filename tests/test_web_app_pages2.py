@@ -390,7 +390,7 @@ class Pages2(unittest.TestCase):
         for text in (
             "Prochaine vérification",
             "demande ton attention",
-            "2 manqué(s), regroupé(s) dans celle-ci",
+            "2 manqués, regroupés dans celle-ci",
             "The invoice is due tomorrow",
             "rien à signaler",
         ):
@@ -443,7 +443,7 @@ class Pages2(unittest.TestCase):
         self.assertTrue(figures[0].startswith(str(len(skills))), figures[0])
         self.assertIn("1 verrouillées", figures[0])
         self.assertTrue(figures[1].startswith(str(len(waiting))), figures[1])
-        self.assertIn("1 nouvelle(s), 0 à fusionner, 1 à ranger", figures[1])
+        self.assertIn("1 nouvelle, 0 à fusionner, 1 à ranger", figures[1])
         self.assertIn("0 à valider avant usage", figures[3])
         if W.AXE.is_file():
             self.axe("on the skills and learning centre")

@@ -3744,7 +3744,7 @@ class Chat(unittest.TestCase):
         self.assertIn(level, said, "who can reach Lutin, as the server words it")
         self.assertIn("Seule cette machine configure Lutin", said)
         self.assertIn("1 refusent", said, "the rule just added")
-        self.assertIn("2 outil(s) autorisé(s) sur 3", said)
+        self.assertIn("2 outils autorisés sur 3", said)
         self.assertIn("Autorisés : read_file, write_file", said)
         self.assertIn("Peuvent modifier des choses : write_file", said, "an allowed tool that can write is named")
         self.assertIn("non connecté", said, "a connector that was never started is not shown as connected")

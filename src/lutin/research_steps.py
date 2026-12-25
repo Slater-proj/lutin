@@ -276,7 +276,10 @@ def report(state, day):
     about = [_t("Recherche faite par Lutin le {}").format(day), _t("sources lues : {}").format(len(state["pages"]))]
     if checks:
         about.append(_t("affirmations contrôlées : {}").format(len(checks)))
-    lines += ["*" + " · ".join(about) + "*", ""]
+    lines += [
+        "*" + " · ".join(about).replace(" :", "\u00a0:").replace(": ", ":\u00a0") + "*",
+        "",
+    ]  # a figure stays with its words
     if state.get("summary"):
         lines += ["## " + _t("L'essentiel"), "", renumber(state["summary"], known), ""]
     for part in written:

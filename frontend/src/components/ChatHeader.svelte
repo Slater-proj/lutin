@@ -164,6 +164,11 @@
     color: var(--color-accent-text);
   }
 
+  .tools-button {
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
   .model {
     margin: 0;
     font-size: var(--text-sm);
@@ -290,8 +295,14 @@
     header {
       padding: var(--space-2);
     }
+  }
 
-    /* The words of the state stay for a screen reader and in the tooltip; the dot says it to the eyes. */
+  @container chat-head (max-width: 700px) {
+    header {
+      gap: var(--space-2);
+    }
+
+    /* The title first. The words of the state stay for a screen reader and in the tooltip; the dot says it to the eyes. */
     .memory-text {
       position: absolute;
       width: 1px;

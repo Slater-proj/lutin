@@ -1049,7 +1049,7 @@
 </script>
 
 
-<div class="chat" class:list-open={listOpen} style:--chat-list={widthCss("list", "var(--list-width)")}>
+<div class="chat" class:list-open={listOpen} class:beside={!!creation || !!source} style:--chat-list={widthCss("list", "var(--list-width)")}>
   <ConversationList conversations={listing.conversations} found={listing.found} searchFailed={listing.searchFailed} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove}
     {projects} onrename={(entry, title) => void change(entry.id, { title })} onpin={(entry) => void change(entry.id, { pinned: !entry.pinned })} onduplicate={(entry) => void duplicate(entry.id)} onmove={(entry, project) => void move(entry.id, project)} onexport={(entry, format) => void exportAs(entry.id, format)} />
 
@@ -1186,6 +1186,22 @@
   @media (min-width: 1100px) {
     .main.split {
       padding-right: min(var(--beside), 70%);
+    }
+  }
+
+  /* Three columns need a large screen: on an ordinary one the list gives its place to what is opened beside. Its button brings it back. */
+  @media (min-width: 1100px) and (max-width: 1700px) {
+    .chat.beside:not(.list-open) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .chat.beside:not(.list-open) > :global(.list),
+    .chat.beside:not(.list-open) .main > :global(.splitter) {
+      display: none;
+    }
+
+    .chat.beside:not(.list-open) :global(.open-list) {
+      display: inline-flex;
     }
   }
 
