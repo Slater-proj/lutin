@@ -6,15 +6,19 @@ unreadable PDF is reported at once, not in the middle of an answer. The conversa
 identifier. When an answer is asked from the model, the text of the attachments of the last messages is added to the
 user's message, within a share of the context window (the rest is cut, with a note). Nothing is executed: the documents
 are only read.
+
+A recording (WAV, MP3, FLAC) is kept the same way. It goes as it is to a model of this machine that hears; for the others, the
+words said in it are its text, written down here when it is sent (lutin.speech). It never leaves this machine.
 """
 
+import base64
 import hashlib
 import re
 import secrets
 import time
 from pathlib import Path
 
-from . import text_extraction
+from . import speech, text_extraction
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -120,24 +124,107 @@ def file_text(path, ext):
     return text_extraction.extract_text(path)
 
 
+def is_recording(ident):
+    """Is this identifier the one of a recording (its extension comes from its first bytes)?"""
+    return str(ident or "").rpartition(".")[2] in speech.KINDS
+
+
+def _check_size(data):
+    if not data:
+        raise ValueError(_t("Fichier vide."))
+    if len(data) > MAX_SIZE:
+        raise ValueError(_t("Fichier trop gros ({} Mo au plus).").format(MAX_SIZE // (1024 * 1024)))
+
+
+def refuse_recording(data):
+    """Raise ValueError for a recording meant for another machine: a voice stays on the one it was given to."""
+    if speech.kind_of(data):
+        raise ValueError(
+            _t("Un enregistrement de voix ne quitte pas cette machine : joins-le dans une conversation tenue ici.")
+        )
+
+
+def save_recording(data, name, settings):
+    """Store a recording for a message answered with these settings: (identifier, displayed name, its words). The words are
+    None when the model of the conversation hears it itself.
+
+    Raises `speech.NothingHears`, `speech.NeedsWav`, or ValueError."""
+    _check_size(data)
+    kind = speech.kind_of(data)
+    if kind is None:
+        raise speech.not_a_recording()
+    name = clean_name(name)
+    ident = hashlib.sha256(data).hexdigest()[:20] + "." + kind
+    heard = speech.heard_by(settings)
+    if not heard and _words(ident) is None:
+        words, _by = speech.write_down(data, settings)
+        if not words:
+            raise ValueError(_t("Aucune parole entendue dans « {} ».").format(name))
+        folder().mkdir(parents=True, exist_ok=True)
+        _keep_text(ident, words)
+    _store(ident, data)
+    return ident, name, None if heard else _words(ident) or ""
+
+
+def write_down_missing(pieces, settings, tell):
+    """Before a turn: write down the recordings its model does not hear and nobody has written down yet (another model
+    answers since they were attached). `tell` says what is done, or why it could not be."""
+    waiting = [p for p in pieces or () if is_recording(p.get("id")) and _words(p["id"]) is None]
+    if not waiting or speech.heard_by(settings):
+        return
+    for p in waiting:
+        tell(_t("Je transcris « {} » : ce modèle n'entend pas les enregistrements.").format(p.get("nom", "")))
+        try:
+            words, _by = speech.write_down(path_of(p["id"]).read_bytes(), settings)
+        except (ValueError, OSError) as error:
+            tell("⚠ " + str(error))
+            continue
+        if words:
+            _keep_text(p["id"], words)
+        else:
+            tell("⚠ " + _t("Aucune parole entendue dans « {} ».").format(p.get("nom", "")))
+
+
+def _words(ident):
+    """The words already written down for a recording, or None."""
+    try:
+        return (folder() / (ident + ".texte")).read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
 def save(data, name):
     """Store an attachment and return (identifier, displayed name, number of characters).
 
     Raises ValueError when the file is empty, too big, of an unknown format or unreadable.
     """
-    if not data:
-        raise ValueError(_t("Fichier vide."))
-    if len(data) > MAX_SIZE:
-        raise ValueError(_t("Fichier trop gros ({} Mo au plus).").format(MAX_SIZE // (1024 * 1024)))
+    _check_size(data)
+    refuse_recording(data)
     name = clean_name(name)
     ext = extension_of(name, data)
     if ext is None:
         raise ValueError(
             _t(
-                "Format non géré : « {} ». Joins un PDF, un document Word, LibreOffice, PowerPoint ou Excel, une page HTML, une image, ou un fichier texte."
+                "Format non géré : « {} ». Joins un PDF, un document Word, LibreOffice, PowerPoint ou Excel, une page HTML, une image, un enregistrement WAV, MP3 ou FLAC, ou un fichier texte."
             ).format(Path(name).suffix or name)
         )
     ident = hashlib.sha256(data).hexdigest()[:20] + ext
+    f = _store(ident, data)
+    try:
+        text = read_text(ident)
+    except text_extraction.ExtractionError as error:
+        f.unlink(missing_ok=True)
+        (folder() / (ident + ".texte")).unlink(missing_ok=True)
+        raise ValueError(str(error)) from error
+    if not text.strip():
+        f.unlink(missing_ok=True)
+        (folder() / (ident + ".texte")).unlink(missing_ok=True)
+        raise ValueError(_t("Aucun texte lisible dans « {} » (un PDF scanné ne contient que des images).").format(name))
+    return ident, name, len(text)
+
+
+def _store(ident, data):
+    """Put the bytes of a file in its place, unless they are there. Returns its path."""
     f = folder() / ident
     if not f.is_file():
         folder().mkdir(parents=True, exist_ok=True)
@@ -152,17 +239,7 @@ def save(data, name):
                 raise
         finally:
             tmp.unlink(missing_ok=True)
-    try:
-        text = read_text(ident)
-    except text_extraction.ExtractionError as error:
-        f.unlink(missing_ok=True)
-        (folder() / (ident + ".texte")).unlink(missing_ok=True)
-        raise ValueError(str(error)) from error
-    if not text.strip():
-        f.unlink(missing_ok=True)
-        (folder() / (ident + ".texte")).unlink(missing_ok=True)
-        raise ValueError(_t("Aucun texte lisible dans « {} » (un PDF scanné ne contient que des images).").format(name))
-    return ident, name, len(text)
+    return f
 
 
 def path_of(ident):
@@ -195,6 +272,11 @@ def _extract_when_readable(f, attempts=40):
 def read_text(ident):
     """Return the text extracted from the attachment: extracted once, then kept next to it."""
     f = path_of(ident)
+    if is_recording(ident):
+        words = _words(ident)
+        if words is None:
+            raise text_extraction.ExtractionError(_t("Cet enregistrement n'a pas été transcrit."))
+        return words
     cache = folder() / (ident + ".texte")
     try:
         if cache.is_file() and cache.stat().st_mtime >= f.stat().st_mtime:
@@ -202,10 +284,16 @@ def read_text(ident):
     except OSError:
         pass
     text = _extract_when_readable(f)
+    _keep_text(ident, text)
+    return text
+
+
+def _keep_text(ident, text):
     # written beside, then put in place in one step: a second send of the same file reading the copy meanwhile gets
     # nothing (and extracts the text itself) or the whole text, never an empty file it would call unreadable
     from .config import replace_retrying
 
+    cache = folder() / (ident + ".texte")
     tmp = cache.with_name(f"{cache.name}.{secrets.token_hex(4)}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8")
@@ -214,7 +302,6 @@ def read_text(ident):
         pass
     finally:
         tmp.unlink(missing_ok=True)
-    return text
 
 
 def check_list(pieces):
@@ -238,14 +325,15 @@ def character_budget(num_ctx):
     return int(num_ctx * CONTEXT_SHARE * CHARS_PER_TOKEN)
 
 
-def for_model(messages, budget, depuis=None):
+def for_model(messages, budget, depuis=None, hears=False):
     """Return a copy of the messages where the text of the attachments of the last messages is added to the user's
     message.
 
     `budget` caps the characters for all the attachments. Older attachments are only named. The content stored in the
     conversation is never changed. `depuis` is the index of the current request, whose attachments are always replayed:
     before, three tool calls in the same request pushed them out of the last messages and the model lost the file in the
-    middle of its work.
+    middle of its work. `hears`: the model that reads these messages takes the recordings themselves; they are named in
+    `audio`, and `with_recordings` puts their sound just before the request goes.
     """
     start = len(messages) - RECENT if depuis is None else min(len(messages) - RECENT, depuis)
     recent = [n for n, m in enumerate(messages) if m.get("pieces") and n >= start]
@@ -258,10 +346,17 @@ def for_model(messages, budget, depuis=None):
         m = dict(m)
         blocks = []
         for p in m.pop("pieces"):
-            if n in recent:
+            recording = is_recording(p.get("id"))
+            if n in recent and recording and hears:
+                m["audio"] = [*m.get("audio", ()), p["id"]]
+                blocks.append(_t("[Enregistrement joint « {} » : écoute-le]").format(p.get("nom", "")))
+            elif n in recent:
                 try:
                     text = read_text(p["id"])
                 except (ValueError, text_extraction.ExtractionError, OSError):
+                    if recording:
+                        blocks.append(_not_heard().format(p.get("nom", "")))
+                        continue
                     blocks.append(_t("[Fichier joint « {} » : devenu illisible]").format(p.get("nom", "")))
                     continue
                 cut = len(text) - part
@@ -269,14 +364,47 @@ def for_model(messages, budget, depuis=None):
                     text = text[:part] + _t(
                         "\n[… {} caractères coupés : le fichier est plus long que la place disponible]"
                     ).format(cut)
-                blocks.append(
-                    _t("--- Fichier joint : {} ---\n{}\n--- Fin de {} ---").format(
-                        p.get("nom", ""), text, p.get("nom", "")
-                    )
+                block = (
+                    _t("--- Transcription de l'enregistrement joint : {} ---\n{}\n--- Fin de {} ---")
+                    if recording
+                    else _t("--- Fichier joint : {} ---\n{}\n--- Fin de {} ---")
                 )
+                blocks.append(block.format(p.get("nom", ""), text, p.get("nom", "")))
             else:
                 blocks.append(_t("[Fichier joint « {} » : non rejoué ici]").format(p.get("nom", "")))
         m["content"] = (m.get("content") or "") + "\n\n" + "\n\n".join(blocks)
+        out.append(m)
+    return out
+
+
+def _not_heard():
+    """What a model is told of a recording it can neither hear nor read (in the language of Lutin at that moment)."""
+    return _t("[Enregistrement joint « {} » : ce modèle ne l'entend pas, et il n'a pas été transcrit]")
+
+
+def with_recordings(messages, hears):
+    """Return a copy of the messages where the recordings named by `for_model` become their sound, for the engine. `hears()`
+    is asked only when there is one: the model may have changed since (a fallback), and is then told what it misses."""
+    if not any(m.get("audio") for m in messages):
+        return messages
+    out, able = [], hears()
+    for m in messages:
+        idents = m.get("audio")
+        if idents:
+            m = {key: value for key, value in m.items() if key != "audio"}
+            sounds = []
+            for ident in idents if able else ():
+                try:
+                    data = base64.b64encode(path_of(ident).read_bytes()).decode("ascii")
+                except (OSError, ValueError):
+                    continue  # file purged: go on without it
+                sounds.append({"data": data, "format": ident.rpartition(".")[2]})
+            if sounds:
+                m["audio"] = sounds
+            elif not able:
+                m["content"] = (
+                    (m.get("content") or "") + "\n" + _t("[Ce modèle ne peut pas écouter l'enregistrement joint]")
+                )
         out.append(m)
     return out
 

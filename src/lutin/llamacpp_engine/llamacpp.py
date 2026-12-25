@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import app_context as _context
-from .. import engine_capabilities, engines, gguf_parts, secret_detector
+from .. import engine_capabilities, engines, gguf_model, gguf_parts, secret_detector
 from ..i18n import t as _t
 from ..openai_engine import OpenAIEngine
 from . import command_line, common
@@ -461,6 +461,31 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         counted = self._ensure_server(body)
         try:
             return super().chat(body, timeout)
+        finally:
+            if counted:
+                self._answer_finished()
+
+    def hears(self, model):
+        """Managed: read in the model's projector, so that no model is loaded to know it. External: what the server says."""
+        if self.is_external():
+            return super().hears(model)
+        try:
+            projector = projector_beside(self._model_file(model), self.shared().get(str(model)))
+            stamp = (str(projector), Path(projector).stat().st_mtime_ns) if projector else None
+        except (EngineError, OSError):
+            return False
+        if stamp is None:
+            return False
+        cache = self.__dict__.setdefault("_projectors", {})
+        if stamp not in cache:
+            cache[stamp] = gguf_model.projector_hears(projector)
+        return cache[stamp]
+
+    def transcribe(self, data, kind, model, context=0, timeout=600):
+        """The words said in a recording, after making sure the server runs the wanted model."""
+        counted = self._ensure_server({"model": model, "options": {"num_ctx": context}})
+        try:
+            return super().transcribe(data, kind, model, context, timeout)
         finally:
             if counted:
                 self._answer_finished()

@@ -237,6 +237,18 @@ class Engine:
         """The vectors (lists of numbers) of these texts, for search by meaning. Raises ValueError if unsupported."""
         raise ValueError(_t("Ce moteur ne fournit pas d'embeddings."))
 
+    # -- what a person says (lutin.speech); called by the outbound gate only, which never lets a recording leave
+    audio_kinds = ("wav",)  # what `transcribe` reads
+    audio_in_chat = False  # true: a message may carry a recording, for a model that hears
+
+    def hears(self, model):
+        """True when the engine says that this model understands a recording. Never a guess: False when it does not say."""
+        return False
+
+    def transcribe(self, data, kind, model, context=0, timeout=600):
+        """The words said in this recording (`data`, of the kind "wav", "mp3" or "flac"). Raises ValueError if unsupported."""
+        raise ValueError(_t("Ce moteur n'écoute pas les enregistrements."))
+
     def downloadable(self):
         """How to get models with this engine: {possible, raison, genre} (genre: "bibliotheque", "huggingface", "aucun")."""
         return {"possible": False, "raison": "", "genre": "aucun"}

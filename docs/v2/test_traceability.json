@@ -1308,6 +1308,13 @@
   "test_version": [
    "unit"
   ],
+  "test_speech": [
+   "integration",
+   "security"
+  ],
+  "test_web_app_voice": [
+   "end to end"
+  ],
   "test_voicestudio": [
    "integration"
   ],

@@ -15,6 +15,7 @@ export interface Attachment {
   name: string;
   id: string; // the identifier given by the server once uploaded
   state: "uploading" | "ready";
+  sound?: "listening" | "heard" | "transcribed"; // a recording: being written down, for the model as it is, or its words written down
 }
 
 export function kindOf(file: { type: string }): AttachmentKind {

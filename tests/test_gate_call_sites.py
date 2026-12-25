@@ -1,7 +1,7 @@
 """One way out (ADR 0048): the source is read, nothing is imported.
 
-Two proofs. A model is called by the outbound gate only: no other place refers to an engine's `chat`, `chat_stream` or
-`embeddings`, except the engines themselves. And every place that opens a network connection is listed with the reason it
+Two proofs. A model is called by the outbound gate only: no other place refers to an engine's `chat`, `chat_stream`,
+`embeddings` or `transcribe` (a voice, which never leaves), except the engines themselves. And every place that opens a network connection is listed with the reason it
 may: a new one, one more in a listed function, or a listed one that no longer opens anything fails until this table says
 why. The reasons that start with « model » carry a request to a model: they are the engines the gate calls, and the
 relay to a paired machine."""
@@ -12,15 +12,17 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "lutin"
 
-CALLS = {"chat", "chat_stream", "embeddings"}
+CALLS = {"chat", "chat_stream", "embeddings", "transcribe"}
 # Where an engine's own methods may be named: (file, function) -> reason.
 CALLERS = {
     ("gate.py", "chat"): "the gate",
     ("gate.py", "chat_stream"): "the gate",
     ("gate.py", "embeddings"): "the gate",
+    ("gate.py", "transcribe"): "the gate",
     ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.chat"): "the engine's own parent method",
     ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.chat_stream"): "the engine's own parent method",
     ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.embeddings"): "the engine's own parent method",
+    ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.transcribe"): "the engine's own parent method",
     ("providers/anthropic.py", "AnthropicEngine.embeddings"): "the engine's own parent method: it has none",
     ("map_jobs.py", "Runner.tick"): "its own function, `_PersonChat`, which goes through side_chat",
     (
@@ -56,6 +58,7 @@ LISTED = {
     ("agent/models.py", "install_model.work"): (1, "Ollama's own API: a model's name"),
     ("agent/ollama.py", "OllamaEngine.chat_stream"): (1, "model: an engine, called by the gate"),
     ("agent/ollama.py", "OllamaEngine.embeddings"): (1, "model: an engine, called by the gate"),
+    ("agent/ollama.py", "OllamaEngine.transcribe"): (1, "model: an engine, called by the gate, on this machine only"),
     ("agent/ollama.py", "ollama_json"): (
         1,
         "model: an engine, called by the gate (`chat`); its other paths carry names only",

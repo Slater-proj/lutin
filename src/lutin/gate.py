@@ -56,6 +56,7 @@ PAIRED_REQUEST, API_REQUEST = "paired_request", "api_request"
 
 # The rule that refused.
 OFFLINE, LOCAL_ONLY, POLICY, LOG, PRICE, BUDGET = "offline", "local_only", "policy", "log", "price", "budget"
+RECORDING = "recording"  # the voice of a person: no choice lets it leave
 CHARACTERS_PER_TOKEN = 3  # on the low side, so that an estimate is rather too high
 PICTURE_TOKENS = 1_600
 LONGEST_ANSWER = 16_000  # tokens, for an engine on the Internet that is not one of `providers`
@@ -190,6 +191,18 @@ def refusal(place, address, project, name=""):
 def refused(engine, project):
     """The `Refused` this engine would meet for this project, or None: to leave a candidate aside before calling it."""
     return refusal(place_of(engine), address_of(engine), project, getattr(engine, "name", "") or "")
+
+
+def _no_recording(body, place, address, project):
+    """Raise `Refused` when a request that is about to leave carries a recording (`lutin.speech`)."""
+    if any(isinstance(m, dict) and m.get("audio") for m in body.get("messages") or ()):
+        raise _recording_refused(place, address, project)
+
+
+def _recording_refused(place, address, project):
+    host = locality.host_of(address)
+    text = _t("Un enregistrement de voix ne quitte jamais cette machine : rien n'est envoyé à {}.")
+    return Refused(text.format(host), RECORDING, place, host, project)
 
 
 # --------------------------------------------------------------------------- what leaves
@@ -423,6 +436,7 @@ def _leaves(engine, origin, method, body):
     place = place_of(engine)
     if place == locality.THIS_MACHINE:
         return None, None
+    _no_recording(body, place, address_of(engine), origin.project)
     model = str(body.get("model") or "")
     no = refused(engine, origin.project)
     asks = no is not None and no.rule == POLICY and place == locality.INTERNET and origin.project is not None
@@ -520,6 +534,17 @@ def embeddings(engine, model, texts, timeout, origin):
     return found
 
 
+def transcribe(engine, data, kind, model, context, timeout):
+    """The words said in a recording (`engines.Engine.transcribe`), on this machine only: no project can let a voice leave,
+    so there is no origin to give and nothing to write in the log."""
+    if getattr(type(engine), "routes", False) is True:
+        engine = engine.local
+    place = place_of(engine)
+    if place != locality.THIS_MACHINE:
+        raise _recording_refused(place, address_of(engine), None)
+    return engine.transcribe(data, kind, model, context, timeout)
+
+
 def paired(machine, body, call):
     """Send a request to a paired machine: `call()` opens it. Returns (the response, the send to end)."""
     origin = _ROUTED.get() or Origin(None, CONVERSATION)
@@ -527,6 +552,7 @@ def paired(machine, body, call):
     no = refusal(locality.PAIRED_MACHINE, address, origin.project, name)
     if no is not None:
         raise no
+    _no_recording(body, locality.PAIRED_MACHINE, address, origin.project)
     send = _Send(origin, locality.PAIRED_MACHINE, address, name, body.get("model"), _Ready(body, body))
     try:
         return call(), send

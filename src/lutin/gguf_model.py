@@ -352,6 +352,12 @@ def _opened(path):
         return None
 
 
+def projector_hears(path):
+    """True when the projector at `path` holds an audio encoder: the model it goes with understands a recording."""
+    found = _opened(path)
+    return bool(found) and found[0].get("clip.has_audio_encoder") is True
+
+
 def parse(handle, size):
     """The facts of the GGUF file open in `handle` (binary, at its start), whose whole length is `size` bytes.
 

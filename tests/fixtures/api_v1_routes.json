@@ -2096,6 +2096,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/speech",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/speech/transcriptions",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/speed-test",
   "right": "session"
  },

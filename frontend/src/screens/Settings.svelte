@@ -3,6 +3,7 @@
   // machine and the devices in Machines, the skills in Extensions.
   // One section is shown at a time, named in the address (#/settings/<section>); on a phone #/settings is the list of sections.
   import { onMount } from "svelte";
+  import AnswerNotice from "../components/AnswerNotice.svelte";
   import ApprovalRules from "../components/ApprovalRules.svelte";
   import AuxiliaryModels from "../components/AuxiliaryModels.svelte";
   import Backup from "../components/Backup.svelte";
@@ -22,6 +23,7 @@
   import SecurityCentre from "../components/SecurityCentre.svelte";
   import SettingGroup from "../components/SettingGroup.svelte";
   import Storage from "../components/Storage.svelte";
+  import VoiceChoice from "../components/VoiceChoice.svelte";
   import WebSearch from "../components/WebSearch.svelte";
   import Workspaces from "../components/Workspaces.svelte";
   import { SETTINGS_GROUPS, visibleGroups } from "../lib/menu_groups";
@@ -48,6 +50,13 @@
       <section aria-labelledby="g-display">
         <h2 id="g-display">{t("settings.display")}</h2>
         <DisplayChoice />
+        <AnswerNotice />
+      </section>
+    </Box>
+    <Box>
+      <section aria-labelledby="g-voice">
+        <h2 id="g-voice">{t("voice.title")}</h2>
+        <VoiceChoice />
       </section>
     </Box>
   {:else if name === "backup"}

@@ -237,8 +237,19 @@ Clique sur **📎** à côté de la zone de message, ou colle (Ctrl+V) ou glisse
 
 - **Documents** : PDF, Word, LibreOffice (texte, feuilles, diapositives), PowerPoint, Excel, HTML. Le texte est lu une fois, à l'envoi (un PDF scanné sans texte est refusé tout de suite, avec la raison).
 - **Fichiers texte et code** : notes, Markdown, CSV, JSON, journaux, sous-titres et code source des langages courants (un fichier texte est aussi reconnu à son contenu, quelle que soit son extension).
+- **Enregistrements** (3.0) : WAV, MP3 ou FLAC (la page convertit le M4A, l'OGG et les autres quand le navigateur sait les lire). Un modèle de cette machine qui prend le son reçoit l'enregistrement lui-même ; pour les autres, quelque chose qui entend ici le transcrit d'abord, et le modèle lit les mots. Quand rien n'entend ici, le fichier est refusé avec ce qu'il faut installer. Un modèle en ligne ou une autre machine ne reçoit jamais un enregistrement.
 
 Le texte des fichiers est ajouté à ton message **pour le modèle seulement** : la conversation ne garde que le nom. Seuls les derniers messages rejouent leurs fichiers, et un long fichier est coupé à une part de la fenêtre de contexte (avec une mention de ce qui a été coupé), pour ne jamais noyer le modèle. Rien dans un fichier n'est exécuté. Les fichiers restent dans le dossier de données de Lutin (`pieces/`) et les orphelins sont supprimés après deux jours.
+
+## La voix : écouter une réponse, dicter un message (3.0)
+
+Tout se passe sur tes appareils : aucune voix ne part vers un service sur Internet.
+
+- **Écouter une réponse** : *Lire* sous une réponse terminée, puis *Pause* ou *Arrêter la lecture*. Lutin prend les voix installées sur l'appareil où tu lis, jamais les voix en ligne que certains navigateurs proposent ; la voix suit la langue de la réponse. Le code, les tableaux et les formules sont annoncés, pas lus. Une seule réponse est lue à la fois, et la lecture s'arrête quand tu ouvres une autre conversation. Les voix et la vitesse se choisissent dans *Réglages › Général › Voix* et restent dans ce navigateur. Si l'appareil n'a pas de voix à lui, le bouton n'est pas affiché et les réglages disent pourquoi.
+- **Dicter un message** : le micro au bout de la zone de message, puis *Terminer*. Ce que tu as dit s'écrit à l'endroit du curseur, pour que tu le relises : rien n'est envoyé tout seul. Cinq minutes au plus. L'enregistrement va à l'ordinateur de Lutin, reste en mémoire le temps d'être transcrit, et n'est pas gardé.
+- **Ce qui le transcrit**, dans cet ordre : le modèle de la conversation s'il entend, VoiceStudio s'il est réglé et lancé, puis un autre modèle installé qui entend. Avec Ollama, c'est un modèle qui a la capacité `audio` (par exemple `gemma4:e2b`) ; avec llama.cpp, un modèle dont le projecteur a une partie audio. Quand il n'y a rien, le micro dit quoi installer et où.
+- **Le micro demande une adresse sûre** : les navigateurs ne l'ouvrent que sur `localhost` ou en HTTPS. Depuis un téléphone qui ouvre Lutin en HTTP simple, le bouton le dit.
+- **Être prévenu quand une longue réponse est prête** : désactivé par défaut, dans *Réglages › Général › Affichage*. Le navigateur demande sa permission quand tu l'actives, puis Lutin te prévient quand une réponse de dix secondes ou plus se termine pendant que sa page est cachée. La page doit rester ouverte.
 
 ## Images
 

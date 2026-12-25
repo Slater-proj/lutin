@@ -48,9 +48,9 @@ describe("what was written in a conversation and not sent yet", () => {
     const going = { ...file("", "uploading"), key: "upload-7", name: "big.pdf" };
     const failing = { ...file("", "uploading"), key: "upload-8", name: "lost.pdf" };
     fields.keep("a", { draft: "under", files: [going, failing], edit: { from: 2, said: "Hello", draft: "Hello you", files: [] }, queue: [] });
-    fields.settle("upload-7", "id7");
-    fields.settle("upload-8", "", "The disk is full.");
-    fields.settle("upload-9", "nobody");
+    fields.settle("upload-7", { id: "id7", state: "ready" });
+    fields.settle("upload-8", null, "The disk is full.");
+    fields.settle("upload-9", { id: "nobody", state: "ready" });
     expect(createKeptFields(tab).take("a").files.map((one) => one.id)).toEqual(["id7"]);
     const taken = fields.take("a");
     expect(taken.files.map((one) => [one.id, one.state])).toEqual([["id7", "ready"]]);

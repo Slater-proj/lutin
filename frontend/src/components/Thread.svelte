@@ -15,6 +15,8 @@
   import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import Produced from "./Produced.svelte";
+  import ReadAloud from "./ReadAloud.svelte";
+  import { stopReading } from "../lib/reader.svelte";
   import ConnectorSuggestion from "./ConnectorSuggestion.svelte";
   import { suggestionOf } from "../lib/suggestion";
   import { attachmentUrl, imageUrl } from "../lib/place";
@@ -92,6 +94,11 @@
     if (await oncorrect(correcting.index, correcting.text)) delete corrections[id];
     saving = false;
   }
+
+  $effect(() => {
+    void [conversation, machine];
+    return stopReading; // what was read belongs to the conversation that is left
+  });
 
   // Only the end of a long conversation is drawn; what is older comes by itself when one goes up to it, or with the button at the top. Drawn whole, 2,000 messages
   // froze the page for seconds. What is drawn is never taken away while the conversation is open: the reader may be on it.
@@ -287,6 +294,7 @@
           <div class="answer-actions">
             {#if oncontinue && item.unfinished && index === lastAnswer && index === items.length - 1 && !pending && !live}<button type="button" class="quiet-action go-on" title={t("thread.continue_help")} onclick={oncontinue}><Icon name="play" size={16} />{t("thread.continue")}</button>{/if}
             <button type="button" class="quiet-action copy" onclick={() => copy(item.blocks, index)}>{copied === index ? t("chat.copied") : t("chat.copy")}</button>
+            <ReadAloud id={`${machine}/${conversation}/${index}`} text={answerText(item.blocks)} />
             {#if onbeside && answerText(item.blocks).length > LONG}<button type="button" class="quiet-action open-beside" onclick={() => onbeside("document", "", answerText(item.blocks))}>{t("creation.open_beside")}</button>{/if}
             {#if onregenerate && index === lastAnswer && !pending && !live}<button type="button" class="quiet-action regenerate" onclick={onregenerate}>{t("chat.regenerate")}</button>{/if}
             {#if beside.length && index === lastAnswer && !pending && !live}<Menu lines={beside} label={t("second.menu_label")} triggerClass="quiet-action beside">{#snippet trigger()}{t("second.menu")}{/snippet}</Menu>{/if}
@@ -704,7 +712,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: calc(var(--target) - 2rem) var(--space-2); /* two rows of 2rem: the areas touched, 44 px high, do not overlap */
     margin-top: var(--space-1);
   }
 

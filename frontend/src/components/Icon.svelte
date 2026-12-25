@@ -21,6 +21,7 @@
   import Sliders from "@lucide/svelte/icons/sliders-horizontal";
   import Menu from "@lucide/svelte/icons/menu";
   import MessageSquare from "@lucide/svelte/icons/message-square";
+  import Mic from "@lucide/svelte/icons/mic";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
   import Paperclip from "@lucide/svelte/icons/paperclip";
@@ -55,6 +56,7 @@
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Target from "@lucide/svelte/icons/target";
   import Undo2 from "@lucide/svelte/icons/undo-2";
+  import Volume2 from "@lucide/svelte/icons/volume-2";
   import X from "@lucide/svelte/icons/x";
   import Code from "@lucide/svelte/icons/code";
   import Eye from "@lucide/svelte/icons/eye";
@@ -132,6 +134,8 @@
     team: Users,
     pause: Pause,
     play: Play,
+    mic: Mic,
+    aloud: Volume2,
   } as const;
 
   export type IconName = keyof typeof ICONS;

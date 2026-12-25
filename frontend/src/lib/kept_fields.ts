@@ -87,9 +87,9 @@ export function createKeptFields(storage: Pick<Storage, "getItem" | "setItem"> |
       const now = fields.get(key) ?? nothing();
       put(key, { draft: joined(back.draft ?? "", now.draft), files: joinedFiles(back.files ?? [], now.files), edit: back.edit ?? now.edit, queue: [...now.queue, ...(back.queue ?? [])], problem: back.problem || now.problem });
     },
-    /** An upload ended while its conversation was not on screen: the file is ready there (`id`), or gone and the reason is kept for its return. */
-    settle(upload: string, id: string, problem = ""): void {
-      const ended = (files: Attachment[]): Attachment[] => files.flatMap((file) => (file.key !== upload ? [file] : id ? [{ ...file, id, state: "ready" as const }] : []));
+    /** An upload ended while its conversation was not on screen: the file is ready there (`done`: what it became), or gone and the reason is kept for its return. */
+    settle(upload: string, done: Partial<Attachment> | null, problem = ""): void {
+      const ended = (files: Attachment[]): Attachment[] => files.flatMap((file) => (file.key !== upload ? [file] : done ? [{ ...file, ...done }] : []));
       for (const [key, field] of [...fields]) {
         if (![...field.files, ...(field.edit?.files ?? [])].some((file) => file.key === upload)) continue;
         put(key, { ...field, files: ended(field.files), edit: field.edit && { ...field.edit, files: ended(field.edit.files) }, problem: problem || field.problem });

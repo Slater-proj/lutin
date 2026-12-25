@@ -68,6 +68,9 @@ first point below is why.
 - **What you type stays in its conversation**: drafts, attachments, waiting messages, forms and plans no longer pass from one conversation to another,
   nor vanish during an answer; an answer followed by the page goes on after a cut; a page left open while Lutin restarts loads itself again.
   A message being edited and a file still on its way are kept with it too, and an answer asked from another tab or a phone shows as it is written.
+- **Speak and listen, on your machine**: the microphone of the message box writes what you say at the cursor, with a local model that hears or
+  VoiceStudio, and sends nothing by itself; answers are read aloud by the voices of your device, never the online ones; a WAV, MP3 or FLAC recording
+  can be attached. A recording never goes to an online model nor to another machine. Off by default: a notification when a long answer is ready.
 - **An answer goes on, is corrected, comes back**: « Continue » under an answer without an end takes it up at its last word; a pencil corrects an answer,
   and the model goes on from your text; asking again keeps the former answer and what followed, with arrows to come back to it.
 - **What you delete is deleted** (Windows): a style, a created file, a model or a GitHub token that something else was reading at that instant could stay on
