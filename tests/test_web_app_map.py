@@ -206,9 +206,16 @@ class MapPage(unittest.TestCase):
         # Read once by hand: a summary is waiting, so the open map reads itself again a few seconds later, with no click.
         p.evaluer("[...%s.querySelectorAll('.button')].find(b => b.innerText === 'Actualiser').click()" % MAP)
         time.sleep(1)
+        # Readings that fail for a while (Lutin starts again, the network drops) do not stop the next ones.
+        p.evaluer(
+            "(() => { const real = window.fetch, back = Date.now() + 10000; window.__refused = 0; window.fetch = (input, init) => {"
+            " if (Date.now() > back || !/\\/map$/.test(String(input.url ?? input).split('?')[0])) return real(input, init);"
+            " window.__refused += 1; return Promise.reject(new TypeError('cut')); }; })()"
+        )
         while map_jobs.run_one(self.project, summarise) is not None:
             pass
-        p.attendre("!!(%s).querySelector('.star[data-id=\"conv:0000a504\"]')" % SVG, 15)
+        p.attendre("!!(%s).querySelector('.star[data-id=\"conv:0000a504\"]')" % SVG, 30)
+        self.assertGreater(p.evaluer("window.__refused"), 0)
         p.attendre("window.__anims.some(a => a.includes('bloom'))", 5)
         bloomed = p.evaluer("[...(%s).querySelectorAll('.star.bloom')].map(s => s.dataset.id)" % SVG)
         self.assertIn("conv:0000a504", bloomed)

@@ -87,6 +87,7 @@
   let written: Map<string, string> | null = null;
   let bloomed = $state(new Set<string>());
   let waited = false; // summaries were waiting at the last reading
+  let reads = $state(0); // each one, read or not, asks for the next: a reading that fails once does not stop the map
   const POLL_MS = 8000; // while summaries are being written: read the map again, nothing moves in between
 
   function show(next: MapView): void {
@@ -118,10 +119,12 @@
       const [next] = await Promise.all([api<MapView>("GET", base), readBeside()]);
       show(next);
     });
+    reads += 1;
   };
 
   $effect(() => {
     // « run now » also works while the map is paused: follow it then too
+    void reads;
     if (!view || view.state === "off" || !view.pending) return;
     const timer = setTimeout(() => void load(), POLL_MS);
     return () => clearTimeout(timer);
