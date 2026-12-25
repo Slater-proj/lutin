@@ -9,6 +9,7 @@ export const ABILITIES = [
   { id: "style", icon: "style", target: "ask:style" },
   { id: "research", icon: "research", target: "ask:research" },
   { id: "voice", icon: "mic", target: "#/settings/general" },
+  { id: "image", icon: "spark", target: "#/extensions/addons" },
   { id: "api", icon: "machines", target: "#/machines/api" },
   { id: "phone", icon: "machines", target: "#/machines/devices" },
   { id: "lend", icon: "machines", target: "#/machines/lending" },

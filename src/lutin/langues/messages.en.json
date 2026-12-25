@@ -4027,5 +4027,14 @@
 "[Enregistrement joint « {} » : écoute-le]": "[Attached recording “{}”: listen to it]",
 "--- Transcription de l'enregistrement joint : {} ---\n{}\n--- Fin de {} ---": "--- Transcript of the attached recording: {} ---\n{}\n--- End of {} ---",
 "[Enregistrement joint « {} » : ce modèle ne l'entend pas, et il n'a pas été transcrit]": "[Attached recording “{}”: this model does not hear it, and it was not written down]",
-"[Ce modèle ne peut pas écouter l'enregistrement joint]": "[This model cannot listen to the attached recording]"
+"[Ce modèle ne peut pas écouter l'enregistrement joint]": "[This model cannot listen to the attached recording]",
+"Il n'y a pas d'image dans cette conversation : l'utilisateur doit en joindre une. Pour en créer une nouvelle, n'écris pas « image ».": "There is no image in this conversation: the user must attach one. To make a new one, leave “image” out.",
+"Je ne trouve pas l'image « {} » dans cette conversation. Écris « derniere », ou un de ces noms : {}.": "I cannot find the image “{}” in this conversation. Write “derniere” (the last one), or one of these names: {}.",
+"« changement » : leger, moyen, fort, ou un nombre entre 0.05 et 1.": "“changement”: leger (light), moyen (medium), fort (strong), or a number between 0.05 and 1.",
+"Le workflow de ce modèle ne sait pas partir d'une image. L'utilisateur peut en coller un qui contient la marque {image} (Extensions > ComfyUI > Flux…).": "The workflow of this model cannot start from an image. The user can paste one that contains the marker {image} (Extensions > ComfyUI > Flow…).",
+"Pour partir d'une image, l'utilisateur doit indiquer le dossier de ComfyUI (Extensions > ComfyUI).": "To start from an image, the user must give the folder of ComfyUI (Extensions > ComfyUI).",
+"Impossible de donner l'image à ComfyUI : {}": "Could not give the image to ComfyUI: {}",
+"À partir d'une image de la conversation, changée à {} %": "From an image of the conversation, changed at {}%",
+"Modifier une image avec ComfyUI": "Change an image with ComfyUI",
+"Seule une image peut partir d'une autre image.": "Only an image can start from another image."
 }

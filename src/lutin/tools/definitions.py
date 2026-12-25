@@ -662,12 +662,20 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "comfy_generer",
-            "description": "Génère une image (ou une vidéo, un son) avec ComfyUI à partir d'une description. L'utilisateur donne son accord. Écris le prompt en anglais, détaillé (sujet, style, lumière, cadrage). Renvoie le chemin du fichier créé.",
+            "description": "Génère une image (ou une vidéo, un son) avec ComfyUI à partir d'une description, ou modifie une image de la conversation (« image »). L'utilisateur donne son accord. Écris le prompt en anglais, détaillé (sujet, style, lumière, cadrage). Renvoie le chemin du fichier créé.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "prompt": {"type": "string", "description": "Description de ce qu'il faut générer."},
                     "type": {"type": "string", "description": "image (défaut), video ou son."},
+                    "image": {
+                        "type": "string",
+                        "description": "Pour modifier une image : « derniere » (la dernière jointe ou créée ici) ou son nom de fichier. Le prompt décrit alors l'image entière, une fois changée.",
+                    },
+                    "changement": {
+                        "type": "string",
+                        "description": "Avec « image » : leger (retouche, même composition), moyen (défaut) ou fort (style ou décor nouveau).",
+                    },
                     "negatif": {"type": "string", "description": "Ce qu'il faut éviter."},
                     "largeur": {"type": "integer"},
                     "hauteur": {"type": "integer"},

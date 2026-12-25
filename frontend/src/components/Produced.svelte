@@ -10,13 +10,14 @@
   import type { Produced } from "../lib/turn";
   import Icon from "./Icon.svelte";
 
-  let { produced, conversation, machine = "", canOpen = false, canDelete = false, ondeleted }: {
+  let { produced, conversation, machine = "", canOpen = false, canDelete = false, ondeleted, onask }: {
     produced: Produced;
     conversation: string;
     machine?: string;
     canOpen?: boolean;
     canDelete?: boolean;
     ondeleted?: (kind: "media" | "files", id: string) => void;
+    onask?: ((text: string) => void) | undefined; // puts the start of a request in the message box
   } = $props();
 
   const lang = language();
@@ -70,6 +71,7 @@
         {#if image.path}<code class="path" title={t("produced.where")}>{image.path}</code>{/if}
         <div class="actions">
           <a class="quiet-action" href={imageUrl(machine, image.id)} download={fileName(image.path, image.id)}>{t("produced.download")}</a>
+          {#if onask && image.path}<button type="button" class="quiet-action change" title={t("produced.change_help")} onclick={() => onask(t("produced.change_ask", fileName(image.path, image.id)))}>{t("produced.change")}</button>{/if}
           {#if canDelete}
             {#if asking === "media:" + image.id}
               {@render confirm("media", image.id)}

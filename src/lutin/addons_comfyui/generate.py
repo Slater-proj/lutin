@@ -4,11 +4,13 @@ import json
 import re
 import secrets
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from .. import addons, integration_trial
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
+from . import from_image
 from .common import DEFAULT_TIMEOUT, IDENT, RE_MARKER, RE_WHOLE_MARKER, TYPES
 from .models import family_of, list_models
 from .process import ensure_comfyui, stop_comfyui
@@ -237,6 +239,20 @@ def parameters(args, flux_actuel, type_):
     return values
 
 
+def _image_to_change(args, ctx, type_, values):
+    """The file of the image to start from, or None. Completes `values`: its strength, and the size of the image unless the
+    request gives one. The name ComfyUI reads is only known once the job is accepted: until then the marker stays."""
+    if args.get("image") in (None, "", False):
+        return None
+    found = from_image.source(args["image"], ctx)
+    if not (args.get("largeur") and args.get("hauteur")):
+        with open(found, "rb") as file:
+            size = from_image.size_of(file.read(262_144))
+        values["largeur"], values["hauteur"] = from_image.fitted(size, values["largeur"] * values["hauteur"])
+    values.update(image="{image}", force=from_image.strength(args.get("changement")))
+    return found
+
+
 def generate_tool(args, ctx):
     """The "comfy_generer" tool: image, video or sound.
 
@@ -245,6 +261,8 @@ def generate_tool(args, ctx):
     type_ = str(args.get("type") or "image").lower()
     if type_ not in TYPES:
         raise _m.ToolError(_t("Type inconnu : « {} » (image, video ou son).").format(type_))
+    if args.get("image") and type_ != "image":
+        raise _m.ToolError(_t("Seule une image peut partir d'une autre image."))
     stream_config = addons.stream(IDENT)
     # What the user wrote: a model they name themselves is respected.
     written = " ".join(
@@ -273,8 +291,11 @@ def generate_tool(args, ctx):
     if model:
         values["modele"] = model
         values.update(resources_for(key, stream_config))
+    began_from = _image_to_change(args, ctx, type_, values)
     full = fill_workflow(wf, values)
-    remaining = remaining_markers(full)
+    if began_from and "image" not in remaining_markers(wf):
+        full = from_image.starting_from(full, values)
+    remaining = remaining_markers(full) - ({"image"} if began_from else set())
     if remaining:
         raise _m.ToolError(
             _t("Le workflow contient des marques que Lutin ne sait pas remplir : {}.").format(
@@ -284,10 +305,16 @@ def generate_tool(args, ctx):
     detail = _t("Description : {}\nTaille : {}×{} · modèle : {}").format(
         values["prompt"][:300], values["largeur"], values["hauteur"], values["modele"] or _t("(celui du workflow)")
     )
+    if began_from:
+        detail += "\n" + _t("À partir d'une image de la conversation, changée à {} %").format(
+            round(values["force"] * 100)
+        )
     # Generating starts ComfyUI and takes the graphics card: the "Automatic commands" box applies to it too.
     auto = bool(ctx.get("auto_commandes"))
     if not ctx["accord"](
-        _t("Générer {} avec ComfyUI").format(
+        _t("Modifier une image avec ComfyUI")
+        if began_from
+        else _t("Générer {} avec ComfyUI").format(
             {"image": _t("une image"), "video": _t("une vidéo"), "son": _t("un son")}[type_]
         ),
         detail,
@@ -302,7 +329,9 @@ def generate_tool(args, ctx):
     began, started, outcome = time.monotonic(), False, {"ok": False, "error": _t("arrêté"), "peak": None}
     try:
         started = ensure_comfyui(ctx.get("stop"))
-        ok, res, outcome["peak"] = _submit_and_wait(stream_config, values, full, type_, ctx, path)
+        with from_image.lent(began_from) if began_from else nullcontext("") as name:
+            full = fill_workflow(full, {"image": name}) if began_from else full
+            ok, res, outcome["peak"] = _submit_and_wait(stream_config, values, full, type_, ctx, path)
         outcome.update(ok=ok, error="" if ok else res)
         if ignored:
             res += _t(

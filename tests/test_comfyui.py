@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -28,7 +29,7 @@ for cle, valeur in {
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import addons, addons_comfyui as cu, integration_trial  # noqa: E402
-from lutin.addons_comfyui import generate as cu_generate  # noqa: E402
+from lutin.addons_comfyui import from_image, generate as cu_generate  # noqa: E402
 from lutin import core as _m  # noqa: E402
 
 COMFY = _TEMP / "ComfyUI"
@@ -415,6 +416,95 @@ class ComfyUI(unittest.TestCase):
         self.assertIn("affichée", res)
         # a path leaving the output folder is never copied
         self.assertEqual(cu._show(["../main.py", "../../secret.png"], self.ctx()), [])
+
+    def _photo(self, width=1600, height=800):
+        from lutin import images
+
+        (COMFY / "output").mkdir(exist_ok=True)
+        addons.save_settings(cu.IDENT, {"dossier": str(COMFY)})
+        head = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + width.to_bytes(4, "big") + height.to_bytes(4, "big")
+        return images.save(head + b"photo")
+
+    def test_an_image_of_the_conversation_is_changed(self):
+        photo = self._photo()
+        conv = {"messages": [{"role": "user", "content": "En hiver", "images": [photo]}]}
+        read = {}
+        submit = FauxComfy.do_POST
+
+        def look(handler):  # what ComfyUI finds in its folder while it works
+            for file in (COMFY / "input").glob("lutin-*"):
+                read[file.name] = file.read_bytes()
+            submit(handler)
+
+        with unittest.mock.patch.object(FauxComfy, "do_POST", look):
+            res = cu.generate_tool({"prompt": "the same street in winter", "image": "derniere"}, self.ctx(conv=conv))
+        self.assertIn("lutin_00001_.png", res)
+        title, detail, _auto = self.accords[0]
+        self.assertIn("Modifier une image", title)
+        self.assertIn("60 %", detail)
+        wf = SERVICE["soumis"][0]["prompt"]
+        self.assertEqual(wf["3"]["inputs"]["denoise"], 0.6)
+        self.assertEqual(wf["5"], {"class_type": "VAEEncode", "inputs": {"pixels": ["lutin_size", 0], "vae": ["4", 2]}})
+        size = wf["lutin_size"]["inputs"]
+        self.assertEqual(
+            (size["width"], size["height"]), (1456, 720), "the shape of the photo, the pixels of the model"
+        )
+        name = wf["lutin_image"]["inputs"]["image"]
+        self.assertTrue(read[name].endswith(b"photo"), "ComfyUI reads the image")
+        self.assertEqual(list((COMFY / "input").glob("lutin-*")), [], "and its copy leaves with the job")
+
+    def test_which_image_and_how_much(self):
+        photo = self._photo()
+        old = {"role": "tool", "medias": ["0" * 20 + ".png"], "medias_fichiers": {"0" * 20 + ".png": "C:/x/gone.png"}}
+        named = {"role": "tool", "medias": [photo], "medias_fichiers": {photo: "C:\\ComfyUI\\output\\lutin_7_.png"}}
+        conv = {"messages": [old, named]}
+        for asked, change, expected in (
+            ("lutin_7_.png", "leger", 0.35),
+            (photo, "0,9", 0.9),
+            ("derniere", "fort", 0.8),
+        ):
+            SERVICE["histoire"] = 0
+            cu.generate_tool({"prompt": "x", "image": asked, "changement": change}, self.ctx(conv=conv))
+            self.assertEqual(SERVICE["soumis"][-1]["prompt"]["3"]["inputs"]["denoise"], expected)
+        sent = len(SERVICE["soumis"])
+        for args, said in (
+            ({"image": "C:/Windows/win.ini"}, "Je ne trouve pas l'image"),
+            ({"image": "gone.png"}, "Je ne trouve pas l'image"),
+            ({"image": "derniere", "changement": "beaucoup"}, "changement"),
+            ({"image": "derniere", "type": "son"}, "Seule une image"),
+        ):
+            with self.subTest(args), self.assertRaises(_m.ToolError) as refused:
+                cu.generate_tool({"prompt": "x", **args}, self.ctx(conv=conv))
+            self.assertIn(said, str(refused.exception))
+        with self.assertRaises(_m.ToolError) as refused:
+            cu.generate_tool({"prompt": "x", "image": "derniere"}, self.ctx(conv={"messages": []}))
+        self.assertIn("pas d'image", str(refused.exception))
+        self.assertEqual(len(SERVICE["soumis"]), sent, "nothing was sent")
+
+    def test_every_workflow_delivered_starts_from_an_image(self):
+        for key, workflow in addons.stream(cu.IDENT)["workflows"].items():
+            if key in ("video", "son"):
+                continue
+            with self.subTest(key):
+                wf = from_image.starting_from(
+                    workflow, {"image": "a.png", "largeur": 1024, "hauteur": 1024, "force": 0.4}
+                )
+                kinds = [node["class_type"] for node in wf.values()]
+                self.assertIn("VAEEncode", kinds)
+                self.assertFalse([kind for kind in kinds if kind.startswith("Empty")])
+                self.assertEqual([n["inputs"]["denoise"] for n in wf.values() if "denoise" in n["inputs"]], [0.4])
+
+    def test_the_size_of_a_photo_is_the_one_people_see(self):
+        frame = b"\xff\xc0\x00\x11\x08" + (3000).to_bytes(2, "big") + (4000).to_bytes(2, "big") + b"\x03" + b"\0" * 12
+        tiff = b"II*\0\x08\0\0\0\x01\0" + b"\x12\x01\x03\0\x01\0\0\0\x06\0\0\0" + b"\0" * 4
+        note = b"Exif\0\0" + tiff
+        note = b"\xff\xe1" + (len(note) + 2).to_bytes(2, "big") + note
+        self.assertEqual(from_image.size_of(b"\xff\xd8" + frame), (4000, 3000))
+        self.assertEqual(from_image.size_of(b"\xff\xd8" + note + frame), (3000, 4000), "a phone held upright")
+        self.assertEqual(from_image.size_of(b"GIF89a\x40\x01\xf0\0"), (320, 240))
+        self.assertIsNone(from_image.size_of(b"\xff\xd8\xff\xe1\xff"))
+        self.assertEqual(from_image.fitted((100, 2000), 1024 * 1024), (512, 2048), "a very long one is cut")
+        self.assertEqual(from_image.fitted(None, 1024 * 1024), (1024, 1024))
 
     def test_deleting_created_image_erases_file_and_copy_never_outside_output(self):
         from lutin import images, change_review

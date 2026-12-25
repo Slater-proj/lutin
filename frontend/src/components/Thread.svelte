@@ -41,7 +41,7 @@
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
   // `onsource`: a chip of a cited source was chosen: the exact passage opens beside the conversation (components/SourcePanel.svelte).
-  let { items, pending, live, onedit, onregenerate, oncontinue, oncorrect, onversion, redo = [], redoFrom, beside = [], advice = null, onadvice, onprepare, onrewind, onpin, onverify, onfork, onsource, oncreation, creation = "", onbeside, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
+  let { items, pending, live, onedit, onregenerate, oncontinue, oncorrect, onversion, onask, redo = [], redoFrom, beside = [], advice = null, onadvice, onprepare, onrewind, onpin, onverify, onfork, onsource, oncreation, creation = "", onbeside, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -50,6 +50,7 @@
     onregenerate?: () => void;
     oncontinue?: (() => void) | undefined; // the last answer has no end: go on from its last word
     oncorrect?: ((index: number, text: string) => Promise<boolean>) | undefined; // the person rewrites an answer; true once kept
+    onask?: ((text: string) => void) | undefined; // the start of a request about something made here
     onversion?: ((index: number, at: number) => void) | undefined; // another version of a request and of what followed it
     advice?: Advice | null; // an online model may do the last answer better: said in one line under it
     onadvice?: (taken: boolean) => void;
@@ -226,7 +227,7 @@
       </details>
       {@render chips(toolChips(blocks, index))}
       {#if block.result !== null && suggestionOf(block.name, block.arguments)}<ConnectorSuggestion suggestion={suggestionOf(block.name, block.arguments)!} />{/if}
-      {#if conversation}<Produced produced={block.produced} {conversation} {machine} {canOpen} canDelete={canDelete && settled} ondeleted={onproduced} />{/if}
+      {#if conversation}<Produced produced={block.produced} {conversation} {machine} {canOpen} canDelete={canDelete && settled} ondeleted={onproduced} {onask} />{/if}
     {:else if block.kind === "notice"}
       <p class="notice">{block.text}</p>
     {:else if block.kind === "dry_run"}

@@ -2,11 +2,14 @@
 page shows, and nothing the person had is lost.
 Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
 
+import base64
 import json
 import unittest
 
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 import test_web_app_races as R
+
+from lutin import images
 
 T, js = W.T, W.js
 THREAD = R.THREAD
@@ -136,6 +139,30 @@ class Answers(unittest.TestCase):
             [],
         )
         self.picture("answer-phone")
+
+    def test_5_an_image_made_here_is_the_start_of_the_next_request(self):
+        p = self.page
+        one = self.conversation("A")
+        dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        picture = images.save(base64.b64decode(dot))
+        stored = T.A.conv_read(one)
+        stored["messages"] += [
+            {"role": "user", "content": "A lighthouse"},
+            {
+                "role": "tool",
+                "tool_name": "comfy_generer",
+                "content": "Done.",
+                "medias": [picture],
+                "medias_fichiers": {picture: "C:/ComfyUI/output/lutin_00001_.png"},
+            },
+            {"role": "assistant", "content": "Here it is."},
+        ]
+        T.A.conv_write_as_is(stored)
+        self.visit(one, "Here it is.")
+        self.press("document.querySelector('.produced .change')")
+        p.attendre("document.querySelector('#message').value === \"Modifie l'image lutin_00001_.png\\u00a0: \"")
+        self.assertEqual(p.evaluer("document.activeElement?.id"), "message")
+        self.picture("answer-image")
 
 
 if __name__ == "__main__":
