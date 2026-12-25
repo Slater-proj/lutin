@@ -136,6 +136,12 @@
     white-space: nowrap;
   }
 
+  @container (min-width: 42rem) {
+    .row > :global(.pick-model) {
+      min-width: 8rem; /* enough of its name to know which one answers */
+    }
+  }
+
   /* Without the choices (a conversation held by another machine), « send » stays at the end. */
   .row > .round:last-child {
     margin-inline-start: var(--space-1);

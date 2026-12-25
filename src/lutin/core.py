@@ -138,6 +138,10 @@ DEFAULT_SETTINGS = {
     "copie_conversations": False,
     "conseil_machine": True,
     "routage": False,
+    # Where answers come from (answer_place.py): local_only, prefer_local, prefer_online or online_only; and the online model
+    # they start with, as "engine|model" ("": the one in the middle by price).
+    "lieu_reponses": "prefer_local",
+    "modele_en_ligne": "",
     # When to offer an online model under an answer of this machine (online_advice.py): off, economy, balanced or quality.
     "conseil_en_ligne": "balanced",
     # The local model rereads its answer to a hard request, to offer an online one when it doubts (agent/self_check.py).

@@ -288,6 +288,74 @@ class Online(unittest.TestCase):
         self.page.attendre("!!document.querySelector('.thread .redo')")
         self.assertFalse(self.js("!!document.querySelector('.advice')"))
 
+    def place(self, value):
+        self.open("/models/online", "input[name=answer-place]")
+        self.click("document.querySelector('input[name=answer-place][value=%s]')" % value)
+        for _ in range(100):
+            if T.A.settings()["lieu_reponses"] == value:
+                return
+            time.sleep(0.05)
+        self.fail("the choice was not kept: %s" % T.A.settings()["lieu_reponses"])
+
+    def test_the_person_chooses_where_answers_come_from(self):
+        self.with_claude()
+        self.addCleanup(T.regler, {"lieu_reponses": "prefer_local"})
+        T.regler({"modele": "qwen3:8b", "lieu_reponses": "prefer_local", "conseil_en_ligne": "off"})
+        shown = "document.querySelector('.pick-model .pick-text')?.dataset.model"
+        # a closed project: the model of this machine takes over, and the page says why
+        self.place("prefer_online")
+        self.page.attendre("!!document.querySelector('.place .note')")
+        self.clean("place")
+        self.open("/chat", ".place-note")
+        self.assertIn("permissions", self.js("document.querySelector('.place-note a').getAttribute('href')"))
+        self.assertEqual(self.js(shown), "|qwen3:8b")
+        # allowed: the conversation starts online, and one message may stay here
+        outbound_policy.put("", local_network=False, internet=True)
+        self.open("/chat", ".pick-model")
+        self.page.attendre("(%s ?? '').startsWith('online:')" % shown)
+        self.assertFalse(self.js("!!document.querySelector('.place-note')"))
+        self.assertNotIn("Tout tourne sur cette machine", self.js("document.querySelector('.welcome').innerText"))
+        self.click("document.querySelector('.other-place')")
+        self.page.attendre("document.querySelector('.other-place').getAttribute('aria-pressed') === 'true'")
+        self.clean("once")
+        self.say("Bonjour")
+        self.page.attendre("!!document.querySelector('.thread .answer-actions')")
+        self.assertEqual(Provider.received, [], "this message alone stayed here")
+        self.assertEqual(self.js("document.querySelector('.other-place').getAttribute('aria-pressed')"), "false")
+        self.say("Et maintenant ?")
+        self.answer("venue de loin")
+        # nothing is loaded here, and nothing is offered here
+        self.place("online_only")
+        self.open("/chat", ".pick-model")
+        self.page.attendre("(%s ?? '').startsWith('online:')" % shown)
+        self.assertFalse(self.js("!!document.querySelector('.other-place')"))
+        # only this machine: the online models leave the answers too
+        self.place("local_only")
+        self.open("/chat", ".pick-model")
+        self.page.attendre("%s === '|qwen3:8b'" % shown)
+        self.assertFalse(self.js("!!document.querySelector('.other-place')"))
+        self.say("Bonjour")
+        self.page.attendre("!!document.querySelector('.thread .answer-actions .regenerate')")
+        self.assertFalse(self.js("!!document.querySelector('.thread .redo')"))
+
+    def test_an_earlier_answer_is_asked_again_online_in_a_branch(self):
+        self.with_claude()
+        T.regler({"modele": "qwen3:8b", "conseil_en_ligne": "off"})
+        outbound_policy.put("", local_network=False, internet=True)
+        self.open("/chat", ".pick-model")
+        self.say("Première question")
+        self.page.attendre("!!document.querySelector('.thread .redo')")
+        self.say("Deuxième question")
+        self.page.attendre("document.querySelectorAll('.thread .redo').length === 2")
+        first = self.js("location.hash")
+        self.click("document.querySelector('.thread .redo')")
+        self.click("[...document.querySelectorAll('[role=menuitem]')].find(e => e.innerText.includes('claude'))")
+        self.answer("venue de loin")
+        self.assertNotEqual(self.js("location.hash"), first, "what was said since is kept, in the first conversation")
+        self.assertEqual(self.js("document.querySelectorAll('.thread .mine').length"), 1)
+        self.assertIn("Première question", self.js("document.querySelector('.thread .mine').innerText"))
+        self.assertEqual(len(T.A.conv_read(first.rsplit("/", 1)[1])["messages"]), 4)
+
     def test_a_long_document_is_read_here_and_only_its_passages_are_in_the_text(self):
         self.with_claude()
         self.addCleanup(T.SCENARIO.clear)

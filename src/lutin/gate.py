@@ -4,8 +4,8 @@ Every request to a model goes through here, whatever asked for it: a turn, a sum
 paired machine that borrows this one. The gate says where the engine is (`locality`), and:
 
 - an engine on this machine is called as it is: nothing is checked, copied or written, so it costs nothing;
-- elsewhere, the request leaves. In order: the strict offline mode, then what the project lets leave
-  (`outbound_policy`), or `Refused`; what looks like a secret is masked; the send is written in the log
+- elsewhere, the request leaves. In order: the strict offline mode, the choice « only this machine »
+  (`answer_place`, for the Internet), then what the project lets leave (`outbound_policy`), or `Refused`; what looks like a secret is masked; the send is written in the log
   (`outbound_log`) before the first byte leaves; `on_send` tells the caller, who stamps the answer; the end is written;
 - on the Internet, three more things: the personal data is replaced by stand-ins and put back in the answer
   (`privacy_filter`, unless the project says otherwise); the model must have a price; and the most the request can cost
@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from . import (
+    answer_place,
     engines,
     locality,
     offline,
@@ -54,7 +55,7 @@ CHECK, MEASURE, MEANING = "check", "measure", "meaning"
 PAIRED_REQUEST, API_REQUEST = "paired_request", "api_request"
 
 # The rule that refused.
-OFFLINE, POLICY, LOG, PRICE, BUDGET = "offline", "policy", "log", "price", "budget"
+OFFLINE, LOCAL_ONLY, POLICY, LOG, PRICE, BUDGET = "offline", "local_only", "policy", "log", "price", "budget"
 CHARACTERS_PER_TOKEN = 3  # on the low side, so that an estimate is rather too high
 PICTURE_TOKENS = 1_600
 LONGEST_ANSWER = 16_000  # tokens, for an engine on the Internet that is not one of `providers`
@@ -166,6 +167,11 @@ def refusal(place, address, project, name=""):
                 label, _t("sur Internet") if beyond == locality.INTERNET else where
             )
             return Refused(text, OFFLINE, beyond, host, project)
+    if place == locality.INTERNET and answer_place.keeps_here():
+        text = _t(
+            "{} est sur Internet, et tu as choisi « seulement cette machine » : rien ne lui est envoyé. À changer dans Modèles › En ligne."
+        )
+        return Refused(text.format(label), LOCAL_ONLY, place, host, project)
     if outbound_policy.allows(project, place):
         return None
     if project is None:

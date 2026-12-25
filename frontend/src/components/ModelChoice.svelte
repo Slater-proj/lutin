@@ -7,9 +7,10 @@
   import { byUse } from "../lib/model_card";
   import { language, t, type MessageKey } from "../lib/messages";
   import { dollars, onlineValue, type Budget, type OnlineChoice, type OnlineProvider } from "../lib/online";
+  import type { PlaceView } from "../lib/answer_place";
   import type { ConversationOptions } from "../lib/types";
 
-  let { choices, localByUse, loaded = false, engineStopped = false, disabled = false, options, online = [], onlineNow = null, budget = null, onchoose, onchange }: {
+  let { choices, localByUse, loaded = false, engineStopped = false, disabled = false, options, online = [], onlineNow = null, budget = null, place = null, onchoose, onchange }: {
     choices: Selector | null;
     localByUse: { use: string; names: string[] }[];
     /** The model in use is in memory: the next answer starts at once. */
@@ -22,6 +23,8 @@
     /** The online model this conversation uses. */
     onlineNow?: OnlineChoice | null;
     budget?: Budget | null;
+    /** Where answers come from: said here, chosen in Models › Online. */
+    place?: PlaceView | null;
     onchoose: (value: string) => void;
     onchange: (patch: Partial<ConversationOptions>) => void;
   } = $props();
@@ -111,7 +114,7 @@
   <p class="pop-note">
     {#if onlineNow}{t("online.menu_note", onlineNow.name)}{#if budget?.budget}{" " + t("online.menu_budget", dollars(budget.spent, language()), dollars(budget.budget, language()))}{/if}{:else}{t("chat.model_everywhere")}{/if}
   </p>
-  <nav class="pop-links" aria-label={t("chat.model")}><a href="#/models" onclick={() => (open = false)}>{t("chat.model_all")}</a><a href="#/models/online" onclick={() => (open = false)}>{t("online.menu_add")}</a></nav>
+  <nav class="pop-links" aria-label={t("chat.model")}><a href="#/models" onclick={() => (open = false)}>{t("chat.model_all")}</a><a href="#/models/online" onclick={() => (open = false)}>{place ? t("place.change", t(`place.${place.mode}` as MessageKey)) : t("online.menu_add")}</a></nav>
 </Pop>
 
 <style>

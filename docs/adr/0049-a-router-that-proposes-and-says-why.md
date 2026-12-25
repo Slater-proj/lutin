@@ -1,7 +1,7 @@
 # ADR 0049: a router that chooses among allowed models and says why
 
-Status: **proposed** (3.0, phase 0, 2026-12-19), still to be confirmed by the maintainer. The part that proposes an
-online model, asked for on 2026-12-22 (ADR 0057), is built: see the last sections. The local routing stays the one of 2.2, off by default.
+Status: **accepted** on 2026-12-25 (proposed on 2026-12-19). The maintainer kept the principle, chose « balanced », the
+self-check off by default and the local routing offered at first launch, and asked for the four places of the last section.
 
 ## Context
 
@@ -85,3 +85,20 @@ Quality, and offers "Redo in the cloud" after a weak local answer.
   help. A passage is kept only when it stands in the file as written; the rest is thrown away. The brief carries them with
   their file and line. The document never leaves, and the person reads what does. Over 80 parts (about 700,000 characters),
   only the parts closest to the request by their words are read, and the card says so.
+
+## Where answers come from (2026-12-25)
+
+The maintainer's words: the person stays the master of it, chooses, and Lutin helps from there. `answer_place.py` holds one
+choice for every conversation, and the page lets a single message or a single answer go the other way.
+
+- **Four places**: `local_only`, `prefer_local` (the default), `prefer_online`, `online_only`.
+- **`local_only` is a rule of the gate**, looked at before the project's: tasks, agents and the programs of an agent obey it.
+  A person who chose it does not have to go through their projects one by one.
+- **The other three open nothing.** A project that keeps everything here still does: with `prefer_online` the local model
+  answers and one line says why and where to change it; with `online_only` the card of ADR 0057 asks.
+- **`online_only` is held by the server too**: a turn that names no online engine is refused (409 `online_only`) rather than
+  answered by a model loaded here.
+- **One message, one answer**: a switch by the field for the next message, « Redo online » under every answer. An earlier
+  answer is asked again in a branch, because asking it in place would cut what was said since.
+- A weak answer is never told by the model's own word: an empty answer, one asked again, the share of right answers in the
+  benches of this machine, then the size. The self-check stays an option, off.

@@ -1495,6 +1495,11 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/online/place",
+  "right": "session"
+ },
+ {
   "method": "PUT",
   "path": "/api/v1/online/prices",
   "right": "configurator"

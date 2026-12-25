@@ -9,6 +9,7 @@
   import { may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
   import Box from "./Box.svelte";
+  import AnswerPlace from "./AnswerPlace.svelte";
   import BudgetForm from "./BudgetForm.svelte";
   import BudgetGauge from "./BudgetGauge.svelte";
   import Icon from "./Icon.svelte";
@@ -93,6 +94,7 @@
   {#if !view}
     {#if !problem}<p class="muted" role="status">{t("online.loading")}</p>{/if}
   {:else}
+    <Box><AnswerPlace {view} /></Box>
     {#if hasKey}
       <Box>
         {#if view.budget.budget === null && may()}

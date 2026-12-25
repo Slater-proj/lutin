@@ -3883,5 +3883,8 @@
 "Pas assez de mémoire pour ce modèle.": "Not enough memory for this model.",
 "✔ {} mémoire(s) remise(s).": "✔ {} memories put back.",
 "⚠ La mémoire de la sauvegarde n'a pas été remise : {}": "⚠ The memory of the backup was not put back: {}",
-"La liste des projets de cette sauvegarde est illisible.": "The list of projects of this backup cannot be read."
+"La liste des projets de cette sauvegarde est illisible.": "The list of projects of this backup cannot be read.",
+"Tu as choisi « seulement en ligne », et aucun modèle en ligne ne peut répondre : vois Modèles › En ligne.": "You chose « only online », and no online model can answer: see Models › Online.",
+"{} est sur Internet, et tu as choisi « seulement cette machine » : rien ne lui est envoyé. À changer dans Modèles › En ligne.": "{} is on the Internet, and you chose « only this machine »: nothing is sent to it. To change in Models › Online.",
+"Lieu des réponses inconnu ({}).": "Unknown place for answers ({})."
 }

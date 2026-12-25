@@ -3,7 +3,7 @@
   import LutinFace from "./LutinFace.svelte";
   import { t } from "../lib/messages";
 
-  let { onpick }: { onpick: (text: string) => void } = $props();
+  let { onpick, online = false }: { onpick: (text: string) => void; /** An online model answers: the page does not say that all runs here. */ online?: boolean } = $props();
 
   const SUGGESTIONS = ["chat.suggest_explain", "chat.suggest_write", "chat.suggest_fix", "chat.suggest_summarise"] as const;
 </script>
@@ -11,7 +11,7 @@
 <div class="welcome">
   <LutinFace mood="idle" size={64} />
   <h2>{t("chat.welcome")}</h2>
-  <p>{t("chat.welcome_hint")}</p>
+  <p>{t(online ? "chat.welcome_hint_online" : "chat.welcome_hint")}</p>
   <ul class="suggestions" aria-label={t("chat.suggestions")}>
     {#each SUGGESTIONS as key (key)}
       <li><button type="button" class="chip" onclick={() => onpick(t(key))}>{t(key)}</button></li>

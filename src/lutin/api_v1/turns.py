@@ -3,6 +3,7 @@ approvals waiting for an answer."""
 
 from __future__ import annotations
 
+from .. import answer_place, gate, locality
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .routing import ApiError, SESSION, Streamed, route
@@ -33,7 +34,7 @@ def create_turn(request):
     `thinking`, `replace_from` (the index of the user message to rewrite from), `images` and `attachments` (identifiers
     of uploaded files), `workspace`, `engine` (another engine for this message alone, with its `model`), `brief` (with `engine`: the text sent
     instead of the conversation, without tools; see `POST …/brief`). A refusal comes before the stream, as an ordinary error: 400 `invalid_request`, 409
-    `turn_running` or `workspace_conflict`, 429 `too_many_turns`. With `"queue": true` a conversation that is answering
+    `turn_running`, `workspace_conflict` or `online_only` (setting `answer_place`, and no `engine`), 429 `too_many_turns`. With `"queue": true` a conversation that is answering
     does not refuse: the stream starts with `queued` events (`position`, 1 for the next) and the turn runs when the
     answer in progress ends (V2 F-9); 409 `turn_running` only when the queue is full; « Stop » empties it (a `notice`,
     then `end`). Once the stream has begun, a failure is an `error`
@@ -50,6 +51,16 @@ def create_turn(request):
             _t("« brief » : un texte de {} caractères au plus, avec « engine ».").format(brief.LIMIT),
         )
     _read(identifier)
+    if answer_place.mode() == answer_place.ONLINE_ONLY and not body.get("engine") and not body.get("machine"):
+        # the promise of the setting: no model of this machine is loaded behind the back of a page that forgot to say which
+        if gate.place_of(_m.current_engine()) != locality.INTERNET:
+            raise ApiError(
+                409,
+                "online_only",
+                _t(
+                    "Tu as choisi « seulement en ligne », et aucun modèle en ligne ne peut répondre : vois Modèles › En ligne."
+                ),
+            )
     handler = request.handler
     handler._flux_v1 = True
     payload = {TURN_FIELDS[key]: value for key, value in body.items()}

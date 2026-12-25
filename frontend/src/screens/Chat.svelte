@@ -28,6 +28,9 @@
   import type { MenuLine } from "../components/Menu.svelte";
   import { onlineNow } from "../lib/online_now.svelte";
   import ModelChoice from "../components/ModelChoice.svelte";
+  import { keepHere, keptHere, otherPlace, placeNote, startsWith, type PlaceView } from "../lib/answer_place";
+  import OtherPlace from "../components/OtherPlace.svelte";
+  import PlaceNote from "../components/PlaceNote.svelte";
   import { keepChoice, keptChoice, offered, parseOnline, type Advice, type OnlineChoice, type Refusal } from "../lib/online";
   import OptionNotes from "../components/OptionNotes.svelte";
   import ToolsChoice from "../components/ToolsChoice.svelte";
@@ -121,6 +124,10 @@
   const suggested = $derived(suggestCommands(draft, projectCommands.map((command) => command.name)));
   let problem = $state("");
   let online = $state<OnlineChoice | null>(null); // the online model this conversation uses: the setting of Lutin stays on this machine
+  let place = $state<PlaceView | null>(null); // where answers come from, for this conversation (the choice of Models › Online)
+  let stayed = false; // the person took this conversation back to this machine
+  let once = $state(false); // the next message alone goes to the other place
+  let placeRead: Promise<void> = Promise.resolve();
   let refusal = $state<Refusal | null>(null); // what the gate did not let leave, until the person decides
   let advice = $state<Advice | null>(null); // an online model may do the last answer better
   let preparing = $state<OnlineChoice | null>(null); // the request being written for an online model, and which one
@@ -293,6 +300,8 @@
       unanswered = "";
       preparing = null;
       online = machine ? null : keptChoice(tabStorage, id, modelList.online?.providers ?? []);
+      stayed = keptHere(tabStorage, id);
+      if (!machine) placeRead = settlePlace(id);
       // What the screen held for the conversation left is cleared as this one is shown, not after its options are read: a rename, an edit
       // or a file attached once the conversation is on screen is not undone by the end of the opening (CI on Linux, Python 3.10: the
       // title box opened by a click in that moment was shut again).
@@ -314,6 +323,15 @@
       else await watching.watch(id);
     });
     settled(); // not read, or another one was asked for since
+  }
+
+  /** Who answers this conversation (null: the next one), and the online model it starts with unless something was chosen in it. */
+  async function settlePlace(id: string | null): Promise<void> {
+    once = false;
+    const read = await api<PlaceView>("GET", "/online/place" + (id ? "?conversation=" + encodeURIComponent(id) : "")).catch(() => null);
+    if ((conversation?.id ?? null) !== id || where) return; // another conversation is on screen now
+    place = read;
+    online = startsWith(online, stayed, read);
   }
 
   let temporaryNext = $state(false); // the next conversation is a temporary chat: made at the first message, kept in memory only
@@ -342,6 +360,8 @@
     where = "";
     problem = "";
     online = null;
+    stayed = false;
+    placeRead = settlePlace(null);
     refusal = null;
     advice = null;
     unanswered = "";
@@ -515,12 +535,19 @@
     void send(message);
   }
 
+  /** What the field holds goes to the model of the conversation, or to the other place when that was switched on for it. */
+  function sendTyped(text?: string): Promise<void> {
+    const by = once ? (online ? null : (place?.online ?? null)) : online;
+    return send(text, by);
+  }
+
   /** Sends what the field holds, or `answers` (a form's), which leave the field, the edit and the attached files alone. `by`: the online model that
    *  answers this message, null for this machine. */
   async function send(answers?: string, by: OnlineChoice | null = online): Promise<void> {
     const own = answers === undefined;
     const message = (own ? draft : answers).trim();
     if (!message || busy || (own && uploading(attached.list))) return;
+    once = false;
     refusal = null;
     advice = null;
     unanswered = "";
@@ -532,6 +559,7 @@
         conversation = await api<Conversation>("POST", "/conversations", temporaryNext ? { temporary: true } : {});
         temporaryNext = false;
         keepChoice(tabStorage, conversation.id, online);
+        keepHere(tabStorage, conversation.id, stayed);
         if (!conversation.temporary) showAddress(conversation.id); // the first message makes the conversation: its address too (a temporary chat has none: a reload starts afresh)
         if (Object.keys(optionsToSend).length) {
           options = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(conversation.id)}/options`, optionsToSend);
@@ -669,17 +697,31 @@
   /** The next messages of this conversation go to this online model; null: this machine again. */
   function chooseOnline(choice: OnlineChoice | null): void {
     online = choice;
+    stayed = choice === null;
+    once = false;
     refusal = null;
-    if (conversation && !where) keepChoice(tabStorage, conversation.id, choice);
+    if (!conversation || where) return;
+    keepChoice(tabStorage, conversation.id, choice);
+    keepHere(tabStorage, conversation.id, stayed);
   }
 
   const localModel = $derived(modelList.choices && modelList.choices.local.length + modelList.choices.groups.length > 0 ? (modelList.models?.current ?? "") : "");
 
-  const redoOnline = $derived.by<MenuLine[]>(() => {
-    const lines = offered(modelList.online).flatMap((provider): MenuLine[] => [
+  const onlineLines = (ask: (by: OnlineChoice) => void): MenuLine[] =>
+    place?.mode === "local_only" ? [] : offered(modelList.online).flatMap((provider): MenuLine[] => [
       { heading: provider.name },
-      ...provider.chosen.map((model): MenuLine => ({ label: model, icon: "cloud", onselect: () => regenerate({ engine: provider.id, name: provider.name, model }) })),
+      ...provider.chosen.map((model): MenuLine => ({ label: model, icon: "cloud", onselect: () => ask({ engine: provider.id, name: provider.name, model }) })),
     ]);
+
+  /** An earlier answer asked again online: in a branch that ends there, so that nothing said since is lost. */
+  async function redoInBranch(upto: number, by: OnlineChoice): Promise<void> {
+    const from = conversation?.id;
+    await forkConversation(upto);
+    if (conversation && conversation.id !== from) regenerate(by);
+  }
+
+  const redoOnline = $derived.by<MenuLine[]>(() => {
+    const lines = onlineLines((by) => regenerate(by));
     return lines.length ? [...lines, { separator: true }, { label: t("brief.prepare_first"), icon: "pencil", hint: t("brief.prepare_hint"), onselect: prepare }] : lines;
   });
 
@@ -816,7 +858,8 @@
       } else commandNotice = t("chat.wait_to_send"); // files or an edit leave with the next message, once this answer ends
       return;
     }
-    void send();
+    await placeRead; // who answers is known before the message leaves
+    void sendTyped();
   }
 
   $effect(() => {
@@ -861,7 +904,10 @@
     addEventListener("lutin-new-conversation", onNew);
     addEventListener("lutin-projects", loadProjects);
     loadProjects();
-    const onModels = (): void => void modelList.loadModels(); // a model chosen from the Ctrl+K palette
+    const onModels = (): void => {
+      void modelList.loadModels(); // a model chosen from the Ctrl+K palette
+      placeRead = settlePlace(conversation?.id ?? null);
+    };
     addEventListener("lutin-models-changed", onModels);
     addEventListener("pagehide", discardTemporary); // the tab is closed or reloaded: a temporary chat goes with it
     void refreshCommands();
@@ -871,6 +917,7 @@
     });
     const named = conversationOf(location.hash);
     if (named) void open(named);
+    else placeRead = settlePlace(null);
     // The browser's Back and Forward buttons (or a link to a conversation) change the address: the page shows the conversation it names.
     const onHash = (): void => {
       const wanted = conversationOf(location.hash);
@@ -911,12 +958,12 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       {#if unanswered && !busy && !where && !status?.access.read_only}
-        {#if unanswered === "here" ? advice : localModel}<OnlineAdvice {advice} local={localModel} onadvice={takeAdvice} onprepare={prepare} />{/if}
+        {#if unanswered === "here" ? advice : localModel && place?.mode !== "online_only"}<OnlineAdvice {advice} local={localModel} onadvice={takeAdvice} onprepare={prepare} />{/if}
       {/if}
       {#if preparing && conversation && !busy && !where}
         {#key conversation.id}
@@ -925,7 +972,7 @@
       {/if}
       {#if refusal}
         {#key refusal}
-          <ConsentCard {refusal} canStay={!!refusal.asked && !!modelList.choices && modelList.choices.local.length + modelList.choices.groups.length > 0} onresend={() => regenerate(refusal?.asked ?? null)} onstay={() => (chooseOnline(null), regenerate(null))} onclose={() => (refusal = null)} />
+          <ConsentCard {refusal} canStay={!!refusal.asked && place?.mode !== "online_only" && !!modelList.choices && modelList.choices.local.length + modelList.choices.groups.length > 0} onresend={() => regenerate(refusal?.asked ?? null)} onstay={() => (chooseOnline(null), regenerate(null))} onclose={() => (refusal = null)} />
         {/key}
       {/if}
       <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} {draft} onclose={() => (verify = null)} onanswer={answerApproval} />
@@ -945,6 +992,7 @@
         {/if}
         {#if celebrating}<FirstAnswer onclose={() => (celebrating = false)} />{/if}
         {#if options}<OptionNotes {options} />{/if}
+        {#if !where && !online && placeNote(place)}<PlaceNote why={placeNote(place) as Exclude<PlaceView["why"], "">} nowhere={place?.first === "nowhere"} />{/if}
         <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
         <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands}>
           {#snippet controls()}
@@ -952,7 +1000,8 @@
               <ModeChoice {options} onchange={changeOptions} />
               <ToolsChoice {options} offline={!!status?.offline} project={listing.conversations.find((entry) => entry.id === conversation?.id)?.project || projects?.current || ""} onchange={changeOptions} />
             {/if}
-            {#if !where}<ModelChoice choices={modelList.choices} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} online={offered(modelList.online)} onlineNow={online} budget={modelList.online?.budget ?? null} onchoose={chooseModel} onchange={changeOptions} />{/if}
+            {#if !where && otherPlace(online, place, localModel)}<OtherPlace to={otherPlace(online, place, localModel) as "online" | "here"} model={online ? localModel : (place?.online?.model ?? "")} bind:on={once} disabled={busy} />{/if}
+            {#if !where}<ModelChoice choices={modelList.choices} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} online={offered(modelList.online)} onlineNow={online} budget={modelList.online?.budget ?? null} {place} onchoose={chooseModel} onchange={changeOptions} />{/if}
           {/snippet}
         </Composer>
       {/if}

@@ -156,6 +156,8 @@ SETTINGS = {
     "free_for_comfyui": ("liberer_si_comfy", "boolean"),
     "machine_advice": ("conseil_machine", "boolean"),
     "routing": ("routage", "boolean"),
+    "answer_place": ("lieu_reponses", "string"),  # local_only, prefer_local, prefer_online or online_only
+    "online_model": ("modele_en_ligne", "string"),  # "engine|model" of the online model that answers first, "" for any
     "online_advice": ("conseil_en_ligne", "string"),  # off, economy, balanced or quality
     "self_check": ("relecture_reponse", "boolean"),  # rereads a hard answer before saying nothing (agent/self_check.py)
     "cluster": ("cluster", "boolean?"),

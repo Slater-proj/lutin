@@ -7,7 +7,7 @@ import urllib.error
 
 from .. import engines as _engines
 from .. import offline as _offline
-from .. import online_advice, outbound_preview
+from .. import answer_place, gate, online_advice, outbound_preview, workspaces
 from ..agent import self_check
 from ..core_proxy import lazy_core as _m
 from ..i18n import t as _t
@@ -158,6 +158,25 @@ def set_online_budget(request):
     return _budget()
 
 
+@route("GET", "/online/place", SESSION)
+def online_place(request):
+    """Who answers a conversation (`?conversation=id`, or the next one without it): `{mode, first, online, why}`. `mode` is the
+    setting `answer_place`; `first` is `here`, `online`, or `nowhere` (`online_only` and no online model can answer);
+    `online` the online model one message may be sent to, `{engine, name, model}`, or null; `why` what keeps it from
+    answering: `offline`, `no_key`, `no_model`, `budget`, `project` (it keeps everything here), or "". Asks no provider."""
+    ident = request.query.get("conversation")
+    if ident:
+        try:
+            project = gate.of_conversation(_m.conv_read(ident), gate.CONVERSATION).project
+        except ValueError:
+            raise ApiError(404, "not_found", _t("Conversation inconnue.")) from None
+    else:  # its first message gives it the folder in use
+        project = None
+    if not project:
+        project = (workspaces.active(_m.read_config()) or {}).get("id") or ""
+    return answer_place.of_project(project)
+
+
 def _asked(request):
     """What the advice is about: the arguments of `online_advice.advise`, or None when there is nothing to say (no request,
     the setting off, offline, or an answer that already came from a provider)."""
@@ -167,7 +186,8 @@ def _asked(request):
         raise ApiError(404, "not_found", _t("Conversation inconnue.")) from None
     start = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
     settings = _m.settings()
-    if start is None or settings["conseil_en_ligne"] == online_advice.OFF or _offline.is_active():
+    silent = settings["conseil_en_ligne"] == online_advice.OFF or answer_place.keeps_here()
+    if start is None or silent or _offline.is_active():
         return None
     answers = [message for message in messages[start + 1 :] if message.get("role") == "assistant"]
     if any(message.get("sent_to") for message in answers):
