@@ -251,6 +251,12 @@ def from_openai_full(rep):
     )
 
 
+def _whole(reponse):
+    """Did this HTTP answer, read to its end, really reach it? Only a chunked one says so: `http.client` hides a cut from
+    whoever reads by lines, but does not take the last chunk for read."""
+    return getattr(reponse, "chunked", False) is True and getattr(reponse, "chunk_left", 0) is None
+
+
 class OpenAIStream:
     """The events of a streamed answer (SSE), translated to Ollama's format.
 
@@ -268,13 +274,14 @@ class OpenAIStream:
         return False
 
     def __iter__(self):
-        calls, finish, usage, timings = {}, "", None, None
+        calls, finish, usage, timings, ended, begun = {}, "", None, None, False, False
         for raw in self.reponse:
             line = raw.decode("utf-8", "replace").strip() if isinstance(raw, (bytes, bytearray)) else str(raw).strip()
             if not line.startswith("data:"):
                 continue
             payload = line[5:].strip()
             if payload == "[DONE]":
+                ended = True
                 break
             try:
                 event = _loads(payload)
@@ -282,12 +289,14 @@ class OpenAIStream:
                 continue
             if not isinstance(event, dict):
                 continue
+            begun = True
             if event.get("error"):
                 error = event["error"]
                 yield {"error": str(error.get("message") if isinstance(error, dict) else error)}
                 return
             if isinstance(event.get("usage"), dict) and event["usage"]:
                 usage = event["usage"]
+                ended = ended or not event.get("choices")  # the figures alone: `include_usage` puts them at the end
             if isinstance(event.get("timings"), dict) and event["timings"]:
                 timings = event["timings"]
             choices = event.get("choices")
@@ -316,7 +325,12 @@ class OpenAIStream:
                     if _text(function.get("arguments")):
                         cumulated["arguments"].append(function["arguments"])
                 finish = _text(choice.get("finish_reason")) or finish
-        if calls:
+        # Some servers forget `[DONE]`, others `finish_reason`; a stream without any event is an empty answer.
+        if begun and not (ended or finish or _whole(self.reponse)):
+            yield engines.cut_answer()
+            return
+        cut_calls = bool(calls) and finish == "length"  # a call cut by the longest answer is not whole: it is not run
+        if calls and not cut_calls:
             yield {
                 "message": {
                     "role": "assistant",
@@ -331,7 +345,9 @@ class OpenAIStream:
                 "done": False,
             }
         yield dict(
-            {"done": True, "done_reason": "stop" if finish in ("", "tool_calls") else finish}, **counts(usage, timings)
+            {"done": True, "done_reason": "stop" if finish in ("", "tool_calls") else finish},
+            **({"cut_calls": True} if cut_calls else {}),
+            **counts(usage, timings),
         )
 
 

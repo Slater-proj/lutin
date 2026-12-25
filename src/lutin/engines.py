@@ -321,6 +321,22 @@ def abandon(reponse):
         pass
 
 
+def cut_answer():
+    """The last event of a stream that ended before its answer did (the engine crashed, the network dropped): an error, so
+    that nobody takes the half received for the whole."""
+    return {"error": _t("La réponse a été coupée avant la fin."), "cut": True}
+
+
+def until_done(events):
+    """The events of a stream in Ollama's format, then `cut_answer()` when it ends without having said that it was done."""
+    ended = False
+    for event in events:
+        ended = ended or (isinstance(event, dict) and bool(event.get("done") or event.get("error")))
+        yield event
+    if not ended:
+        yield cut_answer()
+
+
 class InterruptibleStream:
     """The events of a streamed answer, read in a separate thread so that the Stop button ALWAYS works.
 

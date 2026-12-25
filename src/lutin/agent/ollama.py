@@ -116,6 +116,9 @@ class _OllamaStream:
         return False
 
     def __iter__(self):
+        return engines.until_done(self._events())
+
+    def _events(self):
         for raw in self.reponse:
             try:
                 yield json.loads(raw.decode("utf-8"))

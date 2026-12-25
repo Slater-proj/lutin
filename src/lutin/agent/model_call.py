@@ -120,6 +120,9 @@ class _Attempt:
     looping: bool = False
     checked_up_to: int = 0
     finish_reason: str = ""
+    # The stream ended before the answer did; the longest answer cut a tool call.
+    cut: bool = False
+    cut_calls: bool = False
     loops_in_a_row: int = 0
     # An event came back: from here the request may have been read, it is never sent again as it is (RUNTIME-012).
     received: bool = False
@@ -158,16 +161,61 @@ def _run_attempt(call, attempt, attempt_body):
     _read_stream(call, current)
     # What the tag detection was still holding back.
     _take_pieces(call, current.splitter.fin())
+    if current.cut:
+        return _handle_cut_answer(call, attempt)
     if current.looping and _handle_looping(call, attempt):
         return True
+    if current.cut_calls:
+        _report_cut_call(call)
+        return False
     # The model (maybe) thought then fell silent: without this the page stayed on "Thinking" with no answer
     # or explanation.
     if not call.content.strip() and not call.calls:
         # With no retry left there is nothing to keep: the step failed (not finished). The person has the error;
         # the loop keeps the request and tells how to resume, rather than storing an empty answer.
         return _handle_empty_answer(call, current, attempt)
+    if current.finish_reason == "length" and not call.calls:
+        _tell_length_reached(call)
     call.finished = True
     return False
+
+
+def _handle_cut_answer(call, attempt):
+    """The engine or the network stopped in the middle. True: try again, when nothing was written; False: the step failed,
+    the loop keeps the text. A tool call that came with it is never run: it may not be whole."""
+    label = engine_name(call.r)
+    _m.log_event(f"Réponse coupée par {label} après {len(call.content)} caractères (essai {attempt + 1})")
+    observatory.record("relance", call.conv["id"], motif="réponse coupée", modele=call.r["modele"])
+    if not call.content.strip() and attempt < _attempts(call) - 1:
+        text = _t("{} a coupé la réponse avant d'avoir rien écrit : je relance.").format(label)
+        call.emit({"type": "info", "texte": text, "category": failures.TRANSPORT})
+        return True
+    text = _t(
+        "La réponse a été coupée avant la fin : {} s'est arrêté ou la connexion est tombée. Ce qui est écrit est incomplet ; si elle préparait une action, cette action n'a pas été lancée."
+    ).format(label)
+    call.emit({"type": "erreur", "texte": text, "category": failures.TRANSPORT})
+    return False
+
+
+def _report_cut_call(call):
+    """The longest answer was reached in the middle of a tool call: asked again as it is, it would be cut again."""
+    text = _t(
+        "Le modèle préparait une action trop longue : elle a été coupée à la longueur maximale de la réponse, donc elle n'a pas été lancée. Augmente la réponse la plus longue ou la fenêtre de contexte (Réglages › Général › Réponses), ou demande-la en plusieurs parties."
+    )
+    call.emit({"type": "erreur", "texte": text, "category": failures.MODEL})
+
+
+def _tell_length_reached(call):
+    """The answer stops at a limit, not at its end: say so, and what to do."""
+    if call.r.get("num_predict") or answers_online(call.r):
+        text = _t(
+            "La réponse s'arrête ici parce qu'elle a atteint la longueur maximale, elle n'est pas finie. Écris « continue » pour la suite, ou augmente la réponse la plus longue (Réglages › Général › Réponses)."
+        )
+    else:
+        text = _t(
+            "La réponse s'arrête ici parce que le modèle n'a plus de place pour écrire, elle n'est pas finie. Écris « continue » pour la suite, ou augmente la fenêtre de contexte (Réglages › Général › Réponses)."
+        )
+    call.emit({"type": "info", "texte": text, "category": failures.MODEL})
 
 
 def _reminder_message(call):
@@ -272,6 +320,9 @@ def _read_stream_once(call, current):
                         stamped({"role": "assistant", "content": call.content, "ts": timestamp()}, call.ctx)
                     )
                 raise _m.TurnStopped()
+            if event.get("cut"):
+                current.cut = True
+                break
             if event.get("error"):
                 raise RuntimeError(event["error"])
             message = event.get("message") or {}
@@ -301,6 +352,7 @@ def _record_figures(call, current, event):
         emit(dict(conv["jetons"], type="jetons", reel=True))
     if event.get("done"):
         current.finish_reason = str(event.get("done_reason") or "")
+        current.cut_calls = bool(event.get("cut_calls"))
         speed = compute_speed(event)
         observatory.record(
             "tour",

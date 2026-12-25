@@ -155,6 +155,59 @@ class Base(unittest.TestCase):
         return [e.get("texte") for e in events if e.get("type") == kind]
 
 
+class CutAnswers(Base):
+    """The engine or the network stops in the middle, or the longest answer is reached."""
+
+    CUT = staticmethod(engines.cut_answer)
+
+    def test_the_text_is_kept_the_person_is_told_and_no_call_is_run(self):
+        engine = Scripted([[chunk("Je lis le "), chunk("", tool_calls=[CALL]), self.CUT()]])
+        result, events, _conv, _r, _ctx = self.call(engine)
+        self.assertEqual(result[:3], (False, False, "Je lis le "), "not finished: the loop keeps the text and stops")
+        self.assertEqual(len(engine.bodies), 1, "the page already shows this text: no second answer after it")
+        (said,) = [e for e in events if e["type"] == "erreur"]
+        self.assertIn("coupée avant la fin", said["texte"])
+        self.assertEqual(said["category"], "transport")
+
+    def test_with_nothing_written_it_is_asked_again(self):
+        engine = Scripted([[chunk("", thinking="hmm"), self.CUT()], [chunk("Voilà."), done()]])
+        result, events, *_ = self.call(engine)
+        self.assertEqual(result[:3], (True, False, "Voilà."))
+        self.assertIn("je relance", self.kinds(events, "info")[0])
+        engine = Scripted([[self.CUT()], [self.CUT()], [self.CUT()]])
+        result, events, *_ = self.call(engine)
+        self.assertEqual((result[0], len(engine.bodies), len(self.kinds(events, "erreur"))), (False, 3, 1))
+
+    def test_a_stream_of_ollama_or_of_a_machine_without_its_end_is_cut(self):
+        from lutin.agent.ollama import _OllamaStream
+        from lutin.machines import NodeStream
+
+        piece = b'{"message": {"content": "a"}, "done": false}\n'
+        for stream in (_OllamaStream, NodeStream):
+            for last, cut in ((b"", True), (b'{"done": true}\n', False), (b'{"error": "x"}\n', False)):
+                with self.subTest(stream=stream.__name__, last=last):
+                    events = list(stream(BytesIO(piece + last)))
+                    self.assertEqual(events[0]["message"]["content"], "a")
+                    self.assertEqual(bool(events[-1].get("cut")), cut)
+
+    def test_an_answer_that_reaches_its_longest_length_says_so(self):
+        for settings, words in (({"num_predict": 512}, "réponse la plus longue"), ({}, "fenêtre de contexte")):
+            r = {"modele": "small", "num_ctx": 4096, **settings}
+            result, events, *_ = self.call(Scripted([[chunk("Il était"), done(done_reason="length")]]), r=r)
+            self.assertEqual(result[:3], (True, False, "Il était"))
+            (said,) = self.kinds(events, "info")
+            self.assertIn("« continue »", said)
+            self.assertIn(words, said)
+        _result, events, *_ = self.call(Scripted([[chunk("Fini."), done()]]))
+        self.assertEqual(self.kinds(events, "info"), [])
+
+    def test_a_call_cut_by_the_length_is_said_and_not_asked_again(self):
+        engine = Scripted([[done(done_reason="length", cut_calls=True)]])
+        result, events, *_ = self.call(engine)
+        self.assertEqual((result[0], result[4], len(engine.bodies)), (False, [], 1))
+        self.assertIn("n'a pas été lancée", self.kinds(events, "erreur")[0])
+
+
 class Answers(Base):
     def test_a_plain_answer_is_streamed_and_returned(self):
         engine = Scripted([[chunk("Hel"), chunk("lo!"), done()]])

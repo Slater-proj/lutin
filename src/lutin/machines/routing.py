@@ -10,7 +10,7 @@ import threading
 import time
 import urllib.error
 
-from .. import gate, outbound_log
+from .. import engines, gate, outbound_log
 from ..i18n import t as _t
 from . import client, probing
 from .node import allowed_body
@@ -109,6 +109,9 @@ class NodeStream:
         return False
 
     def __iter__(self):
+        return engines.until_done(self._events())
+
+    def _events(self):
         for raw in self.reponse:
             line = raw.decode("utf-8", "replace").strip() if isinstance(raw, (bytes, bytearray)) else str(raw).strip()
             if line:

@@ -637,6 +637,20 @@ class Claude(Base):
         events = self.stream(*claude_events(tool, stop="max_tokens"))
         self.assertFalse([e for e in events if (e.get("message") or {}).get("tool_calls")])
         self.assertEqual(events[-1]["done_reason"], "length")
+        self.assertIs(events[-1]["cut_calls"], True)
+
+    def test_an_answer_cut_by_the_network_is_an_error_and_its_half_call_is_dropped(self):
+        tool = (
+            {"type": "tool_use", "id": "t", "name": "read_file"},
+            [{"type": "input_json_delta", "partial_json": '{"path": "a"'}],
+        )
+        events = self.stream(*list(claude_events(text_block("I read"), tool))[:-3])
+        self.assertEqual("".join(e.get("message", {}).get("content", "") for e in events), "I read")
+        self.assertFalse([e for e in events if (e.get("message") or {}).get("tool_calls")])
+        self.assertTrue(events[-1]["error"] and events[-1]["cut"])
+        entry = outbound_log.entries(1)[0]
+        self.assertEqual(entry["status"], outbound_log.STOPPED)
+        self.assertGreater(entry["cost"], 0, "what came is counted")
 
     def test_a_refusal_and_an_error_are_said(self):
         self.assertIn("error", self.stream(*claude_events(stop="refusal"))[-1])

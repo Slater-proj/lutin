@@ -196,7 +196,7 @@ class MessagesStream:
         return False
 
     def __iter__(self):
-        calls, usage, reason = {}, {}, ""
+        calls, usage, reason, ended = {}, {}, "", False
         for raw in self.reponse:
             line = raw.decode("utf-8", "replace").strip() if isinstance(raw, (bytes, bytearray)) else str(raw).strip()
             if not line.startswith("data:"):
@@ -230,11 +230,16 @@ class MessagesStream:
                 usage.update({key: value for key, value in _dict(event.get("usage")).items() if value is not None})
                 reason = _text(_dict(event.get("delta")).get("stop_reason")) or reason
             elif kind == "message_stop":
+                ended = True
                 break
         if _refusal(reason):
             yield {"error": _refusal(reason), **counts(usage)}
             return
-        if calls and _finish(reason) == "stop":  # cut by the longest answer, a call is not whole: it is not run
+        if not (ended or reason):
+            yield engines.cut_answer()
+            return
+        cut_calls = bool(calls) and _finish(reason) == "length"  # a call cut by the longest answer is not whole
+        if calls and not cut_calls:
             yield {
                 "message": {
                     "role": "assistant",
@@ -250,7 +255,8 @@ class MessagesStream:
                 },
                 "done": False,
             }
-        yield {"done": True, "done_reason": _finish(reason), **counts(usage)}
+        cut = {"cut_calls": True} if cut_calls else {}
+        yield {"done": True, "done_reason": _finish(reason), **cut, **counts(usage)}
 
 
 class AnthropicEngine(base.OnlineEngine):

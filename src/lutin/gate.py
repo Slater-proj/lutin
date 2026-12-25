@@ -397,7 +397,9 @@ class _LoggedStream:
             for event in self.stream:
                 if isinstance(event, dict):
                     self.send.received += _written(event)
-                    if event.get("error"):
+                    if event.get("cut"):  # by the network or by Stop, which closes the connection
+                        self.send.end(outbound_log.STOPPED, event)
+                    elif event.get("error"):
                         self.send.end(outbound_log.FAILED, event)
                     elif event.get("done"):
                         self.send.end(outbound_log.DONE, event)

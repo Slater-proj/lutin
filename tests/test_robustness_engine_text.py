@@ -403,7 +403,7 @@ class Stream(unittest.TestCase):
             ("{", {}),
         ):
             line = delta_line({"tool_calls": [{"index": 0, "function": {"name": "lire", "arguments": raw}}]})
-            events = consume(self, [line])
+            events = consume(self, [line, b"data: [DONE]"])
             self.assertEqual(
                 events[0]["message"]["tool_calls"], [{"function": {"name": "lire", "arguments": expected}}], raw
             )
@@ -498,6 +498,7 @@ class Stream(unittest.TestCase):
         lines = [delta_line({"tool_calls": [{"index": 0, "function": {"name": "a", "arguments": '{"k": "'}}]})]
         lines += [delta_line({"tool_calls": [{"index": 0, "function": {"arguments": "0123456789"}}]})] * 100_000
         lines.append(delta_line({"tool_calls": [{"index": 0, "function": {"arguments": '"}'}}]}))
+        lines.append(b"data: [DONE]")
         started = time.process_time()
         events = list(openai_engine.OpenAIStream(iter(lines)))
         self.assertLess(time.process_time() - started, 1.0)
