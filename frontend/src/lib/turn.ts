@@ -1,5 +1,6 @@
 // What a conversation looks like on screen, built from two sources: the stored messages, and the events of the answer being written.
 // Pure functions: no DOM, no network (tested in turn.test.ts).
+import { t } from "./messages";
 import { PLACES, type SentTo } from "./outbound";
 import type { StoredMessage, StoredProduced, Task, TurnEvent, TurnState } from "./types";
 
@@ -177,6 +178,7 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
       if (message.sent_to && item.role === "assistant") item.sent = farthest(item.sent, message.sent_to);
       if (message.thinking) blocks.push({ kind: "thinking", text: message.thinking });
       if (message.content) blocks.push({ kind: "text", text: message.content });
+      if (message.unfinished) blocks.push({ kind: "notice", text: t(message.unfinished === "cut" ? "chat.unfinished_cut" : "chat.unfinished_stopped") });
       for (const call of message.tool_calls ?? []) {
         blocks.push({ kind: "tool", name: call.function?.name ?? "", arguments: call.function?.arguments ?? null, result: null, produced: nothing() });
       }

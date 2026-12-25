@@ -402,6 +402,8 @@ def adjust_context(msgs, num_ctx, factor=1.0, tools=None, report=None):
         m.pop("alerte_secret", None)
         # Where an answer was produced: for the person.
         m.pop("sent_to", None)
+        # And whether it was stopped before its end: the page says it, the text shows it.
+        m.pop("unfinished", None)
         # The turn that changed files after this request (lutin.rewind).
         m.pop("tour", None)
         m.pop(ADDED, None)

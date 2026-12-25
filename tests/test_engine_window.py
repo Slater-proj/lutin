@@ -273,8 +273,8 @@ class Routed(unittest.TestCase):
             in_memory=lambda model: {},
         )
 
-    def run_loop(self, trained, start="qwen3:8b", history=0, images=False, vision=None, **settings):
-        """Run the agent loop with a scripted model; `trained`: model -> tokens it was trained for."""
+    def run_loop(self, trained, start="qwen3:8b", history=0, images=False, vision=None, cut="", **settings):
+        """Run the agent loop with a scripted model, whose answer stops at `cut` when given; `trained`: model -> tokens it was trained for."""
         from lutin.agent import loop
 
         r = dict(_core.settings(), modele=start, num_ctx=24576, routage=True, reflexion=False, tours_max=4)
@@ -294,6 +294,8 @@ class Routed(unittest.TestCase):
 
         def call_model(conv, r, emit, ctx, stop, body, msgs, tools, caps, flat):
             self.bodies.append((r["modele"], r["num_ctx"], body))
+            if cut:
+                return False, False, cut, "", []
             conv["messages"].append({"role": "assistant", "content": "Done."})
             return True, False, "Done.", "", []
 
@@ -309,11 +311,18 @@ class Routed(unittest.TestCase):
         ):
             turn_module._fit_window(state)
             loop.agent_loop(conv, r, self.events.append, ctx, threading.Event())
-        self.r, self.ctx = r, ctx
+        self.r, self.ctx, self.conv = r, ctx, conv
         return r
 
     def notices(self):
         return [e["texte"] for e in self.events if e.get("type") == "info"]
+
+    def test_an_answer_cut_before_its_end_is_kept_as_such_and_the_model_reads_only_its_text(self):
+        self.run_loop({"qwen3-coder:30b": 32768}, cut="def add(")
+        last = self.conv["messages"][-1]
+        self.assertEqual((last["content"], last["unfinished"]), ("def add(", "cut"))
+        sent = agent.adjust_context([dict(m) for m in self.conv["messages"]], 8192)
+        self.assertNotIn("unfinished", sent[-1])
 
     def test_a_model_trained_for_less_takes_its_own_length_in_the_request(self):
         r = self.run_loop({"qwen3:8b": 131072, "qwen3-coder:30b": 8192})

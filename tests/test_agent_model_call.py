@@ -308,6 +308,7 @@ class Stopped(Base):
             self.call(engine, stop=stop, conv=conv)
         self.assertEqual([(m["role"], m["content"]) for m in conv["messages"]], [("assistant", "Par")])
         self.assertIn("ts", conv["messages"][0])
+        self.assertEqual(conv["messages"][0]["unfinished"], "stopped", "read again later, it says that it has no end")
 
     def test_a_stop_before_any_text_raises_and_stores_nothing(self):
         stop = InstantStop()

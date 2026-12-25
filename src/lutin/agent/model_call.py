@@ -72,6 +72,8 @@ RE_CONTEXT = re.compile(
 # On a stored answer, and in the turn's context until it is stored: where it was produced when it was not on this machine
 # ({id: its line in the outbound log, place, service, model, host}).
 SENT_TO = "sent_to"
+# On a stored answer that has no end: « stopped » by the person, or « cut » by the engine or the network.
+UNFINISHED = "unfinished"
 # In the turn's context: the person read this request and lets it leave this time (outbound_preview.py).
 ALLOWED_ONCE = "allowed_once"
 
@@ -317,7 +319,10 @@ def _read_stream_once(call, current):
             if call.stop.is_set():
                 if call.content.strip():
                     call.conv["messages"].append(
-                        stamped({"role": "assistant", "content": call.content, "ts": timestamp()}, call.ctx)
+                        stamped(
+                            {"role": "assistant", "content": call.content, "ts": timestamp(), UNFINISHED: "stopped"},
+                            call.ctx,
+                        )
                     )
                 raise _m.TurnStopped()
             if event.get("cut"):

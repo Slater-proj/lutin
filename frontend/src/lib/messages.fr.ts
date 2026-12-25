@@ -1798,6 +1798,8 @@ export const fr: Record<keyof typeof en, string> = {
   "chat.no_model_notice": "Aucun modèle n'est installé : Lutin ne peut pas répondre pour l'instant.",
   "chat.model_missing_notice": "Le modèle « {} » n'est pas installé sur cette machine. Choisis-en un autre sous le champ de message, ou télécharge-le.",
   "chat.model_get": "Aller aux modèles",
+  "chat.unfinished_stopped": "Arrêtée avant la fin. Écris « continue » pour la suite.",
+  "chat.unfinished_cut": "Coupée avant la fin. Écris « continue » pour la suite.",
   "chat.engine_stopped": "Le moteur ({}) ne tourne pas : aucune réponse n'est possible tant qu'il n'est pas démarré.",
   "chat.you": "Toi",
   "chat.assistant": "Lutin",

@@ -84,15 +84,15 @@ class SecondAnswer(WithTwoModels):
     def test_the_kept_one_is_not_said_to_come_from_elsewhere(self):
         stored = A.conv_read(self.id)
         sent = {"place": "internet", "host": "example.org", "model": "big"}
-        stored["messages"][-1].update(sent_to=sent, reflexion="hmm")
+        stored["messages"][-1].update(sent_to=sent, reflexion="hmm", unfinished="stopped")
         A.conv_write(stored)
         api("POST", self.path + "/second-answer", {"model": OTHER})
         self.ended()
         api("POST", self.path + "/second-answer/keep", {"second": True})
-        self.assertFalse({"sent_to", "reflexion"} & set(A.conv_read(self.id)["messages"][-1]))
+        self.assertFalse({"sent_to", "reflexion", "unfinished"} & set(A.conv_read(self.id)["messages"][-1]))
         api("POST", self.path + "/second-answer/keep", {"second": False})
         last = A.conv_read(self.id)["messages"][-1]
-        self.assertEqual((last["sent_to"], last["reflexion"]), (sent, "hmm"))
+        self.assertEqual((last["sent_to"], last["reflexion"], last["unfinished"]), (sent, "hmm", "stopped"))
 
     def test_an_online_engine_is_not_asked_to_compare(self):
         T.RECUES.clear()

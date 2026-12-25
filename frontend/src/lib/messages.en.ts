@@ -1796,6 +1796,8 @@ export const en = {
   "chat.no_model_notice": "No model is installed yet: Lutin cannot answer for now.",
   "chat.model_missing_notice": "The model “{}” is not installed on this machine. Choose another one under the message field, or download it.",
   "chat.model_get": "Go to Models",
+  "chat.unfinished_stopped": "Stopped before its end. Write “continue” for the rest.",
+  "chat.unfinished_cut": "Cut before its end. Write “continue” for the rest.",
   "chat.engine_stopped": "The engine ({}) is not running: no answer is possible until it is started.",
   "chat.you": "You",
   "chat.assistant": "Lutin",

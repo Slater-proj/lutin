@@ -36,7 +36,7 @@ from .context import (
 )
 from .summaries import rephrase_search
 from .turn import timestamp
-from .model_call import _call_model, stamped
+from .model_call import UNFINISHED, _call_model, stamped
 from . import brief
 
 
@@ -438,7 +438,8 @@ def agent_loop(conv, r, emit, ctx, stop):
         if not finished:
             # The text already written is kept in the conversation.
             if content.strip():
-                conv["messages"].append(stamped({"role": "assistant", "content": content, "ts": timestamp()}, ctx))
+                answer = {"role": "assistant", "content": content, "ts": timestamp(), UNFINISHED: "cut"}
+                conv["messages"].append(stamped(answer, ctx))
             emit(
                 {
                     "type": "info",

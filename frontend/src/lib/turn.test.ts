@@ -106,6 +106,13 @@ describe("the stored conversation", () => {
     ]);
   });
 
+  it("says again that an answer has no end, under what was written", () => {
+    for (const unfinished of ["stopped", "cut"] as const) {
+      const [, answer] = storedToItems([{ role: "user", content: "Tell me" }, { role: "assistant", content: "Once upon", unfinished }]);
+      expect(answer.role === "assistant" && answer.blocks.map((block) => block.kind)).toEqual(["text", "notice"]);
+    }
+  });
+
   it("shows again the line about a secret: before the answer for the person's message, right under its tool's result", () => {
     const items = storedToItems([
       { role: "user", content: "Key [clé masquée : clé OpenAI]", alerte_secret: "🔑 ton message\n🔑 pièce jointe · a.txt" },

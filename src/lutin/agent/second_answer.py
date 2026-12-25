@@ -139,8 +139,9 @@ def state(ident):
     return {**{key: entry[key] for key in keys}, "seconds": seconds}
 
 
-# What a message says of the answer it holds, and that would be false of another one: its thinking, and where its request went.
-OF_THE_ANSWER = ("reflexion", "sent_to")
+# What a message says of the answer it holds, and that would be false of another one: its thinking, where its request went,
+# and that it was stopped before its end.
+OF_THE_ANSWER = ("reflexion", "sent_to", "unfinished")
 
 
 def keep(ident, conv, second=True):

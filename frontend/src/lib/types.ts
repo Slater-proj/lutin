@@ -58,6 +58,7 @@ export interface StoredMessage {
   alerte_secret?: string; // the person's message or a tool result held a secret: the line that said so (ADR 0037)
   tool_calls?: { function?: { name?: string; arguments?: unknown } }[];
   epingle?: boolean; // pinned: kept in front of the model
+  unfinished?: "stopped" | "cut"; // an answer without its end: stopped by the person, or cut by the engine or the network
   sent_to?: SentTo; // this answer did not come from this machine: where its request went (M-9)
   ts?: string; // when it was written (ISO, local time of the server)
 }
