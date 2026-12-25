@@ -109,6 +109,16 @@ class Portability(Base):
         memory_portability.import_bundle(bundle, dry_run=False)
         self.assertIn("Alice préfère le tutoiement", self.file())
 
+    def test_a_long_note_written_by_hand_comes_back_whole(self):
+        """MEMOIRE.md keeps it whole: a bundle that held one was refused, so a backup did not give it back."""
+        long = " ".join("mot%d" % n for n in range(300))
+        memory_store.sync_from_text(self.file() + "- 2026-01-02 : " + long + "\n")
+        bundle = memory_portability.export_bundle("user", "")
+        self.another_machine()
+        report = memory_portability.import_bundle(bundle, dry_run=False)
+        self.assertEqual((report["imported"], report["refused"]), (2, []))
+        self.assertIn(long, self.file())
+
     def test_a_dry_run_changes_nothing_and_says_what_would_happen(self):
         bundle = json.loads(json.dumps(self.bundle()))
         self.another_machine()

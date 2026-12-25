@@ -235,6 +235,13 @@ class Notes(Base):
         storage.add_note("une autre", author="model", source="test")
         self.assertIn(long, self.file())
 
+    def test_a_note_too_long_is_refused_never_cut(self):
+        for add in (lambda text: memory_store.add(text, author="user", source="page"), storage.add_note):
+            with self.assertRaisesRegex(Exception, "601 caractères, 600 au maximum"):
+                add("x" * 601)
+        self.assertEqual(memory_store.listing("user"), [])
+        self.assertEqual(len(memory_store.add("x" * 600, author="user", source="page")["text"]), 600)
+
     def test_a_reading_between_the_store_and_the_file_forgets_nothing(self):
         """The list of the page reads MEMOIRE.md while a note is added: the file not written yet is not an edit."""
         storage.add_note("ancienne", author="model", source="test")

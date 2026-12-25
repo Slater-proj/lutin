@@ -1142,6 +1142,7 @@
 "Commande du projet inconnue : {}": "Unknown project command: {}",
 "Note introuvable.": "Note not found.",
 "Note vide.": "Empty note.",
+"Note trop longue ({} caractères, {} au maximum) : résume-la, ou fais-en plusieurs.": "Note too long ({} characters, {} at most): shorten it, or make several of it.",
 "Dans Docker, le niveau d'accès vient de la variable LUTIN_NIVEAU du conteneur : change-la là (docs/DOCKER.md).": "In Docker, the access level comes from the container's LUTIN_NIVEAU variable: change it there (docs/DOCKER.md).",
 "Le niveau d'accès ne se change que depuis cette machine.": "The access level can only be changed from this machine.",
 "Coche « J'ai compris les risques » pour ouvrir l'accès.": "Tick « I understand the risks » to open the access.",

@@ -135,17 +135,24 @@ def import_notes(connection: sqlite3.Connection, notes: list[dict]) -> dict:
 # the user scope, so that 1.x, the prompt and the person still read current notes in the file.
 
 EXPORTED = 40  # the notes listed in MEMOIRE.md: the most recent (1.x kept the last 40 lines; the store keeps them all)
-TEXT_MAX = 600
+TEXT_MAX = 600  # a note added in the page or by the model
+WRITTEN_MAX = 100_000  # one the person wrote in the file: theirs, kept whole
 
 
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def _clean(text, limit: int | None = TEXT_MAX) -> str:
-    text = " ".join(str(text or "").split())[:limit]
+def _clean(text, limit: int = TEXT_MAX) -> str:
+    text = " ".join(str(text or "").split())
     if not text:
         raise ValueError(_t("Note vide."))
+    if len(text) > limit:  # never cut without a word
+        raise ValueError(
+            _t("Note trop longue ({} caractères, {} au maximum) : résume-la, ou fais-en plusieurs.").format(
+                len(text), limit
+            )
+        )
     if secret_detector.contains(text):
         raise ValueError(
             _t(
@@ -188,7 +195,7 @@ def _same(text: str) -> str:
     return " ".join(text.split()).lower()
 
 
-def _add(text, author, scope, project, kind, source, reason, created, extra=None, limit: int | None = TEXT_MAX) -> str:
+def _add(text, author, scope, project, kind, source, reason, created, extra=None, limit: int = TEXT_MAX) -> str:
     _check(author, scope, kind)
     memory_metadata.require_provenance(author, source)
     text = _clean(text, limit)
@@ -291,7 +298,7 @@ def _change(ident: str, author: str, changes: dict, source: str, reason: str) ->
     if changes.get("status") not in (None, "active", "deleted"):
         raise ValueError(_t("Auteur, portée ou genre de mémoire inconnu."))
     if changes.get("text") is not None:
-        changes = dict(changes, text=_clean(changes["text"]))
+        changes = dict(changes, text=_clean(changes["text"], WRITTEN_MAX if author == "user" else TEXT_MAX))
     _transaction(lambda connection: _update(connection, ident, changes, author, source, reason))
 
 
@@ -649,7 +656,7 @@ def _apply_file(text: str, author: str, source: str, strict: bool) -> bool:
         if _same(note["texte"]) in known:
             continue
         try:
-            _add(note["texte"], author, "user", "", "fact", source, "", note["date"], limit=None)
+            _add(note["texte"], author, "user", "", "fact", source, "", note["date"], limit=WRITTEN_MAX)
         except ValueError:
             if strict:
                 raise
@@ -692,7 +699,7 @@ def sync_from_text(text: str, author: str = "user", source: str = "MEMOIRE.md") 
         position = storage.notes_position(text)
         for note in storage.parse_notes(text) if position >= 0 else []:
             if note["texte"].strip():
-                _clean(note["texte"])
+                _clean(note["texte"], WRITTEN_MAX)
         storage.write_atomic(_m.MEMORY / "MEMOIRE.md", text)
         if position >= 0:
             _apply_file(text, author, source, strict=True)
@@ -712,7 +719,7 @@ def put_back_file(text: str, other_notes: tuple | list = ()) -> None:
         for note in other_notes:
             if note["texte"].strip() and _same(note["texte"]) not in known:
                 try:
-                    _add(note["texte"], "import", "user", "", "fact", "MEMOIRE.md", "", note["date"], limit=None)
+                    _add(note["texte"], "import", "user", "", "fact", "MEMOIRE.md", "", note["date"], limit=WRITTEN_MAX)
                 except ValueError:
                     continue  # it looks like a key: not taken, as from the file
                 known.add(_same(note["texte"]))

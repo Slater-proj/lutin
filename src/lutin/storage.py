@@ -260,9 +260,15 @@ def write_memory(name, text):
 def add_note(note, author="model", source="", project=""):
     """A durable note: from the tool « noter » (author model) or the page (author user). After M-4 it is a memory of
     the store, versioned, and a text that holds a secret is refused."""
-    note = " ".join(str(note).split())[:600]
+    note = " ".join(str(note).split())
     if not note:
         raise _m.ToolError("Note vide.")
+    if len(note) > 600:  # never cut without a word
+        raise _m.ToolError(
+            _t("Note trop longue ({} caractères, {} au maximum) : résume-la, ou fais-en plusieurs.").format(
+                len(note), 600
+            )
+        )
     if secret_detector.contains(note):
         # SECURITY-008, before M-4 too: MEMOIRE.md never receives a secret (the store refuses it the same way)
         raise _m.ToolError(
