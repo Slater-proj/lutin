@@ -3886,6 +3886,7 @@
 "Aucun modèle proche ne peut lire ce texte : il ne part pas.": "No model near enough can read this text: it does not leave.",
 "La comparaison demande un modèle de cette machine : le moteur choisi est en ligne.": "The comparison needs a model of this machine: the engine chosen is online.",
 "Pas assez de mémoire pour ce modèle.": "Not enough memory for this model.",
+"⚠ Pas remis, car ouvert dans un autre programme : {}. Ferme-le, puis recommence.": "⚠ Not put back, because another program uses it: {}. Close it, then try again.",
 "✔ {} mémoire(s) remise(s).": "✔ {} memories put back.",
 "✔ {} tâche(s), mission(s), objectif(s) ou recette(s) remis, en pause : relance-les depuis leur écran.": "✔ {} task(s), mission(s), goal(s) or recipe(s) put back, paused: start them again from their screen.",
 "⚠ Une partie des tâches de la sauvegarde n'a pas été remise : {}": "⚠ Part of the tasks of the backup could not be put back: {}",

@@ -86,6 +86,12 @@ def command_restore(args):
         return 0
     result = backup.restore(folders, args.fichier, folders["cache"])
     print(_t("✔ {} fichier(s) restauré(s). État précédent : {}").format(result["fichiers"], result["secours"]))
+    if result["fichiers_bloques"]:
+        print(
+            _t("⚠ Pas remis, car ouvert dans un autre programme : {}. Ferme-le, puis recommence.").format(
+                ", ".join(result["fichiers_bloques"])
+            )
+        )
     if result["memoires"]:
         print(_t("✔ {} mémoire(s) remise(s).").format(result["memoires"]))
     if result["memoires_probleme"]:

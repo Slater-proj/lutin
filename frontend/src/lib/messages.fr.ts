@@ -1187,6 +1187,7 @@ export const fr: Record<keyof typeof en, string> = {
   "backup.confirm": "Remettre « {} » ? Les conversations et réglages qu'elle contient remplacent ceux d'aujourd'hui.",
   "backup.restore": "La remettre",
   "backup.restored": "{} fichier(s) remis (sauvegarde du {}).",
+  "backup.files_blocked": "Pas remis, car utilisé par un autre programme : {}. Ferme-le, puis recommence.",
   "backup.memories": "{} mémoires remises.",
   "backup.memories_problem": "La mémoire de cette sauvegarde n'a pas pu être remise : {}",
   "backup.work": "De retour, en pause : {}. Relance-les quand tu veux, depuis leur écran.",

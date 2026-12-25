@@ -1,5 +1,6 @@
 """`lutin update`: update Lutin itself (with a backup first) and look for model updates."""
 
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ def backup_before_update(dire=print):
     The last three backups are kept. It never blocks the update: if the backup fails, say so and carry on. Returns the
     path of the file, or None.
     """
+    backup_file = None
     try:
         folder = Path(config.folders()["cache"]) / "avant-mise-a-jour"
         folder.mkdir(parents=True, exist_ok=True)
@@ -28,7 +30,9 @@ def backup_before_update(dire=print):
             old.unlink(missing_ok=True)
         dire(_t("Sauvegarde de tes données avant la mise à jour : {}").format(backup_file))
         return backup_file
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, sqlite3.Error) as error:  # sqlite3: a damaged database, which the update may repair
+        if backup_file:
+            backup_file.unlink(missing_ok=True)  # never a part of a backup that looks like one
         dire(_t("Sauvegarde avant mise à jour impossible ({}) : la mise à jour continue.").format(error))
         return None
 

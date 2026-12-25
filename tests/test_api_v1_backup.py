@@ -6,10 +6,12 @@ and restoring need the right to configure; a paired phone may only see where the
 import http.client
 import io
 import json
+import os
 import shutil
 import unittest
 import zipfile
 from datetime import datetime
+from unittest import mock
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
@@ -21,6 +23,7 @@ from lutin import (  # noqa: E402
     projects,
     recipes,
     scheduled_tasks,
+    storage,
     task_tree,
 )
 
@@ -142,6 +145,70 @@ class Backup(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(answer["memories_problem"])
         self.assertGreater(answer["files"], 0)
+
+    def test_a_note_added_since_the_backup_stays(self):
+        """The file of the archive does not list it: that was read as « removed by hand », and the note was forgotten."""
+        path = A.MEMORY / "MEMOIRE.md"
+        memory_store.add("The garden is behind the house.", author="user", source="chat")
+        path.write_text("# Rules of the backup\n" + path.read_text("utf-8") + "\n## Mine\nBy hand.\n", encoding="utf-8")
+        archive = raw("GET", "/api/v1/backup")[2]
+        since = memory_store.add("The well is dry since Monday.", author="user", source="chat")["id"]
+        path.write_text(path.read_text("utf-8").replace("Rules of the backup", "Other rules"), encoding="utf-8")
+        self.assertEqual(raw("POST", "/api/v1/backup/restore", archive)[0], 200)
+        memory_store.absorb()
+        self.assertEqual(memory_store.get(since)["status"], "active")
+        text = path.read_text("utf-8")
+        self.assertTrue(text.startswith("# Rules of the backup\n"), "what the person wrote is the one of the backup")
+        self.assertTrue(text.endswith("\n## Mine\nBy hand.\n"), text)
+        self.assertIn("The well is dry since Monday.", text)
+
+    def test_an_older_archive_gives_back_the_notes_of_its_file(self):
+        """An archive without the memories of the store (2.1 and before): its notes are in MEMOIRE.md only."""
+        source, out = zipfile.ZipFile(io.BytesIO(raw("GET", "/api/v1/backup")[2])), io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for name in source.namelist():
+                if name.startswith("donnees/memoires/"):
+                    continue
+                data = source.read(name)
+                if name == "memoire/MEMOIRE.md":
+                    data = b"# Old\n\n## Notes de l'assistant\n- 2025-03-02 : The attic is insulated.\n"
+                z.writestr(name, data)
+        raw("POST", "/api/v1/backup/restore", out.getvalue())
+        found = [m for m in memory_store.listing("user") if m["text"] == "The attic is insulated."]
+        self.assertEqual([m["created"] for m in found], ["2025-03-02"])
+
+    def test_a_file_held_by_another_program_does_not_stop_the_restore(self):
+        c = A.conv_new()
+        A.conv_write(dict(c, titre="In the archive"))
+        self.addCleanup(A.conv_delete, c["id"])
+        A.write_memory("CONTEXTE.md", "profile of the backup")
+        archive = raw("GET", "/api/v1/backup")[2]
+        A.conv_write(dict(c, titre="Changed"))
+        A.write_memory("CONTEXTE.md", "profile of today")
+        real = storage.replace_file
+
+        def held(source, target, attempts=40):
+            if str(target).endswith("CONTEXTE.md"):
+                raise PermissionError(13, "held")
+            return real(source, target, attempts)
+
+        with mock.patch.object(storage, "replace_file", held):
+            status, _, body = raw("POST", "/api/v1/backup/restore", archive)
+        answer = json.loads(body)
+        self.assertEqual((status, answer.get("files_blocked")), (200, ["memoire/CONTEXTE.md"]), answer)
+        self.assertEqual(A.conv_read(c["id"])["titre"], "In the archive")
+        self.assertEqual(A.read_memory("CONTEXTE.md"), "profile of today")
+        self.assertEqual(list(A.MEMORY.glob("*.restauration")), [])
+
+    def test_a_file_dated_before_1980_is_saved_too(self):
+        path = A.MEMORY / "old.md"
+        path.write_text("an old note", encoding="utf-8")
+        self.addCleanup(path.unlink)
+        os.utime(path, (0, 0))
+        status, _, archive = raw("GET", "/api/v1/backup")
+        self.assertEqual(status, 200, archive[:200])
+        with zipfile.ZipFile(io.BytesIO(archive)) as z:
+            self.assertEqual(z.read("memoire/old.md"), b"an old note")
 
     def work(self):
         """One of each: a task about to run, a mission and a goal at work, a heartbeat that is on, a recipe."""

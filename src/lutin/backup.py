@@ -10,7 +10,6 @@ and replaces nothing until the archive has been fully verified.
 
 import hashlib
 import json
-import os
 import sqlite3
 import time
 import zipfile
@@ -61,9 +60,13 @@ def _to_save(folders):
 def export(folders, destination):
     """Write the archive (file or binary object). Returns a summary {fichiers, octets}."""
     stored = _store_entries(folders)
-    files = _to_save(folders)
+    return _pack(_to_save(folders), stored, destination)
+
+
+def _pack(files, stored, destination):
     total = 0
-    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as z:
+    # strict_timestamps: a file dated before 1980 (a clock never set, some archives) is saved too, dated 1980
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
         for name, path in files:
             total += path.stat().st_size
             if total > MAX_SIZE:
@@ -217,24 +220,68 @@ def verify(archive):
 
 
 def _write(target, content):
+    """Raises PermissionError when another program still holds the file after two seconds: nothing of it has changed."""
+    from . import storage
+
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(target.name + ".restauration")
-    tmp.write_bytes(content)
-    os.replace(tmp, target)
+    try:
+        tmp.write_bytes(content)
+        storage.replace_file(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _keep_current(folders, safety_zip, in_use):
+    """The state before a restore, in `safety_zip`. A damaged database cannot be read to be saved, and a restore is what
+    repairs it: its files are moved aside as they are, and the zip holds the rest. Returns (the folder it went to, or
+    None; the MEMOIRE.md of that state, taken away so that its notes are not read as new ones before those of the archive)."""
+    from . import core as _m
+    from . import storage, store
+
+    try:
+        export(folders, safety_zip)
+        return None, ""
+    except (sqlite3.Error, ValueError) as error:
+        safety_zip.unlink(missing_ok=True)  # never a part of a backup that looks like one
+        if not in_use or not store.damaged(error):
+            raise
+        reason = error
+    _pack(_to_save(folders), [], safety_zip)
+    notes = storage.read_memory_file("MEMOIRE.md")
+    aside = store.set_aside_damaged(reason)
+    if notes and folders.get("memoire"):
+        storage.delete_file(Path(_m.MEMORY) / "MEMOIRE.md")
+    return aside, notes
 
 
 def restore(folders, archive, dossier_secours=None):
     """Replace the files with the archive content.
 
-    The current state is first kept in `dossier_secours` (a "before-restore" zip). Returns a summary.
+    The current state is first kept in `dossier_secours` (a "before-restore" zip). Returns a summary; `fichiers_bloques`
+    names the files another program held, which stay as they were.
     """
+    from . import core as _m
+    from . import memory_store, storage, store
+
     manifest = verify(archive)
-    safety_zip = None
+    in_use = bool(folders.get("donnees")) and Path(folders["donnees"]).resolve() == Path(_m.DATA).resolve()
+    safety_zip, aside, notes_before = None, None, ""
     if dossier_secours:
         Path(dossier_secours).mkdir(parents=True, exist_ok=True)
         safety_zip = Path(dossier_secours) / "avant-restauration-{}.zip".format(time.strftime("%Y%m%d-%H%M%S"))
-        export(folders, safety_zip)
-    written = 0
+        aside, notes_before = _keep_current(folders, safety_zip, in_use)
+    written, blocked = 0, []
+
+    def put(name, target, content):
+        nonlocal written
+        try:
+            _write(target, content)
+            written += 1
+        except PermissionError as error:  # one file held elsewhere does not keep the conversations from coming back
+            _m.log_event(f"{name} de la sauvegarde non remis, fichier utilisé ailleurs : {error!r}")
+            blocked.append(name)
+
     with zipfile.ZipFile(archive) as z:
         for i in z.infolist():
             if (
@@ -246,31 +293,40 @@ def restore(folders, archive, dossier_secours=None):
             key, _, rest = i.filename.partition("/")
             if not folders.get(key):
                 raise BackupError(_t("Dossier « {} » inconnu pour cette installation.").format(key))
-            _write(Path(folders[key]) / rest, z.read(i))
-            written += 1
-    from . import core as _m
-    from . import store
-
+            put(i.filename, Path(folders[key]) / rest, z.read(i))
     memories, problem = 0, ""
     work, work_problem = {}, ""
     with zipfile.ZipFile(archive) as z:
-        if folders.get("donnees") and Path(folders["donnees"]).resolve() == Path(_m.DATA).resolve():
+        if in_use:
             # the conversations of the archive replace those of the database, as files did in 0.x
             store._STATE["replace"] = True
             store.ready()
             memories, problem = _put_memory_back(z)
             work, work_problem = work_backup.put_back(z)  # after the conversations they write in
-        if NOTES in z.namelist() and folders.get("memoire"):
-            # after the memories: read before them, its lines would be taken for new notes and kept twice
-            _write(Path(folders["memoire"]) / "MEMOIRE.md", z.read(NOTES))
-            written += 1
+        # after the memories: read before them, its lines would be taken for new notes and kept twice
+        content = z.read(NOTES) if NOTES in z.namelist() else notes_before.encode("utf-8")
+        text = content.decode("utf-8-sig", "replace").replace("\r\n", "\n")
+        if text and folders.get("memoire"):
+            if in_use and storage._memory_in_store():
+                # an archive with the notes in full has nothing to learn from its file, which lists the latest only
+                known = f"{MEMORIES}user.json" in z.namelist() and not problem
+                notes = storage.parse_notes(notes_before) + ([] if known else storage.parse_notes(text))
+                try:
+                    memory_store.put_back_file(text, notes)
+                    written += 1
+                except PermissionError as error:
+                    _m.log_event(f"{NOTES} de la sauvegarde non remis, fichier utilisé ailleurs : {error!r}")
+                    blocked.append(NOTES)
+            else:
+                put(NOTES, Path(folders["memoire"]) / "MEMOIRE.md", content)
     return {
         "fichiers": written,
         "memoires": memories,
         "memoires_probleme": problem,
         "travail": work,
         "travail_probleme": work_problem,
-        "secours": str(safety_zip) if safety_zip else "",
+        "fichiers_bloques": blocked,
+        "secours": " + ".join(str(path) for path in (safety_zip, aside) if path),
         "version": manifest.get("lutin", ""),
         "date": manifest.get("date", ""),
     }

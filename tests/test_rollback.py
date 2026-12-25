@@ -2,6 +2,7 @@
 strictly checked number."""
 
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -97,6 +98,18 @@ class BackupBefore(Base):
         self.assertEqual(code, 0)
         self.assertTrue(any("disque plein" in s for s in self.outputs), "l'utilisateur est prévenu")
         self.assertTrue(any("pip" in c for c in fake.commands[0]))
+
+    def test_a_damaged_database_does_not_block_the_update(self):
+        """The new version may be the one that repairs it; the part of a backup already written is not kept as one."""
+
+        def damaged(_folders, destination):
+            Path(destination).write_bytes(b"part of a zip")
+            raise sqlite3.DatabaseError("database disk image is malformed")
+
+        with mock.patch.object(cli.update.backup, "export", damaged):
+            self.assertIsNone(cli.backup_before_update(self.outputs.append))
+        self.assertTrue(any("malformed" in s for s in self.outputs), "l'utilisateur est prévenu")
+        self.assertEqual(list((self.folders["cache"] / "avant-mise-a-jour").iterdir()), [])
 
     def test_nothing_is_saved_when_already_up_to_date(self):
         with mock.patch.object(

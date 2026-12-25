@@ -1185,6 +1185,7 @@ export const en = {
   "backup.confirm": "Put back « {} »? The conversations and settings it holds replace the present ones.",
   "backup.restore": "Put it back",
   "backup.restored": "{} file(s) put back (backup of {}).",
+  "backup.files_blocked": "Not put back, because another program uses it: {}. Close it, then try again.",
   "backup.memories": "{} memories put back.",
   "backup.memories_problem": "The memory of this backup could not be put back: {}",
   "backup.work": "Back, paused: {}. Start them again when you want, from their screen.",

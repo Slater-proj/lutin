@@ -21,7 +21,7 @@ from unittest import mock
 import context  # noqa: F401
 
 from lutin import core as A  # noqa: E402
-from lutin import store  # noqa: E402
+from lutin import backup, memory_store, store  # noqa: E402
 
 
 def conversation(ident, title, maj, messages=(), **fields):
@@ -228,6 +228,57 @@ class Store(unittest.TestCase):
         c = A.conv_new()
         A.conv_write(c)
         self.assertEqual([entry["id"] for entry in A.conv_list()], [c["id"]], "the new database works")
+
+    def test_a_backup_is_restored_over_a_database_damaged_in_the_middle(self):
+        """Some pages of the file are unreadable: it opens, so nothing set it aside, and the copy of the state before the
+        restore failed on it. The restore, which repairs exactly that, never began."""
+        memory = self.data / "memoire"
+        memory.mkdir()
+        patch = mock.patch.object(A, "MEMORY", memory)
+        patch.start()
+        self.addCleanup(patch.stop)
+        text = "long text " * 1500
+        for n in range(30):
+            A.conv_write(
+                conversation("%08x" % n, "Title %d" % n, "2026-01-01T10:00:00", [{"role": "user", "content": text}])
+            )
+        memory_store.add("Known by the backup", author="user", source="test")
+        folders = {"config": None, "donnees": self.data, "memoire": memory}
+        archive = self.data / "backup.zip"
+        backup.export(folders, archive)
+        memory_store.add("Added since", author="user", source="test")
+        store.connection().execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        store.close()
+        with open(self.data / "lutin.db", "r+b") as f:
+            size = f.seek(0, 2)
+            f.seek(size // 2 // 4096 * 4096)
+            f.write(b"\xa5" * 4096 * 20)
+        damaged = (self.data / "lutin.db").read_bytes()
+        done = backup.restore(folders, archive, self.data / "import")
+        self.assertEqual(len(A.conv_list()), 30)
+        self.assertEqual(A.conv_read("%08x" % 29)["messages"][0]["content"], text)
+        (aside,) = store.set_aside_copies()
+        self.assertEqual((aside / "lutin.db").read_bytes(), damaged, "the damaged database is kept as it was")
+        self.assertIn(str(aside), done["secours"])
+        (kept,) = (self.data / "import").glob("*.zip")
+        with zipfile.ZipFile(kept) as z:
+            self.assertIn("Added since", z.read("memoire/MEMOIRE.md").decode("utf-8"))
+        notes = [m["text"] for m in memory_store.listing("user")]
+        self.assertEqual(sorted(notes), ["Added since", "Known by the backup"], "each note once")
+        self.assertEqual(len(memory_store.history(memory_store.listing("user")[0]["id"])), 1)
+
+    def test_a_locked_database_stops_a_restore_and_is_not_set_aside(self):
+        A.conv_write(conversation("0000000a", "One", "2026-01-01T10:00:00"))
+        folders = {"config": None, "donnees": self.data, "memoire": None}
+        archive = self.data / "backup.zip"
+        backup.export(folders, archive)
+        busy = sqlite3.OperationalError("database is locked")
+        busy.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        with mock.patch.object(store, "ids", side_effect=busy), self.assertRaises(sqlite3.OperationalError):
+            backup.restore(folders, archive, self.data / "import")
+        self.assertEqual(store.set_aside_copies(), [])
+        self.assertEqual(list((self.data / "import").glob("*.zip")), [])
+        self.assertEqual(len(A.conv_list()), 1)
 
     def test_a_locked_database_is_not_set_aside(self):
         self.data.mkdir(parents=True, exist_ok=True)

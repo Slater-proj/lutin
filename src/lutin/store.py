@@ -81,6 +81,37 @@ def _open_or_set_aside(path: Path) -> sqlite3.Connection:
         return _open(path)
 
 
+_CORRUPT = (11, 26)  # SQLITE_CORRUPT, SQLITE_NOTADB
+_NOT_DAMAGED = (3, 5, 6, 7, 8, 9, 10, 13, 14, 23)  # refused, locked, out of memory, disk full or gone: nothing to move
+
+
+def damaged(error: Exception) -> bool:
+    """True when `error`, raised while the database in use was read, comes from a database damaged after it was opened
+    (some pages of the file), which `_open_or_set_aside` cannot see."""
+    code = getattr(error, "sqlite_errorcode", None)
+    if code is not None and code & 0xFF in _CORRUPT:
+        return True
+    if code is not None and code & 0xFF in _NOT_DAMAGED:
+        return False
+    try:
+        with LOCK:
+            return connection().execute("PRAGMA quick_check(1)").fetchone()[0] != "ok"
+    except sqlite3.Error as found:
+        return getattr(found, "sqlite_errorcode", 0) & 0xFF in _CORRUPT
+
+
+def set_aside_damaged(error: Exception) -> Path:
+    """The database in use moved to donnees/archives/ (closed first: Windows does not move an open file); the next
+    access makes a new one."""
+    from . import core as _m
+
+    with LOCK:
+        close()
+        folder = _set_aside(database_path())
+    _m.log_event(f"Base des conversations abîmée ({error}) : mise de côté dans {folder} pour remettre une sauvegarde.")
+    return folder
+
+
 def _set_aside(path: Path) -> Path:
     folder = _data_folder() / "archives" / "base-illisible-{}".format(datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     folder.mkdir(parents=True, exist_ok=True)
@@ -574,7 +605,7 @@ def _backup(files: list[Path]) -> Path | None:
     folder = _data_folder() / "sauvegardes"
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / "avant-import-{}.zip".format(datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
         for f in files:
             archive.write(f, arcname=f.parent.name + "/" + f.name)
     return target
