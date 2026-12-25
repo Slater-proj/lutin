@@ -53,6 +53,12 @@
     return answer;
   });
 
+  function removed(view: Projects): void {
+    data = view;
+    location.hash = "#/projects";
+    dispatchEvent(new Event("lutin-project-chosen")); // the bar at the top names the project in use: it may have been this one
+  }
+
   function added(view: Projects, id: string): void {
     data = view;
     location.hash = addressOf(id);
@@ -119,7 +125,7 @@
           <ProjectAdd known={data.projects.map((project) => project.id)} {canConfigure} onadded={added} onchanged={(view) => (view ? (data = view) : void load())} />
         {:else if shown}
           {#key shown.id}
-            <ProjectPage project={shown} {tab} current={shown.id === data.current} {canConfigure} {busy} onuse={() => void use(shown)} onchanged={(view) => (data = view)} onremoved={(view) => ((data = view), (location.hash = "#/projects"))} />
+            <ProjectPage project={shown} {tab} current={shown.id === data.current} {canConfigure} {busy} onuse={() => void use(shown)} onchanged={(view) => (data = view)} onremoved={removed} />
           {/key}
         {:else}
           <p class="empty">{t("map.unknown")}</p>

@@ -81,7 +81,7 @@
     {#if status?.offline}<a class="segment offline-mark" href="#/settings/safety" title={t("offline.mark_title")}><i aria-hidden="true"></i><span>{t("offline.mark")}</span></a>{/if}
     <ApprovalTray {status} {nodeWaiting} triggerClass="segment waiting">
       {#snippet trigger(count)}
-        <span class="waiting-inner" class:on={count > 0}><i aria-hidden="true"></i><span class="long">{t("trust.waiting")}</span><Icon name="waiting" size={16} />{#if count > 0}{" "}<b>{count}</b>{/if}</span>
+        <span class="waiting-inner" class:on={count > 0}><i aria-hidden="true"></i><span class="long">{t(count > 0 ? "trust.waiting" : "trust.waiting_none")}</span><Icon name="waiting" size={16} />{#if count > 0}{" "}<b>{count}</b>{/if}</span>
       {/snippet}
     </ApprovalTray>
   </div>
