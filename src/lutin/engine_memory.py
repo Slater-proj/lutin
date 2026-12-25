@@ -106,7 +106,7 @@ def free_vram(tout=False, sauf=None):
         loaded, ollama_ok = [], False
     if not loaded:
         if others:
-            return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(others))}
+            return {"ok": True, "message": _t("Mémoire libérée : {}").format(", ".join(others))}
         return {
             "ok": True,
             "message": _t("Aucun modèle en mémoire, VRAM déjà libre.")
@@ -126,4 +126,4 @@ def free_vram(tout=False, sauf=None):
             unloaded.append(name)
         except (urllib.error.URLError, OSError) as e:
             unloaded.append(_t("{} (échec : {})").format(name, str(e)[:60]))
-    return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(unloaded))}
+    return {"ok": True, "message": _t("Mémoire libérée : {}").format(", ".join(unloaded))}

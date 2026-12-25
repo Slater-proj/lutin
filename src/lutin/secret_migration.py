@@ -188,7 +188,7 @@ def at_start(folder, writer=print) -> None:
         if plan["needed"]:
             writer(
                 _t(
-                    "{} secret(s) de la version précédente ne sont pas chiffrés : Réglages › Sécurité, ou « lutin secrets migrate »."
+                    "{} secret(s) de la version précédente non chiffré(s) : Réglages › Sécurité, ou « lutin secrets migrate »."
                 ).format(plan["secrets"])
             )
     except (OSError, ValueError) as error:  # a doubtful store must not prevent a start: the screen says it

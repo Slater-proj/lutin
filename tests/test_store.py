@@ -161,7 +161,7 @@ class Store(unittest.TestCase):
         shutil.copytree(self.data / "conversations", home / "donnees" / "conversations")
         with mock.patch.dict("os.environ", {"LUTIN_HOME": str(home)}), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.main(["export", "--conversations", str(target)]), 0)
-        self.assertIn("1 conversation(s)", out.getvalue())
+        self.assertIn("1 conversation", out.getvalue())
         self.assertEqual(
             sorted(p.name for p in (target / "conversations").iterdir()),
             ["0000000a.json"],
@@ -276,7 +276,7 @@ class Store(unittest.TestCase):
         A.conv_write(A.conv_new())
         lines = cli.diagnostic_base(self.data)
         self.assertEqual([level for level, _ in lines], ["ok"])
-        self.assertIn("1 conversation(s)", lines[0][1])
+        self.assertIn("1 conversation", lines[0][1])
 
     def test_a_reader_never_sees_half_a_conversation(self):
         c = A.conv_new()

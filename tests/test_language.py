@@ -160,6 +160,29 @@ class Traduction(unittest.TestCase):
                 "\nTo download: 18.5 GB (qwen3.8:27b). Free space: 400.0 GB.",
             )
 
+    def test_a_plural_agrees_with_its_number(self):
+        document, held = "{} document(s) traité(s), {} en erreur.", "« {} » contient {} caractère(s) invisible(s) :"
+        with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "fr"}):
+            for count, expected in ((0, "0 document traité"), (1, "1 document traité"), (2, "2 documents traités")):
+                self.assertEqual(i18n.t(document).format(count, 3), expected + ", 3 en erreur.")
+            self.assertEqual(i18n.t(document).format("1 234", 1), "1 234 documents traités, 1 en erreur.")
+            # What is put in the text stays as it is, and a text without a number says both.
+            self.assertEqual(i18n.t(held).format("note(s).md", 1), "« note(s).md » contient 1 caractère invisible :")
+            self.assertEqual(i18n.counted("fichier(s) {}").format("a.md"), "fichier(s) a.md")
+            self.assertEqual(i18n.t("{} morceau(x), http(s)://{n:.1f}").format(2, n=1.25), "2 morceaux, http(s)://1.2")
+        with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
+            for count, expected in ((0, "0 documents"), (1, "1 document"), (2, "2 documents")):
+                self.assertEqual(i18n.t(document).format(count, 3), expected + " processed, 3 with errors.")
+
+    def test_a_message_already_agreed_is_still_translated(self):
+        with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
+            for said, expected in (
+                ("1 document traité, 0 en erreur.", "1 document processed, 0 with errors."),
+                ("2 documents traités, 0 en erreur.", "2 documents processed, 0 with errors."),
+                ("2 document(s) traité(s), 0 en erreur.", "2 documents processed, 0 with errors."),
+            ):
+                self.assertEqual(i18n.translate(said), expected)
+
     def test_any_text_never_mistaken_for_template(self):
         with self.en():
             for texte in (
@@ -245,6 +268,26 @@ class Completude(unittest.TestCase):
         manquants = [(f, ligne, t[:70]) for f, ligne, t in self.textes_enveloppes() if t not in self.dico]
         self.assertEqual(manquants, [], "textes passés à _t(...) sans traduction dans langues/messages.en.json")
         self.assertGreater(len(self.textes_enveloppes()), 200)
+
+    def test_every_optional_plural_agrees(self):
+        """« 3 fichier(s) » is never shown: such a text goes through `t` or `counted`, which make it agree."""
+        plural, left = re.compile(r"(?<!http)(?<=[^\W\d_])\([sx]\)"), []
+        for path in sorted(SRC.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            agreed = {
+                id(node.args[0])
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and node.args and getattr(node.func, "id", "") in ("_t", "t", "counted")
+            } | {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}  # a docstring
+            left += [
+                f"{path.name}:{node.lineno}"
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and plural.search(node.value)
+                and id(node) not in agreed
+            ]
+        self.assertEqual(left, [])
 
     def test_events_shown_to_the_user_are_wrapped_in_t(self):
         """An `info`, `etat` or `erreur` event of the agent carries a text for the user: written bare, it would stay French."""

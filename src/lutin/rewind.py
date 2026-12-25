@@ -15,6 +15,7 @@ from datetime import datetime
 
 from . import change_review
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from .i18n import counted
 from .i18n import t as _t
 
 TURN = "tour"  # on a request whose turn changed files: the id of that turn
@@ -123,5 +124,7 @@ def rewind(ident, index, files=True):
             said += " Ces commandes, lancées ensuite, ne sont pas annulées : {}.".format(" ; ".join(commands))
         conv["messages"].append({"role": "user", "content": said + " Relis un fichier avant de t'y fier.]"})
     _m.conv_write(conv)
-    _m.log_event(f"Retour en arrière (conversation {ident}) : {len(restored)} fichier(s) rétabli(s).")
+    _m.log_event(
+        counted("Retour en arrière (conversation {}) : {} fichier(s) rétabli(s).").format(ident, len(restored))
+    )
     return {"copy": before["id"], "restored": restored, "skipped": skipped, "not_undone": commands}

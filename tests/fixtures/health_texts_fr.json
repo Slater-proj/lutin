@@ -3,7 +3,7 @@
   "comfy": [
    "ComfyUI",
    "attention",
-   "génère 2 image(s), 1 en attente",
+   "génère 2 images, 1 en attente",
    "Il occupe la carte graphique : attends la fin de la génération avant de poser une question lourde."
   ],
   "donnees": [
@@ -238,7 +238,7 @@
   ],
   "Git": [
    true,
-   "branche main, 3 changement(s) en attente"
+   "branche main, 3 changements en attente"
   ],
   "Le modèle répond vraiment": [
    true,
@@ -258,7 +258,7 @@
   ],
   "Ollama répond": [
    true,
-   "1 modèle(s) installé(s)"
+   "1 modèle installé"
   ],
   "Outil d'images et ComfyUI": [
    true,
@@ -266,7 +266,7 @@
   ],
   "Plan du projet et recherche": [
    true,
-   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+   "plan du projet : 0 dossier ; recherche dans les documents prête"
   ],
   "Recherche web": [
    false,
@@ -284,7 +284,7 @@
   ],
   "Git": [
    true,
-   "branche main, 3 changement(s) en attente"
+   "branche main, 3 changements en attente"
   ],
   "Le modèle répond vraiment": [
    true,
@@ -304,7 +304,7 @@
   ],
   "Ollama répond": [
    true,
-   "2 modèle(s) installé(s)"
+   "2 modèles installés"
   ],
   "Outil d'images et ComfyUI": [
    true,
@@ -312,7 +312,7 @@
   ],
   "Plan du projet et recherche": [
    true,
-   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+   "plan du projet : 0 dossier ; recherche dans les documents prête"
   ],
   "Recherche web": [
    true,
@@ -330,7 +330,7 @@
   ],
   "Git": [
    true,
-   "branche main, 3 changement(s) en attente"
+   "branche main, 3 changements en attente"
   ],
   "Le modèle répond vraiment": [
    true,
@@ -350,7 +350,7 @@
   ],
   "Ollama répond": [
    true,
-   "2 modèle(s) installé(s)"
+   "2 modèles installés"
   ],
   "Outil d'images et ComfyUI": [
    true,
@@ -358,7 +358,7 @@
   ],
   "Plan du projet et recherche": [
    true,
-   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+   "plan du projet : 0 dossier ; recherche dans les documents prête"
   ],
   "Recherche web": [
    true,
@@ -376,7 +376,7 @@
   ],
   "Git": [
    true,
-   "branche main, 3 changement(s) en attente"
+   "branche main, 3 changements en attente"
   ],
   "Le modèle répond vraiment": [
    true,
@@ -396,7 +396,7 @@
   ],
   "Ollama répond": [
    true,
-   "2 modèle(s) installé(s)"
+   "2 modèles installés"
   ],
   "Outil d'images et ComfyUI": [
    true,
@@ -404,7 +404,7 @@
   ],
   "Plan du projet et recherche": [
    true,
-   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+   "plan du projet : 0 dossier ; recherche dans les documents prête"
   ],
   "Recherche web": [
    true,
@@ -422,7 +422,7 @@
   ],
   "Git": [
    true,
-   "branche main, 3 changement(s) en attente"
+   "branche main, 3 changements en attente"
   ],
   "Le modèle répond vraiment": [
    true,
@@ -442,7 +442,7 @@
   ],
   "Ollama répond": [
    true,
-   "2 modèle(s) installé(s)"
+   "2 modèles installés"
   ],
   "Outil d'images et ComfyUI": [
    true,
@@ -450,7 +450,7 @@
   ],
   "Plan du projet et recherche": [
    true,
-   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+   "plan du projet : 0 dossier ; recherche dans les documents prête"
   ],
   "Recherche web": [
    true,
@@ -468,7 +468,7 @@
   ],
   "Git": [
    true,
-   "branche main, 3 changement(s) en attente"
+   "branche main, 3 changements en attente"
   ],
   "Le modèle répond vraiment": [
    true,
@@ -488,7 +488,7 @@
   ],
   "Ollama répond": [
    true,
-   "2 modèle(s) installé(s)"
+   "2 modèles installés"
   ],
   "Outil d'images et ComfyUI": [
    true,
@@ -496,7 +496,7 @@
   ],
   "Plan du projet et recherche": [
    true,
-   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+   "plan du projet : 0 dossier ; recherche dans les documents prête"
   ],
   "Recherche web": [
    true,

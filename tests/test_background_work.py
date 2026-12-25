@@ -139,7 +139,7 @@ class Background(unittest.TestCase):
         text = (background_jobs.folder_work(t["id"]) / "rapport.md").read_text(encoding="utf-8")
         self.assertIn("## a.txt", text)
         self.assertIn("Résumé du document", text)
-        self.assertIn("2 document(s) traité(s)", text)
+        self.assertIn("2 documents traités", text)
         self.assertFalse(background_jobs.one_step(), "rien de plus à faire")
 
     def test_documents_go_to_the_engine_chosen_in_the_settings(self):

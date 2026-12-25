@@ -470,7 +470,7 @@ def decide(text, criteria, known):
             out,
             verdict="CONTINUE",
             downgraded=True,
-            next=_t("Preuve manquante pour le(s) critère(s) : {}. Produis un résultat d'outil qui le montre.").format(
+            next=_t("Preuve manquante, critère par critère : {}. Produis un résultat d'outil qui le montre.").format(
                 ", ".join(str(n) for n in missing)
             ),
             reason=reason or _t("Le juge a dit « fini » sans preuve de chaque critère."),

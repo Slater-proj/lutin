@@ -138,7 +138,7 @@ def diagnostic_secrets(data_folder):
     elif view["in_use"]:
         lines.append(("ok", _t("Coffre des secrets : {} secret(s) chiffré(s), relus").format(len(names) - unread)))
     if unread:
-        lines.append(("erreur", _t("{} secret(s) du coffre ne se relisent pas : à saisir à nouveau.").format(unread)))
+        lines.append(("erreur", _t("{} secret(s) du coffre illisible(s) : à saisir à nouveau.").format(unread)))
     if waiting:
         text = _t("{} secret(s) de la version précédente encore lisible(s) : « lutin secrets migrate » les chiffre.")
         lines.append(("attention", text.format(waiting)))

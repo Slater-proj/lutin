@@ -844,7 +844,7 @@ def _count_text(count):
 def _skip(task, count, now):
     """Reports ONE missed entry for the runs of `task` that fell while Lutin was off, and does not run them: in the
     history, on the task, in the log and in its channel. The next moment is the normal one."""
-    text = _t("Lutin était éteint : {} exécution(s) planifiée(s) n'ont pas eu lieu et ne sont pas rattrapées.").format(
+    text = _t("Lutin était éteint : {} exécution(s) planifiée(s) manquée(s), sans rattrapage.").format(
         _count_text(count)
     )
     _m.log_event("Tâche planifiée « {} » : {}".format(task["nom"], text))

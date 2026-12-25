@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from pathlib import Path
+from .i18n import counted
 from .i18n import t as _t
 import json
 import re
@@ -229,7 +230,11 @@ def undo_turn(ident, only=None, turn=None, force=False):
         }
     )
     _m.conv_write(conv)
-    _m.log_event(f"Demande annulée (conversation {ident}) : {len(restored)} rétabli(s), {len(skipped)} ignoré(s).")
+    _m.log_event(
+        counted("Demande annulée (conversation {}) : {} fichier(s) rétabli(s), {} ignoré(s).").format(
+            str(ident), len(restored), len(skipped)
+        )
+    )
     return {"ok": True, "retablis": restored, "ignores": skipped, "non_annulees": commands}
 
 
@@ -417,7 +422,9 @@ def git_commit(message, files):
         message_file.unlink(missing_ok=True)
     if code != 0:
         raise ValueError(_t("git commit a échoué : {}").format((error.strip() or out.strip())[:500]))
-    _m.log_event(f"Commit de {len(files)} fichier(s) depuis l'assistant : {message.splitlines()[0][:80]}")
+    _m.log_event(
+        counted("Commit de {} fichier(s) depuis l'assistant : {}").format(len(files), message.splitlines()[0][:80])
+    )
     return {"ok": True, "sortie": out.strip()[:600]}
 
 

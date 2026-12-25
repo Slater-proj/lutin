@@ -3235,7 +3235,7 @@ class Assistant(unittest.TestCase):
             res = A.symbols_tool("calculer_total")
             self.assertIn("Définitions (1)", res)
             self.assertIn("docs/tools.py:1: def calculer_total(a):", res)
-            self.assertIn("Utilisations (2 lignes dans 1 fichier(s))", res)
+            self.assertIn("Utilisations (2 lignes dans 1 fichier)", res)
             self.assertIn("«", A.symbols_tool("nom_qui_nexiste_pas_du_tout"))
             with self.assertRaises(A.ToolError):
                 A.symbols_tool("a b; rm")
@@ -6208,7 +6208,7 @@ class Assistant(unittest.TestCase):
             )
             sortie = images.for_model(msgs)
             self.assertNotIn("images", sortie[0])
-            self.assertIn("1 image(s) jointe(s)", sortie[0]["content"])
+            self.assertIn("1 image jointe", sortie[0]["content"])
         finally:
             INSTALLES.remove("qwen3-vl:8b")
             CAPACITES_FAUX.pop("qwen3-vl:8b", None)

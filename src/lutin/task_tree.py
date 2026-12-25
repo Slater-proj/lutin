@@ -410,7 +410,7 @@ def _gate(nodes, node, state, foreign):
         if open_children:
             raise TreeError(
                 "children_unfinished",
-                _t("Elle ne peut pas être terminée : {} sous-tâche(s) ne le sont pas.").format(len(open_children)),
+                _t("Elle ne peut pas être terminée : {} sous-tâche(s) encore à finir.").format(len(open_children)),
             )
 
 

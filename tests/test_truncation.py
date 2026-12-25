@@ -86,7 +86,7 @@ class Truncations(unittest.TestCase):
         agent.announce_reduction(report, said.append, ctx, 8192)
         self.assertEqual(len(said), 1)
         self.assertIn("8192", said[0]["texte"])
-        self.assertIn("2 ancien(s) résultat(s)", said[0]["texte"])
+        self.assertIn("2 anciens résultats", said[0]["texte"])
         agent.announce_reduction(dict(report, raccourcis=9), said.append, ctx, 8192)
         self.assertEqual(len(said), 2)
         agent.announce_reduction({"raccourcis": 0, "retires": 0, "tronques": 0, "tours": 0}, said.append, {}, 8192)

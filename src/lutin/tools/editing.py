@@ -7,6 +7,7 @@ import re
 
 from .. import skill_versions
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from ..i18n import counted
 from ..i18n import t as _t
 from .approvals import difference, refusal
 from .backups import undo_note
@@ -160,7 +161,9 @@ def edit_many_tool(path, remplacements, ctx):
     with skill_versions.gate(f, ctx, texte) as auto:
         agreed = ctx["accord"](
             "Modifier " + rel(f),
-            f"Remplace {len(remplacements)} passage(s)." + ((" " + " ".join(notes)) if notes else "") + undo_note(f),
+            counted("Remplace {} passage(s).").format(len(remplacements))
+            + ((" " + " ".join(notes)) if notes else "")
+            + undo_note(f),
             difference(avant, texte, rel(f)),
             auto=auto,
         )

@@ -1,6 +1,7 @@
 """Memory, skills and conversations: reading, atomic writing, repair, safety backups."""
 
 from pathlib import Path
+from .i18n import counted
 from .i18n import t as _t
 from datetime import datetime
 import copy
@@ -619,7 +620,9 @@ def repair_conversation(conv):
         else:
             i += 1
     if repaired:
-        _m.log_event("Conversation {} réparée : {} réponse(s) d'outil manquante(s).".format(conv.get("id"), repaired))
+        _m.log_event(
+            counted("Conversation {} réparée : {} réponse(s) d'outil manquante(s).").format(conv.get("id"), repaired)
+        )
     return repaired
 
 

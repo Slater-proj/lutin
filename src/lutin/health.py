@@ -5,6 +5,7 @@ from . import failures
 from . import gate
 from . import offline
 from . import i18n
+from .i18n import counted
 from .i18n import t as _t
 from .i18n import translate
 import ctypes
@@ -334,7 +335,9 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             "comfy",
             "ComfyUI",
             "attention" if busy else "ok",
-            "génère {} image(s), {} en attente".format(c["en_cours"], c["attente"]) if busy else "ouvert, au repos",
+            counted("génère {} image(s), {} en attente").format(c["en_cours"], c["attente"])
+            if busy
+            else "ouvert, au repos",
             "Il occupe la carte graphique : attends la fin de la génération avant de poser une question lourde."
             if busy
             else "Il garde des modèles en mémoire vidéo : ferme-le si le modèle de langage déborde.",
@@ -596,7 +599,7 @@ def watch_comfy_once():
         return False
     _m.free_vram()
     _m.log_event(
-        "ComfyUI travaille ({} en cours, {} en attente) : modèle(s) d'Ollama déchargé(s) pour lui laisser la carte graphique.".format(
+        "ComfyUI travaille ({} en cours, {} en attente) : les modèles d'Ollama sont déchargés pour lui laisser la carte graphique.".format(
             c["en_cours"], c["attente"]
         )
     )

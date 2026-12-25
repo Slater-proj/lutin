@@ -15,6 +15,7 @@ import urllib.error
 from .. import app_context as _context
 from .. import attachments, auxiliary_models, text_extraction
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from ..i18n import counted
 from ..i18n import t as _t
 from . import brief
 from .engine import near_chat
@@ -165,7 +166,11 @@ def read(found, request, r, told=lambda done, total: None, stop=None):
     if kept and (answered < len(every)):
         lines.append(_t("({} parties sur {} ont été lues.)").format(answered, len(every)))
     if failure is not None:
-        _m.log_event(f"Lecture d'un long document : {len(ours) - answered} partie(s) sans réponse ({failure!r}).")
+        _m.log_event(
+            counted("Lecture d'un long document : {} partie(s) sans réponse ({!r}).").format(
+                len(ours) - answered, failure
+            )
+        )
     return {"text": "\n\n".join(lines), "read": answered, "total": len(every), "passages": len(kept)}
 
 

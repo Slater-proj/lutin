@@ -186,7 +186,7 @@ class Folders(unittest.TestCase):
         preview = workspace_manager.work_preview(t["id"])
         self.assertEqual(preview["ancien"]["conversations"], 1)
         self.assertEqual(preview["ancien"]["skills"], 1)
-        self.assertIn("skills/ : 1 fiche(s)", preview["lus"], "les skills lus par Lutin sont dits")
+        self.assertIn("skills/ : 1 fiche", preview["lus"], "les skills lus par Lutin sont dits")
         self.assertGreaterEqual(preview["fichiers"], 3)
 
     def test_preview_of_an_ordinary_folder(self):

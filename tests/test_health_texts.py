@@ -147,7 +147,7 @@ class EnglishTexts(unittest.TestCase):
         self.assertEqual(details["Active model installed"][1], "m1 installed; capabilities: tools")
         self.assertEqual(details["The model really answers"][1], "answer received (42.5 tokens/s, loading 1.2 s)")
         self.assertEqual(details["Web search"][1], "disabled in the options")
-        self.assertEqual(details["Git"][1], "branch main, 3 pending change(s)")
+        self.assertEqual(details["Git"][1], "branch main, 3 pending changes")
         self.assertEqual(watch["Memory, graphics card, disks"][1], "to watch: Memory (RAM) (2.0 GB free of 8.0 GB)")
         self.assertEqual(vram[2], "17.0 GB free of 24.0 GB (7.0 GB already used); the chosen model needs about 19.5 GB")
 
