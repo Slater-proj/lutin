@@ -35,7 +35,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Runtime dependencies, as the installers put them (ADR 0053)
-        run: python -m pip install --require-hashes --only-binary :all: -r src/lutin/data/requirements.txt
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r src/lutin/data/requirements.txt
       - name: Mesures
         run: python -B tools/nightly.py collect report.json
       - name: Rapport précédent
