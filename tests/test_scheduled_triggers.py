@@ -264,6 +264,19 @@ class MissedWhileOff(Base):
             self.assertIsNone(tasks.run_first_due(self.now), "one run")
         self.assertIn("2", seen[0].split("Do it.")[0].split("Rattrapage")[1], "the two Saturdays")
 
+    def test_an_old_one_time_task_never_runs_out_of_the_blue(self):
+        self.now = MONDAY - timedelta(days=90)
+        old = tasks.add(
+            "Spring", "Do it.", "08:00", [], date=(MONDAY - timedelta(days=60)).date().isoformat(), missed="une_fois"
+        )
+        late = tasks.add(
+            "Late", "Do it.", "08:00", [], date=(MONDAY - timedelta(days=2)).date().isoformat(), missed="une_fois"
+        )
+        self.assertEqual(tasks.reconcile_missed(MONDAY), [old["id"]])
+        task = self.stored(old["id"])
+        self.assertEqual((task["derniere_etat"], task["actif"]), ("manquee", False))
+        self.assertIsNotNone(tasks.due(self.stored(late["id"]), MONDAY), "two days late: caught up")
+
     def test_a_task_turned_on_again_starts_from_now(self):
         t = self.planned_three_times(retries=2)
         tasks.modify(t["id"], essai_a=MONDAY.isoformat(), essais_faits=1, derniere_etat="nouvel_essai")

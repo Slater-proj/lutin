@@ -48,6 +48,7 @@ MAX_TASKS = 20
 MAX_HISTORY = 10
 TRIGGERS = ("semaine", "cron", "intervalle")
 POLICIES = ("ignorer", "une_fois")
+CATCH_UP = timedelta(days=8)  # a weekly task has its last planned day in it
 INTERVAL_MIN, INTERVAL_MAX = 5, 44640  # minutes: five minutes to thirty-one days
 RETRIES_MAX = 5
 BACKOFF_FIRST, BACKOFF_MAX = 60, 1800  # seconds
@@ -458,13 +459,14 @@ def due(task, now):
     """The date of the last planned run if it has passed and is not handled yet, else None.
 
     Weekly: today at the set hour; a task created after that hour of the day waits for the next day. One that catches up
-    (`une_fois`, chosen) also has the last planned day, a former one. Cron: the last moment of the rule at or before
+    (`une_fois`, chosen) also has the last planned day, a former one, for a week: a reminder of last spring does not run
+    out of the blue, it is reported. Cron: the last moment of the rule at or before
     `now`. Interval: the last start (or the creation) plus the interval.
     """
     planned = _last_planned(task, now)
     if planned is None or planned.date() == now.date() or trigger_of(task) != "semaine":
         return planned
-    return planned if task.get("manquee") == "une_fois" else None
+    return planned if task.get("manquee") == "une_fois" and now - planned < CATCH_UP else None
 
 
 def _last_planned(task, now):
