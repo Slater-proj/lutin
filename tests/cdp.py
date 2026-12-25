@@ -218,7 +218,11 @@ class Page:
             page = self.evaluer(
                 "[location.href, document.readyState, (document.querySelector('main') || document.body).innerText.slice(0, 900)]"
             )
-            page = f"{page}\nerrors: {self.erreurs[-3:]}"
+            moving = self.evaluer(
+                "document.getAnimations().filter(a => a.playState === 'running').slice(0, 8).map(a => [a.animationName || a.transitionProperty,"
+                " a.currentTime, a.pending, a.effect.target?.className?.toString(), document.timeline.currentTime].join(' '))"
+            )
+            page = f"{page}\nerrors: {self.erreurs[-3:]}\nmoving: {moving}"
         except ErreurCdp as error:
             page = "page unreadable: %s" % error
         stacks = []
