@@ -230,6 +230,52 @@ class MissedWhileOff(Base):
         self.planned_three_times()
         self.assertEqual(tasks.reconcile_missed(MONDAY.replace(minute=0) - timedelta(hours=4, minutes=-30)), [])
 
+    def test_a_weekly_task_missed_on_a_former_day_is_reported(self):
+        """Off from Friday to Monday: the run of Saturday was missed, and nothing said so."""
+        t = tasks.add("W", "Do it.", "08:00", [3, 5], notifier="c1")  # Thursday and Saturday
+        tasks.modify(t["id"], cree=(MONDAY - timedelta(days=30)).isoformat(), derniere_exec="2026-11-04T09:00:00")
+        self.assertEqual(tasks.reconcile_missed(MONDAY), [t["id"]])
+        task = self.stored(t["id"])
+        self.assertEqual((task["derniere_etat"], task["actif"]), ("manquee", True))
+        self.assertIn("2", task["derniere_erreur"])
+        self.assertEqual(self.sent[-1][0], "c1")
+        self.assertEqual(tasks.reconcile_missed(MONDAY + timedelta(minutes=5)), [], "reported once")
+        self.assertEqual(tasks.next_one(task, MONDAY), "2026-11-12T08:00")
+
+    def test_a_one_time_task_missed_on_a_former_day_is_reported_then_paused(self):
+        self.now = MONDAY - timedelta(days=5)
+        t = tasks.add("Once", "Do it.", "08:00", [], date="2026-11-07")
+        self.assertEqual(tasks.reconcile_missed(MONDAY), [t["id"]])
+        task = self.stored(t["id"])
+        self.assertEqual((task["derniere_etat"], task["actif"]), ("manquee", False))
+
+    def test_the_once_policy_catches_up_a_former_day_and_an_older_task_reports_it(self):
+        t = tasks.add("W", "Do it.", "08:00", [5], missed="une_fois")
+        old = tasks.add("Old", "Do it.", "08:00", [5])
+        for task in (t, old):
+            tasks.modify(task["id"], cree=(MONDAY - timedelta(days=16)).isoformat())
+        tasks.modify(old["id"], manquee="")
+        self.assertEqual(tasks.reconcile_missed(MONDAY), [old["id"]])
+        self.assertEqual(tasks.next_one(self.stored(t["id"]), MONDAY), "2026-11-07T08:00")
+        seen = []
+        with mock.patch.object(_m, "turn", answers(seen=seen)):
+            self.assertEqual(tasks.run_first_due(MONDAY), t["id"])
+            self.now = MONDAY + timedelta(minutes=1)
+            self.assertIsNone(tasks.run_first_due(self.now), "one run")
+        self.assertIn("2", seen[0].split("Do it.")[0].split("Rattrapage")[1], "the two Saturdays")
+
+    def test_a_task_turned_on_again_starts_from_now(self):
+        t = self.planned_three_times(retries=2)
+        tasks.modify(t["id"], essai_a=MONDAY.isoformat(), essais_faits=1, derniere_etat="nouvel_essai")
+        tasks.switch(t["id"], False)
+        self.now = MONDAY + timedelta(days=20)
+        task = tasks.switch(t["id"], True)
+        self.assertIsNone(tasks.due(task, self.now), "nothing of the twenty days is caught up")
+        self.assertFalse(tasks.retry_due(task, self.now))
+        self.assertEqual((task["derniere_etat"], task["essais_faits"]), ("erreur", 0))
+        self.assertIsNotNone(tasks.due(task, self.now + timedelta(hours=1)))
+        self.assertEqual(tasks.switch(t["id"], True)["repere"], task["repere"], "already on: nothing changes")
+
     def test_a_paused_or_running_task_is_left_alone(self):
         t = self.planned_three_times()
         tasks.modify(t["id"], actif=False)

@@ -222,7 +222,7 @@ def change_scheduled_task(request):
         except _recipes.RecipeError as error:
             return recipe_failure(error)
     if "active" in body:
-        _scheduled_tasks.modify(identifier, actif=body["active"])
+        _scheduled_tasks.switch(identifier, body["active"])
     return _scheduled_view(_scheduled_one(identifier))
 
 

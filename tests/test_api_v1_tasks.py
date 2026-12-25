@@ -53,6 +53,13 @@ class Tasks(unittest.TestCase):
         self.assertEqual(
             (status, paused["active"], paused["next_run"]), (200, False, ""), "a paused task has no next run"
         )
+        monthly = {"trigger": "cron", "cron": "0 6 1 * *"}
+        call("PATCH", "/api/v1/scheduled-tasks/" + task["id"], monthly)
+        call("PATCH", "/api/v1/scheduled-tasks/" + task["id"], {"active": False})
+        scheduled_tasks.modify(task["id"], cree="2020-01-01T00:00:00")
+        status, on = call("PATCH", "/api/v1/scheduled-tasks/" + task["id"], {"active": True})
+        self.assertEqual((status, on["active"]), (200, True))
+        self.assertGreater(on["next_run"], datetime.now().isoformat(), "it starts again from now, not at once")
         status, answer = call("DELETE", "/api/v1/scheduled-tasks/" + task["id"])
         self.assertEqual((status, answer), (200, {"tasks": []}))
 
