@@ -802,6 +802,11 @@
   "test_model_compat": [
    "integration"
   ],
+  "test_model_files": [
+   "security",
+   "execution",
+   "API"
+  ],
   "test_model_fit": [
    "integration"
   ],

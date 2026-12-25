@@ -32,6 +32,8 @@ ENGINE_SETTINGS = {
     "ngram_speculation": "speculation_ngram",
     "planned_placement": "placement_planifie",
     "pinned_version": "version_epinglee",
+    "cache_type": "type_cache",
+    "flash_attention": "attention_flash",
     "install_folder": "dossier",
     "models_folder": "dossier_modeles",
     "server": "serveur",
@@ -40,6 +42,9 @@ ENGINE_SETTINGS = {
     "lmstudio_port": "port_lmstudio",
     "exllamav3_port": "port_exllamav3",
 }
+
+
+AUTOMATIC = ("cache_type", "flash_attention")  # « auto » is kept as no choice at all
 
 
 def _folder_view(info):
@@ -88,6 +93,11 @@ def _engine_settings_view(engine):
             "cpu_moe_layers": advanced["n_cpu_moe"],
             "cpu_moe_possible": bool(advanced["n_cpu_moe_possible"]),
             "pinned_version": advanced["version_epinglee"],
+            "cache_type": advanced.get("type_cache") or "auto",
+            "cache_type_possible": bool(advanced.get("type_cache_possible")),
+            "flash_attention": advanced.get("attention_flash") or "auto",
+            "flash_attention_possible": bool(advanced.get("attention_flash_possible")),
+            "cache_refused": bool(advanced.get("cache_refuse")),
             "planned_placement": bool(advanced.get("placement_planifie", True)),
             "planned_placement_possible": bool(advanced.get("placement_planifie_possible")),
             "ngram_speculation": bool(advanced.get("speculation_ngram", True)),
@@ -120,7 +130,8 @@ def change_engine_settings(request):
     `cpu_moe_layers` (0 to 512), `pinned_version`
     (« b6500 », "" to follow the latest), `planned_placement` (true: the model goes where the planner says), `install_folder`, `models_folder`, `server`, `colibri_model`, `colibri_port`,
     `lmstudio_port`,
-    `exllamav3_port`; an empty value goes back to the default. A llama.cpp setting stops its server: it counts from the
+    `exllamav3_port`, `cache_type` (auto, f16, q8_0, q4_0: how the conversation is kept in memory), `flash_attention`
+    (auto, on, off); an empty value goes back to the default. A llama.cpp setting stops its server: it counts from the
     next message. 400 with what
     is wrong."""
     from .. import llamacpp_engine as _llamacpp
@@ -131,7 +142,8 @@ def change_engine_settings(request):
     unknown = set(request.body) - set(ENGINE_SETTINGS)
     if unknown or not request.body:
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(ENGINE_SETTINGS)))
-    _llamacpp.apply_settings(engine, {ENGINE_SETTINGS[name]: value for name, value in request.body.items()})
+    asked = {name: "" if value == "auto" and name in AUTOMATIC else value for name, value in request.body.items()}
+    _llamacpp.apply_settings(engine, {ENGINE_SETTINGS[name]: value for name, value in asked.items()})
     return _engine_settings_view(engine)
 
 
@@ -304,6 +316,19 @@ def llamacpp_tuning_start(request):
     return 202, _tuning_view()
 
 
+def draft_words(value):
+    """The most words a draft model guesses at once, as asked (None: llama.cpp decides); 400 when it is not 1 to 16."""
+    from .. import llamacpp_sweep as _sweep
+
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= _sweep.DRAFT_WORDS:
+        raise ApiError(
+            400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("words", "1…16")
+        )
+    return value
+
+
 def _sweep_view():
     from .. import llamacpp_sweep as _sweep
     from .. import llamacpp_tuning as _tuning
@@ -317,7 +342,11 @@ def _sweep_view():
         return {"writing": entry.get("ecriture"), "reading": entry.get("lecture")}
 
     def options(entry):
-        return {"batch": entry.get("ubatch"), "guess_ahead": bool(entry.get("mtp"))}
+        return {
+            "batch": entry.get("ubatch"),
+            "guess_ahead": bool(entry.get("mtp")),
+            "draft": entry.get("brouillon") or "",
+        }
 
     best = state["meilleur"]
     return {
@@ -355,7 +384,7 @@ def _sweep_view():
 def llamacpp_sweep_state(request):
     """« Optimise »: the search of the options of one model on llama.cpp (how much is read at once, the words guessed ahead).
     `state` (idle, running, done, stopped), the `model`, the `seconds` spent of `budget_s`, each trial (`batch`,
-    `guess_ahead`, `writing` and `reading` in tokens/s, `least_free` bytes, `error`, `kept`), what is proposed (`best`, with
+    `guess_ahead`, `draft`, the small model that guesses the words, `writing` and `reading` in tokens/s, `least_free` bytes, `error`, `kept`), what is proposed (`best`, with
     `before` and `after`), the `advice` in words, and the options `kept` per model
     (`in_use`: false in router mode, or when the server refused to start with them)."""
     return _sweep_view()
@@ -364,7 +393,8 @@ def llamacpp_sweep_state(request):
 @route("POST", "/engines/llamacpp/sweep", CONFIGURATOR)
 def llamacpp_sweep_start(request):
     """`{"model": "..."}` starts the search in the background (202, five minutes at most plus the trial under way),
-    `{"stop": true}` ends it after that trial, `{"apply": true}` keeps what it proposes for its model, `{"forget": "model"}`
+    with `"draft": "small model"` (and `"words"`, 1 to 16, the most guessed at once) that draft model alone is tried, kept if
+    the answers come faster and taken away otherwise; `{"stop": true}` ends it after that trial, `{"apply": true}` keeps what it proposes for its model, `{"forget": "model"}`
     goes back to Lutin's own settings. 400 when it cannot run (the message says why), 409 `busy` during an answer, a measure
     or another search. Answers are refused with a message while it runs."""
     from .. import engine_metrics as _metrics
@@ -377,9 +407,12 @@ def llamacpp_sweep_start(request):
     if body == {"stop": True}:
         _tuning.stop()
         return _sweep_view()
-    asked = next(iter(body.values()), None) if len(body) == 1 else None
+    draft, words = body.get("draft"), body.get("words")
+    asked = body.get("model", body.get("forget"))
+    texts = isinstance(asked, str) and asked.strip() and (draft is None or (isinstance(draft, str) and draft.strip()))
     if not (
-        body == {"apply": True} or (set(body) in ({"model"}, {"forget"}) and isinstance(asked, str) and asked.strip())
+        body == {"apply": True}
+        or (texts and set(body) in ({"model"}, {"forget"}, {"model", "draft"}, {"model", "draft", "words"}))
     ):
         raise ApiError(
             400,
@@ -388,12 +421,12 @@ def llamacpp_sweep_start(request):
         )
     busy = lambda: bool(_m.ACTIVE_TURNS or _metrics.STATE["en_cours"] or _m.BENCH["en_cours"])  # noqa: E731
     try:
-        if "model" in body:
+        if "model" in body and not draft:
             _sweep.check(engine, asked)
         if busy() or _tuning.running():
             raise ApiError(409, "busy", _t("Une réponse, une mesure ou une recherche est en cours : attends sa fin."))
         if "model" in body:
-            _sweep.start(engine, asked, busy)
+            _sweep.start(engine, asked, busy, draft or "", draft_words(words))
             return 202, _sweep_view()
         if "apply" in body:
             _sweep.apply(engine)

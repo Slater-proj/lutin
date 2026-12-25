@@ -141,7 +141,7 @@ def _card(machine):
     return sum(card["vram_total"] for card in cards), free, min(speeds), all(card["memory_speed"] for card in cards)
 
 
-def _place(facts, room, context, cache_type, projector, conversations=1):
+def _place(facts, room, context, cache_type, projector, conversations=1, draft=0):
     """The placement of `facts` for `conversations` of `context` tokens each in `room` {"vram", "ram", "disk"}: the bytes
     of each part in each memory, and what found no place (`short`)."""
     weights = facts["bytes"]
@@ -159,6 +159,9 @@ def _place(facts, room, context, cache_type, projector, conversations=1):
         ram_left -= table
         vram["overhead"] = CARD_OVERHEAD
         card_left = max(0, room["vram"] - CARD_OVERHEAD)
+        if draft and draft <= card_left / 2:  # a draft model is there to be fast: on the card before the rest
+            vram["draft"] = draft
+            card_left -= draft
         needed = every_token + conversation
         # A layer goes with its part of the conversation: what overflows is shared in the same proportion.
         share = min(1.0, card_left / needed) if needed else 1.0
@@ -167,6 +170,9 @@ def _place(facts, room, context, cache_type, projector, conversations=1):
     else:
         vram["overhead"] = card_left = 0
         every_token = weights["dense"]
+    if draft and "draft" not in vram:
+        ram["draft"] = draft
+        ram_left -= draft
     ram["dense"] += every_token - vram["dense"]
     ram["conversation"] = conversation - vram["conversation"]
     ram_left -= every_token - vram["dense"] + ram["conversation"]
@@ -255,6 +261,7 @@ def plan(
     insist=False,
     conversations=1,
     left_free=0,
+    draft=0,
 ):
     """The placement of the model `facts` on `machine`, `reserve` left to the other programs.
 
@@ -264,7 +271,8 @@ def plan(
     `calibration_spread`: the same for a model that is not whole on the card (none: the same figure).
     `insist`: the person asked to try although the model is predicted too slow. `conversations`: how many the engine holds
     at the same time, each of the length wanted (the weights are there once; `team_room`). `left_free`: what the engine
-    itself leaves free on a card, besides the reserve.
+    itself leaves free on a card, besides the reserve. `draft`: the bytes of the small model that guesses the next words
+    (its conversation included); the speed it gives is measured, never predicted.
 
     Gives {"level", "context", "wanted_context", "vram", "ram", "disk", "room", "speed", "estimated", "notes"}. A note
     is {"code", "blocks", figures…}; `level` is "great", "good", "tight" or "blocked"."""
@@ -281,7 +289,9 @@ def plan(
     if limit:
         room["vram"] = min(room["vram"], limit)
         room["ram"] = min(room["ram"], max(0, limit - room["vram"]) + MEMORY_OVERHEAD + facts["input_bytes"])
-    tries = [_place(facts, room, length, cache_type, projector, conversations) for length in _contexts(facts, context)]
+    tries = [
+        _place(facts, room, length, cache_type, projector, conversations, draft) for length in _contexts(facts, context)
+    ]
     chosen = _choose(tries, facts, experts_in_ram)
     if not chosen["whole"] and calibration_spread is not None:
         calibration = calibration_spread
@@ -422,7 +432,9 @@ def _level(result, room):
         return "tight"
     if codes & {"slow_disk", "from_disk", "layers", "card_busy", "memory_busy", "commit"}:
         return "tight"
-    used = sum(result["vram"][part] for part in ("dense", "conversation", "experts", "vision", "overhead"))
+    used = sum(
+        result["vram"].get(part, 0) for part in ("dense", "conversation", "experts", "vision", "draft", "overhead")
+    )
     if result["whole_on_card"] and "context" not in codes and room["vram"] and used <= 0.75 * room["vram"]:
         return "great"
     return "good"

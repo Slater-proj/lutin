@@ -4,6 +4,7 @@ The router's preset file, the options this llama-server knows (read from its hel
 machine (threads, memory cache, --fit).
 """
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -40,6 +41,7 @@ def preset_text(modeles, ctx, settings):
         lines.append("cache-ram = {}".format(int(settings["cache_ram"])))
     if settings.get("cache_8_bits"):
         lines += ["flash-attn = on", "cache-type-k = q8_0", "cache-type-v = q8_0"]
+    lines += [f"{name} = {value}" for name, value in settings.get("cache", [])]
     for name, model_file, projector in modeles:
         if not RE_PRESET_NAME.match(str(name)):
             continue
@@ -114,6 +116,84 @@ def compressed_cache(aide, variante):
     return (["-fa", "on"] if "[on|off|auto]" in aide else ["-fa"]) + ["-ctk", "q8_0", "-ctv", "q8_0"]
 
 
+CACHE_KINDS = ("f16", "q8_0", "q4_0")  # what a person may choose for the conversation cache
+ATTENTION = ("on", "off")
+
+
+def cache_arguments(aide, variante, kind="", attention=""):
+    """The arguments of the conversation cache: its type and « flash » attention, as the person chose them ("" for
+    automatic, `compressed_cache`). A compressed cache needs flash attention: asked for with it. What this llama-server
+    does not know is left out."""
+    if not kind and not attention:
+        return compressed_cache(aide, variante)
+    if not kind and attention == "on":
+        kind = "q8_0" if compressed_cache(aide, variante) else ""
+    known = "--cache-type-k" in aide and "--cache-type-v" in aide
+    options = []
+    if "--flash-attn" in aide:
+        wanted = attention or ("on" if kind not in ("", "f16") else "")
+        if "[on|off|auto]" in aide:
+            options = ["-fa", wanted] if wanted else []
+        elif wanted == "on":
+            options = ["-fa"]  # before it took a value: off unless asked
+    return options + (["-ctk", kind, "-ctv", kind] if kind and known else [])
+
+
+def preset_cache(arguments):
+    """`cache_arguments` as [(name, value)] of the router's file."""
+    names = {"-fa": "flash-attn", "-ctk": "cache-type-k", "-ctv": "cache-type-v"}
+    out = []
+    for place, word in enumerate(arguments):
+        if word in names:
+            value = arguments[place + 1] if place + 1 < len(arguments) else ""
+            out.append((names[word], "on" if not value or value.startswith("-") else value))
+    return out
+
+
+def adapters(aide, items):
+    """The arguments that load these adapters ([{"fichier", "force"}]). Their strength is given once the server is ready
+    (`LlamaCppEngine._set_strengths`): `--lora-scaled` cuts « C:/x.gguf:0.5 » at each colon and refuses the path of a
+    Windows disk."""
+    if not items or "--lora" not in aide:
+        return []
+    paths = [str(item["fichier"]) for item in items]
+    listed = aide.partition("--lora ")[2][:300].partition("--lora-scaled")[0]
+    if "comma-separated" in listed:
+        return ["--lora", ",".join(paths)]
+    return [word for path in paths for word in ("--lora", path)]
+
+
+def preset_adapters(items, folder):
+    """The adapters as [(name, value)] of a model of the router's file, None when they cannot be written there: the
+    strength is a part of the option, and a Windows path on another disk than llama.cpp's (`folder`) holds a colon."""
+    if not items:
+        return []
+    if all(item["force"] == 1 for item in items):
+        return [("lora", ",".join(str(item["fichier"]).replace("\\", "/") for item in items))]
+    said = []
+    for item in items:
+        path = str(item["fichier"])
+        if ":" in path:
+            try:
+                path = os.path.relpath(path, folder)
+            except ValueError:  # another disk
+                return None
+        if ":" in path:
+            return None
+        said.append("{}:{}".format(path.replace("\\", "/"), item["force"]))
+    return [("lora-scaled", ",".join(said))]
+
+
+def draft_names(aide):
+    """The options of the draft model as this llama-server names them: (file, layers on the card, words at once), None
+    when it takes none. The old names are still in the help of a recent one, as removed."""
+    if "--spec-draft-model" in aide:
+        return "--spec-draft-model", "--spec-draft-ngl", "--spec-draft-n-max"
+    if "--model-draft" in aide and "--draft-max" in aide:
+        return "--model-draft", "--gpu-layers-draft", "--draft-max"
+    return None
+
+
 NGRAM_TYPE = "ngram-cache"  # the value measured (tools/llamacpp_measure.py, 2026-12-09); the others were not
 
 
@@ -125,6 +205,7 @@ def ngram_speculation(aide):
     return ["--spec-type", NGRAM_TYPE] if lists_type(aide, NGRAM_TYPE) else []
 
 
+DRAFT_TYPE = "draft-simple"  # another, smaller model guesses the next words
 MTP_TYPE = "draft-mtp"  # the layers of the model trained to guess the next words, when its file holds them
 
 
@@ -137,14 +218,24 @@ def lists_type(aide, wanted):
     return False
 
 
-def with_measured(command, options, aide):
+def with_measured(command, options, aide, draft=None, draft_layers=None):
     """Return `command` with the options measured for its model (`llamacpp_sweep`) in place of the usual ones; the ones
-    this llama-server does not know are left out."""
+    this llama-server does not know are left out. `draft`: the file of the draft model that goes with them, and
+    `draft_layers` how many of its layers go on the card (None: the choice of llama.cpp)."""
     chosen = {}
     if options.get("ubatch") and "--ubatch-size" in aide:
         chosen["--ubatch-size"] = str(options["ubatch"])
     if options.get("mtp") and lists_type(aide, MTP_TYPE):
         chosen["--spec-type"] = MTP_TYPE
+    names = draft_names(aide) if draft else None
+    if names:
+        chosen[names[0]] = str(draft)
+        if draft_layers is not None and names[1] in aide:
+            chosen[names[1]] = str(draft_layers)
+        if options.get("brouillon_max") and names[2] in aide:
+            chosen[names[2]] = str(options["brouillon_max"])
+        # Always said, or taken away: guessing from the conversation is another way, the two are not measured together.
+        chosen["--spec-type"] = DRAFT_TYPE if lists_type(aide, DRAFT_TYPE) else None
     kept, skip = [], False
     for word in command:
         if skip:
@@ -153,7 +244,7 @@ def with_measured(command, options, aide):
             skip = True
         else:
             kept.append(word)
-    return kept + [word for pair in chosen.items() for word in pair]
+    return kept + [word for name, value in chosen.items() if value is not None for word in (name, value)]
 
 
 def places(aide, count, ctx):

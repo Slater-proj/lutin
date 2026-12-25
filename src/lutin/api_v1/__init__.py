@@ -27,6 +27,7 @@ from .local_models import *  # noqa: F403
 from .machines import *  # noqa: F403
 from .remote import *  # noqa: F403
 from .engine_tuning import *  # noqa: F403
+from .model_files import *  # noqa: F403
 from .optional_engines import *  # noqa: F403
 from .engine_control import *  # noqa: F403
 from .first_run import *  # noqa: F403
