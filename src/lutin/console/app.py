@@ -239,7 +239,8 @@ class Console:
         if not self.wait_for_server():
             return 1
         try:
-            self.client.get("/setup")  # a machine that already has models starts with one of them
+            if self.client.get("/setup").get("adopt"):  # a machine that already has models starts with one of them
+                self.client.send("/setup/adopt", {})
             self.refresh()
         except ClientError as error:
             self.wrong(str(error))

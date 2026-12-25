@@ -4210,5 +4210,6 @@
 "le serveur seul, sans console (service, script, autre machine)": "the server alone, without the console (service, script, another machine)",
 "la console seule, sans ouvrir le navigateur": "the console alone, without opening the browser",
 "Cette machine n'a pas d'écran. Depuis ton ordinateur, dans un terminal :": "This machine has no screen. From your computer, in a terminal:",
-"puis ouvre {} dans ton navigateur.": "then open {} in your browser."
+"puis ouvre {} dans ton navigateur.": "then open {} in your browser.",
+"Cette route n'attend aucun champ.": "This route expects no field."
 }

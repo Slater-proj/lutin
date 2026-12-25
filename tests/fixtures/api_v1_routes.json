@@ -2031,6 +2031,11 @@
  },
  {
   "method": "POST",
+  "path": "/api/v1/setup/adopt",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
   "path": "/api/v1/setup/complete",
   "right": "configurator"
  },

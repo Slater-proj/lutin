@@ -141,7 +141,11 @@
     void refreshStatus();
     void refreshNode();
     const timer = seenInterval(() => void refreshNode(), 15000);
-    api<{ needed: boolean }>("GET", "/setup").then((answer) => (setupNeeded = answer.needed), () => (setupNeeded = false)); // a server that does not answer must not trap the person in a guide
+    api<{ needed: boolean; adopt: string }>("GET", "/setup").then(async (answer) => {
+      // models were there before Lutin: one of them answers, before the first screen says that the default one is missing
+      if (answer.adopt) await api("POST", "/setup/adopt", {}).then(() => refreshStatus(), () => undefined);
+      setupNeeded = answer.needed;
+    }, () => (setupNeeded = false)); // a server that does not answer must not trap the person in a guide
     return () => {
       stopWatching();
       removeEventListener("hashchange", onHash);

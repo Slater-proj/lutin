@@ -57,10 +57,10 @@ def setup_state():
 ORDINARY_GB = 8
 
 
-def adopt_installed_model():
+def model_to_adopt():
     """A first launch on a machine where models were installed before Lutin: the default model is rarely one of them, and
-    the page would open on « this model is not installed ». The biggest one that this machine carries is taken, once and
-    only while nothing was ever chosen; its name, or "" when there is nothing to change."""
+    the page would open on « this model is not installed ». The biggest one that this machine carries is proposed, only
+    while nothing was ever chosen; its name, or "" when there is nothing to change."""
     if _has_history():
         return ""
     engine = _m.engine_state()
@@ -72,26 +72,34 @@ def adopt_installed_model():
     known = engine.get("tailles") or {}
     catalogue = _m._CATALOGUE.get("modeles") or []
     sized = sorted(((known.get(name) or 0) / 1e9 or _model_router.size_gb(name, catalogue), name) for name in installed)
-    chosen = ([name for size, name in sized if size <= budget] or [sized[0][1]])[-1]
-    _m.save_settings({"modele": chosen})
-    return chosen
+    return ([name for size, name in sized if size <= budget] or [sized[0][1]])[-1]
 
 
 @route("GET", "/setup", SESSION)
 def setup(request):
-    """`needed`: the guide of the first launch should be shown. `done`: it was finished or skipped. An installation that
+    """`needed`: the guide of the first launch should be shown. `done`: it was finished or skipped. `adopt`: a model already
+    installed that `POST /setup/adopt` would make the one in use, "" when there is nothing to change. An installation that
     already lived is never `needed`, and a session without the configurator right never gets it: every step of the
     guide (the engine, the model, the end) changes the machine, and such a session could not leave it."""
     state = setup_state()
     if not state["needed"]:
-        if not state["done"] and request.handler._configurator():
-            adopt_installed_model()
-        return state
+        return {**state, "adopt": "" if state["done"] else model_to_adopt()}
     if not request.handler._configurator():
-        return {**state, "needed": False}
+        return {**state, "needed": False, "adopt": ""}
     if not storage.read_json(_setup_path(), {}).get("started"):
         storage.write_atomic(_setup_path(), json.dumps({"started": True}))
-    return state
+    return {**state, "adopt": ""}
+
+
+@route("POST", "/setup/adopt", CONFIGURATOR)
+def adopt_model(request):
+    """Uses the model that `GET /setup` proposes, when it still does. `model`: the one now in use, "" when nothing changed."""
+    if request.body:
+        raise ApiError(400, "invalid_request", _t("Cette route n'attend aucun champ."))
+    chosen = "" if setup_state()["done"] else model_to_adopt()
+    if chosen:
+        _m.save_settings({"modele": chosen})
+    return {"model": chosen}
 
 
 @route("POST", "/setup/complete", CONFIGURATOR)

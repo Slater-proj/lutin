@@ -287,6 +287,11 @@ class Commands(InATerminal):
         self.assertIn("✔ big:8b est installé.", text)
         self.assertIn(("/settings", {"model": "big:8b", "machine": ""}), client.sent, "and it answers at once")
 
+    def test_a_machine_that_already_has_models_starts_with_one_of_them(self):
+        client = Client(**{"/setup": {"adopt": "small:4b"}})
+        self.play(client, LEAVE)
+        self.assertEqual(client.sent, [("/setup/adopt", {})])
+
     def test_the_folder_where_the_person_is_can_be_added(self):
         here = Path(__file__).resolve().parent
         known = {"projects": [{"id": "p1", "name": "Site", "path": "/srv/site"}], "current": "p1"}
