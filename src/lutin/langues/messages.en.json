@@ -1403,6 +1403,8 @@
 "nom du connecteur": "connector name",
 "commande à lancer ou adresse http (ajouter) ; nom de l'outil (autoriser, interdire)": "command to run or http address (add); tool name (allow, forbid)",
 "variable d'environnement CLE=VALEUR (ajouter), répétable": "environment variable KEY=VALUE (add), repeatable",
+"en-tête HTTP NOM=VALEUR (ajouter), répétable": "HTTP header NAME=VALUE (add), repeatable",
+"{} attend NOM=VALEUR.": "{} expects NAME=VALUE.",
 "Aucun connecteur : lutin mcp add <nom> <commande ou adresse>": "No connector: lutin mcp add <name> <command or address>",
 "lutin mcp add <nom> <commande ou adresse>": "lutin mcp add <name> <command or address>",
 "✔ Connecteur retiré.": "✔ Connector removed.",

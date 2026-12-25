@@ -227,11 +227,10 @@ class Mcp(unittest.TestCase):
         previous = mcp.read()
         self.addCleanup(lambda: mcp.write(previous))
 
-        def run(action, nom=None, cible=None, env=()):
+        def run(action, nom=None, cible=None, env=(), header=()):
             with contextlib.redirect_stdout(io.StringIO()) as output:
-                code = cli.command_mcp(
-                    type("A", (), {"action": action, "nom": nom, "cible": cible, "env": list(env)})()
-                )
+                given = {"action": action, "nom": nom, "cible": cible, "env": list(env), "header": list(header)}
+                code = cli.command_mcp(type("A", (), given)())
             return code, output.getvalue()
 
         code, text = run("lister")
@@ -243,6 +242,14 @@ class Mcp(unittest.TestCase):
         self.assertEqual(mcp.read()["serveurs"]["autre"]["type"], "http")
         code, text = run("ajouter", "Autre", "https://exemple.org/mcp")
         self.assertEqual(code, 1, "un nom déjà pris est refusé")
+        code, text = run("ajouter", "Avec clé", "https://exemple.org/mcp", header=["Authorization=Bearer a=b"])
+        self.assertEqual(code, 0)
+        self.assertEqual(mcp.read()["serveurs"]["avec_cle"]["entetes"], {"Authorization": "Bearer a=b"})
+        run("retirer", "Avec clé")
+        code, text = run("ajouter", "Sans nom", "https://exemple.org/mcp", header=["valeur-secrete"])
+        self.assertEqual(code, 1, "an option without its name is refused, not left out")
+        self.assertNotIn("valeur-secrete", text)
+        self.assertNotIn("sans_nom", mcp.read()["serveurs"])
         code, text = run("retirer", "Autre")
         self.assertEqual(code, 0)
         self.assertNotIn("autre", mcp.read()["serveurs"])

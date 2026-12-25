@@ -542,6 +542,7 @@ def parser():
     mc.add_argument(
         "--env", action="append", default=[], help=_t("variable d'environnement CLE=VALEUR (ajouter), répétable")
     )
+    mc.add_argument("--header", action="append", default=[], help=_t("en-tête HTTP NOM=VALEUR (ajouter), répétable"))
     zo = command(
         "zone",
         help=_t(
