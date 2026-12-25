@@ -364,6 +364,83 @@ class Races(unittest.TestCase):
         p.attendre(THREAD + ".includes('done.') && !!" + SEND)
         self.assertEqual(p.evaluer(THREAD).count("Asked once"), 1)
 
+    def test_17_an_edit_begun_is_there_again_after_another_conversation_and_a_reload(self):
+        """The text, and that it is an edit: sent as a plain message, it would ask twice instead of taking the place of the request."""
+        p = self.page
+        first, second = self.conversation("A", turns=2), self.conversation("B")
+        self.visit(first, "Answer A2")
+        self.fill("Written before the edit")
+        self.press("document.querySelector('.thread .mine .edit')")
+        p.attendre(FIELD + " === 'Request A1'")
+        self.fill("Request A1, said better")
+        self.click_conversation(second, "Answer B1")
+        self.assertEqual((self.field(), p.evaluer("!!document.querySelector('.editing')")), ("", False))
+        self.click_conversation(first, "Answer A2")
+        p.attendre("!!document.querySelector('.editing')")
+        self.assertEqual(self.field(), "Request A1, said better")
+        self.visit(first, "Answer A2")
+        p.attendre("!!document.querySelector('.editing')")
+        self.assertEqual(self.field(), "Request A1, said better", "after a reload too")
+        T.SCENARIO[:] = [[{"content": "Answer to the edit"}]]
+        self.enter()
+        p.attendre(THREAD + ".includes('Answer to the edit') && !!" + SEND)
+        self.ended(first)
+        self.assertEqual(self.stored(first), ["Request A1, said better", "Answer to the edit"])
+        self.assertEqual(self.field(), "Written before the edit", "what waited under the edit is back")
+
+    def test_18_a_file_whose_upload_ends_late_joins_the_message_it_was_added_to(self):
+        p = self.page
+        first, second = self.conversation("A"), self.conversation("B")
+        self.visit(first, "Answer A1")
+        self.rule("POST", "^/(files|attachments|uploads|images)")
+        self.fill("With this file")
+        p.evaluer(
+            "(() => { const box = document.querySelector('#file-input'), files = new DataTransfer();"
+            " files.items.add(new File(['The word is zephyr.'], 'late.txt', {type: 'text/plain'}));"
+            " box.files = files.files; box.dispatchEvent(new Event('change', {bubbles: true})); })()"
+        )
+        p.attendre("!!document.querySelector('.composer .chips .state')")
+        self.click_conversation(second, "Answer B1")
+        self.assertFalse(
+            p.evaluer("!!document.querySelector('.composer .chips')"), "it belongs to the other conversation"
+        )
+        self.let_go()
+        self.assertFalse(p.evaluer("!!document.querySelector('.composer .chips')"), "nor when it ends")
+        self.click_conversation(first, "Answer A1")
+        p.attendre("document.querySelector('.composer .chips')?.innerText.includes('late.txt')")
+        p.attendre("!document.querySelector('.composer .chips .state')")
+        self.assertEqual(self.field(), "With this file")
+        T.SCENARIO[:] = [[{"content": "Answer A2"}]]
+        self.enter()
+        p.attendre(THREAD + ".includes('Answer A2') && !!" + SEND)
+        self.assertIn("zephyr", json.dumps(T.RECUES[-1]), "the model received the file")
+
+    def test_19_an_answer_asked_elsewhere_is_followed_while_this_page_answers_in_another(self):
+        """Another tab, a phone: the answer shows as it is written, even when this page has one of its own on the way."""
+        p = self.page
+        first, second = self.conversation("A"), self.conversation("B")
+        T.REPONDEUR[:] = [
+            lambda body: (
+                [{"content": "From elsewhere "}, {"attendre": 4}, {"content": "whole."}]
+                if "Asked elsewhere" in json.dumps(body)
+                else [{"content": "Being written "}, {"attendre": 4}, {"content": "done."}]
+            )
+        ]
+        self.addCleanup(T.REPONDEUR.clear)
+        self.visit(first, "Answer A1")
+        self.fill("Something long")
+        self.enter()
+        p.attendre(THREAD + ".includes('Being written')")
+        sender = threading.Thread(target=lambda: T.chat("Asked elsewhere", second), daemon=True)
+        sender.start()
+        self.click_conversation(second, "Answer B1")
+        p.attendre(THREAD + ".includes('From elsewhere')", 20)
+        self.assertNotIn("whole.", p.evaluer(THREAD), "shown while it is written")
+        p.attendre(THREAD + ".includes('whole.')", 20)
+        sender.join(20)
+        self.assertNotIn("Being written", p.evaluer(THREAD))
+        self.click_conversation(first, "Being written done.")
+
     # -- the cards of a conversation while an answer is written ---------------------------------------------------------------------------
 
     def slow_answer(self, seconds, then=()):
@@ -656,6 +733,51 @@ class Races(unittest.TestCase):
             self.axe("on a creation seen from a device that only reads")
         self.load("#/creations/" + made)
         p.attendre("!!document.querySelector('.creation-panel .views')")
+
+    def test_54_a_memory_changed_elsewhere_leaves_the_choice_and_both_texts(self):
+        p = self.page
+        before = T.appel("GET", "/memory")
+        self.addCleanup(lambda: T.appel("PATCH", "/memory", before))
+        T.appel("PATCH", "/memory", {"context": "I write games."})
+        for button, kept in (("Garder mon texte", "I write music."), ("Prendre la nouvelle version", "I write books.")):
+            T.appel("PATCH", "/memory", {"context": "I write games."})
+            self.load("#/memory/context")
+            p.attendre("document.querySelector('#memory-context')?.value === 'I write games.'")
+            T.appel("PATCH", "/memory", {"context": "I write books."})
+            self.fill("I write music.", "#memory-context")
+            self.press("document.querySelector('.memory form button[type=submit]')")
+            p.attendre("document.querySelector('.memory .other')?.innerText.includes('I write books.')")
+            self.assertEqual(p.evaluer("document.querySelector('#memory-context').value"), "I write music.")
+            self.axe("on a memory changed elsewhere")
+            self.press(
+                "[...document.querySelectorAll('.memory .other button')].find(b => b.innerText === %s)" % js(button)
+            )
+            p.attendre("!document.querySelector('.memory .other')")
+            p.attendre("document.querySelector('#memory-context').value === " + js(kept))
+            self.eventually(lambda kept=kept: T.appel("GET", "/memory")["context"] == kept, button)
+
+    def test_55_on_a_phone_an_approval_and_the_field_are_whole_without_scrolling(self):
+        p = self.page
+        self.addCleanup(lambda: p.commande("Emulation.clearDeviceMetricsOverride"))
+        self.addCleanup(lambda: p.commande("Emulation.setTouchEmulationEnabled", enabled=False))
+        p.commande("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=2, mobile=True)
+        p.commande("Emulation.setTouchEmulationEnabled", enabled=True)
+        self.visit(self.conversation("A"), "Answer A1")
+        long = "".join("line %d of a file that is long enough\n" % n for n in range(40))
+        T.SCENARIO[:] = [
+            [T.appel_outil("ecrire", chemin="phone-page.txt", contenu=long)],
+            [{"content": "Not written."}],
+        ]
+        self.fill("Write it")
+        self.enter()
+        p.attendre("!!document.querySelector('.dock .approval .button.danger')")
+        time.sleep(0.4)
+        over = p.evaluer(
+            "(d => [d.scrollHeight - d.clientHeight, d.clientHeight, [...d.children].map(c => c.className + ' ' + c.offsetHeight)])(document.querySelector('.dock'))"
+        )
+        self.press("document.querySelector('.dock .approval .button.danger')")
+        p.attendre(THREAD + ".includes('Not written.')")
+        self.assertLessEqual(over[0], 0, over)
 
     def test_53_the_example_of_a_recipe_is_in_the_language_of_the_page(self):
         p = self.page

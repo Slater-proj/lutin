@@ -64,7 +64,7 @@
   import { exportHtmlName, toHtml } from "../lib/export_html";
   import { language, t } from "../lib/messages";
   import { firstCharacters, shorten } from "../lib/format";
-  import { fieldKey, joined, joinedFiles, keptFields } from "../lib/kept_fields";
+  import { fieldKey, joined, joinedFiles, keptFields, type Edit } from "../lib/kept_fields";
   import { holdsUnsaved } from "../lib/stale_page.svelte";
   import { saveText } from "../lib/save_file";
   import { batched } from "../lib/frame_batch";
@@ -235,13 +235,33 @@
     editing = null;
   }
 
-  /** Keeps the field of the conversation on screen (a temporary chat keeps nothing). */
-  function keepField(): void {
-    if (entered && !temporary) keptFields.keep(fieldKey(conversation?.id ?? "", where), { ...writing(), queue: [...waitingQueue, ...queue] });
+  /** The edit in progress, as it is kept until its message is on screen again. */
+  const editNow = (): Edit | null => (editing === null ? null : { from: editing, said: conversation?.messages[editing]?.content ?? "", draft, files: [...attached.list] });
+
+  /** Takes an edit up again; its message is no longer there, or says something else now: the text goes on as a new message. */
+  function resumeEdit(edit: Edit | null): void {
+    if (!edit) return;
+    const message = conversation?.messages[edit.from];
+    if (!held && editing === null && message?.role === "user" && (message.content ?? "") === edit.said) {
+      aside = writing();
+      draft = edit.draft;
+      attached.list = edit.files;
+      editing = edit.from;
+    } else if (held || editing !== null) aside = { draft: joined(edit.draft, aside?.draft ?? ""), files: joinedFiles(edit.files, aside?.files ?? []) };
+    else {
+      draft = joined(edit.draft, draft);
+      attached.list = joinedFiles(edit.files, attached.list);
+    }
   }
 
-  /** The field of the next conversation, before it comes on screen. `before`: what the field held when that one was asked for; what was typed since is for it. */
-  function changeField(key: string, before: string = draft): void {
+  /** Keeps the field of the conversation on screen (a temporary chat keeps nothing). */
+  function keepField(): void {
+    if (entered && !temporary) keptFields.keep(fieldKey(conversation?.id ?? "", where), { ...writing(), edit: editNow(), queue: [...waitingQueue, ...queue] });
+  }
+
+  /** The field of the next conversation, before it comes on screen. `before`: what the field held when that one was asked for; what was typed since is for it.
+   *  Returns the edit it was left with, to take up again once its messages are there. */
+  function changeField(key: string, before: string = draft): Edit | null {
     const text = editing === null && (held || !entered || draft !== before) ? draft : null;
     const files = held ? attached.list : [];
     if (text !== null) {
@@ -258,6 +278,7 @@
     waitingQueue = kept.queue;
     problem = kept.problem;
     entered = true;
+    return kept.edit;
   }
 
   /** A message that did not leave comes back where it was written, with its files, still as an edit if it was one; what was typed since stays. */
@@ -271,7 +292,7 @@
       editing = from;
     } else {
       draft = joined(text, draft);
-      attached.list = [...joinedFiles(files, attached.list), ...attached.list.filter((file) => file.state === "uploading")];
+      attached.list = joinedFiles(files, attached.list);
     }
   }
 
@@ -294,7 +315,7 @@
   const watching = createElsewhere({
     conversationId: () => conversation?.id,
     where: () => where,
-    writingHere: () => live !== null,
+    writingHere: () => liveHere, // an answer written by this page in another conversation does not hide the one written here from elsewhere
     show: (stored) => (conversation = stored),
     loadList: () => listing.loadList(),
     onchanged: () => onchanged(),
@@ -307,7 +328,16 @@
   const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : rejoinedCut)));
   const creationStamp = $derived(written.filter((made) => made.id === creation).length + items.length * 1000); // the open one may have changed: read again
 
-  const attached = createAttachments({ where: () => where, fail: (text) => (problem = text) });
+  const attached = createAttachments({
+    where: () => where,
+    fail: (text) => (problem = text),
+    away: (key, id, why) => {
+      if (aside?.files.some((file) => file.key === key)) {
+        aside.files = aside.files.flatMap((file) => (file.key !== key ? [file] : id ? [{ ...file, id, state: "ready" as const }] : []));
+        if (why) problem = why;
+      } else keptFields.settle(key, id, why); // its conversation was left: it is ready there
+    },
+  });
 
   async function guarded(action: () => Promise<void>): Promise<void> {
     try {
@@ -419,9 +449,12 @@
         throw cause;
       }
       if (!opening.current(ticket)) return; // another conversation was clicked since: its answer is the one to show
-      if (showing(id, machine)) cancelEdit();
-      else {
-        changeField(fieldKey(id, machine), before);
+      let edit = null;
+      if (showing(id, machine)) {
+        edit = editNow();
+        cancelEdit();
+      } else {
+        edit = changeField(fieldKey(id, machine), before);
         discardTemporary();
         visit += 1;
         verify = null; // the sources checked for an answer of the conversation left
@@ -430,6 +463,7 @@
       temporaryNext = false;
       conversation = read;
       where = machine;
+      resumeEdit(edit);
       refusal = null;
       advice = null;
       unanswered = "";
@@ -605,7 +639,6 @@
   const loadProjects = (): void => void api<Projects>("GET", "/projects").then((answer) => (projects = answer), () => undefined);
 
   function startEdit(item: Extract<Item, { role: "user" }>): void {
-    if (uploading(attached.list)) return void (commandNotice = t("chat.wait_upload"));
     const stored = conversation?.messages[item.index];
     aside = writing();
     editing = item.index;
@@ -894,8 +927,8 @@
     const waited = [...waitingQueue, ...queue]; // Stop means stop: what waited after the answer does not leave either, it goes back in the field
     queue = waitingQueue = [];
     if (waited.length) giveBack(true, "", waited.join("\n\n"), [], null, null);
-    // the answer written in another conversation than the one shown is the one the button stops
-    const target = live !== null && liveAt && !liveHere ? liveAt : conversation ? { id: conversation.id, at: where } : null;
+    // the button stops the answer on screen; when there is none, the one this page writes in another conversation
+    const target = live !== null && liveAt && !liveHere && !watching.elsewhere ? liveAt : conversation ? { id: conversation.id, at: where } : null;
     if (target && !showing(target.id, target.at)) {
       const kept = keptFields.take(fieldKey(target.id, target.at)); // the same for what waited there
       keptFields.giveBack(fieldKey(target.id, target.at), { ...kept, draft: joined(kept.queue.join("\n\n"), kept.draft), queue: [] });
@@ -904,7 +937,7 @@
   }
 
   async function answerApproval(approved: boolean, remember: "once" | "chat" | "always" = "once", restore = false): Promise<void> {
-    const approval = live?.approval ?? watching.waitingCards[0];
+    const approval = shownLive?.approval ?? watching.waitingCards[0]; // the card on screen
     if (!approval) return;
     await guarded(async () => {
       await api("POST", approvalPath(where, approval.id), { approved, remember, ...(restore ? { restore_auto_approval: true } : {}) });
@@ -1181,7 +1214,7 @@
       if (document.visibilityState === "hidden") keepField(); // a reload, or a phone that closes the tab: what is being written is there again
     };
     document.addEventListener("visibilitychange", onHidden);
-    const unsaved = holdsUnsaved(() => editing !== null || uploading(attached.list) || (temporary && (!!draft.trim() || items.length > 0))); // what the tab does not keep
+    const unsaved = holdsUnsaved(() => uploading(attached.list) || (temporary && (!!draft.trim() || items.length > 0))); // what the tab does not keep
     addEventListener("pagehide", keepField);
     addEventListener("pagehide", discardTemporary); // the tab is closed or reloaded: a temporary chat goes with it
     void refreshCommands();

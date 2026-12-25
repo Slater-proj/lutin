@@ -454,6 +454,33 @@ def join_notes(head, heading, notes, after):
     return head + heading + "\n" + "".join(line + "\n" for line in notes) + ("\n" + after + "\n" if after else "")
 
 
+def merge_edit(base, mine, now):
+    """The text a person wrote (`mine`) over `base`, with what was added or removed in the file since (`now`): the notes
+    one by one, and what is around them when only one side changed it. None when both changed the same text: only the
+    person can choose."""
+    if now in (base, mine):
+        return mine
+    if mine == base:
+        return now
+    was, wrote, there = split_notes(base), split_notes(mine), split_notes(now)
+    if wrote[1] != was[1] and was[1]:
+        return None  # the notes section itself was taken away or renamed by hand
+    parts = []
+    for before, person, file in zip(
+        (was[0].rstrip("\n"), was[3]), (wrote[0].rstrip("\n"), wrote[3]), (there[0].rstrip("\n"), there[3]), strict=True
+    ):
+        if person != before and file not in (before, person):
+            return None
+        parts.append(person if person != before else file)
+    gone = {line for line in was[2] if line not in there[2]}
+    notes = [line for line in wrote[2] if line not in gone]
+    notes += [line for line in there[2] if line not in was[2] and line not in notes]
+    heading = wrote[1] or there[1]
+    if not heading:
+        return parts[0]
+    return join_notes(parts[0] + "\n" * bool(parts[0]), heading, notes, parts[1])
+
+
 CONTEXT_LIMIT = 14000  # characters of CONTEXTE.md read back in each conversation
 # what the model does NOT read in full: name -> (real size, what is read back); the page and the conversation say so,
 # nothing is cut in silence

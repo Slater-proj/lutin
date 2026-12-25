@@ -67,6 +67,9 @@ first point below is why.
 - **Your question is stored before the model answers**: a machine that stops in the middle loses the answer, not the question.
 - **What you type stays in its conversation**: drafts, attachments, waiting messages, forms and plans no longer pass from one conversation to another,
   nor vanish during an answer; an answer followed by the page goes on after a cut; a page left open while Lutin restarts loads itself again.
+  A message being edited and a file still on its way are kept with it too, and an answer asked from another tab or a phone shows as it is written.
+- **Your memory, written in two places**: a note added while you edit your memory is kept with your text; when both changed the same words, both are
+  shown and you choose.
 - **An answer that was cut says so**: a connection lost in the middle was shown as a complete answer, and half a tool call could run.
 - **Engines**: llama.cpp models that always think have room for their answer; the fallback engine gets a request of its own size; a team can be stopped
   while it plans; Mistral gets call ids in its own format; what Claude puts in its cache is counted at its price.

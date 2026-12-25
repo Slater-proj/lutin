@@ -199,4 +199,17 @@
     overflow-y: auto;
     overflow-wrap: anywhere;
   }
+
+  /* A phone: no keyboard to speak of, and the card, its buttons and the field stay whole above the thumb. */
+  @media (hover: none) and (pointer: coarse) {
+    .keys {
+      display: none;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .card pre {
+      max-height: min(12rem, 16dvh);
+    }
+  }
 </style>

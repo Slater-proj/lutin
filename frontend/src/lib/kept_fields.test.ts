@@ -42,6 +42,22 @@ describe("what was written in a conversation and not sent yet", () => {
     expect(taken.problem).toBe("The server stopped.");
   });
 
+  it("keeps the edit of a message, and a file whose upload ends later", () => {
+    const tab = storage();
+    const fields = createKeptFields(tab);
+    const going = { ...file("", "uploading"), key: "upload-7", name: "big.pdf" };
+    const failing = { ...file("", "uploading"), key: "upload-8", name: "lost.pdf" };
+    fields.keep("a", { draft: "under", files: [going, failing], edit: { from: 2, said: "Hello", draft: "Hello you", files: [] }, queue: [] });
+    fields.settle("upload-7", "id7");
+    fields.settle("upload-8", "", "The disk is full.");
+    fields.settle("upload-9", "nobody");
+    expect(createKeptFields(tab).take("a").files.map((one) => one.id)).toEqual(["id7"]);
+    const taken = fields.take("a");
+    expect(taken.files.map((one) => [one.id, one.state])).toEqual([["id7", "ready"]]);
+    expect(taken.edit).toMatchObject({ from: 2, said: "Hello", draft: "Hello you" });
+    expect(taken.problem).toBe("The disk is full.");
+  });
+
   it("is bounded, and a full storage only loses the reload", () => {
     const tab = storage();
     const fields = createKeptFields(tab);

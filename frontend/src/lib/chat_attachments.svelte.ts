@@ -8,11 +8,14 @@ import { uploadPath } from "./place";
 export function createAttachments(source: {
   where: () => string; // the machine that holds the conversation: the files go to it
   fail: (problem: string) => void; // what is said above the field when a file is refused or cannot be sent
+  away: (key: string, id: string, problem: string) => void; // an upload ended after its message left the screen: with its identifier, or why it failed
 }) {
   let list = $state<Attachment[]>([]);
   let counter = 0;
 
   async function addFiles(files: File[]): Promise<void> {
+    const where = source.where(); // they all go to the conversation on screen now, whatever is opened during the uploads
+    const taken: { key: string; kind: Attachment["kind"]; file: File }[] = [];
     for (const file of files) {
       const why = refusal(list, file);
       if (why !== null) {
@@ -22,12 +25,19 @@ export function createAttachments(source: {
       const kind = kindOf(file);
       const key = "upload-" + ++counter;
       list = [...list, { key, kind, name: file.name, id: "", state: "uploading" }];
+      taken.push({ key, kind, file });
+    }
+    for (const { key, kind, file } of taken) {
+      const shown = (): boolean => list.some((item) => item.key === key);
       try {
-        const done = kind === "image" ? await upload<{ id: string }>(uploadPath(source.where(), "images"), file) : await upload<{ id: string; name: string }>(uploadPath(source.where(), "attachments"), file, file.name);
-        list = list.map((item) => (item.key === key ? { ...item, id: done.id, state: "ready" } : item));
+        const done = kind === "image" ? await upload<{ id: string }>(uploadPath(where, "images"), file) : await upload<{ id: string; name: string }>(uploadPath(where, "attachments"), file, file.name);
+        if (shown()) list = list.map((item) => (item.key === key ? { ...item, id: done.id, state: "ready" } : item));
+        else source.away(key, done.id, "");
       } catch (cause) {
-        list = list.filter((item) => item.key !== key);
-        source.fail(explain(cause));
+        if (shown()) {
+          list = list.filter((item) => item.key !== key);
+          source.fail(explain(cause));
+        } else source.away(key, "", explain(cause));
       }
     }
   }

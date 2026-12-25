@@ -13,6 +13,7 @@ from .. import network_words
 from .. import offline as _offline
 from .. import skill_versions as _versions
 from .. import storage as _storage
+from .. import store as _store
 from .. import third_party_skills as _skills
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
@@ -179,8 +180,9 @@ def memory(request):
 @route("PATCH", "/memory", CONFIGURATOR)
 def change_memory(request):
     """{"context": text} and/or {"memory": text}: replaces the note (60 000 characters at most). With `base`
-    ({"context": text, "memory": text}, the notes as the caller read them), a note that changed since (a note added in
-    the memory centre, another tab, the model) is not overwritten: 409 `stale`, nothing written."""
+    ({"context": text, "memory": text}, the notes as the caller read them), what changed since (a note added in the
+    memory centre, another tab, the model) is kept with what is written; when both changed the same text: 409 `stale`,
+    nothing written."""
     body = dict(request.body or {})
     base = body.pop("base", None)
     if (
@@ -190,18 +192,25 @@ def change_memory(request):
         or (base is not None and (not isinstance(base, dict) or not all(isinstance(v, str) for v in base.values())))
     ):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("context, memory, base"))
-    for key in body:
-        if base is not None and key in base and _m.read_memory(MEMORY_NOTES[key]) != base[key]:
-            raise ApiError(
-                409,
-                "stale",
-                _t("Cette note a changé depuis que tu l'as ouverte : recharge-la, puis refais ta modification."),
-            )
-    for key, text in body.items():
-        try:
-            _m.write_memory(MEMORY_NOTES[key], text)
-        except ValueError as refused:  # too long, or (after M-4) a note that holds a secret: nothing was written
-            raise ApiError(400, "invalid_request", str(refused)) from refused
+    with _store.LOCK:  # a note added between the reading and the writing would be lost
+        for key in body:
+            if base is None or key not in base:
+                continue
+            merged = _storage.merge_edit(base[key], body[key], _m.read_memory(MEMORY_NOTES[key]))
+            if merged is None:
+                raise ApiError(
+                    409,
+                    "stale",
+                    _t(
+                        "Cette note a changé ailleurs pendant que tu l'écrivais. Rien n'est perdu : choisis ton texte ou l'autre."
+                    ),
+                )
+            body[key] = merged
+        for key, text in body.items():
+            try:
+                _m.write_memory(MEMORY_NOTES[key], text)
+            except ValueError as refused:  # too long, or (after M-4) a note that holds a secret: nothing was written
+                raise ApiError(400, "invalid_request", str(refused)) from refused
     return memory(request)
 
 

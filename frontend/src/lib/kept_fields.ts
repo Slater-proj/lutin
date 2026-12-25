@@ -3,9 +3,18 @@
 // anywhere). Only the fields that are not on screen are here: the Chat takes one when it shows the conversation. Tested in kept_fields.test.ts.
 import type { Attachment } from "./attachments";
 
-export interface Field {
+/** A message already sent that was being rewritten. */
+export interface Edit {
+  from: number; // its stored position
+  said: string; // what it said: the edit is taken up again only on that very message
   draft: string;
   files: Attachment[];
+}
+
+export interface Field {
+  draft: string;
+  files: Attachment[]; // those still being uploaded too: `settle` tells how it ended
+  edit: Edit | null;
   queue: string[];
   problem: string; // why a message came back, when it came back while another conversation was shown
 }
@@ -20,20 +29,26 @@ export const fieldKey = (id: string, machine: string): string => (machine ? mach
 /** Two texts in one field, neither lost. */
 export const joined = (first: string, second: string): string => (first.trim() && second.trim() ? first + "\n\n" + second : first.trim() ? first : second);
 
-/** Two lists of files in one, each file once. A file still being uploaded is left out: nothing would tell this list that it is ready. */
+/** Two lists of files in one, each file once. A file still being uploaded keeps its key: its upload is found again by it. */
 export function joinedFiles(first: readonly Attachment[], second: readonly Attachment[]): Attachment[] {
   const files = new Map<string, Attachment>();
-  for (const file of [...first, ...second]) if (file.state === "ready") files.set(file.kind + ":" + file.id, { ...file, key: "kept-" + file.kind + "-" + file.id });
+  for (const file of [...first, ...second]) {
+    if (file.state === "ready") files.set(file.kind + ":" + file.id, { ...file, key: "kept-" + file.kind + "-" + file.id });
+    else files.set(file.key, file);
+  }
   return [...files.values()];
 }
 
-const nothing = (): Field => ({ draft: "", files: [], queue: [], problem: "" });
-const isEmpty = (field: Field): boolean => !field.draft.trim() && !field.files.length && !field.queue.length && !field.problem;
+const nothing = (): Field => ({ draft: "", files: [], edit: null, queue: [], problem: "" });
+const isEmpty = (field: Field): boolean => !field.draft.trim() && !field.files.length && !field.edit && !field.queue.length && !field.problem;
+/** What goes through a reload: an upload does not. */
+const sent = (files: Attachment[]): Attachment[] => files.filter((file) => file.state === "ready");
+const lasting = (field: Field): Field => ({ ...field, files: sent(field.files), edit: field.edit && { ...field.edit, files: sent(field.edit.files) } });
 
 function readBack(storage: Pick<Storage, "getItem"> | null): Map<string, Field> {
   try {
     const kept = JSON.parse(storage?.getItem(KEY) ?? "[]") as [string, Field][];
-    return new Map(kept.filter(([key, field]) => typeof key === "string" && typeof field?.draft === "string" && Array.isArray(field.files) && Array.isArray(field.queue)));
+    return new Map(kept.filter(([key, field]) => typeof key === "string" && typeof field?.draft === "string" && Array.isArray(field.files) && Array.isArray(field.queue)).map(([key, field]) => [key, { ...nothing(), ...field }]));
   } catch {
     return new Map();
   }
@@ -46,7 +61,7 @@ export function createKeptFields(storage: Pick<Storage, "getItem" | "setItem"> |
     fields.delete(key); // the last one written goes last: the oldest are dropped first
     if (!isEmpty(field)) fields.set(key, field);
     while (fields.size > MOST) fields.delete(fields.keys().next().value as string);
-    const lines = [...fields].map((entry) => JSON.stringify(entry));
+    const lines = [...fields].map(([key, field]) => JSON.stringify([key, lasting(field)]));
     let size = lines.reduce((sum, line) => sum + line.length + 1, 1);
     while (lines.length && size > LONGEST) size -= lines.shift()!.length + 1; // still kept by the page, not through a reload
     try {
@@ -58,8 +73,8 @@ export function createKeptFields(storage: Pick<Storage, "getItem" | "setItem"> |
 
   return {
     /** The field of a conversation, as it is left. */
-    keep(key: string, field: Omit<Field, "problem">): void {
-      put(key, { draft: field.draft, files: joinedFiles(field.files, []), queue: [...field.queue], problem: "" });
+    keep(key: string, field: Omit<Field, "problem" | "edit"> & { edit?: Edit | null }): void {
+      put(key, { draft: field.draft, files: joinedFiles(field.files, []), edit: field.edit ?? null, queue: [...field.queue], problem: "" });
     },
     /** The field of the conversation that comes on screen; it is no longer here afterwards. */
     take(key: string): Field {
@@ -70,7 +85,15 @@ export function createKeptFields(storage: Pick<Storage, "getItem" | "setItem"> |
     /** Gives something back to a conversation that is not on screen, before what it already keeps. */
     giveBack(key: string, back: Partial<Field>): void {
       const now = fields.get(key) ?? nothing();
-      put(key, { draft: joined(back.draft ?? "", now.draft), files: joinedFiles(back.files ?? [], now.files), queue: [...now.queue, ...(back.queue ?? [])], problem: back.problem || now.problem });
+      put(key, { draft: joined(back.draft ?? "", now.draft), files: joinedFiles(back.files ?? [], now.files), edit: back.edit ?? now.edit, queue: [...now.queue, ...(back.queue ?? [])], problem: back.problem || now.problem });
+    },
+    /** An upload ended while its conversation was not on screen: the file is ready there (`id`), or gone and the reason is kept for its return. */
+    settle(upload: string, id: string, problem = ""): void {
+      const ended = (files: Attachment[]): Attachment[] => files.flatMap((file) => (file.key !== upload ? [file] : id ? [{ ...file, id, state: "ready" as const }] : []));
+      for (const [key, field] of [...fields]) {
+        if (![...field.files, ...(field.edit?.files ?? [])].some((file) => file.key === upload)) continue;
+        put(key, { ...field, files: ended(field.files), edit: field.edit && { ...field.edit, files: ended(field.edit.files) }, problem: problem || field.problem });
+      }
     },
     forget(key: string): void {
       put(key, nothing());
