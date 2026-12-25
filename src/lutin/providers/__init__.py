@@ -11,6 +11,7 @@ outbound gate, which wants the project's permission, a price and room in the mon
 - `budget`: what may be spent this month, and what was.
 """
 
+from . import budget  # noqa: F401  (read as `providers.budget` by `answer_place`, which this package imports back)
 from .anthropic import AnthropicEngine
 from .openai_like import GeminiEngine, MistralEngine, OpenAIOnlineEngine, OpenRouterEngine
 

@@ -220,6 +220,8 @@ BY_CLASS = {
     "lutin.qr.TooLong": VALIDATION,
     "lutin.recipes.RecipeError": VALIDATION,
     "lutin.schema_migrations.Refused": PERSISTENCE,
+    "lutin.speech.NothingHears": DEPENDENCY,  # no model of this machine hears: the page says what to install
+    "lutin.speech.NeedsWav": VALIDATION,  # the page converts the recording and sends it again
     "lutin.sealed_store.Locked": PERMISSION,
     "lutin.sealed_store.SealedError": PERSISTENCE,
     "lutin.workflows.WorkflowError": VALIDATION,  # by its code: `invalid_workflow`, `not_found`, `not_ready`
@@ -347,6 +349,8 @@ ERROR_CODES = {
     "update_running": RATE_LIMIT,
     "cancelled": CANCEL,
     "not_available": DEPENDENCY,
+    "nothing_hears": DEPENDENCY,
+    "needs_wav": VALIDATION,
     "not_supported": DEPENDENCY,
     "not_possible": DEPENDENCY,
     "action_impossible": DEPENDENCY,

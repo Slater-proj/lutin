@@ -15,9 +15,8 @@ only says which model a conversation starts with; it asks no model and no provid
 
 from __future__ import annotations
 
-from . import offline, online_advice, outbound_policy
+from . import offline, online_advice, outbound_policy, providers
 from .core_proxy import lazy_core as _m
-from .providers import IDS, budget
 
 LOCAL_ONLY, PREFER_LOCAL, PREFER_ONLINE, ONLINE_ONLY = "local_only", "prefer_local", "prefer_online", "online_only"
 MODES = (LOCAL_ONLY, PREFER_LOCAL, PREFER_ONLINE, ONLINE_ONLY)
@@ -50,7 +49,8 @@ def decide(chosen, offers, wanted, *, offline_now, has_key, budget_state, projec
         named = next((offer for offer in offers if f"{offer['engine']}|{offer['model']}" == wanted), None)
         picked = named or online_advice.pick(offers, online_advice.BALANCED) or offers[0]
         online = {key: picked[key] for key in ("engine", "name", "model")}
-        why = BUDGET if budget_state in (budget.MISSING, budget.REACHED) else "" if project_open else PROJECT
+        spent = budget_state in (providers.budget.MISSING, providers.budget.REACHED)
+        why = BUDGET if spent else "" if project_open else PROJECT
     if chosen == PREFER_LOCAL:
         first = HERE
     elif chosen == PREFER_ONLINE:
@@ -65,13 +65,13 @@ def of_project(project):
     from . import engines
 
     settings = _m.settings()
-    providers = [engine for engine in map(engines.by_id, IDS) if engine.api_key()]
+    ready = [engine for engine in map(engines.by_id, providers.IDS) if engine.api_key()]
     return decide(
         mode(settings),
-        [offer for engine in providers for offer in engine.offers()],
+        [offer for engine in ready for offer in engine.offers()],
         str(settings.get("modele_en_ligne") or ""),
         offline_now=offline.is_active(),
-        has_key=bool(providers),
-        budget_state=budget.state()["state"],
+        has_key=bool(ready),
+        budget_state=providers.budget.state()["state"],
         project_open=outbound_policy.get(project)["internet"],
     )

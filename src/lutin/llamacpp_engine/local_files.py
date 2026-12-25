@@ -11,7 +11,7 @@ import re
 import shutil
 from pathlib import Path
 
-from .. import gguf_model, gguf_parts, locations, workspaces
+from .. import gguf_model, gguf_parts, workspaces
 from ..i18n import t as _t
 from .common import SERVER, EngineError
 from .config_file import read_config, write_config
@@ -154,6 +154,9 @@ class LlamaCppLocalFilesMixin:
 
     def inspect(self, text):
         """What there is at the path the person gave: {"folder", "more", "files": [facts of each]}. Reads headers only."""
+        # Not at the top: it needs the gate, whose policy needs the engines, and importing the policy first failed.
+        from .. import locations
+
         path = asked_path(text)
         folder = path.is_dir()
         found, more = _in_folder(path) if folder else ([_first(gguf_path(text))], False)
