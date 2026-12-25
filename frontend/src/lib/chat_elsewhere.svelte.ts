@@ -19,6 +19,7 @@ export function createElsewhere(source: {
   let waitingCards = $state<Approval[]>([]); // the cards that answer waits for, read again: a page opened while one waits can answer it (review of plan step 7)
   let rejoined = $state<LiveTurn | null>(null); // that answer as it is written, followed from its first event (this machine only)
   let following: AbortController | undefined;
+  let lost = false; // the stream of that answer was cut for good: it is followed again once the server answers
 
   function stopFollowing(): void {
     following?.abort();
@@ -31,13 +32,16 @@ export function createElsewhere(source: {
     stopFollowing();
     const controller = new AbortController();
     following = controller;
+    lost = false;
     let state = newTurn();
     rejoined = state;
     void followTurn(conversationPath("", id), (event) => {
       if (following !== controller) return;
       state = applyEvent(state, event);
       rejoined = { ...state, approval: null };
-    }, controller.signal).catch(() => undefined); // a lost follow leaves the watch: the stored conversation is read at the end anyway
+    }, controller.signal).catch(() => {
+      if (following === controller) lost = true; // the watch goes on: the stored conversation is read at the end anyway
+    });
   }
 
   function stopWatching(): void {
@@ -49,10 +53,13 @@ export function createElsewhere(source: {
     stopFollowing();
   }
 
-  async function runningElsewhere(id: string): Promise<boolean> {
+  /** Whether its answer is still being written; null when the server could not be asked (the network is away, it restarts): nothing is known then. */
+  async function runningElsewhere(id: string): Promise<boolean | null> {
     const current = await api<Status>("GET", "/status").catch(() => null);
-    turn = current?.turns?.find((entry) => entry.conversation === id);
-    const running = current?.active_turns.includes(id) ?? false;
+    if (source.conversationId() !== id) return null;
+    if (current === null) return null;
+    turn = current.turns?.find((entry) => entry.conversation === id);
+    const running = current.active_turns.includes(id);
     if (running && !source.where() && turn?.state === "waiting_approval") {
       const read = await api<{ approvals: Parameters<typeof approvalOf>[0][] }>("GET", `/conversations/${encodeURIComponent(id)}/approvals`).catch(() => null);
       if (read && source.conversationId() === id) waitingCards = read.approvals.map(approvalOf);
@@ -65,20 +72,34 @@ export function createElsewhere(source: {
   /** After opening a conversation whose answer is still being written: wait for its end, then read what was stored. */
   async function watch(id: string): Promise<void> {
     stopWatching();
-    if (source.writingHere() || !(await runningElsewhere(id))) return;
+    if (source.writingHere()) return;
+    const first = await runningElsewhere(id);
+    if (first === false) return;
     if (source.conversationId() !== id) return; // another conversation was opened during the question: its own watch decides
     if (watcher !== undefined) clearInterval(watcher); // a watch started meanwhile for this same conversation is replaced, never left running
-    elsewhere = true;
-    if (!source.where()) follow(id);
-    watcher = setInterval(async () => {
+    const begin = (): void => {
+      elsewhere = true;
+      if (!source.where()) follow(id);
+    };
+    if (first) begin();
+    let away = false; // the server could not be asked the last time
+    const mine = setInterval(async () => {
       if (source.conversationId() !== id) return stopWatching();
-      if (await runningElsewhere(id)) return;
+      const running = await runningElsewhere(id);
+      if (watcher !== mine) return; // replaced meanwhile
+      if (running === null) return void (away = true); // not known: one lost question is not the end of the answer
+      if (running) {
+        if (!elsewhere || (lost && away && !source.where())) begin(); // known at last, or its stream was lost with the network
+        away = false;
+        return;
+      }
       stopWatching();
       const stored = await api<Conversation>("GET", `/conversations/${encodeURIComponent(id)}`).catch(() => null);
       if (stored && source.conversationId() === id) source.show(stored);
       await source.loadList().catch(() => undefined);
       source.onchanged();
     }, 2000);
+    watcher = mine;
   }
 
   return {

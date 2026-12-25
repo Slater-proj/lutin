@@ -131,6 +131,8 @@ describe("an answer this page did not start", () => {
   it("is described by the state of its turn, and plainly when the server gives none", () => {
     expect(elsewhereNotice(undefined)).toBe("chat.elsewhere");
     expect(elsewhereNotice({ state: "running" })).toBe("chat.elsewhere");
+    expect(elsewhereNotice({ state: "running" }, true)).toBe("chat.elsewhere.followed"); // seen as it is written: it does not say to wait for its end
+    expect(elsewhereNotice({ state: "stalled" }, true)).toBe("chat.elsewhere.stalled");
     expect(elsewhereNotice({ state: "waiting_approval" })).toBe("chat.elsewhere.waiting");
     expect(elsewhereNotice({ state: "stalled" })).toBe("chat.elsewhere.stalled");
     expect(elsewhereNotice({ state: "cancelled" })).toBe("chat.elsewhere.stopping");

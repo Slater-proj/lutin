@@ -1154,7 +1154,7 @@
     if (renaming) titleBox?.focus();
   });
 
-  const follow = createFollow({ pieces: () => [items, shownLive, shownPending], conversationId: () => conversation?.id ?? "", pending: () => shownPending, empty: () => items.length === 0 && !shownPending && !shownLive });
+  const follow = createFollow({ pieces: () => [items, shownLive, shownPending, watching.rejoined], conversationId: () => conversation?.id ?? "", pending: () => shownPending, empty: () => items.length === 0 && !shownPending && !shownLive && !watching.rejoined });
 
   onMount(() => {
     const onNew = (): void => startNew(); // « New conversation » of the Ctrl+K palette while the Chat is open
@@ -1227,7 +1227,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} project={!!projectNow} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn, watching.rejoined !== null) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} project={!!projectNow} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
     {#snippet researchCard()}{#if research}<ResearchCard bind:research readOnly={!!status?.access.read_only} ondone={(made) => void researched(made)} />{/if}{/snippet}
 
     <div class="dock">

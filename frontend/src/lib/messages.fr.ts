@@ -1777,6 +1777,7 @@ export const fr: Record<keyof typeof en, string> = {
   "chat.elsewhere.stalled": "Une réponse est en préparation dans cette conversation, mais rien n'en sort depuis un moment : un modèle qui se charge, une commande longue, ou un blocage. Tu peux attendre, ou l'arrêter.",
   "chat.elsewhere.stopping": "La réponse de cette conversation est en cours d'arrêt.",
   "chat.model": "Modèle",
+  "chat.elsewhere.followed": "Une réponse est en train d'être écrite dans cette conversation : tu la vois arriver ici.",
   "chat.no_model": "Aucun modèle installé",
   "chat.engine_off_model": "Moteur à l'arrêt",
   "chat.model_missing": "{} (pas installé)",

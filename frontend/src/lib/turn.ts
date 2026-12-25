@@ -144,11 +144,11 @@ export function applyEvent(turn: LiveTurn, event: TurnEvent): LiveTurn {
  * a turn that waits for one would otherwise look like an answer that never comes. Without a state (the server only knows the turn as active), the plain notice.
  * The message never carries a count of seconds: it is read aloud each time it changes.
  */
-export function elsewhereNotice(turn: Pick<TurnState, "state"> | undefined): "chat.elsewhere" | "chat.elsewhere.waiting" | "chat.elsewhere.stalled" | "chat.elsewhere.stopping" {
+export function elsewhereNotice(turn: Pick<TurnState, "state"> | undefined, followed = false): "chat.elsewhere" | "chat.elsewhere.followed" | "chat.elsewhere.waiting" | "chat.elsewhere.stalled" | "chat.elsewhere.stopping" {
   if (turn?.state === "waiting_approval") return "chat.elsewhere.waiting";
   if (turn?.state === "stalled") return "chat.elsewhere.stalled";
   if (turn?.state === "cancelled") return "chat.elsewhere.stopping";
-  return "chat.elsewhere";
+  return followed ? "chat.elsewhere.followed" : "chat.elsewhere";
 }
 
 /** The stored messages as items to show: one item per user message, and one per answer (its text, its reasoning, its tools and their results together). */

@@ -1775,6 +1775,7 @@ export const en = {
   "chat.elsewhere.stalled": "An answer is being prepared in this conversation, but nothing has come out for a while: a model that loads, a long command, or something stuck. You can wait, or stop it.",
   "chat.elsewhere.stopping": "The answer of this conversation is being stopped.",
   "chat.model": "Model",
+  "chat.elsewhere.followed": "An answer is being written in this conversation: you see it come in here.",
   "chat.no_model": "No model installed",
   "chat.engine_off_model": "Engine stopped",
   "chat.model_missing": "{} (not installed)",

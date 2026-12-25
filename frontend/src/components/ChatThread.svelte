@@ -159,8 +159,11 @@
     font-size: var(--text-sm);
   }
 
+  /* In the column of the messages. */
   .elsewhere {
-    margin: var(--space-3) 0 0;
+    width: calc(100% - 2 * var(--space-4));
+    max-width: calc(var(--measure) - 2 * var(--space-4));
+    margin: var(--space-3) auto;
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
     background: var(--color-accent-soft);

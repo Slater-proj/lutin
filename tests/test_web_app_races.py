@@ -5,6 +5,7 @@ Each test holds or refuses one request of the page itself, so the moment is cert
 conversation is shown, sent or deleted in another one, and nothing that was typed is lost.
 Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
 
+import threading
 import time
 import unittest
 
@@ -23,7 +24,7 @@ window.__rules = []; window.__log = []; window.__go = false;
     const rule = window.__rules.find(one => one.method === method && new RegExp(one.path).test(path));
     if (!rule) return real(input, init);
     if (rule.fail) { if (!rule.now) await opened(); throw new TypeError('Failed to fetch'); }
-    if (rule.answer) { await opened(); return new Response(JSON.stringify(rule.answer), {status: 200, headers: {'Content-Type': 'application/json'}}); }
+    if (rule.answer) { if (!rule.now) await opened(); return new Response(JSON.stringify(rule.answer), {status: rule.status || 200, headers: {'Content-Type': 'application/json'}}); }
     const answer = await real(input, init);
     await opened();
     return answer;
@@ -36,10 +37,14 @@ FIELD = "document.querySelector('#message')?.value"
 
 FORM = {"titre": "Where to", "questions": [{"question": "Which way", "type": "texte"}]}
 
+REFUSED = {"error": {"code": "page_token", "message": "Jeton de page invalide : recharge la page."}}
+
 
 class Races(unittest.TestCase):
     eventually = W.Chat.eventually
     press = W.Chat.press
+    axe = W.Chat.axe
+    axe_violations = W.Chat.axe_violations
 
     @classmethod
     def setUpClass(cls):
@@ -396,6 +401,56 @@ class Races(unittest.TestCase):
         p.attendre("document.querySelector('.command-notice')?.innerText.includes('9 messages')")
         self.assertEqual(self.field(), "Typed meanwhile")
         self.assertEqual(len(self.asked("POST /conversations")), 1)
+
+    # -- the network goes away, Lutin restarts ------------------------------------------------------------------------------------------------
+
+    def test_30_an_answer_followed_by_this_page_goes_on_after_a_lost_question(self):
+        """One reading of the status that failed was taken for the end of the answer: what was written left the screen and never came back."""
+        p = self.page
+        identifier = self.conversation("A")
+        said = [[{"content": "Followed "}, {"attendre": 7}, {"content": "to the end."}]]
+        sender = threading.Thread(target=lambda: T.chat("Request A2", identifier, reponses=said), daemon=True)
+        sender.start()
+        self.eventually(lambda: identifier in T.appel("GET", "/status")["active_turns"], "the answer began")
+        self.load("#/chat/" + identifier)
+        p.attendre(THREAD + ".includes('Followed')")
+        self.assertIn("tu la vois arriver ici", p.evaluer("document.querySelector('.elsewhere').innerText"))
+        self.rule("GET", "^/status$", fail=True, now=True)
+        time.sleep(2.6)
+        self.assertGreater(len(self.asked("GET /status")), 1)
+        p.evaluer("window.__rules = []")
+        self.assertIn("Followed", p.evaluer(THREAD))
+        sender.join(30)
+        p.attendre(THREAD + ".includes('to the end.') && !!" + SEND)
+
+    # -- an answer that goes on while the person looks elsewhere ------------------------------------------------------------------------------
+
+    def test_42_coming_back_to_a_first_answer_shows_its_end(self):
+        """The answer written while another screen was open is followed from its first event: the thread stayed at its top."""
+        p = self.page
+        self.load("#/chat")
+        p.attendre("!!document.querySelector('.welcome')")
+        long = "\n\n".join("Paragraph %d of a long answer." % number for number in range(60))
+        T.SCENARIO[:] = [[{"content": long}, {"attendre": 5}, {"content": "\n\nThe end."}]]
+        self.fill("Something long")
+        self.enter()
+        p.attendre(THREAD + ".includes('Paragraph 59')")
+        identifier = p.evaluer("location.hash").rsplit("/", 1)[-1]
+        p.evaluer("location.hash = '#/models'")
+        p.attendre("!document.querySelector('#message')")
+        self.click_conversation(identifier, "Paragraph 59")
+        at_the_end = "(e => e.scrollHeight - e.scrollTop - e.clientHeight < 80)(document.querySelector('.scroll'))"
+        p.attendre(at_the_end, 3)
+        self.assertNotIn("The end.", p.evaluer(THREAD))
+        self.assertLessEqual(p.evaluer(THREAD).count("Something long"), 1, "never twice, stored already or not")
+        notice = p.evaluer(
+            "(() => { const n = document.querySelector('.elsewhere').getBoundingClientRect(), t = document.querySelector('.thread').getBoundingClientRect();"
+            " return [n.left > t.left, n.right < t.right]; })()"
+        )
+        self.assertEqual(notice, [True, True], "the notice is in the column of the messages")
+        self.ended(identifier)
+        p.attendre(THREAD + ".includes('The end.') && !!" + SEND)
+        self.assertEqual(p.evaluer(THREAD).count("Something long"), 1)
 
 
 if __name__ == "__main__":
