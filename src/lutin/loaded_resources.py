@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import engines
+from . import engines, windows_processes
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -166,8 +166,7 @@ PROCESS_MEMO = {"t": -99.0, "v": None}
 
 def list_process(launcher=subprocess.run):
     """[(name, bytes)] of the processes on the machine (one per process; grouped later). [] when unknown. Cached for 2
-    seconds when the real runner is used: on Windows the list costs 1.5 s, and one reading of the Health page asked for
-    it twice."""
+    seconds when the real runner is used: one reading of the Health page asks for it twice."""
     if launcher is subprocess.run and PROCESS_MEMO["v"] is not None and time.monotonic() - PROCESS_MEMO["t"] < 2:
         return PROCESS_MEMO["v"]
     found = _list_process(launcher)
@@ -176,9 +175,21 @@ def list_process(launcher=subprocess.run):
     return found
 
 
+def _from_windows(read, *args):
+    """What Windows itself answers, None when it does not (an older or a locked one): a program is then asked instead."""
+    try:
+        return read(*args)
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
 def _list_process(launcher):
     try:
         if os.name == "nt":
+            if launcher is subprocess.run:
+                found = _from_windows(windows_processes.names)
+                if found:
+                    return found
             r = launcher(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, timeout=10)
             # the Windows console writes in its own code page
             return parse_tasklist(r.stdout.decode("oem", "replace"))
@@ -380,12 +391,19 @@ def _snapshot_proc(root="/proc", gpu=None):
 
 def snapshot_process(launcher=subprocess.run, force=False):
     """The engine processes of the machine (llama-server, Ollama, LM Studio, vLLM...) with their parent and what they
-    use: [{pid, ppid, nom, exe, ram, vram}]. Cached for 6 s: getting it starts a program on Windows."""
+    use: [{pid, ppid, nom, exe, ram, vram}]. Cached for 6 s: getting it may start a program."""
     if not force and time.monotonic() - MEMO.get("inst_t", -99) < 6:
         return MEMO.get("inst", [])
     value = []
     try:
-        if os.name == "nt":
+        direct = (
+            _from_windows(windows_processes.chosen, PATTERN_ENGINE)
+            if os.name == "nt" and launcher is subprocess.run
+            else None
+        )
+        if direct is not None:
+            value = direct
+        elif os.name == "nt":
             # tasklist is fast: PowerShell (1 to 3 s) only starts when there is an engine to look at
             if not any(PATTERN_ENGINE.match(name) for name, _ in list_process()):
                 value = []

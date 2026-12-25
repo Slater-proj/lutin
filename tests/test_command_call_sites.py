@@ -106,7 +106,14 @@ LISTED = {
     ("loaded_resources.py", "list_process"): (3, "tasklist / ps"),
     ("loaded_resources.py", "gpu_per_process"): (1, "default argument: nvidia-smi"),
     ("loaded_resources.py", "vram_windows_process"): (1, "default argument: typeperf"),
-    ("loaded_resources.py", "snapshot_process"): (1, "default argument: tasklist / ps"),
+    ("loaded_resources.py", "_list_process"): (
+        1,
+        "asks whether the real runner is used; the launch is the one of list_process",
+    ),
+    ("loaded_resources.py", "snapshot_process"): (
+        2,
+        "default argument: PowerShell / ps, and whether it is the real runner",
+    ),
     ("loaded_resources.py", "stop_process"): (1, "default argument: taskkill / kill on a listed pid"),
     ("no_console.py", "enable"): (2, "wraps Popen.__init__ once to hide console windows; starts nothing"),
     ("no_console.py", "start_trace"): (3, "test helper: records who starts a process; starts nothing"),

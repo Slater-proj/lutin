@@ -1422,6 +1422,9 @@
   "test_wheel_verification": [
    "security"
   ],
+  "test_windows_processes": [
+   "integration"
+  ],
   "test_workflows": [
    "integration",
    "recovery"
