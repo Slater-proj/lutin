@@ -14,7 +14,14 @@ from .core_proxy import lazy_core as _m  # core imports this module back: see co
 FILE = "panneaux.json"
 HERE = "here"
 # panel -> (narrowest, widest), in CSS pixels
-PANELS = {"list": (200, 480), "map": (280, 760), "side": (320, 1100), "compare": (480, 2000), "projects": (200, 480)}
+PANELS = {
+    "list": (200, 480),
+    "map": (280, 760),
+    "side": (320, 1100),
+    "creation": (360, 1600),
+    "compare": (480, 2000),
+    "projects": (200, 480),
+}
 DEVICES_MAX = 50
 _lock = threading.Lock()
 

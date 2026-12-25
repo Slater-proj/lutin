@@ -51,6 +51,7 @@ ADDRESSES = [
     _address("GET", r"/app/(index\.html)?(\?|$)", PAGE),
     _address("GET", r"/app/assets/", SESSION),
     _address("GET", re.escape(_web_app.PREFIX + _web_app.DIAGRAM) + r"(\?|$)", SESSION),
+    _address("GET", re.escape(_web_app.PREFIX + _web_app.CREATION) + r"(\?|$)", SESSION),
     _address("GET", r"/(image|piece|fichier)/", SESSION),
     _address("GET", r"/(manifest\.webmanifest|service-worker\.js|icone\.svg|logo\.svg)(\?|$)", PUBLIC),
     _address("GET", r"/icone-(180|192|512)\.png(\?|$)", PUBLIC),

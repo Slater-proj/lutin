@@ -7,7 +7,7 @@
   import Icon from "./Icon.svelte";
   import Splitter from "./Splitter.svelte";
 
-  let { name, kind, title, closeLabel, onclose, fixed = false, usual = fixed ? "38rem" : "30rem", panel = "side", children }: {
+  let { name, kind, title, closeLabel, onclose, fixed = false, whole = false, usual = fixed ? "38rem" : "30rem", panel = "side", children }: {
     /** The class of the panel, by which the browser tests find it, and the start of the id of its title. */
     name: string;
     kind: string;
@@ -16,6 +16,8 @@
     onclose: () => void;
     /** On the edge of the window instead of the area it is in: for a screen that scrolls as a whole. */
     fixed?: boolean;
+    /** Over the whole window, for a moment: its width is not used, nor changed. */
+    whole?: boolean;
     /** Its width until the person changes it. */
     usual?: string;
     /** Under which name its width is kept. */
@@ -38,8 +40,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside class={"side-panel " + name} class:fixed style:--side-width={widthCss(panel, usual)} aria-labelledby={name + "-title"} {onkeydown}>
-  <Splitter {panel} edge="left" label={t("layout.panel")} />
+<aside class={"side-panel " + name} class:fixed style:--side-width={whole ? "100%" : widthCss(panel, usual)} aria-labelledby={name + "-title"} {onkeydown}>
+  {#if !whole}<Splitter {panel} edge="left" label={t("layout.panel")} />{/if}
   <header>
     <h2 id={name + "-title"} tabindex="-1" bind:this={heading}>
       <span class="kind">{kind}</span>

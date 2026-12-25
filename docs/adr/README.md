@@ -68,6 +68,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0059](0059-a-trust-setting-per-model.md) | A trust setting per model | Built (3.0, 2026-12-23) |
 | [0060](0060-optional-engines-for-very-large-models.md) | Optional engines for very large models | Accepted (3.0, 2026-12-22) |
 | [0061](0061-one-encrypted-store-of-secrets.md) | One encrypted store of secrets | Accepted (3.0, 2026-12-23) |
+| [0062](0062-a-creation-area-beside-the-chat.md) | A creation area beside the chat | Accepted (3.0, 2026-12-25) |
 
 ADRs 0047 and later are the 3.0 decisions (0053 to 0060 settled by the maintainer's answers of 2026-12-22, recorded in [../v3/ROADMAP_V3.md](../v3/ROADMAP_V3.md) §2); the audit and design behind them are in [../v3/](../v3/). ADRs 0023 to 0046 are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
 written on 2026-12-05 at level N3 because the N3+ model was not available: its N3+ validation is not done. A proposal becomes accepted only when the maintainer accepts it, one at a time.

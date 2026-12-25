@@ -4,13 +4,14 @@
   import { parseMarkdown, type Block, type Inline } from "../lib/markdown";
   import { highlight } from "../lib/highlight";
   import { sentenceBefore, siteOf, type WebSource } from "../lib/web_sources";
+  import { worthOpening } from "../lib/creations";
   import { isDiagram } from "../lib/diagram";
   import Diagram from "./Diagram.svelte";
   import Formula from "./Formula.svelte";
 
   // `fresh`: the answer is being written; each block (a paragraph, a list, a code block) fades in once when it appears, never letter by letter.
   // `cites`: the numbered web pages of the answer; `oncite`: one of them was chosen, with the sentence it follows.
-  let { source, fresh = false, cites, oncite }: { source: string; fresh?: boolean; cites?: Map<number, WebSource>; oncite?: (source: WebSource, sentence: string) => void } = $props();
+  let { source, fresh = false, cites, oncite, onbeside }: { source: string; fresh?: boolean; cites?: Map<number, WebSource>; oncite?: (source: WebSource, sentence: string) => void; onbeside?: (language: string, text: string) => void } = $props();
 
   const blocks = $derived(parseMarkdown(source));
   const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard; // absent on a page served over plain HTTP from another machine
@@ -51,6 +52,7 @@
   <figure class="code">
     <figcaption>
       <span>{node.language || t("md.code")}</span>
+      {#if onbeside && node.closed && worthOpening(node.language, node.text)}<button type="button" class="beside" onclick={() => onbeside(node.language, node.text)}>{t("creation.open_beside")}</button>{/if}
       {#if canCopy}<button type="button" onclick={() => copy(node.text)}>{copied === node.text ? t("md.copied") : t("md.copy")}</button>{/if}
     </figcaption>
     <!-- A long line makes this block scroll sideways: it takes the keyboard focus, so that the arrow keys can scroll it (WCAG 2.1.1). -->

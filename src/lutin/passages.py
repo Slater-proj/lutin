@@ -102,11 +102,8 @@ def fold(text):
 
 def terms(text):
     """The words of a question that say what it is about: their first letters, and the numbers whole."""
-    found = []
-    for word in RE_WORD.findall(fold(text)):
-        if word.isdigit() or (len(word) > 2 and word not in EMPTY):
-            found.append(word if word.isdigit() else word[:STEM])
-    return list(dict.fromkeys(found))
+    words = (w for w in RE_WORD.findall(fold(text)) if w.isdigit() or (len(w) > 2 and w not in EMPTY))
+    return list(dict.fromkeys(w if w.isdigit() else w[:STEM] for w in words))
 
 
 def pieces(text):

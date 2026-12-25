@@ -13,6 +13,7 @@
   import RewindConversation, { type Rewound } from "../components/RewindConversation.svelte";
   import SecondAnswer from "../components/SecondAnswer.svelte";
   import SourcePanel from "../components/SourcePanel.svelte";
+  import { madeBy, titleOf, type Creation, type CreationKind } from "../lib/creations";
   import type { SourceRef } from "../lib/sources";
   import ChatHeader from "../components/ChatHeader.svelte";
   import ConversationList from "../components/ConversationList.svelte";
@@ -101,7 +102,50 @@
   let source = $state<SourceRef | null>(null);
   let sourceChip: HTMLElement | null = null;
 
+  // The creation shown beside the conversation (ADR 0062). Its panel is loaded the first time one is opened.
+  const loadCreationPanel = (): Promise<typeof import("../components/CreationPanel.svelte")> => import("../components/CreationPanel.svelte");
+  let creation = $state("");
+  const written = $derived(shownLive ? shownLive.blocks.map(madeBy).filter((made) => made !== null) : []); // by the answer being written
+
+  function openCreation(id: string): void {
+    source = null;
+    comparing = null;
+    creation = creation === id ? "" : id;
+  }
+
+  // What the model has just made opens by itself where both fit side by side; elsewhere its card is one press away.
+  let shownWritten = 0;
+  $effect(() => {
+    const made = written;
+    untrack(() => {
+      if (made.length > shownWritten && matchMedia("(min-width: 1100px)").matches) {
+        source = null;
+        comparing = null;
+        creation = made[made.length - 1].id;
+      }
+      shownWritten = made.length;
+    });
+  });
+
+  async function openBeside(kind: CreationKind, language: string, text: string): Promise<void> {
+    if (!conversation) return;
+    try {
+      const made = await api<Creation>("POST", "/creations", { conversation: conversation.id, kind, language, title: titleOf(kind, text, t(`creation.kind_${kind}`)), content: text });
+      source = null;
+      comparing = null;
+      creation = made.id;
+    } catch (cause) {
+      problem = explain(cause);
+    }
+  }
+
+  function askAbout(text: string): void {
+    draft = text;
+    document.querySelector<HTMLTextAreaElement>("#message")?.focus();
+  }
+
   function openSource(ref: SourceRef): void {
+    creation = "";
     sourceChip = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     source = ref;
   }
@@ -114,6 +158,7 @@
     void openedConversation; // another conversation: the passage of this one closes
     source = null;
     comparing = null;
+    creation = "";
   });
 
   function closeSource(): void {
@@ -176,6 +221,7 @@
   // an answer rejoined after a reload is shown live: what it already stored after the person's message is not shown twice
   const rejoinedCut = $derived(watching.rejoined && conversation ? rejoinCut(conversation.messages, watching.turn?.messages_from) : undefined);
   const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : rejoinedCut)));
+  const creationStamp = $derived(written.filter((made) => made.id === creation).length + items.length * 1000); // the open one may have changed: read again
 
   const attached = createAttachments({ where: () => where, fail: (text) => (problem = text) });
 
@@ -734,6 +780,7 @@
 
   function compareWith(model: string): void {
     source = null;
+    creation = "";
     const asked = items.filter((item) => item.role === "user").at(-1);
     const text = asked?.role === "user" ? asked.text.replace(/\s+/g, " ").trim() : "";
     comparing = { model, request: text.length > 110 ? text.slice(0, 110).trimEnd() + "…" : text, times: (comparing?.times ?? 0) + 1 };
@@ -945,7 +992,7 @@
   <ConversationList conversations={listing.conversations} found={listing.found} searchFailed={listing.searchFailed} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove}
     {projects} onrename={(entry, title) => void change(entry.id, { title })} onpin={(entry) => void change(entry.id, { pinned: !entry.pinned })} onduplicate={(entry) => void duplicate(entry.id)} onmove={(entry, project) => void move(entry.id, project)} onexport={(entry, format) => void exportAs(entry.id, format)} />
 
-  <section class="main">
+  <section class="main" class:split={!!creation || !!source} style:--beside={creation ? widthCss("creation", "min(46rem, 56vw)") : widthCss("side", "30rem")}>
     <Splitter panel="list" edge="right" beside label={t("layout.list")} />
     <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} readOnly={!!status?.access.read_only} online={online?.name ?? ""} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} model={modelList.models?.current ?? ""} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} />
     {#if temporary}
@@ -958,7 +1005,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={() => regenerate()} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -1008,6 +1055,11 @@
     </div>
     {#if comparing && conversation}
       {#key comparing.times}<SecondAnswer conversation={conversation.id} model={comparing.model} request={comparing.request} onchanged={reloadConversation} onclose={closeComparison} />{/key}
+    {/if}
+    {#if creation && conversation}
+      {#await loadCreationPanel() then { default: CreationPanel }}
+        {#key creation}<CreationPanel id={creation} stamp={creationStamp} onask={askAbout} onclose={() => (creation = "")} />{/key}
+      {/await}
     {/if}
     {#if source && conversation}
       {#key source.id + ":" + (source.from ?? "") + ":" + (source.to ?? "")}
@@ -1064,6 +1116,13 @@
     border: 1px solid var(--color-danger);
     border-radius: var(--radius-md);
     background: var(--color-danger-soft);
+  }
+
+  /* What is opened beside takes its place where both fit: the thread and the field stay whole. Elsewhere it covers them. */
+  @media (min-width: 1100px) {
+    .main.split {
+      padding-right: min(var(--beside), 70%);
+    }
   }
 
   /* Narrow screens: the list of conversations covers the screen when asked, and is hidden otherwise. */

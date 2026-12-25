@@ -53,7 +53,7 @@ fallback_version = "0.0.0+inconnue"    # source sans historique git (archive, co
 where = ["src"]
 
 [tool.setuptools.package-data]
-lutin = ["data/*", "data/en/*", "langues/*", "web/diagram_frame.js", "web/logo.svg", "web/lutin.ico", "web/lib/mermaid.min.js", "web/icones/*", "web/app/*", "web/app/assets/*", "addons_livres/*/*.json"]          # web/ by name: a file left there from the old page is never shipped
+lutin = ["data/*", "data/en/*", "langues/*", "web/diagram_frame.js", "web/creation_frame.js", "web/logo.svg", "web/lutin.ico", "web/lib/mermaid.min.js", "web/icones/*", "web/app/*", "web/app/assets/*", "addons_livres/*/*.json"]          # web/ by name: a file left there from the old page is never shipped
 
 [tool.ruff]
 # Coding style: docs/CODING_STYLE.md. `ruff format` lays the code out; `ruff check` must pass before every commit.

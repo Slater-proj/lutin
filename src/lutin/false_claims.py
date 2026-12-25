@@ -78,7 +78,7 @@ REFUSAL = re.compile(
     re.I,
 )
 REFUSAL_REMINDER = "Tu viens de dire que tu ne peux pas créer de fichier : c'est FAUX, tu as l'outil « ecrire » (et « executer »). Ne t'excuse pas, ne décris pas le contenu et ne demande pas la permission : appelle maintenant l'outil « ecrire » avec le chemin du fichier et son contenu complet, puis dis en une phrase ce qui a été créé."
-WRITE_TOOLS = {"ecrire", "modifier", "modifier_plusieurs", "creer_document", "executer"}
+WRITE_TOOLS = {"ecrire", "modifier", "modifier_plusieurs", "creer_document", "creation", "executer"}
 FORGOT_REMINDER = "L'utilisateur t'a demandé de CRÉER un fichier et tu ne l'as pas fait : rien n'existe sur le disque. Ne décris pas le contenu et ne demande pas la permission : appelle maintenant l'outil « ecrire » avec le chemin et le contenu complet (mets des valeurs d'exemple claires si une information manque), puis dis où se trouve le fichier."
 CODE_BLOCKS = re.compile(r"```.*?(?:```|$)", re.S)
 

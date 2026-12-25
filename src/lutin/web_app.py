@@ -46,6 +46,16 @@ DIAGRAM_SCRIPTS = (
     Path(__file__).resolve().parent / "web" / "lib" / "mermaid.min.js",
     Path(__file__).resolve().parent / "web" / "diagram_frame.js",
 )
+# The page that runs a creation of kind « page » (ADR 0062): the HTML a model wrote, with its styles and scripts. It is as alone as the diagrams:
+# no origin (so no cookie, no token, no storage of Lutin), no address it can reach (`default-src 'none'`), no form, no window; and the policy of the
+# interface (`frame-src 'self'`) stops it from going to another site inside its frame. The shell receives the text by message and writes it over
+# itself, so the page keeps the policy of the shell.
+CREATION = "creation.html"
+CREATION_CSP = (
+    "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; "
+    "media-src data: blob:; sandbox allow-scripts; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+)
+CREATION_SHELL = Path(__file__).resolve().parent / "web" / "creation_frame.js"
 _diagram = {"key": None, "page": None}
 NOT_BUILT = (
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lutin</title></head><body><h1>The new interface is not in this copy of Lutin</h1>'
@@ -117,6 +127,16 @@ def diagram_page():
         return _diagram["page"]
     except OSError:
         return None
+
+
+def creation_page():
+    """(page, policy) of the frame that runs a creation, or None when the shell is missing."""
+    try:
+        script = CREATION_SHELL.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    page = '<!doctype html><html><head><meta charset="utf-8"><title>Lutin</title></head><body><script>{}</script></body></html>'
+    return page.replace("{}", script), CREATION_CSP
 
 
 def _closes_early(script):

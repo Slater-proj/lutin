@@ -40,6 +40,9 @@
     onpin,
     onverify,
     onsource,
+    oncreation,
+    creation = "",
+    onbeside,
     onfork,
     onproduced,
   }: {
@@ -73,6 +76,9 @@
     onpin: ComponentProps<typeof Thread>["onpin"];
     onverify: ComponentProps<typeof Thread>["onverify"];
     onsource?: ComponentProps<typeof Thread>["onsource"]; // a source cited: shown beside (a conversation of this machine only)
+    oncreation?: ComponentProps<typeof Thread>["oncreation"]; // the same for what it made
+    creation?: string;
+    onbeside?: ComponentProps<typeof Thread>["onbeside"];
     onfork: ComponentProps<typeof Thread>["onfork"];
     onproduced: () => Promise<void>;
   } = $props();
@@ -92,7 +98,7 @@
     <ChatWelcome {onpick} {online} />
   {:else}
     <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate} redo={busy || where || status?.access.read_only ? [] : redo} redoFrom={busy || where || status?.access.read_only ? undefined : redoFrom} beside={busy || where || status?.access.read_only || !status?.engine.running ? [] : beside} {advice} onadvice={busy || where || status?.access.read_only ? undefined : onadvice} {onprepare} onrewind={busy || where || status?.access.read_only ? undefined : onrewind}
-      onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline || status?.access.read_only ? undefined : onverify} onsource={where ? undefined : onsource} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
+      onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline || status?.access.read_only ? undefined : onverify} onsource={where ? undefined : onsource} oncreation={where ? undefined : oncreation} {creation} onbeside={where || status?.access.read_only ? undefined : onbeside} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
       canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} {waiting} {verifying} />
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}
     {#if otherAnswer}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}

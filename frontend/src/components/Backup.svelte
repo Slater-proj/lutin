@@ -8,7 +8,7 @@
   import RightsNote from "./RightsNote.svelte";
 
   type Where = { config: string; data: string; memory: string; backups: string };
-  const WORK = ["scheduled_tasks", "missions", "goals", "heartbeats", "recipes"] as const;
+  const WORK = ["scheduled_tasks", "missions", "goals", "heartbeats", "recipes", "creations"] as const;
   type Restored = { work: Record<(typeof WORK)[number], number>; work_problem: string; files: number; memories: number; memories_problem: string; kept_before: string; version: string; date: string; restart_needed: boolean };
   let where = $state<Where | null>(null);
   let chosen = $state<File | null>(null);

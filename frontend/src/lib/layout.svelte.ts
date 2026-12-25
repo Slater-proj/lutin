@@ -1,10 +1,10 @@
 // The width of the panels, kept by the server for each device (GET and PATCH /layout). A device that may not write keeps what it chose while the page is open.
 import { api } from "./api";
 
-export type Panel = "list" | "map" | "side" | "compare" | "projects";
+export type Panel = "list" | "map" | "side" | "creation" | "compare" | "projects";
 type Layout = { widths: Partial<Record<Panel, number>>; bounds: Record<string, [number, number]> };
 
-const BOUNDS: Record<Panel, [number, number]> = { list: [200, 480], map: [280, 760], side: [320, 1100], compare: [480, 2000], projects: [200, 480] };
+const BOUNDS: Record<Panel, [number, number]> = { list: [200, 480], map: [280, 760], side: [320, 1100], creation: [360, 1600], compare: [480, 2000], projects: [200, 480] };
 
 let widths = $state<Partial<Record<Panel, number>>>({});
 let asked = false;

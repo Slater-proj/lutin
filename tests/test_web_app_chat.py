@@ -213,6 +213,7 @@ class Chat(unittest.TestCase):
                 "#/chat",
                 "#/map",
                 "#/projects",
+                "#/creations",
                 "#/memory",
                 "#/agents",
                 "#/automations",

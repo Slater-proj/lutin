@@ -29,6 +29,12 @@ class PagesMixin:
             if frame is None:
                 return self._send(404, {"erreur": "introuvable"})
             return self._send(200, frame[0], "text/html; charset=utf-8", {"Content-Security-Policy": frame[1]})
+        # The frame that runs a page the model wrote (ADR 0062): alone too, and with nothing it can reach.
+        if remaining == _web_app.CREATION:
+            frame = _web_app.creation_page()
+            if frame is None:
+                return self._send(404, {"erreur": "introuvable"})
+            return self._send(200, frame[0], "text/html; charset=utf-8", {"Content-Security-Policy": frame[1]})
         if remaining not in ("", "index.html"):
             return self._send(404, {"erreur": "introuvable"})
         page = _web_app.page(_m.TOKEN, _m.VERSION, _i18n.language())

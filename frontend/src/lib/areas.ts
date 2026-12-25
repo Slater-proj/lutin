@@ -16,6 +16,7 @@ export const AREAS = [
   { id: "chat", icon: "chat", group: "work", primary: true },
   { id: "map", icon: "map", group: "work", primary: true },
   { id: "projects", icon: "projects", group: "work", primary: true },
+  { id: "creations", icon: "write", group: "work", primary: false },
   { id: "memory", icon: "memory", group: "work", primary: false },
   { id: "agents", icon: "agents", group: "alone", primary: true },
   { id: "automations", icon: "automations", group: "alone", primary: false },

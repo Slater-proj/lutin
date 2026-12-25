@@ -1,4 +1,5 @@
-"""The work of the person in a backup: scheduled tasks, missions, goals, heartbeats and recipes (maintainer's decision, 2026-12-25).
+"""The work of the person in a backup: scheduled tasks, missions, goals, heartbeats and recipes (maintainer's decision, 2026-12-25), and
+the creations of the conversations (ADR 0062).
 
 They used to stay out of the archive, because a restored one could start on its own on a machine where nobody expects
 it. They are in it now, and `put_back` holds one rule: **nothing starts alone**. What was running or waiting for its
@@ -17,6 +18,7 @@ from .i18n import t as _t
 
 FOLDER = "donnees/work/"  # one file per kind, in the zip only: the database holds them on the disk
 RECIPES = "donnees/recipes/"
+CREATIONS = "donnees/creations/"  # one file per conversation that has some (ADR 0062)
 KINDS = ("scheduled", "mission", "goal", "heartbeat")
 RE_ID = re.compile(r"^[0-9a-f]{8}$")
 LIMIT = 2000  # records of one kind read from an archive
@@ -45,10 +47,12 @@ def _read(kind):
 
 def entries():
     """[(name in the zip, bytes)]: what there is to save, one file per kind and one per recipe that reads."""
-    from . import recipes
+    from . import creations, recipes
 
     found = {f"{FOLDER}{kind}.json": records for kind in KINDS if (records := _read(kind))}
     found |= {f"{RECIPES}{r['name']}.json": r for r in recipes.listing() if "error" not in r}
+    for conversation in dict.fromkeys(c["conversation"] for c in creations.listing(limit=-1)):
+        found[f"{CREATIONS}{conversation}.json"] = creations.kept(conversation)
     return [(name, json.dumps(value, ensure_ascii=False).encode("utf-8")) for name, value in found.items()]
 
 
@@ -124,12 +128,14 @@ def put_back(archive):
     """The work of an open zip. Returns ({kind or "recipe": how many came back}, what went wrong): one damaged file leaves
     the others alone."""
     from . import core as _m
-    from . import recipes, tasks
+    from . import creations, recipes, tasks
 
-    came, problem = dict.fromkeys((*KINDS, "recipe"), 0), ""
+    came, problem = dict.fromkeys((*KINDS, "recipe", "creation"), 0), ""
     present = archive.namelist()
     members = [(kind, f"{FOLDER}{kind}.json") for kind in KINDS] + [
-        ("recipe", name) for name in sorted(present) if name.startswith(RECIPES)
+        ("recipe" if name.startswith(RECIPES) else "creation", name)
+        for name in sorted(present)
+        if name.startswith((RECIPES, CREATIONS))
     ]
     for kind, name in members:
         if name not in present:
@@ -138,6 +144,8 @@ def put_back(archive):
             content = json.loads(archive.read(name).decode("utf-8"))
             if kind == "recipe":
                 came[kind] += recipes.put_back(content)
+            elif kind == "creation":
+                came[kind] += creations.put_back(content)
             elif kind in ("goal", "heartbeat") and not tasks.available():
                 raise ValueError(_t("Les objectifs et les battements attendent la mise à jour des données de Lutin."))
             else:

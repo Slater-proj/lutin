@@ -48,6 +48,7 @@ ADDED_TO_RESEARCH = {
     "lire_source",
     "sous_question",
     "decisions",
+    "creation",  # 3.0: a creation is kept beside the conversation, it is no file of the person (ADR 0062)
 }  # 2.2: the project's map (ADR 0038), its
 # sources read again and asked about (ADR 0039), its decisions (ADR 0040); they read, touch nothing
 FUNCTIONS = {
@@ -128,6 +129,7 @@ class ToolTable(unittest.TestCase):
             "trouver": "executer",
             "calculer": "executer",
             "creer_document": "ecrire",
+            "creation": "ecrire",
             "commande_suivie": "executer",  # the command is waited for, as before followed jobs
             "sous_question": "lire_source",  # the model reads the sources itself (ADR 0039)
             "decisions": "rappeler",  # a decision is a memory of the project: the recall finds it (ADR 0040)

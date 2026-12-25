@@ -27,7 +27,7 @@ ROOTS = {
     "memoire": None,
 }  # None = the whole folder
 SUBFOLDERS = {
-    "donnees": ("conversations", "options", "prompts", "agents", "memoires", "recipes")
+    "donnees": ("conversations", "options", "prompts", "agents", "memoires", "recipes", "creations")
 }  # the conversations and their options (files of 0.x, ADR 0017), the prompt library, the agent profiles and the memories
 PROJECTS = "donnees/projets.json"  # their names, instructions and presets, read from the database
 MEMORIES = "donnees/memoires/"  # one bundle for the person, one per project (memory_portability), with their history
@@ -53,7 +53,7 @@ def _to_save(folders):
             continue
         output.extend((f"{key}/{name}", base / name) for name in file_names if (base / name).is_file())
         for sub in SUBFOLDERS.get(key, ()):
-            if sub != "recipes" and (base / sub).is_dir():  # the recipes that read are given by work_backup
+            if sub not in ("recipes", "creations") and (base / sub).is_dir():  # these are given by work_backup
                 output.extend((f"{key}/{sub}/{p.name}", p) for p in sorted((base / sub).glob("*.json")))
     return output
 
@@ -240,7 +240,7 @@ def restore(folders, archive, dossier_secours=None):
             if (
                 i.is_dir()
                 or i.filename in (MANIFEST, PROJECTS, NOTES)
-                or i.filename.startswith((MEMORIES, work_backup.FOLDER, work_backup.RECIPES))
+                or i.filename.startswith((MEMORIES, work_backup.FOLDER, work_backup.RECIPES, work_backup.CREATIONS))
             ):
                 continue
             key, _, rest = i.filename.partition("/")

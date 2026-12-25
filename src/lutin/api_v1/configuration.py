@@ -411,7 +411,8 @@ def backup_restore(request):
     """The bytes of a .zip made by Lutin as the body: checked whole before anything is written, the state before it kept
     in donnees/import/, then put back. Answers {files, memories, memories_problem, work, work_problem, kept_before,
     version, date, restart_needed}: `memories` counts those that came back, `memories_problem` says why they could not.
-    `work` counts the scheduled tasks, missions, goals, heartbeats and recipes that came back, all paused."""
+    `work` counts the scheduled tasks, missions, goals, heartbeats and recipes that came back, all paused, and the
+    creations."""
     import io
     from .. import access
 
@@ -426,6 +427,7 @@ def backup_restore(request):
             "goals": done["travail"].get("goal", 0),
             "heartbeats": done["travail"].get("heartbeat", 0),
             "recipes": done["travail"].get("recipe", 0),
+            "creations": done["travail"].get("creation", 0),
         },
         "work_problem": done["travail_probleme"],
         "kept_before": done["secours"],

@@ -46,6 +46,7 @@
   } = $props();
 </script>
 
+<div class="head">
 <header>
   <button type="button" class="icon open-list" onclick={onopenlist}><Icon name="menu" /><span class="visually-hidden">{t("chat.show_list")}</span></button>
   {#if renaming}
@@ -85,6 +86,7 @@
   {#if readOnly && model}<p class="model">{t("chat.model")} <strong>{model}</strong></p>{/if}
   {/if}
 </header>
+</div>
 
 <style>
   .icon {
@@ -113,6 +115,12 @@
 
   .open-list {
     display: none;
+  }
+
+  /* What decides of its form is the room it has, not the window: a panel beside takes half of it. */
+  .head {
+    flex: none;
+    container: chat-head / inline-size;
   }
 
   header {
@@ -244,7 +252,9 @@
     .open-list {
       display: inline-flex;
     }
+  }
 
+  @container chat-head (max-width: 560px) {
     /* Two rows: the title with its buttons, then the tools, the state of the model and the model (before, everything was on one row and the title
        was squeezed to nothing). The title's basis leaves room for the three buttons beside it only, so what follows wraps. */
     header {
@@ -276,7 +286,7 @@
 
   }
 
-  @media (max-width: 520px) {
+  @container chat-head (max-width: 520px) {
     header {
       padding: var(--space-2);
     }

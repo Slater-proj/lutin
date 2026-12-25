@@ -21,6 +21,7 @@ DANS_LA_ROUE = (
     "lutin/web/logo.svg",
     "lutin/web/lib/mermaid.min.js",
     "lutin/web/diagram_frame.js",
+    "lutin/web/creation_frame.js",
     "lutin/web/icones/icone-192.png",
     "lutin/web/icones/icone-512.png",
     "lutin/web/icones/icone-180.png",

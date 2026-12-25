@@ -63,4 +63,5 @@ shell. The area registry of this ADR stays the way areas are declared.
   and that page opens Lutin again, where the person was, as soon as the server answers.
 - The manifest is written in the language of Lutin, with its colours from the tokens and three shortcuts.
 - The Log came after (2026-12-23), an eleventh area. The width of each panel is kept by the server, for each device.
+- The creations came on 2026-12-25 (ADR 0062), a twelfth area between the projects and the memory.
 - Not built: the condition that hides an area; none needs it today.

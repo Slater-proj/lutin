@@ -118,9 +118,12 @@ a.button {
   justify-content: center;
 }
 
-/* an icon before the words of a button sits on their middle, not on their baseline */
-.button > svg {
-  vertical-align: -0.2em;
+/* an icon before the words of a button: on their middle, and never against them */
+:where(.button:has(> svg)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
 }
 
 .button:hover:not(:disabled) {

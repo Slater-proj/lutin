@@ -588,6 +588,10 @@ def _call_tool(name, args, ctx):
         from . import page_preview
 
         return page_preview.tool_preview(args.get("chemin"), args.get("largeur"), args.get("hauteur"), ctx)
+    if name == "creation":
+        from . import creations
+
+        return creations.tool(args, ctx)
     if name == "creer_document":
         return _m.document_tool(args.get("chemin"), str(args.get("contenu", "")), args.get("titre", ""), ctx)
     if name in ("mission_terminer", "mission_bloquee"):

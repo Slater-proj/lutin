@@ -29,6 +29,7 @@
   const SCREENS = {
     models: () => import("./screens/Models.svelte"),
     agents: () => import("./screens/Agents.svelte"),
+    creations: () => import("./screens/Creations.svelte"),
     projects: () => import("./screens/Projects.svelte"),
     settings: () => import("./screens/Settings.svelte"),
     map: () => import("./screens/Map.svelte"),

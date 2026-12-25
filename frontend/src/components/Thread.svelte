@@ -22,6 +22,8 @@
   import type { Advice } from "../lib/online";
   import ToolCheck from "./ToolCheck.svelte";
   import { sourcesOfAnswer, toolChips, webRef, type SourceRef } from "../lib/sources";
+  import CreationCard from "./CreationCard.svelte";
+  import { kindOfCode, madeBy, type CreationKind } from "../lib/creations";
   import SourceChips from "./SourceChips.svelte";
   import WebSources from "./WebSources.svelte";
   import { webSources } from "../lib/web_sources";
@@ -31,7 +33,7 @@
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
   // `onsource`: a chip of a cited source was chosen: the exact passage opens beside the conversation (components/SourcePanel.svelte).
-  let { items, pending, live, onedit, onregenerate, redo = [], redoFrom, beside = [], advice = null, onadvice, onprepare, onrewind, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
+  let { items, pending, live, onedit, onregenerate, redo = [], redoFrom, beside = [], advice = null, onadvice, onprepare, onrewind, onpin, onverify, onfork, onsource, oncreation, creation = "", onbeside, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -50,6 +52,11 @@
     onverify?: (question: string) => void; // « Verify »: the raw web results for the question that this answer answers
     verifying?: boolean; // a « Verify » is being searched: the buttons wait for it
     onsource?: (source: SourceRef) => void;
+    /** A creation of the conversation (ADR 0062): opened beside; `creation` is the one that is open. */
+    oncreation?: (id: string) => void;
+    creation?: string;
+    /** A long answer or a code block becomes a creation, opened beside. */
+    onbeside?: (kind: CreationKind, language: string, text: string) => void;
     machine?: string;
     conversation?: string;
     canOpen?: boolean;
@@ -100,6 +107,7 @@
   }
 
   /** The text of an answer, without its thinking and its tools: what « Copy » puts on the clipboard. */
+  const LONG = 1500; // characters: an answer one may want to keep and work on
   function answerText(blocks: Block[]): string {
     return blocks.filter((block) => block.kind === "text").map((block) => (block as { text: string }).text).join("\n\n").trim();
   }
@@ -154,12 +162,14 @@
 {#snippet blocksView(blocks: Block[], settled: boolean, writing: boolean)}
   {#each blocks as block, index (index)}
     {#if block.kind === "text"}
-      <Markdown source={block.text} fresh={writing} cites={webSources(blocks)} oncite={onsource ? (page, sentence) => onsource(webRef(page, sentence)) : undefined} />
+      <Markdown source={block.text} fresh={writing} cites={webSources(blocks)} oncite={onsource ? (page, sentence) => onsource(webRef(page, sentence)) : undefined} onbeside={onbeside ? (language, text) => { const found = kindOfCode(language, text); onbeside(found.kind, found.language, text); } : undefined} />
     {:else if block.kind === "thinking"}
       <details class="aside unfold">
         <summary>{t("chat.thinking")}</summary>
         <div class="body"><p class="text muted">{block.text}</p></div>
       </details>
+    {:else if oncreation && madeBy(block)}
+      <CreationCard made={madeBy(block)!} open={creation === madeBy(block)!.id} onopen={oncreation} />
     {:else if block.kind === "tool"}
       <details class="aside unfold tool" class:done={block.result !== null}>
         <summary title={block.name}>{#if block.result !== null}<ToolCheck draw={writing} /><span class="visually-hidden">{t("chat.tool_done") + " · "}</span>{:else if writing}<span class="working" aria-hidden="true"></span>{/if}<span class="name">{toolLabel(block.name)}{#if toolAbout(block.arguments)}<span class="muted about">{" · " + toolAbout(block.arguments)}</span>{/if}{#if block.result === null}<span class="muted">{" · " + t("chat.tool_running")}</span>{/if}</span></summary>
@@ -226,6 +236,7 @@
         {#if answerText(item.blocks)}
           <div class="answer-actions">
             <button type="button" class="quiet-action copy" onclick={() => copy(item.blocks, index)}>{copied === index ? t("chat.copied") : t("chat.copy")}</button>
+            {#if onbeside && answerText(item.blocks).length > LONG}<button type="button" class="quiet-action open-beside" onclick={() => onbeside("document", "", answerText(item.blocks))}>{t("creation.open_beside")}</button>{/if}
             {#if onregenerate && index === lastAnswer && !pending && !live}<button type="button" class="quiet-action regenerate" onclick={onregenerate}>{t("chat.regenerate")}</button>{/if}
             {#if beside.length && index === lastAnswer && !pending && !live}<Menu lines={beside} label={t("second.menu_label")} triggerClass="quiet-action beside">{#snippet trigger()}{t("second.menu")}{/snippet}</Menu>{/if}
             {#if redo.length && index === lastAnswer && !pending && !live}<Menu lines={redo} label={t("online.redo_label")} triggerClass="quiet-action redo">{#snippet trigger()}<Icon name="cloud" size={16} />{t("online.redo")}{/snippet}</Menu>{/if}

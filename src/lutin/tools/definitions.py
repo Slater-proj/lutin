@@ -552,6 +552,31 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "creation",
+            "description": "Écrit un document, une page web, un schéma ou du code dans la zone de création, ouverte à côté de la conversation, où la personne le voit, le modifie et retrouve chaque version. À utiliser pour un texte long ou à retravailler (rapport, lettre, page, jeu, outil, schéma), pas pour une réponse courte. Rien n'est écrit dans ses fichiers : pour un fichier du dossier de travail, prends « ecrire ». Nouvelle création : titre, type, contenu. Retouche : id, ancien (passage exact) et nouveau. Relire : id seul (fais-le avant de réécrire tout, la personne a pu la modifier).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "titre": {"type": "string", "description": "Titre court."},
+                    "type": {
+                        "type": "string",
+                        "enum": ["document", "page", "schema", "code"],
+                        "description": "document : Markdown ; page : UN fichier HTML complet, style et script dedans, sans rien charger d'internet ; schema : Mermaid ; code : un seul fichier.",
+                    },
+                    "contenu": {"type": "string", "description": "Le contenu complet."},
+                    "langage": {"type": "string", "description": "Pour du code : python, css…"},
+                    "id": {"type": "string", "description": "La création à relire ou à modifier (8 caractères)."},
+                    "ancien": {"type": "string", "description": "Le passage exact à remplacer."},
+                    "nouveau": {"type": "string", "description": "Ce qui le remplace."},
+                    "debut": {"type": "integer", "description": "Pour relire la suite d'un long texte."},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "apercu_page",
             "description": "Ouvre une page HTML (fichier du projet, ou http://127.0.0.1:port/…) dans un navigateur sans fenêtre et la photographie : l'utilisateur voit la capture dans la conversation, et tu reçois le texte réellement affiché, le titre et les erreurs de la console JavaScript. À utiliser après avoir modifié une page ou un script, pour vérifier le rendu avant de dire que c'est bon. Tu ne vois pas l'image elle-même.",
             "parameters": {

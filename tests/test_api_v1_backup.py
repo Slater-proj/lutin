@@ -181,7 +181,8 @@ class Backup(unittest.TestCase):
         answer = json.loads(raw("POST", "/api/v1/backup/restore", archive)[2])
         self.assertEqual(answer["work_problem"], "")
         self.assertEqual(
-            answer["work"], {"scheduled_tasks": 1, "missions": 2, "goals": 1, "heartbeats": 1, "recipes": 1}
+            answer["work"],
+            {"scheduled_tasks": 1, "missions": 2, "goals": 1, "heartbeats": 1, "recipes": 1, "creations": 0},
         )
         back = scheduled_tasks.read()[0]
         self.assertEqual((back["id"], back["actif"], back["derniere_etat"]), (task["id"], False, "interrompue"))

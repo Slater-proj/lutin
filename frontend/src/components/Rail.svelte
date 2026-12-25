@@ -78,6 +78,7 @@
     min-height: 0;
     padding: var(--space-2) var(--space-1) var(--space-1);
     overflow-y: auto; /* a low window: every area stays reachable */
+    scrollbar-width: thin;
     border-right: 1px solid var(--color-border);
     background: var(--color-surface);
   }
@@ -216,14 +217,28 @@
   }
 
   /* A window without much height: the icons closer, the names kept. */
-  @media (max-height: 700px) and (min-width: 721px) {
+  @media (max-height: 820px) and (min-width: 721px) {
     a {
       min-height: var(--target);
       gap: 1px;
     }
 
+    ul {
+      gap: 0;
+    }
+
     .line {
       margin: 1px auto;
+    }
+  }
+
+  @media (max-height: 660px) and (min-width: 721px) {
+    .brand {
+      padding: 0;
+    }
+
+    .version {
+      display: none;
     }
   }
 

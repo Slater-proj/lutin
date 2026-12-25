@@ -515,6 +515,46 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/creations",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/creations",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/creations/{id}",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/creations/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/creations/{id}",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/creations/{id}/file",
+  "right": "read"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/creations/{id}/passage",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/creations/{id}/save",
+  "right": "configurator"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/curator/run",
   "right": "configurator"
