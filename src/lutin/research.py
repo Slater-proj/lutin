@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 
 from . import app_context as _context
-from . import creations, gate, offline, passages, turn_runner, turn_secrets, web, web_search
+from . import creations, engine_capabilities, gate, offline, passages, turn_runner, turn_secrets, web, web_search
 from . import research_steps as steps
 from .core_proxy import lazy_core as _m
 from .i18n import t as _t
@@ -403,21 +403,22 @@ def _near(r):
     return engine
 
 
-def _ask(r, messages, room, stop, temperature=0.2, told=None):
-    """The answer of the model. A person who talks to Lutin goes first: what was being written is asked again after."""
+def _ask(r, messages, room, stop, temperature=0.2, told=None, form=None):
+    """The answer of the model, held to the JSON `form` when its engine can. A person who talks to Lutin goes first: what was being written is asked again after."""
     while True:
         while _m.ACTIVE_TURNS:
             _check(stop)
             time.sleep(0.2)
         try:
-            answer = _asked(r, messages, room, stop, temperature, told)
+            answer = _asked(r, messages, room, stop, temperature, told, form)
             _check(stop)
             return answer
         except _GiveWay:
             continue
 
 
-def _asked(r, messages, room, stop, temperature, told):
+def _asked(r, messages, room, stop, temperature, told, form):
+    engine = _near(r)
     body = {
         "model": r["modele"],
         "stream": True,
@@ -425,8 +426,10 @@ def _asked(r, messages, room, stop, temperature, told):
         "options": _m.model_options(r, temperature, num_predict=room),
         "messages": messages,
     }
+    if form and engine_capabilities.of(engine).grammar == engine_capabilities.YES:
+        body["format"] = form
     text = ""
-    with gate.chat_stream(_near(r), body, MODEL_S, gate.of_settings(r, gate.BACKGROUND)) as stream:
+    with gate.chat_stream(engine, body, MODEL_S, gate.of_settings(r, gate.BACKGROUND)) as stream:
         for piece in stream:
             _check(stop)
             if _m.ACTIVE_TURNS:
@@ -448,7 +451,7 @@ def _room(r):
 
 def _plan(state, r, stop):
     limit = DEPTHS[state["depth"]]["parts"]
-    answer = _ask(r, steps.plan_messages(state["question"], limit), 700, stop)
+    answer = _ask(r, steps.plan_messages(state["question"], limit), 700, stop, form=steps.plan_form(limit))
     title, parts = steps.read_plan(answer, state["question"], limit)
     _keep(state, stop, title=title, parts=[_part(p) for p in parts], state="plan")
 
@@ -552,7 +555,8 @@ def _read_part(state, part, r, stop, limits, share):
             _keep(state, stop)
         if turn + 1 < limits["rounds"] and mine:
             given = steps.extracts(_pages_of(state, part), _room(r))
-            query = steps.read_gap(_ask(r, steps.gap_messages(state["question"], part["question"], given), 160, stop))
+            asking = steps.gap_messages(state["question"], part["question"], given)
+            query = steps.read_gap(_ask(r, asking, 160, stop, form=steps.GAP_FORM))
 
 
 def _reader(group, asked):
@@ -607,7 +611,9 @@ def _write_part(state, number, part, r, stop):
     text = ""
     if given:
         answer = _ask(r, steps.section_messages(state["question"], part["question"], given), 900, stop, 0.3, told)
-        text = turn_secrets.mask(steps.clean_section(answer, shown))
+        read = [page for page in pages if page["n"] in shown]
+        text = steps.attribute(steps.clean_section(answer, shown), read, state["question"] + " " + part["question"])
+        text = turn_secrets.mask(text)
     part.update(text=text, empty=not text, checks=[], checked=False)
     _keep(state, stop)
 
@@ -645,7 +651,12 @@ def _summarise(state, r, stop):
     written = "\n\n".join(part["question"] + "\n" + part["text"] for part in state["parts"] if part["text"])
     allowed = steps.numbers(written)
     answer = _ask(r, steps.summary_messages(state["question"], written[: _room(r)]), 500, stop)
-    _keep(state, stop, summary=turn_secrets.mask(steps.clean_section(answer, allowed)))
+    read = [page for page in state["pages"] if page["n"] in allowed]
+    _keep(
+        state,
+        stop,
+        summary=turn_secrets.mask(steps.attribute(steps.clean_section(answer, allowed), read, state["question"])),
+    )
 
 
 def _publish(state, stop):

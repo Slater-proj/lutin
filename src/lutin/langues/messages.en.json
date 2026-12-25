@@ -3976,6 +3976,8 @@
 "Il n'y a pas assez de place sur le disque pour ces modèles.": "There is not enough room on the disk for these models.",
 "Rien ne changerait dans {} : « ancien » et « nouveau » sont identiques. Relis le fichier, trouve le mot ou la ligne à changer, puis donne ce passage dans « ancien » et sa version corrigée dans « nouveau ».": "Nothing would change in {}: « ancien » and « nouveau » are the same. Read the file again, find the word or the line to change, then give that passage in « ancien » and its corrected version in « nouveau ».",
 "Rien ne changerait dans {} : ce contenu est déjà le sien. S'il fallait y corriger quelque chose, la correction n'y est pas : trouve le mot ou la ligne à changer, puis recommence.": "Nothing would change in {}: this is already its content. If something had to be corrected, the correction is not there: find the word or the line to change, then try again.",
+"phrases sans source : {}": "sentences without a source: {}",
+"Écris maintenant cette partie. Termine CHAQUE phrase par le numéro de l'extrait d'où elle vient, entre crochets. Exemple : « Le pont date de 1904 [3]. Il a été élargi en 1960 [1][4]. »": "Now write this part. End EVERY sentence with the number of the extract it comes from, in square brackets. Example: “The bridge dates from 1904 [3]. It was widened in 1960 [1][4].”",
 "Lutin se prépare dans ton navigateur, en un bouton.": "Lutin is set up in your browser, with one button.",
 "L'ouvrir maintenant (conseillé)": "Open it now (recommended)",
 "Tout régler ici, dans le terminal": "Set everything here, in the terminal"

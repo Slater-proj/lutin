@@ -50,6 +50,21 @@ def plan_messages(question, parts):
     return [{"role": "system", "content": system}, {"role": "user", "content": _tag("question", question)}]
 
 
+def plan_form(limit):
+    """The JSON of a plan, for an engine that can hold a model to a form."""
+    text = {"type": "string"}
+    part = {"type": "object", "properties": {"question": text, "requete": text}, "required": ["question", "requete"]}
+    parts = {"type": "array", "minItems": min(3, limit), "maxItems": limit, "items": part}
+    return {"type": "object", "properties": {"titre": text, "parties": parts}, "required": ["titre", "parties"]}
+
+
+GAP_FORM = {
+    "type": "object",
+    "properties": {"suffisant": {"type": "boolean"}, "requete": {"type": "string"}},
+    "required": ["suffisant", "requete"],
+}
+
+
 def _object(text):
     """The first JSON object of an answer, whatever is around it; None when there is none."""
     start = text.find("{")
@@ -81,6 +96,8 @@ def clean_plan(parts, limit=PARTS_MAX):
             continue
         seen.add(key)
         query = _line(part.get("requete") or part.get("query"), QUERY_MAX)
+        if " " not in query and query.count("-") > 2:  # « which-shrubs-keep-berries »: written as an address
+            query = query.replace("-", " ")
         kept.append({"question": question, "query": query or question[:QUERY_MAX]})
     return kept[:limit]
 
@@ -150,7 +167,12 @@ def section_messages(question, part, given):
             "Deux à quatre paragraphes courts, ou une liste. Pas de titre, pas d'introduction, pas de liste de sources."
         )
     )
-    user = "\n\n".join((_tag("question", question), _tag("partie", part), _tag("extraits", given)))
+    # said again after the extracts: a small model holds to what it read last
+    end = _t(
+        "Écris maintenant cette partie. Termine CHAQUE phrase par le numéro de l'extrait d'où elle vient, entre crochets. "
+        "Exemple : « Le pont date de 1904 [3]. Il a été élargi en 1960 [1][4]. »"
+    )
+    user = "\n\n".join((_tag("question", question), _tag("partie", part), _tag("extraits", given), end))
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
@@ -198,6 +220,51 @@ def clean_section(answer, allowed):
     text = re.sub(r"(?m)^\s{0,3}#{1,6}\s+(.+)$", r"**\1**", text)
     text = renumber(text, {n: n for n in allowed})
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+# --- the sources a small model leaves out
+SAID, UNSAID, OWN_WORDS = 0.6, 0.35, 3
+RE_LEADING = re.compile(r"^(\s*(?:[-*•]\s+|\d{1,2}[.)]\s+)?)((?:\[\d{1,3}\]\s*)+)(?=[^\s\[])")
+
+
+def attribute(text, pages, asked):
+    """The text with a source after each sentence that a page says too, found by their words, without a model.
+
+    A small model writes a right sentence and forgets its number, or numbers its paragraphs « [1], [2] » as a list. The
+    words of the question are in every page: only the others tell two pages apart. A sentence no page says stays without
+    a number; one whose own number leads to a page that does not say it takes the page that does. What is added here is
+    checked afterwards like the rest."""
+    common = set(passages.terms(asked))
+    held = [(page["n"], set(passages.terms(page["title"] + " " + page["text"]))) for page in pages]
+
+    def shares(sentence):
+        wanted = set(passages.terms(RE_CITE.sub("", sentence))) - common
+        return {n: len(wanted & words) / len(wanted) for n, words in held} if len(wanted) >= OWN_WORDS else {}
+
+    def sourced(sentence, lead):
+        found = shares(sentence)
+        own = numbers(sentence) or [n for n in lead if found.get(n, 0) >= UNSAID]
+        best = max(found, key=lambda n: found[n], default=None)
+        if best is not None and found[best] >= SAID and all(found.get(n, 0) < UNSAID for n in own):
+            own = [best]
+        elif numbers(sentence) or not own:
+            return sentence
+        bare = re.sub(r"\s+(?=[.!?…:;,]|$)", "", RE_CITE.sub("", sentence)).rstrip()
+        stop = re.search(r"[.!?…:;]*$", bare)
+        return bare[: stop.start()] + " " + "".join(f"[{n}]" for n in own) + stop.group()
+
+    lines = []
+    for line in text.splitlines():
+        lead = RE_LEADING.match(line)
+        first = numbers(lead.group(2)) if lead else []
+        if lead:
+            line = lead.group(1) + line[lead.end() :]
+        out, start = [], 0
+        for cut in [*RE_SENTENCE.finditer(line), None]:
+            out.append(sourced(line[start : cut.end(1) if cut else len(line)], first))
+            start, first = (cut.end() if cut else len(line)), []
+        lines.append(" ".join(out))
+    return "\n".join(lines)
 
 
 # --- the check
@@ -276,6 +343,9 @@ def report(state, day):
     about = [_t("Recherche faite par Lutin le {}").format(day), _t("sources lues : {}").format(len(state["pages"]))]
     if checks:
         about.append(_t("affirmations contrôlées : {}").format(len(checks)))
+    alone = sum(not cited for part in written for _said, cited in claims(part["text"]))
+    if alone:
+        about.append(_t("phrases sans source : {}").format(alone))
     lines += [
         "*" + " · ".join(about).replace(" :", "\u00a0:").replace(": ", ":\u00a0") + "*",
         "",

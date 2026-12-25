@@ -1,7 +1,9 @@
 """Deep research (ADR 0063): the plan, the pages, the report and its check with a fake web and a fake model; what a stop, a restart and a
 conversation deleted leave behind. The model is replaced where it is asked (`research._asked`), the web where it is read."""
 
+import contextlib
 import json
+import threading
 import time
 import unittest
 from unittest import mock
@@ -26,6 +28,9 @@ PLAN = json.dumps(
         ],
     }
 )
+
+
+ASKED = research._asked  # the real one: the tests replace it
 
 
 def setUpModule():
@@ -55,7 +60,7 @@ class Model:
     def __init__(self, **said):
         self.said, self.asked = said, []
 
-    def __call__(self, r, messages, room, stop, temperature, told):
+    def __call__(self, r, messages, room, stop, temperature, told, form):
         system, user = messages[0]["content"], messages[1]["content"]
         kind = next(
             name
@@ -269,7 +274,7 @@ class Stops(Case):
     def test_the_person_goes_first(self):
         calls = []
 
-        def talk(r, messages, room, stop, temperature, told):
+        def talk(r, messages, room, stop, temperature, told, form):
             calls.append(1)
             if len(calls) == 1:
                 raise research._GiveWay
@@ -336,6 +341,78 @@ class Steps(unittest.TestCase):
                 ("**A point** of the list", [1, 4]),
             ],
         )
+
+    def test_the_sources_a_small_model_leaves_out(self):
+        """granite4 writes right sentences without their numbers; qwen3:1.7b numbers its paragraphs."""
+        pages = [
+            {
+                "n": 1,
+                "title": "Survey",
+                "text": "The survey of 2023 counted 1240 hives along the river, twice as many as before.",
+            },
+            {
+                "n": 2,
+                "title": "Town hall",
+                "text": "The mayor signed a decree: forty euros a year for each hive, paid in spring.",
+            },
+        ]
+        asked = "What do we know of the hives of the valley?"
+        for written, expected in (
+            (
+                "The survey counted 1240 hives along the river. The hives are pretty.",
+                "along the river [1]. The hives are pretty.",
+            ),
+            ("- The mayor signed a decree in spring.", "- The mayor signed a decree in spring [2]."),
+            (
+                "[1] The mayor signed a decree in spring.",
+                "The mayor signed a decree in spring [2].",
+            ),  # the number of a paragraph
+            (
+                "The mayor signed a decree in spring [1].",
+                "The mayor signed a decree in spring [2].",
+            ),  # another page says it
+            (
+                "The survey counted 1240 hives [1][2].",
+                "The survey counted 1240 hives [1][2].",
+            ),  # right enough: left alone
+            (
+                "The hives of the valley are known.",
+                "The hives of the valley are known.",
+            ),  # the words of the question only
+            ("Bears destroyed every wooden bridge.", "Bears destroyed every wooden bridge."),  # nobody says it
+            ("", ""),
+        ):
+            with self.subTest(written):
+                self.assertTrue(
+                    steps.attribute(written, pages, asked).endswith(expected), steps.attribute(written, pages, asked)
+                )
+
+    def test_a_query_written_as_an_address(self):
+        plan = steps.clean_plan([{"question": "Which shrubs?", "requete": "which-shrubs-keep-berries"}, "air-eau"])
+        self.assertEqual([part["query"] for part in plan], ["which shrubs keep berries", "air-eau"])
+
+    def test_the_form_is_given_to_an_engine_that_holds_to_it(self):
+        from types import SimpleNamespace
+
+        from lutin import engine_capabilities, gate
+
+        for grammar, given in ((engine_capabilities.YES, True), (engine_capabilities.NO, False)):
+            sent = []
+
+            def stream(engine, body, timeout, origin, sent=sent):
+                sent.append(body)
+                return contextlib.nullcontext([{"message": {"content": "{}"}, "done": True}])
+
+            able = SimpleNamespace(grammar=grammar)
+            with (
+                mock.patch.object(gate, "chat_stream", stream),
+                mock.patch.object(gate, "of_settings", lambda *a: None),
+                mock.patch.object(research, "_near", lambda r: None),
+                mock.patch.object(engine_capabilities, "of", lambda engine, able=able: able),
+            ):
+                ASKED(A.settings(), [], 10, threading.Event(), 0, None, steps.GAP_FORM)
+                ASKED(A.settings(), [], 10, threading.Event(), 0, None, None)
+            self.assertEqual(["format" in body for body in sent], [given, False])
 
     def test_a_figure_that_is_not_there(self):
         self.assertTrue(steps.figures_found("1 240 hives", "there are 1,240 hives"))

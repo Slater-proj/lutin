@@ -15,6 +15,8 @@ What changes for you; the state of each step, with what was tried only with fake
   **Changed**: picking a model by hand turns the automatic choice off, and a project's own model is never replaced.
 - **Forecasts checked against real runs**: what Ollama leaves free on a card, and the trips of experts between the card and the memory, now count:
   the models timed answer within the range announced.
+- **Deep research with a small model gives its sources**: Lutin finds itself, by their words, the page behind a sentence the model left without a
+  number, then checks it like the others; the report says how many sentences have no source.
 - **What a small model gets wrong is caught**: an edit that changes nothing is refused before it is shown for approval, instead of « done »; a page asked
   for without a file name opens beside the conversation, whichever tool the model picked.
 - **Room for what is open beside**: on an ordinary screen the list of conversations gives its place to a creation or a source; a button brings it back.
