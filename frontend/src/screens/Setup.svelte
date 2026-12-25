@@ -164,9 +164,10 @@
         </li>
       {/each}
     </ol>
+    {#if step === "welcome"}<button type="button" class="button quiet skip" onclick={() => finish(true)}>{t("setup.skip")}</button>{/if}
   </header>
 
-  <main id="main" tabindex="-1">
+  <main id="main" tabindex="-1" class:middle={step === "welcome" || step === "prepare" || step === "done"}>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
     {#if step === "welcome"}
@@ -178,11 +179,11 @@
           <div class="slide" class:back={direction < 0}>
             <div class={"picture " + screen} aria-hidden="true">
               {#if screen === "here"}
-                <span class="halo"><Icon name="system" size={56} /><img src="/logo.svg" alt="" width="26" height="26" /></span>
+                <span class="halo"><Icon name="system" size={76} /><img src="/logo.svg" alt="" width="34" height="34" /></span>
               {:else if screen === "asks"}
-                <span class="halo"><Icon name="chat" size={56} /><span class="yes-no"><span>{t("welcome.yes")}</span><span>{t("welcome.no")}</span></span></span>
+                <span class="halo"><Icon name="chat" size={76} /><span class="yes-no"><span>{t("welcome.yes")}</span><span>{t("welcome.no")}</span></span></span>
               {:else}
-                <span class="halo"><Icon name="models" size={56} /><span class="arrow"><Icon name="down" size={20} /></span></span>
+                <span class="halo"><Icon name="models" size={76} /><span class="arrow"><Icon name="down" size={20} /></span></span>
               {/if}
             </div>
             {#if screen === "here"}
@@ -201,11 +202,6 @@
             {/if}
           </div>
         {/key}
-        <ol class="dots" aria-label={t("welcome.screens")}>
-          {#each WELCOME as name, index (name)}
-            <li><button type="button" class="dot" class:on={name === screen} aria-current={name === screen ? "step" : undefined} onclick={() => showScreen(name)}><span class="visually-hidden">{t("welcome.screen_n", index + 1, WELCOME.length)}</span></button></li>
-          {/each}
-        </ol>
         <div class="actions">
           <button type="button" class="button primary" onclick={() => go("prepare")}>{t("setup.prepare")}</button>
           {#if screen === "choose"}
@@ -213,9 +209,12 @@
           {:else}
             <button type="button" class="button" onclick={() => showScreen(welcomeStep(screen, 1))}>{t("welcome.next")}</button>
           {/if}
-          {#if screen !== "here"}<button type="button" class="button" onclick={() => showScreen(welcomeStep(screen, -1))}>{t("welcome.back")}</button>{/if}
-          <button type="button" class="button quiet" onclick={() => finish(true)}>{t("setup.skip")}</button>
         </div>
+        <ol class="dots" aria-label={t("welcome.screens")}>
+          {#each WELCOME as name, index (name)}
+            <li><button type="button" class="dot" class:on={name === screen} aria-current={name === screen ? "step" : undefined} onclick={() => showScreen(name)}><span class="visually-hidden">{t("welcome.screen_n", index + 1, WELCOME.length)}</span></button></li>
+          {/each}
+        </ol>
       </div>
     {:else if step === "prepare"}
       <Prepare onready={() => go("done")} onmanual={() => go("engine")} />
@@ -231,7 +230,7 @@
             {#if task && task.state === "running"}
               {@const share = percent(task.done, task.total)}
               <progress max="100" value={share ?? undefined} aria-label={engine.name}></progress>
-              <p class="muted">{task.text}{share !== null ? " · " + share + " %" : ""}{task.total ? " · " + formatBytes(task.done, lang) + " / " + formatBytes(task.total, lang) : ""}</p>
+              <p class="muted">{task.text}{share !== null ? " · " + t("percent", share) : ""}{task.total ? " · " + formatBytes(task.done, lang) + " / " + formatBytes(task.total, lang) : ""}</p>
             {:else if task && task.state === "failed"}
               <p class="error">{task.error}</p>
               <p class="muted">{t("setup.engine_by_hand")}</p>
@@ -278,7 +277,7 @@
           <p class="lead">{t("setup.model_engine", engine.name)}</p>
           <EngineModels engine={engine.id} engineName={engine.name} part="recommended" canConfigure={may()} onchanged={() => void guarded(loadModels)} onstarted={() => void guarded(loadModels)} />
           {#each engineDownloads.filter((item) => item.state !== "done") as item (item.id)}
-            <p class={item.state === "failed" ? "problem" : "muted"} role="status">{item.name} · {item.text}{item.state === "running" && percent(item.done, item.total) !== null ? " · " + percent(item.done, item.total) + " %" : ""}</p>
+            <p class={item.state === "failed" ? "problem" : "muted"} role="status">{item.name} · {item.text}{item.state === "running" && percent(item.done, item.total) !== null ? " · " + t("percent", percent(item.done, item.total)!) : ""}</p>
           {/each}
         {/if}
         {#if downloads.length}
@@ -286,7 +285,7 @@
             {#each downloads as download (download.name)}
               {@const share = percent(download.done_bytes, download.total_bytes)}
               <li>
-                <span><strong>{download.name}</strong> <span class="muted">{t(("models.state_" + download.state) as "models.state_done")}{download.state === "downloading" && share !== null ? " · " + share + " %" : ""}</span></span>
+                <span><strong>{download.name}</strong> <span class="muted">{t(("models.state_" + download.state) as "models.state_done")}{download.state === "downloading" && share !== null ? " · " + t("percent", share) : ""}</span></span>
                 {#if download.state === "downloading"}<DownloadRing done={download.done_bytes} total={download.total_bytes} label={download.name} />{/if}
                 {#if download.state === "failed"}
                   {#if download.text}<span class="problem">{download.text}</span>{/if}
@@ -393,6 +392,18 @@
     outline: none;
   }
 
+  /* a short screen is in the middle of the page; a long one (the lists of models) starts at the top */
+  main.middle {
+    margin-block: auto;
+  }
+
+  .skip {
+    min-width: 0;
+    border-color: transparent;
+    color: var(--color-text-muted);
+    font-weight: var(--weight-normal);
+  }
+
   section {
     display: flex;
     flex-direction: column;
@@ -418,15 +429,43 @@
   .welcome {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
-    overflow: hidden;
+    align-items: center;
+    gap: var(--space-5);
+    overflow-x: clip; /* a screen slides in; the light around its picture is not cut */
+    text-align: center;
+  }
+
+  .welcome .actions {
+    justify-content: center;
+  }
+
+  .welcome .button {
+    min-width: 11rem;
+    min-height: 3rem;
+  }
+
+  .welcome :global(.language) {
+    justify-content: center;
+  }
+
+  .welcome :global(.language legend) {
+    margin-inline: auto;
   }
 
   .slide {
     display: flex;
     flex-direction: column;
+    align-items: center;
+    justify-content: center;
     gap: var(--space-4);
+    max-width: 36rem;
+    min-height: 27rem; /* the same on the three screens: the buttons under it stay where they are */
+    text-wrap: balance;
     animation: welcome-in var(--motion-slow) var(--ease-standard) both;
+  }
+
+  .slide h1 {
+    font-size: var(--text-2xl);
   }
 
   .slide.back {
@@ -453,27 +492,29 @@
 
   .picture {
     display: flex;
+    margin-bottom: var(--space-2);
   }
 
   .halo {
     position: relative;
     display: grid;
     place-items: center;
-    inline-size: 6.5rem;
-    block-size: 6.5rem;
+    inline-size: 9rem;
+    block-size: 9rem;
     border-radius: var(--radius-pill);
-    background: var(--color-accent-soft);
+    background: radial-gradient(circle at 50% 35%, var(--color-accent-soft), color-mix(in oklab, var(--color-accent-soft) 55%, var(--color-bg)));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 25%, transparent), 0 0 4.5rem color-mix(in srgb, var(--color-accent) 22%, transparent);
     color: var(--color-accent);
   }
 
   .halo img {
     position: absolute;
-    inset-block-start: 2.1rem;
+    inset-block-start: 3rem;
   }
 
   .yes-no {
     position: absolute;
-    inset-block-end: 0.9rem;
+    inset-block-start: 3.55rem;
     display: flex;
     gap: var(--space-1);
     font-size: var(--text-xs);
@@ -640,6 +681,48 @@
   }
 
   @media (max-width: 520px) {
+    /* the logo says the name; the steps and « skip » stay on its line */
+    .brand {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .skip {
+      padding-inline: 0;
+    }
+
+    .halo {
+      zoom: 0.8;
+    }
+
+    .slide {
+      min-height: 24rem;
+      gap: var(--space-3);
+    }
+
+    .slide h1 {
+      font-size: var(--text-xl);
+    }
+
+    .slide .lead {
+      font-size: var(--text-md);
+    }
+
+    .welcome {
+      gap: var(--space-4);
+    }
+
+    .welcome .button {
+      min-width: 100%;
+    }
+
+    .welcome .actions {
+      align-self: stretch;
+    }
+
     /* The name of a step is hidden from the eyes but kept for screen readers (display: none would leave a bare number). */
     .steps .label {
       position: absolute;
