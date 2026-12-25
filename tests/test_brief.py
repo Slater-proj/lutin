@@ -2,6 +2,7 @@
 sent instead of the conversation. A real server, the fake engine of tests/test_engine.py for this machine, and the fake provider of
 tests/test_online_providers.py: what leaves is what that provider received."""
 
+import importlib
 import json
 import threading
 import unittest
@@ -15,6 +16,7 @@ from lutin.agent import brief  # noqa: E402
 from lutin.providers import budget, prices  # noqa: E402
 from test_online_providers import KEY, PATHS, PUBLIC, Provider, claude_events, text_block  # noqa: E402
 
+scribe = importlib.import_module("lutin.agent.scribe")  # `lutin.agent.scribe` is the function
 T, A, api = U.T, U.A, U.api
 MODEL = "claude-opus-5-6"
 
@@ -94,6 +96,19 @@ class Brief(unittest.TestCase):
         )
         self.turn("Suite.", message="Et ensuite ?")
         self.assertIn("Une réponse de loin.", json.dumps(T.RECUES[-1]["messages"], ensure_ascii=False))
+
+    def test_the_progress_sheet_of_a_long_conversation_does_not_leave_after_a_brief(self):
+        conv = A.conv_read(self.id)
+        for number in range(8):
+            conv["messages"] += [
+                {"role": "user", "content": f"Question {number}, le code secret est 4812. " + "mot " * 900},
+                {"role": "assistant", "content": f"Réponse {number}. " + "mot " * 900},
+            ]
+        A.conv_write(conv)
+        self.turn("", message="Compare deux bases", engine="anthropic", model=MODEL, brief="## But\nComparer.")
+        scribe.wait_scribe(self.id, 20)
+        self.assertEqual(len(Provider.received), 1, "the brief, and nothing after it")
+        self.assertNotIn("4812", json.dumps(Provider.received[0][1], ensure_ascii=False))
 
     def test_the_routes_refuse_what_makes_no_sense(self):
         self.assertEqual(api("POST", self.path + "/brief", {})[0], 400, "no request yet")

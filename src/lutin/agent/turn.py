@@ -468,7 +468,9 @@ def _update_progress_sheet(state):
                 "",
             )
             progress_sheet.after_turn(conv["id"], state.text, answer, sorted(state.ctx["tour"]["fichiers"]))
-            if r.get("fiche_scribe", True) and not stop.is_set():
+            # After a brief (ADR 0057) the engine is the online one, and that text alone was to leave: the scribe of the next
+            # turn reads these messages.
+            if r.get("fiche_scribe", True) and not r.get("_brief") and not stop.is_set():
                 if r.get("_mission"):
                     # A mission chains its turns without waiting for anyone: a background scribe would be cancelled
                     # every time.
