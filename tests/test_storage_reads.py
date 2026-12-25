@@ -42,7 +42,9 @@ class ReadsDuringReplaces(unittest.TestCase):
         self.addCleanup(lambda: (stop.set(), thread.join(5)))
         reads = empty = 0
         end = time.monotonic() + 1.5
-        while time.monotonic() < end:
+        while time.monotonic() < end or (
+            writes[0] <= 5 and time.monotonic() < end + 15
+        ):  # a loaded machine lends little time to the writer
             reads += 1
             if storage.read_json(self.target, []) == []:
                 empty += 1
