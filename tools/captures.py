@@ -23,6 +23,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import capture_scenes
+
 RACINE = Path(__file__).resolve().parent.parent
 SRC = RACINE / "src"
 ASSETS = RACINE / "assets"
@@ -391,6 +393,7 @@ def seed(language):
         return "%s\n%s : %s" % (" ".join(t for t, _topic in found[:3]) or topic, word, topic)
 
     seed_the_day(texts)
+    capture_scenes.seed(language)
     map_jobs.set_state("photos", map_jobs.ON)
     while map_jobs.run_one("photos", summarise) is not None:
         pass
@@ -620,6 +623,15 @@ class Studio:
         page.attendre("!!document.querySelector('.changes')")
         return page.evaluer("location.hash").removeprefix("#/")
 
+    def beside(self, place, inside, theme="dark"):
+        """The creation of a conversation, opened beside it."""
+        self.open(place, theme)
+        self.page.attendre("!!document.querySelector('.creation-card')")
+        self.page.evaluer("document.querySelector('.creation-card').click()")
+        self.page.attendre("!!document.querySelector('.creation-panel %s')" % inside)
+        time.sleep(1.5)
+        self.page.evaluer("document.activeElement?.blur()")
+
     def compare(self, language):
         """The changed file opened, what it was beside what it is."""
         for words in {"fr": ("Les voir", "Comparer"), "en": ("See them", "Compare")}[language]:
@@ -668,6 +680,10 @@ def principal(choix=None):
                 conversation = studio.talk(language)
                 studio.open(conversation)
                 studio.take("capture-app-chat" + suffix)
+                studio.beside("chat/" + capture_scenes.PAGE_CONVERSATION, "iframe")
+                studio.take("capture-app-creation" + suffix)
+                studio.beside("chat/" + capture_scenes.RESEARCH_CONVERSATION, ".markdown h3", "light")
+                studio.take("capture-app-research" + suffix)
                 studio.open("map/photos")
                 studio.take("capture-app-map" + suffix)
                 studio.open("models/recommended")
