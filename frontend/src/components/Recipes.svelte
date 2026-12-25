@@ -17,11 +17,11 @@
 
   const EXAMPLE = {
     name: "fix-tests",
-    title: "Réparer les tests",
-    goal: "Fais passer les tests du module {{module}} sans les affaiblir.",
-    instructions: "Lis d'abord les tests qui échouent, corrige le code, relance-les.",
-    criteria: "Tous les tests passent.",
-    parameters: [{ name: "module", type: "string", description: "Le module à réparer" }],
+    title: t("recipes.example_title"),
+    goal: t("recipes.example_goal", "{{module}}"),
+    instructions: t("recipes.example_steps"),
+    criteria: t("recipes.example_done"),
+    parameters: [{ name: "module", type: "string", description: t("recipes.example_module") }],
     checks: [{ name: "tests", command: "python -m unittest", timeout: 600 }],
     attempts: 3,
   };

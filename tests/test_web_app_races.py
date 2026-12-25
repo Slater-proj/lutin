@@ -6,6 +6,7 @@ conversation is shown, sent or deleted in another one, and nothing that was type
 Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
 
 import json
+import os
 import threading
 import time
 import unittest
@@ -655,6 +656,19 @@ class Races(unittest.TestCase):
             self.axe("on a creation seen from a device that only reads")
         self.load("#/creations/" + made)
         p.attendre("!!document.querySelector('.creation-panel .views')")
+
+    def test_53_the_example_of_a_recipe_is_in_the_language_of_the_page(self):
+        p = self.page
+        with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
+            self.load("#/automations/recipes")
+            p.attendre("!!document.querySelector('.recipes')")
+            self.press(
+                "[...document.querySelectorAll('.recipes button')].find(b => b.innerText === 'Fill with an example')"
+            )
+            p.attendre("!!document.querySelector('#recipe-json').value")
+            example = json.loads(p.evaluer("document.querySelector('#recipe-json').value"))
+        self.assertEqual(example["title"], "Repair the tests")
+        self.assertIn("{{module}}", example["goal"])
 
 
 if __name__ == "__main__":
