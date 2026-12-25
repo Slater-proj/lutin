@@ -1,6 +1,7 @@
 // What the model suggests in a conversation: a connector of the catalogue, shown as a card under the call. The call only says which one and why; the card reads the catalogue
 // (what it is, what it needs) and its button leads to the usual set-up in the store. Nothing here installs anything.
 
+import { firstCharacters } from "./format";
 import { api } from "./api";
 import type { CatalogEntry } from "./catalog";
 
@@ -22,7 +23,7 @@ export function suggestionOf(name: string, args: unknown): Suggestion | null {
   const record = args as Record<string, unknown>;
   const connector = typeof record.connecteur === "string" ? record.connecteur.trim() : "";
   if (!ID.test(connector)) return null;
-  const reason = typeof record.raison === "string" ? record.raison.replace(/\s+/g, " ").trim().slice(0, REASON_MAX) : "";
+  const reason = typeof record.raison === "string" ? firstCharacters(record.raison.replace(/\s+/g, " ").trim(), REASON_MAX) : "";
   return { connector, reason };
 }
 

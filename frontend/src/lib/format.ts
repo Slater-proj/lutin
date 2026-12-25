@@ -38,3 +38,14 @@ export function formatMoment(at: string | number, lang: "en" | "fr", today: Date
   const day = when.toLocaleDateString(locale, { day: "numeric", month: "short", ...(when.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
   return `${day}, ${when.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}`;
 }
+
+/** The first characters of a text, never half of one: an emoji is two units of a string, and `slice` cuts it in two. */
+export function firstCharacters(text: string, most: number): string {
+  return text.length <= most ? text : [...text.slice(0, 2 * most)].slice(0, most).join("");
+}
+
+/** A text on one short line: whole, or cut with « … », `most` characters in all. */
+export function shorten(text: string, most: number): string {
+  const kept = firstCharacters(text, most);
+  return kept === text ? text : firstCharacters(text, most - 1).trimEnd() + "…";
+}

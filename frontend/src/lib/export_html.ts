@@ -2,6 +2,7 @@
 // The rules that make it safe to open and to pass on: every piece of text is escaped (a conversation's content is never markup, whatever it holds); the style is inline;
 // there is no script, no image, no font, nothing fetched (a Content-Security-Policy in the page says so too); a link is kept only when the Markdown reader keeps it
 // (http, https, mailto) and then escaped. Reasoning, system messages and pictures are not written (a note says how many pictures were left out).
+import { firstCharacters } from "./format";
 import { parseMarkdown, type Block, type Inline } from "./markdown";
 import { exportName, type ExportedMessage } from "./export";
 
@@ -104,7 +105,7 @@ export function toHtml(title: string, messages: (ExportedMessage & { images?: un
       if (text) parts.push(`<section class="lutin"><h2>${escapeHtml(labels.lutin)}</h2>${blocks(parseMarkdown(text))}</section>`);
       else if (called.length) parts.push(`<p class="note">${escapeHtml(labels.tool + " " + called.join(", "))}</p>`);
     } else if (message.role === "tool" && text) {
-      const cut = text.length > TOOL_MAX ? text.slice(0, TOOL_MAX) + " […]" : text;
+      const cut = text.length > TOOL_MAX ? firstCharacters(text, TOOL_MAX) + " […]" : text;
       parts.push(`<div class="tool"><strong>${escapeHtml(labels.tool + " " + (message.tool_name ?? ""))}</strong>\n${escapeHtml(cut)}</div>`);
     }
   }

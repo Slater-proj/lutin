@@ -5,7 +5,7 @@
   import { api, ApiError, download } from "../lib/api";
   import { copyText } from "../lib/clipboard";
   import { KIND_ICON, locate, placed, saved, unified, type Creation } from "../lib/creations";
-  import { formatMoment } from "../lib/format";
+  import { formatMoment, shorten } from "../lib/format";
   import { language, t } from "../lib/messages";
   import { may, rights } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
@@ -228,7 +228,7 @@
   const versionLines = $derived.by<MenuLine[]>(() =>
     (creation?.versions ?? []).map((one): MenuLine => ({
       label: t("creation.version_line", one.n, t(one.author === "person" ? "creation.by_you" : "creation.by_lutin")),
-      hint: [formatMoment(one.created, language()), one.request.length > 70 ? one.request.slice(0, 69) + "…" : one.request].filter(Boolean).join(" · "),
+      hint: [formatMoment(one.created, language()), shorten(one.request, 70)].filter(Boolean).join(" · "),
       checked: one.n === creation?.version,
       onselect: async () => {
         await show("look");

@@ -1,5 +1,6 @@
 // What a person grants to one project ahead of time (2.2, ADR 0044): the exact commands that run without asking in its
 // main folder, and whether edits there are allowed. The server checks every command again; this only shapes the form.
+import { firstCharacters } from "./format";
 
 export type PermissionsView = {
   project: string;
@@ -33,7 +34,7 @@ export function choices(view: PermissionsView): Choice[] {
 /** The command typed, its spaces collapsed, or "" when it cannot be granted (empty, a pattern, a chain). */
 export function cleanCommand(text: string): string {
   if (OPERATORS.test(text)) return "";
-  return text.split(/\s+/).filter(Boolean).join(" ").slice(0, 300);
+  return firstCharacters(text.split(/\s+/).filter(Boolean).join(" "), 300);
 }
 
 /** The body of `PUT /projects/{id}/permissions`. */

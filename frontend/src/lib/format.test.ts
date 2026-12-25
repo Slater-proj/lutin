@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDay, formatMoment, percent } from "./format";
+import { firstCharacters, formatBytes, formatDay, formatMoment, percent, shorten } from "./format";
 
 describe("sizes", () => {
   it("are shown in the unit and with the decimal mark of the language", () => {
@@ -49,5 +49,19 @@ describe("formatMoment", () => {
   it("keeps a day alone, and what is not a date", () => {
     expect(formatMoment("2026-12-03", "fr", today)).toBe("3 déc.");
     expect(formatMoment("the day before", "en", today)).toBe("the day before");
+  });
+});
+
+describe("a text cut to a length", () => {
+  it("never keeps half of an emoji", () => {
+    expect(shorten("abc🎉def", 5)).toBe("abc🎉…");
+    expect(shorten("abc🎉def", 4)).toBe("abc…");
+    expect(firstCharacters("🎉🎉🎉", 2)).toBe("🎉🎉");
+  });
+
+  it("leaves a short one as it is, and no space before the « … »", () => {
+    expect(shorten("🎉🎉🎉", 3)).toBe("🎉🎉🎉");
+    expect(shorten("one two three", 5)).toBe("one…");
+    expect(shorten("", 5)).toBe("");
   });
 });

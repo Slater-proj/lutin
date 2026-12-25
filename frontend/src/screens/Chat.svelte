@@ -63,6 +63,7 @@
   import { exportName, toMarkdown } from "../lib/export";
   import { exportHtmlName, toHtml } from "../lib/export_html";
   import { language, t } from "../lib/messages";
+  import { firstCharacters, shorten } from "../lib/format";
   import { fieldKey, joined, joinedFiles, keptFields } from "../lib/kept_fields";
   import { holdsUnsaved } from "../lib/stale_page.svelte";
   import { saveText } from "../lib/save_file";
@@ -770,7 +771,7 @@
       } finally {
         sending = false;
       }
-      if (fresh && !temporary) void change(id, { title: question.length > 60 ? question.slice(0, 59).trimEnd() + "…" : question });
+      if (fresh && !temporary) void change(id, { title: shorten(question, 60) });
       follow.toBottom();
     });
     researchStarts = false;
@@ -984,7 +985,7 @@
     creation = "";
     const asked = items.filter((item) => item.role === "user").at(-1);
     const text = asked?.role === "user" ? asked.text.replace(/\s+/g, " ").trim() : "";
-    comparing = { model, request: text.length > 110 ? text.slice(0, 110).trimEnd() + "…" : text, times: (comparing?.times ?? 0) + 1 };
+    comparing = { model, request: shorten(text, 111), times: (comparing?.times ?? 0) + 1 };
   }
 
   function closeComparison(): void {
@@ -1048,7 +1049,7 @@
     verifying = true;
     const asked = conversation?.id;
     await guarded(async () => {
-      const found = await api<SourceCheck>("POST", "/web-search/preview", { q: question.slice(0, 300) });
+      const found = await api<SourceCheck>("POST", "/web-search/preview", { q: firstCharacters(question, 300) });
       if (conversation?.id === asked) verify = found; // not over another conversation opened meanwhile
     });
     verifying = false;

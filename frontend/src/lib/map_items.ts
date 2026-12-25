@@ -1,5 +1,6 @@
 // What the map of a project shows and how one finds one's way in it (3.0): the summaries the server wrote (lib/project_map.ts), the decisions of the
 // project drawn beside the conversation each comes from, the typed links between them, and the filters. Pure functions, tested in map_items.test.ts.
+import { shorten } from "./format";
 import type { MapNode } from "./project_map";
 
 /** A decision as GET /projects/{id}/decisions gives it: a current one, or (`?replaced=1`) one that another took the place of. */
@@ -25,7 +26,7 @@ export type MapKind = (typeof MAP_KINDS)[number];
 const TITLE_MAX = 70;
 const PREFIX = "decision:";
 
-const cut = (text: string): string => (text.length > TITLE_MAX ? text.slice(0, TITLE_MAX - 1).trimEnd() + "…" : text);
+const cut = (text: string): string => shorten(text, TITLE_MAX);
 
 /** The decisions as nodes of the map. One hangs from its conversation when the map has it, a replaced one from what replaced it, else from the project. */
 export function decisionNodes(project: string, current: Decision[], replaced: Decision[], forgotten: Forgotten[], nodes: MapNode[]): MapNode[] {

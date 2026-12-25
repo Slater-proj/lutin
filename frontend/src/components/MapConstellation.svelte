@@ -4,6 +4,7 @@
   // with Tab) lights its path to the centre; the drawing zooms (wheel, + and −, buttons) and moves (drag, arrows) with a short glide after a
   // throw; a star opens with a click, Enter or Space, and its menu with a right click, a long press, Shift+F10 or the Menu key (3.0). A decision is a
   // lozenge beyond its conversation. What the filters do not point at is set back. Only transform and opacity move (styles/tokens.css).
+  import { shorten } from "../lib/format";
   import { t } from "../lib/messages";
   import { constellation, extentOf, glide, labelAt, panned, pathToRoot, zoomed, type Star, type ViewState } from "../lib/constellation";
   import { asksMenu, placeAt, placeBeside, type MenuPlace } from "../lib/menu_place";
@@ -43,7 +44,6 @@
   let svg: SVGSVGElement | undefined = $state();
 
   const LEVEL = { project: "projectmap.level_project", topic: "projectmap.level_topic", conversation: "projectmap.level_conversation", part: "projectmap.level_part", decision: "projectmap.level_decision", file: "projectmap.level_file" } as const;
-  const short = (text: string, most: number): string => (text.length > most ? text.slice(0, most - 1) + "…" : text);
   const moving = (): boolean => document.documentElement.dataset.motion === "full";
 
   function setView(next: ViewState, eased: boolean): void {
@@ -203,7 +203,7 @@
         >
           <circle class="halo" r={star.r + 10} />
           {#if star.level === "decision"}<path class="dot" d={`M0 ${-star.r - 2}L${star.r + 2} 0L0 ${star.r + 2}L${-star.r - 2} 0Z`} />{:else if star.level === "file"}<rect class="dot" x={-star.r + 1} y={-star.r} width={2 * star.r - 2} height={2 * star.r} rx="2" />{:else}<circle class="dot" r={star.r} />{/if}
-          <text class="label" x={label.x} y={label.y} text-anchor={label.anchor}>{short(star.title || star.id, star.level === "conversation" || star.level === "decision" || star.level === "file" ? 28 : 22)}</text>
+          <text class="label" x={label.x} y={label.y} text-anchor={label.anchor}>{shorten(star.title || star.id, star.level === "conversation" || star.level === "decision" || star.level === "file" ? 28 : 22)}</text>
         </g>
       {/each}
     </g>

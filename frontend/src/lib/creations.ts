@@ -1,5 +1,6 @@
 // The creations of a conversation (ADR 0062): what the page knows of them. The server keeps them with their versions (src/lutin/creations.py); the
 // text goes to a view of its own kind (components/CreationPanel.svelte). Tested in creations.test.ts.
+import { shorten } from "./format";
 import type { IconName } from "../components/Icon.svelte";
 import { api, ApiError } from "./api";
 import type { Block } from "./turn";
@@ -61,7 +62,7 @@ export function titleOf(kind: CreationKind, text: string, fallback: string): str
           ? /(?:function|def|class|fn|func|interface|struct)\s+(\w+)/.exec(text)?.[1]
           : undefined;
   const clean = (found ?? "").replace(/[*_`#[\]]/g, "").replace(/\s+/g, " ").trim();
-  return clean ? (clean.length > 70 ? clean.slice(0, 69).trimEnd() + "…" : clean) : fallback;
+  return clean ? (shorten(clean, 70)) : fallback;
 }
 
 const LINES_MAX = 4000;

@@ -1,6 +1,7 @@
 // What a tool call is called on screen. The names of the tools are the ones the models are given (French, and never changed: the prompts and the
 // evaluation depend on them); a person reads « Lire un fichier », in the language of the interface. A name that is not known (a tool of a
 // connector, a tool of a later version) is shown as it is.
+import { shorten } from "./format";
 import { known, language } from "./messages";
 
 /** The label of a tool in the language of the page, or its name when no label is written for it. */
@@ -20,7 +21,7 @@ export function toolAbout(args: unknown): string {
     const value = record[key];
     if (typeof value === "string" && value.trim()) {
       const line = value.trim().split(/\r?\n/)[0];
-      return line.length > LONGEST ? line.slice(0, LONGEST - 1) + "…" : line;
+      return shorten(line, LONGEST);
     }
   }
   return "";
