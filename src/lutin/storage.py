@@ -209,11 +209,27 @@ def _llamacpp():
 
 
 def read_memory(name):
-    f = _m.MEMORY / name
     try:
-        return f.read_text(encoding="utf-8-sig")
+        return read_memory_file(name)
     except OSError:
         return ""
+
+
+def read_memory_file(name):
+    """The text of a memory file, '' when there is none. A file that is there and cannot be read raises OSError: whoever
+    writes it again from what was read (memory_store) must not take it for an empty one. Being replaced or held for a
+    moment (Windows), it is read again a little later, like `read_json`."""
+    attempt = 0
+    while True:
+        try:
+            return (_m.MEMORY / name).read_text(encoding="utf-8-sig")
+        except FileNotFoundError:
+            return ""
+        except PermissionError:
+            attempt += 1
+            if attempt >= READ_ATTEMPTS:
+                raise
+            time.sleep(0.01)
 
 
 def _memory_in_store():
@@ -276,19 +292,13 @@ def add_note(note, author="model", source="", project=""):
     existing = read_memory("MEMOIRE.md") or _t(
         "# Mémoire de l'assistant\n\nNotes durables (ajoutées par l'assistant ou à la main).\n\n"
     )
-    # without the notes section, a note was neither listed nor read back: the section is created
-    if notes_position(existing) < 0:
+    head, heading, notes, after = split_notes(existing)
+    if not heading:  # without the notes section, a note was neither listed nor read back: the section is created
         from . import i18n
 
-        existing = existing.rstrip("\n") + "\n" + (NOTES_MARKERS[1] if i18n.language() == "en" else NOTES_MARKER) + "\n"
-    text = existing.rstrip("\n") + "\n" + line
-    i = notes_position(text)
-    if i >= 0:  # the notes section does not grow forever: keep the last 40 lines
-        head, notes = text[:i], text[i:].split("\n")
-        if len(notes) > 43:
-            notes = notes[:2] + notes[-40:]
-        text = head + "\n".join(notes) + "\n"
-    write_atomic(f, text)
+        head, heading = head.rstrip("\n") + "\n", NOTES_MARKERS[1] if i18n.language() == "en" else NOTES_MARKER
+    # the notes section does not grow forever: keep the last 40 lines
+    write_atomic(f, join_notes(head, heading, [*notes, line.rstrip("\n")][-40:], after))
     return _t("Noté dans memoire/MEMOIRE.md.")
 
 
@@ -308,18 +318,16 @@ def list_notes():
 
 def parse_notes(memory):
     """The « - date : texte » lines of the notes section of a MEMOIRE.md text, in file order."""
-    i = notes_position(memory)
     notes = []
-    for line in (memory[i:] if i >= 0 else "").split("\n"):
-        if line.startswith("- "):
-            date, sep, text = line[2:].partition(" : ")
-            notes.append(
-                {
-                    "ligne": line,
-                    "date": date if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else "",
-                    "texte": text if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else line[2:],
-                }
-            )
+    for line in split_notes(memory)[2]:
+        date, sep, text = line[2:].partition(" : ")
+        notes.append(
+            {
+                "ligne": line,
+                "date": date if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else "",
+                "texte": text if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else line[2:],
+            }
+        )
     return notes
 
 
@@ -400,6 +408,38 @@ def notes_position(text):
     """Where the assistant's notes section starts (in either language), or -1."""
     found = [i for i in (text.find(m) for m in NOTES_MARKERS) if i >= 0]
     return min(found) if found else -1
+
+
+# the heading an import from another machine wrote under the notes (machines.import_memory): its lines are notes too
+IMPORT_HEADING = r"## (?:Depuis|From) .+ \(\d{4}-\d\d-\d\d\)[ \t]*(?:\n|$)"
+NOTES_END = re.compile(r"\n(?=#{1,6} )(?!" + IMPORT_HEADING + ")")
+
+
+def split_notes(text):
+    """A MEMOIRE.md text in four: what is before the notes section, its heading ('' when there is none), its « - » lines,
+    and what the person wrote after them. The section ends at the next heading; a free line inside it is the person's
+    too, and goes with what follows."""
+    start = notes_position(text)
+    if start < 0:
+        return text, "", [], ""
+    end_of_heading = text.find("\n", start + 1)
+    if end_of_heading < 0:
+        return text[:start], text[start:], [], ""
+    end = NOTES_END.search(text, end_of_heading)
+    section = text[end_of_heading : end.start() if end else len(text)].split("\n")
+    free = "\n".join(line for line in section if not line.startswith("- ") and not re.match(IMPORT_HEADING, line))
+    after = [part.strip("\n") for part in (free, text[end.start() :] if end else "")]
+    return (
+        text[:start],
+        text[start:end_of_heading],
+        [line for line in section if line.startswith("- ")],
+        "\n\n".join(part for part in after if part.strip()),
+    )
+
+
+def join_notes(head, heading, notes, after):
+    """The text of `split_notes` in one piece."""
+    return head + heading + "\n" + "".join(line + "\n" for line in notes) + ("\n" + after + "\n" if after else "")
 
 
 CONTEXT_LIMIT = 14000  # characters of CONTEXTE.md read back in each conversation

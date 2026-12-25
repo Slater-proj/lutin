@@ -13,6 +13,7 @@ import shutil
 import string
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -24,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
 import test_engine as T  # noqa: F401, E402  (the environment of the tests: temporary folders, offline)
 
 from lutin import core as A  # noqa: E402
-from lutin import memory_store, schema_migrations, storage, store  # noqa: E402
+from lutin import memory_core, memory_store, schema_migrations, storage, store  # noqa: E402
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "lutin"
 from lutin_v1_2_0 import core as old_core  # noqa: E402
@@ -212,6 +213,83 @@ class Notes(Base):
         self.assertEqual(self.file(), before, "not even the head changed")
         self.assertEqual([m["text"] for m in memory_store.listing()], ["une note"])
 
+    def test_what_the_person_wrote_after_the_notes_is_kept(self):
+        """The export wrote the section again to the end of the file: a chapter written under it, or a line in it, was lost."""
+        storage.add_note("première note", author="model", source="test")
+        by_hand = "Je travaille le mardi et le jeudi.\n\n## Mes projets\n- le potager\n\nLe potager est au nord.\n"
+        with open(self.memory / "MEMOIRE.md", "a", encoding="utf-8") as f:
+            f.write(by_hand)
+        for n in range(3):
+            storage.add_note("note suivante %d" % n, author="model", source="test")
+        self.assertTrue(self.file().endswith("note suivante 2\n\n" + by_hand), self.file())
+        self.assertEqual(len(storage.list_notes()), 4, "a list of the person is not a note of Lutin")
+        self.assertIn("Le potager est au nord.", memory_core.user_block(self.file(), 8192), "and the model reads it")
+        storage.write_memory("MEMOIRE.md", self.file().replace("au nord", "au sud"))
+        self.assertIn("Le potager est au sud.", self.file())
+
+    def test_a_long_line_written_by_hand_is_not_cut(self):
+        long = " ".join("mot%d" % n for n in range(200))
+        storage.add_note("une note", author="model", source="test")
+        with open(self.memory / "MEMOIRE.md", "a", encoding="utf-8") as f:
+            f.write("- " + long + "\n")
+        storage.add_note("une autre", author="model", source="test")
+        self.assertIn(long, self.file())
+
+    def test_a_reading_between_the_store_and_the_file_forgets_nothing(self):
+        """The list of the page reads MEMOIRE.md while a note is added: the file not written yet is not an edit."""
+        storage.add_note("ancienne", author="model", source="test")
+        with mock.patch.object(memory_store, "export_user"):  # a stop between the commit and the export
+            storage.add_note("nouvelle", author="user", source="test")
+        self.assertNotIn("nouvelle", self.file())
+        self.assertEqual([n["texte"] for n in storage.list_notes()], ["ancienne", "nouvelle"])
+        text = self.file().replace("ancienne", "ancienne, corrigée à la main")
+        (self.memory / "MEMOIRE.md").write_text(text, encoding="utf-8")
+        self.assertEqual(
+            sorted(n["texte"] for n in storage.list_notes()),
+            ["ancienne, corrigée à la main", "nouvelle"],
+            "an edit made since is taken, and only what it could see is removed",
+        )
+        self.assertIn("nouvelle", self.file())
+
+    def test_adding_and_listing_at_the_same_time_loses_no_note(self):
+        stop, problems = threading.Event(), []
+
+        def read():
+            while not stop.is_set():
+                try:
+                    storage.list_notes()
+                except Exception as error:  # noqa: BLE001
+                    problems.append(error)
+
+        reader = threading.Thread(target=read)
+        reader.start()
+        try:
+            for n in range(60):
+                storage.add_note("note %d" % n, author="user", source="test")
+        finally:
+            stop.set()
+            reader.join()
+        self.assertEqual(problems, [])
+        self.assertEqual(memory_store.listing("user", status="deleted"), [])
+        self.assertEqual(len(memory_store.listing("user")), 60)
+
+    def test_a_file_that_cannot_be_read_is_not_written_again_without_its_head(self):
+        (self.memory / "MEMOIRE.md").write_text("# Mes règles\n\nJamais de tutoiement.\n", encoding="utf-8")
+        real = Path.read_text
+
+        def held(path, *args, **kwargs):
+            if path.name == "MEMOIRE.md":
+                raise PermissionError(13, "held")
+            return real(path, *args, **kwargs)
+
+        with mock.patch.object(storage, "READ_ATTEMPTS", 2), mock.patch.object(Path, "read_text", held):
+            storage.add_note("pendant ce temps", author="model", source="test")
+            self.assertEqual([n["texte"] for n in storage.list_notes()], ["pendant ce temps"])
+        self.assertIn("Jamais de tutoiement.", self.file())
+        storage.add_note("ensuite", author="model", source="test")
+        self.assertTrue(self.file().startswith("# Mes règles\n\nJamais de tutoiement.\n"))
+        self.assertIn("pendant ce temps", self.file())
+
     def test_with_no_note_a_file_without_notes_section_stays_as_written(self):
         storage.write_memory("MEMOIRE.md", "Aime le thé.")
         self.assertEqual(self.file(), "Aime le thé.", "no empty section added")
@@ -247,6 +325,16 @@ class Before(unittest.TestCase):
             self.assertEqual([n["texte"] for n in storage.list_notes()], ["note de la 1.x"])
             tables = {name for (name,) in store.connection().execute("SELECT name FROM sqlite_master")}
             self.assertNotIn("memories", tables)
+            with open(data / "memoire" / "MEMOIRE.md", "a", encoding="utf-8") as f:
+                f.write("\n## Mes projets\nLe potager.\n")
+            for n in range(45):
+                storage.add_note("suite %d" % n, author="model", source="test")
+            self.assertEqual([n["texte"] for n in storage.list_notes()], ["suite %d" % n for n in range(5, 45)])
+            self.assertTrue(
+                (data / "memoire" / "MEMOIRE.md")
+                .read_text(encoding="utf-8")
+                .endswith("\n## Mes projets\nLe potager.\n")
+            )
 
 
 class OneWriter(unittest.TestCase):

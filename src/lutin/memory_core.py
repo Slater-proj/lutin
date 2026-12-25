@@ -82,16 +82,16 @@ def _user_choice(text: str, num_ctx) -> tuple[str, int, int]:
     room = budget(num_ctx)
     if not _ready():
         return storage.memory_text(text, room), 0, 0
-    position = storage.notes_position(text)
-    head = text if position < 0 else text[:position]
+    head, heading, _, after = storage.split_notes(text)
+    if after:  # what the person wrote under the notes is their text as much as what is above them
+        head = head.rstrip("\n") + "\n\n" + after + "\n"
     memories = memory_store.listing("user")
     head_room = room if not memories else int(room * HEAD_SHARE)
     head = _bounded_head(head, head_room) if head.strip() else ""
     chosen = _chosen(memories, max(0, room - len(head) - 120))  # 120: the index line
     if not memories:
         return head, 0, 0
-    marker = next((m for m in storage.NOTES_MARKERS if position >= 0 and text.startswith(m, position)), "")
-    block = head + (marker + "\n" if marker else "") + _lines(chosen) + _index(len(memories), len(chosen))
+    block = head + (heading + "\n" if heading else "") + _lines(chosen) + _index(len(memories), len(chosen))
     return block, len(chosen), len(memories)
 
 
