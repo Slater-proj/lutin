@@ -220,7 +220,7 @@ class MergeSafety(unittest.TestCase):
                 ephemeral.open_workspace(self.original, "no room")
         finally:
             shutil.disk_usage = real
-        self.assertIn("10.0", str(raised.exception))
+        self.assertIn("10,0", str(raised.exception))
         self.assertEqual([m for m in ephemeral.listing() if m["label"] == "no room"], [], "nothing is left behind")
 
     def test_a_workspace_opened_from_another_workspace_merges_into_it_and_is_destroyed_cleanly(self):
