@@ -2,6 +2,7 @@
   // The library (#/creations, #/creations/<id>): everything the conversations made, found by its title or its words (ADR 0062). One opens here, in the
   // same panel as beside a conversation, and leads back to the conversation it was born in.
   import { onMount } from "svelte";
+  import CreationPreview from "../components/CreationPreview.svelte";
   import CreationPanel from "../components/CreationPanel.svelte";
   import Icon from "../components/Icon.svelte";
   import Screen from "../components/Screen.svelte";
@@ -84,8 +85,8 @@
         {#each shown as one (one.id)}
           <li class="card" class:current={open === one.id}>
             <a href={"#/creations/" + one.id}>
+              <CreationPreview kind={one.kind} start={one.start} title={one.title} />
               <span class="top"><span class="mark"><Icon name={KIND_ICON[one.kind]} size={18} /></span><span class="title">{one.title}</span></span>
-              <span class="start" class:mono={one.kind !== "document"} aria-hidden="true">{one.start}</span>
               <span class="about">{t(`creation.kind_${one.kind}`)} · {t("creation.version", one.version)} · {formatMoment(one.updated, language())}</span>
             </a>
             <a class="from" href={"#/chat/" + one.conversation} title={t("creations.open_conversation")}><Icon name="chat" size={14} /><span>{one.conversation_title || t("creations.open_conversation")}</span></a>
@@ -179,6 +180,8 @@
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     transition: border-color var(--motion-fast) var(--ease-standard);
+    content-visibility: auto; /* a card out of sight costs nothing: the library may hold hundreds */
+    contain-intrinsic-size: auto 18rem;
   }
 
   .card:hover,
@@ -190,10 +193,19 @@
   .card a {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
+    gap: var(--space-1);
+    padding: 0 0 var(--space-3);
     color: var(--color-text);
     text-decoration: none;
+  }
+
+  .card .top,
+  .card .about {
+    padding: 0 var(--space-4);
+  }
+
+  .card .top {
+    padding-top: var(--space-3);
   }
 
   .top {
@@ -217,22 +229,6 @@
 
   .title {
     font-weight: var(--weight-strong);
-  }
-
-  /* The first lines, small, fading out: enough to recognise it. */
-  .start {
-    height: 6.5rem;
-    overflow: hidden;
-    color: var(--color-text-muted);
-    font-size: var(--text-xs);
-    line-height: 1.5;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    mask-image: linear-gradient(black 55%, transparent);
-  }
-
-  .start.mono {
-    font-family: var(--font-mono);
   }
 
   .about {

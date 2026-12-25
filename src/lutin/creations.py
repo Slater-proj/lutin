@@ -192,11 +192,11 @@ def view(ident, version=None):
 
 def listing(conversation="", query="", limit=200):
     """The creations, the last changed first: of one conversation, or all of the kept ones (the library). `query` is looked
-    for in the title and the text of the last version."""
+    for in the title and the text of the last version. The start of a page is longer: its head and its styles come before what it shows."""
     connection = _of_conversation(conversation) if conversation else _database()
     sql = (
         "SELECT c.id, c.conversation, c.kind, c.language, c.title, c.created, c.updated, v.n, LENGTH(v.content),"
-        " SUBSTR(v.content, 1, 400) FROM creations c JOIN creation_versions v ON v.creation = c.id AND v.n ="
+        " SUBSTR(v.content, 1, CASE c.kind WHEN 'page' THEN 4000 ELSE 600 END) FROM creations c JOIN creation_versions v ON v.creation = c.id AND v.n ="
         " (SELECT MAX(n) FROM creation_versions WHERE creation = c.id) WHERE 1 = 1"
     )
     values = []
