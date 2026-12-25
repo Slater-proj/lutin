@@ -2,6 +2,7 @@
   // The map of a project (#/map, #/map/<project>): its conversations by topic, with where each summary comes from. Without a project in the address, the
   // current one; the choice at the top changes the map looked at, never the project in use.
   import { onMount } from "svelte";
+  import MapEmpty from "../components/MapEmpty.svelte";
   import ProjectMap from "../components/ProjectMap.svelte";
   import Screen from "../components/Screen.svelte";
   import { api, ApiError } from "../lib/api";
@@ -60,8 +61,10 @@
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if shown}
     {#key shown.id}<ProjectMap id={shown.id} name={shown.name} canConfigure={may()} />{/key}
+  {:else if data && !data.projects.length}
+    <MapEmpty map={null} canConfigure={may()} />
   {:else if data}
-    <p class="empty">{t(data.projects.length ? "map.unknown" : "map.none")} <a href="#/projects">{t("nav.projects")}</a></p>
+    <p class="empty">{t("map.unknown")} <a href="#/projects">{t("nav.projects")}</a></p>
   {:else if !problem}
     <p class="loading" role="status">{t("projects.loading")}</p>
   {/if}

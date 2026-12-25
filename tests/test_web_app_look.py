@@ -169,6 +169,14 @@ class Look(unittest.TestCase):
         self.assertEqual(map_jobs.state(ident), map_jobs.OFF)
         self.clean()
 
+    def test_the_map_without_a_project_leads_to_the_first_one(self):
+        p = self.page
+        p.evaluer("location.hash = '#/map'")
+        p.attendre("document.querySelector('.map-empty a.button.primary')?.getAttribute('href') === '#/projects'")
+        self.assertEqual(p.evaluer("document.querySelectorAll('.map-empty :is(a, button)').length"), 1, "one next step")
+        self.axe("on the map without a project")
+        self.clean()
+
     def test_the_log_fits_a_tablet(self):
         p = self.page
         send(0.1, locality.INTERNET, "Mistral", "a-model-with-a-long-name")

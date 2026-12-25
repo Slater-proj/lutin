@@ -238,6 +238,7 @@
   }
 
   .actions > :global(.button) {
+    align-self: stretch; /* a label on two lines does not leave its neighbours shorter */
     flex: 1 1 calc((30rem - 100%) * 999);
     max-width: calc(50% - var(--space-2) / 2);
     min-width: 0; /* a long label goes on two lines rather than push its button alone onto a row */

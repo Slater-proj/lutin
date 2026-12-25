@@ -151,6 +151,7 @@
   }
 
   .banner {
+    width: calc(100% - 2 * var(--space-4)); /* never against the edge of a phone */
     max-width: var(--measure);
     margin: var(--space-3) auto 0;
     padding: var(--space-2) var(--space-3);

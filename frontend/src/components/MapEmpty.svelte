@@ -1,10 +1,10 @@
 <script lang="ts">
   // A map with nothing on it yet: what it will look like, one sentence that says what happens next, one button that does it. The settings of the map
-  // (paused, run now, read again) come with the first summary (ProjectMap.svelte).
+  // (paused, run now, read again) come with the first summary (ProjectMap.svelte). Without a project (`map` null), the next step is to add one.
   import { t } from "../lib/messages";
   import type { MapView } from "../lib/project_map";
 
-  let { map, busy, canConfigure, onstate, onrun }: { map: MapView; busy: boolean; canConfigure: boolean; onstate: (state: MapView["state"]) => void; onrun: () => void } = $props();
+  let { map, busy, canConfigure, onstate, onrun }: { map: MapView | null; busy?: boolean; canConfigure: boolean; onstate?: (state: MapView["state"]) => void; onrun?: () => void } = $props();
 
   // where each star of the picture is, its size and what it stands for
   const STARS = [
@@ -23,15 +23,17 @@
     {#each STARS as [x, y, r, kind], at (at)}<g class={"star " + kind} style:--at={at}><circle class="halo" cx={x} cy={y} r={r * 2} /><circle cx={x} cy={y} {r} /></g>{/each}
     <circle class="halo middle" cx="162" cy="96" r="26" /><circle class="middle" cx="162" cy="96" r="15" />
   </svg>
-  <p>{map.state !== "on" ? t("projectmap.empty_off") : map.pending ? t("projectmap.empty_pending", map.pending) : t("projectmap.empty_none")}</p>
-  {#if map.state !== "on"}
-    {#if canConfigure}<button type="button" class="button primary" disabled={busy} onclick={() => onstate("on")}>{t("projectmap.turn_on")}</button>{:else}<p class="muted">{t("settings.only_configurator")}</p>{/if}
+  <p>{!map ? t("map.none") : map.state !== "on" ? t("projectmap.empty_off") : map.pending ? t("projectmap.empty_pending", map.pending) : t("projectmap.empty_none")}</p>
+  {#if !map}
+    <a class="button primary" href="#/projects">{t("projects.add_title")}</a>
+  {:else if map.state !== "on"}
+    {#if canConfigure}<button type="button" class="button primary" disabled={busy} onclick={() => onstate?.("on")}>{t("projectmap.turn_on")}</button>{:else}<p class="muted">{t("settings.only_configurator")}</p>{/if}
   {:else if map.pending}
     <button type="button" class="button primary" disabled={busy} onclick={onrun}>{t("projectmap.empty_run")}</button>
   {:else}
     <a class="button primary" href="#/chat">{t("projectmap.empty_talk")}</a>
   {/if}
-  {#if map.state === "on" && canConfigure}<button type="button" class="off" disabled={busy} onclick={() => onstate("off")}>{t("projectmap.turn_off")}</button>{/if}
+  {#if map?.state === "on" && canConfigure}<button type="button" class="off" disabled={busy} onclick={() => onstate?.("off")}>{t("projectmap.turn_off")}</button>{/if}
 </div>
 
 <style>
