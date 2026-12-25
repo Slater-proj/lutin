@@ -166,7 +166,8 @@ class Mcp(unittest.TestCase):
             ("npx -y @modelcontextprotocol/server-filesystem C:/Users/me/token-lab", ""),
             ("uv tool run server --token-file /run/secrets/token1", ""),
             ("node server.js --credentials=./google-credentials.json", ""),
-            ("node server.js --credentials C:\\keys\\google.json", ""),
+            # already cut: on Linux a line of text loses these « \\ », which escape there
+            (["node", "server.js", "--credentials", "C:\\keys\\google.json"], ""),
             ("npx server --max-tokens 200000 --api-version 2026-10-01", ""),
             ("npx server --api-key ${API_KEY}", ""),
             ("npx server --access-mode=restricted --secret-scan", ""),
