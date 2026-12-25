@@ -222,7 +222,7 @@ def read_memory_file(name):
     attempt = 0
     while True:
         try:
-            return (_m.MEMORY / name).read_text(encoding="utf-8-sig")
+            data = (_m.MEMORY / name).read_bytes()
         except FileNotFoundError:
             return ""
         except PermissionError:
@@ -230,6 +230,12 @@ def read_memory_file(name):
             if attempt >= READ_ATTEMPTS:
                 raise
             time.sleep(0.01)
+            continue
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:  # saved by an editor that does not write UTF-8 (Notepad's « ANSI » or « Unicode »)
+            text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "cp1252", "replace")
+        return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _memory_in_store():

@@ -203,6 +203,17 @@ class Notes(Base):
         self.assertNotIn(KEY, self.file(), "a key written outside is not taken, and the export leaves it out")
         self.assertNotIn(KEY, repr(self.rows("SELECT * FROM memories")))
 
+    def test_a_file_saved_by_an_editor_that_does_not_write_utf8_is_read(self):
+        storage.add_note("gardée", author="model", source="test")
+        for n, encoding in enumerate(("cp1252", "utf-16")):
+            text = self.file().rstrip("\n") + "\n- 2026-11-30 : écrite à la main, %d\n" % n
+            (self.memory / "MEMOIRE.md").write_bytes(text.replace("\n", "\r\n").encode(encoding))
+            storage.add_note("ajoutée ensuite %d" % n, author="model", source="test")
+            texts = [m["texte"] for m in storage.list_notes()]
+            self.assertIn("écrite à la main, %d" % n, texts)
+            self.assertIn("gardée", texts)
+            self.assertIn("ajoutée ensuite %d" % n, self.file(), "written again in UTF-8")
+
     def test_an_edit_in_the_page_with_a_key_is_refused_before_anything_is_written(self):
         storage.add_note("une note", author="model", source="test")
         before = self.file()
