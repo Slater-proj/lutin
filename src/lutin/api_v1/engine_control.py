@@ -224,9 +224,11 @@ def engine_models_remove(request):
     """Removes an installed model of the engine in use. The model in use may be removed: the answer says which one Lutin
     switched to (`current`)."""
     engine, source = _source(request)
+    # a file used where another tool put it only leaves the list: the page must not say that it was deleted
+    in_place = engine.id == "llamacpp" and request.params["name"] in engine.added()
     try:
         with _operations.track(
-            "model", "{} ({})".format(request.params["name"], engine.name), "remove"
+            "model", "{} ({})".format(request.params["name"], engine.name), "forget" if in_place else "remove"
         ):  # seen by the activity bar of every screen
             _sourced(lambda: source.remove(request.params["name"]))
     except ValueError as invalid:

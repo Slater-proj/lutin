@@ -426,7 +426,7 @@ def llamacpp_sweep_start(request):
         if busy() or _tuning.running():
             raise ApiError(409, "busy", _t("Une réponse, une mesure ou une recherche est en cours : attends sa fin."))
         if "model" in body:
-            _sweep.start(engine, asked, busy, draft or "", draft_words(words))
+            _sweep.start(engine, asked, busy, *((draft, draft_words(words)) if draft else ()))
             return 202, _sweep_view()
         if "apply" in body:
             _sweep.apply(engine)

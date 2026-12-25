@@ -4234,6 +4234,7 @@ export const en = {
   "mfile.forget_yes": "Yes, take it off",
   "mfile.ollama": "Do you already have a .gguf file on this PC? It is used by the llama.cpp engine, without a copy (Ollama keeps a copy of each model).",
   "activity.copy_model": "Copying {}",
+  "activity.forget": "Taking {} off the list",
   "placement.part.draft": "Helper model",
   "extras.open": "Complete this model",
   "extras.title": "Complete {}",

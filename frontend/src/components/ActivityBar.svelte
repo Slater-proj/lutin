@@ -10,7 +10,7 @@
   let closed = $state<Set<string>>(new Set());
   const shown = $derived(visible(items, closed));
 
-  const ACTIONS = ["install", "reinstall", "update", "uninstall", "start", "download", "prepare", "copy", "remove"];
+  const ACTIONS = ["install", "reinstall", "update", "uninstall", "start", "download", "prepare", "copy", "copy_model", "remove", "forget"];
 
   function title(item: ActivityItem): string {
     return ACTIONS.includes(item.action) ? t(("activity." + item.action) as MessageKey, item.name) : item.name;

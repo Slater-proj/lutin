@@ -4236,6 +4236,7 @@ export const fr: Record<keyof typeof en, string> = {
   "mfile.forget_yes": "Oui, retirer",
   "mfile.ollama": "Tu as déjà un fichier .gguf sur ce PC ? Il s'utilise avec le moteur llama.cpp, sans copie (Ollama, lui, garde une copie de chaque modèle).",
   "activity.copy_model": "Copie de {}",
+  "activity.forget": "Retrait de la liste de {}",
   "placement.part.draft": "Modèle d'appui",
   "extras.open": "Compléter ce modèle",
   "extras.title": "Compléter {}",

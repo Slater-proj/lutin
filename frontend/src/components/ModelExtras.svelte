@@ -124,11 +124,11 @@
     {#if adapters}
       {#if adapters.adapters.length}
         <ul>
-          {#each adapters.adapters as one, index (one.path)}
+          {#each adapters.adapters as one (one.path)}
             <li>
               <span class="who"><strong>{one.name}</strong><small class="muted">{one.path}</small>{#if one.missing}<small class="problem">{t("lora.missing")}</small>{/if}</span>
-              <label for={`${uid}-strength-${index}`}>{t("lora.strength")}<span class="visually-hidden"> {one.name}</span></label>
-              <input id={`${uid}-strength-${index}`} type="number" min={STRENGTHS.least} max={STRENGTHS.most} step={STRENGTHS.step} value={one.strength} disabled={busy} onchange={(event) => strengthen(one, event.currentTarget.value)} />
+              <label class="strength"><span>{t("lora.strength")}<span class="visually-hidden"> {one.name}</span></span>
+              <input type="number" min={STRENGTHS.least} max={STRENGTHS.most} step={STRENGTHS.step} value={one.strength} disabled={busy} onchange={(event) => strengthen(one, event.currentTarget.value)} /></label>
               <button type="button" class="button quiet" disabled={busy} onclick={() => detach(one)}>{t("lora.remove")}<span class="visually-hidden"> {one.name}</span></button>
             </li>
           {/each}
@@ -257,7 +257,13 @@
     overflow-wrap: anywhere;
   }
 
-  li input {
+  .strength {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .strength input {
     width: 6rem;
   }
 
@@ -268,6 +274,10 @@
     gap: var(--space-1);
     min-width: 0;
     max-width: 32rem;
+  }
+
+  .part > .field {
+    flex: none; /* one above the other: the width asked of a field in a line would be its height here */
   }
 
   .field select {
