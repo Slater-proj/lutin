@@ -383,6 +383,20 @@ class Races(unittest.TestCase):
         self.press("document.querySelector('.splan form button[type=submit]')")
         p.attendre("document.querySelector('.splan')?.innerText.includes('Said another way')")
 
+    def test_23_a_command_that_waits_says_so_and_leaves_what_is_typed_meanwhile(self):
+        p = self.page
+        self.visit(self.conversation("A"), "Answer A1")
+        self.rule("POST", "/compact$", answer={"before": 9, "after": 2})
+        self.fill("/compact")
+        self.enter()
+        p.attendre("document.querySelector('.command-notice')?.innerText === '/compact est en cours…'")
+        self.assertEqual(self.field(), "")
+        self.fill("Typed meanwhile")
+        self.let_go()
+        p.attendre("document.querySelector('.command-notice')?.innerText.includes('9 messages')")
+        self.assertEqual(self.field(), "Typed meanwhile")
+        self.assertEqual(len(self.asked("POST /conversations")), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

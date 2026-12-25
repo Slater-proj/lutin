@@ -2643,6 +2643,8 @@ export const fr: Record<keyof typeof en, string> = {
   "slash.project": "commande du projet ou prompt enregistré",
   "slash.project_list": "Commandes du projet Claude et prompts enregistrés :",
   "slash.unknown": "Commande inconnue : /{} (tape /aide). Pour envoyer un message qui commence par une barre, commence-le par //.",
+  "slash.working": "/{} est en cours…",
+  "slash.still_working": "La commande précédente n'est pas encore finie : attends sa réponse.",
   "slash.no_conversation": "Ouvre d'abord une conversation de cette machine.",
   "slash.compacted": "Fait : {} messages, maintenant {}.",
   "slash.model_now": "Modèle utilisé : {}",

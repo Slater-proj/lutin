@@ -1135,6 +1135,7 @@
   // What the « / » commands read and change of this screen (lib/slash_run.ts).
   const slashContext: SlashContext = {
     get commandNotice() { return commandNotice; }, set commandNotice(value) { commandNotice = value; },
+    commandRunning: false,
     get showHelp() { return showHelp; }, set showHelp(value) { showHelp = value; },
     get draft() { return draft; }, set draft(value) { draft = value; },
     get toolsOpen() { return toolsOpen; }, set toolsOpen(value) { toolsOpen = value; },

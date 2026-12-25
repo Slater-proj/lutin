@@ -1,6 +1,7 @@
 // What each « / » command does in the Chat: the commands that change the screen go through `ctx`, the others call the server and say what happened.
 import { api, ApiError } from "./api";
 import { t, type MessageKey } from "./messages";
+import { joined } from "./kept_fields";
 import { isCommandName, PROMPT_NAME, promptRequest } from "./prompts";
 import { MODE_NAMES, onOff, type Parsed } from "./slash";
 import type { Conversation, ConversationOptions, Models } from "./types";
@@ -8,6 +9,7 @@ import type { Conversation, ConversationOptions, Models } from "./types";
 /** What a command reads and changes of the Chat screen: its state (accessors) and its actions. */
 export interface SlashContext {
   commandNotice: string;
+  commandRunning: boolean; // a command waits for the server: a second one that would wait too is refused
   showHelp: boolean;
   draft: string;
   toolsOpen: boolean;
@@ -21,7 +23,7 @@ export interface SlashContext {
   readonly meterContext: { used: number; total: number } | null;
   readonly meterSpeed: number | null;
   guarded(action: () => Promise<void>): Promise<void>;
-  send(): Promise<void>;
+  send(text?: string): Promise<void>; // what the field holds, or `text`, which leaves the field alone
   startNew(): void;
   stop(): Promise<void>;
   regenerate(): void;
@@ -39,19 +41,41 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
   ctx.commandNotice = "";
   ctx.showHelp = false;
   const id = ctx.conversation?.id ?? "";
+  const typed = ctx.draft;
+  const shown = (): boolean => (ctx.conversation?.id ?? "") === id;
   const done = (text = ""): void => {
+    if (ctx.draft === typed) ctx.draft = ""; // what was typed while the command worked stays
+    if (shown()) ctx.commandNotice = text; // not over another conversation opened meanwhile
+  };
+  /** A command the server answers after a moment: the field is free at once, a line says that it works, and it comes back when it was refused. */
+  const waitFor = async (name: string, action: () => Promise<void>): Promise<void> => {
+    if (ctx.commandRunning) return void (ctx.commandNotice = t("slash.still_working"));
+    const working = t("slash.working", name);
+    let answered = false;
+    ctx.commandRunning = true;
     ctx.draft = "";
-    ctx.commandNotice = text;
+    ctx.commandNotice = working;
+    await ctx.guarded(async () => {
+      await action();
+      answered = true;
+    });
+    ctx.commandRunning = false;
+    if (ctx.commandNotice === working) ctx.commandNotice = "";
+    if (!answered && shown() && !ctx.draft.trim()) ctx.draft = typed;
   };
   if (parsed.kind === "unknown") {
     ctx.commandNotice = t("slash.unknown", parsed.name);
     return;
   }
   if (parsed.kind === "project") {
-    await ctx.guarded(async () => {
-      ctx.draft = (await api<{ text: string }>("GET", `/project-commands/${encodeURIComponent(parsed.name)}?args=${encodeURIComponent(parsed.arg)}`)).text;
-      if (!ctx.busy) await ctx.send();
+    let text = "";
+    await waitFor(parsed.name, async () => {
+      text = (await api<{ text: string }>("GET", `/project-commands/${encodeURIComponent(parsed.name)}?args=${encodeURIComponent(parsed.arg)}`)).text;
     });
+    if (!text || !shown()) return;
+    if (ctx.draft.trim() && !ctx.busy) return ctx.send(text); // what was typed meanwhile stays in the field
+    ctx.draft = joined(text, ctx.draft);
+    if (!ctx.busy) await ctx.send();
     return;
   }
   const arg = parsed.arg;
@@ -85,7 +109,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return;
     case "compact":
       if (!id || ctx.where) return done(t("slash.no_conversation"));
-      await ctx.guarded(async () => {
+      await waitFor(parsed.command, async () => {
         const answer = await api<{ before: number; after: number }>("POST", `/conversations/${encodeURIComponent(id)}/compact`, {});
         done(t("slash.compacted", answer.before, answer.after));
         await ctx.reloadConversation();
@@ -93,7 +117,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return;
     case "model":
       if (!arg) return done(t("slash.model_now", ctx.models?.current ?? ""));
-      await ctx.guarded(async () => {
+      await waitFor(parsed.command, async () => {
         await api("PATCH", "/settings", { model: arg, machine: "" }); // a model of this machine, as the selector sends it
         ctx.models = await api<Models>("GET", "/models");
         done(t("slash.model_set", arg));
@@ -127,7 +151,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return;
     case "undo":
       if (!here) return done(t("slash.no_conversation"));
-      await ctx.guarded(async () => {
+      await waitFor(parsed.command, async () => {
         const changes = await api<{ files: unknown[] }>("GET", `/conversations/${encodeURIComponent(id)}/changes`);
         if (!changes.files?.length) return done(t("slash.no_changes"));
         if (!confirm(t("slash.undo_confirm"))) return done();
@@ -149,14 +173,14 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return done(t("slash.tools_opened"));
     case "recall":
       if (!arg) return done(t("slash.expected", t("slash.d.recall")));
-      await ctx.guarded(async () => {
+      await waitFor(parsed.command, async () => {
         const found = await api<{ passages: { title: string; extract: string }[] }>("GET", "/documents/search?q=" + encodeURIComponent(arg));
         done(found.passages.length ? found.passages.slice(0, 5).map((passage) => "• " + passage.title + " — " + passage.extract).join("\n") : t("slash.recall_none", arg));
       });
       return;
     case "learn":
       if (!arg) return done(t("slash.expected", t("slash.d.learn")));
-      await ctx.guarded(async () => {
+      await waitFor(parsed.command, async () => {
         // a long or several-line argument is the text itself; a short one is a file of the project
         const source = arg.includes("\n") || arg.length > 300 ? { text: arg } : { path: arg };
         try {
@@ -175,7 +199,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       const request = promptRequest(arg);
       if (request.kind === "invalid") return done(t("slash.expected", t("slash.d.prompt")));
       if (request.kind === "list") {
-        await ctx.guarded(async () => {
+        await waitFor(parsed.command, async () => {
           const found = await api<{ prompts: { name: string; description: string }[] }>("GET", "/prompts");
           done(found.prompts.length ? found.prompts.map((prompt) => "/" + prompt.name + " — " + prompt.description).join("\n") : t("prompt.none"));
         });
@@ -183,7 +207,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       }
       if (!PROMPT_NAME.test(request.name)) return done(t("prompt.bad_name"));
       if (request.kind === "save" && isCommandName(request.name)) return done(t("prompt.reserved", request.name));
-      await ctx.guarded(async () => {
+      await waitFor(parsed.command, async () => {
         if (request.kind === "save") {
           await api("PUT", `/prompts/${encodeURIComponent(request.name)}`, { text: request.text });
           done(t("prompt.saved", request.name));
@@ -196,7 +220,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return;
     }
     case "plan":
-      await ctx.guarded(async () => {
+      await waitFor(parsed.command, async () => {
         await api("POST", "/projects/map/refresh", {});
         done(t("slash.plan_started"));
       });
@@ -204,14 +228,14 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
     case "context":
       return done(ctx.meterContext ? t("chat.tokens", ctx.meterContext.used, ctx.meterContext.total) + (ctx.meterSpeed ? " · " + t("chat.speed", ctx.meterSpeed) : "") : t("slash.context_unknown"));
     case "test":
-      await ctx.guarded(async () => {
+      await waitFor(parsed.command, async () => {
         const checked = await api<{ ok: boolean; checks: { name: string; ok: boolean }[] }>("POST", "/health/self-test", {});
         const failed = checked.checks.filter((check) => !check.ok).map((check) => check.name);
         done(failed.length ? t("slash.test_failed", failed.join(", ")) : t("slash.test_ok", checked.checks.length));
       });
       return;
     case "vram":
-      await ctx.guarded(async () => done((await api<{ message: string }>("POST", "/health/free-graphics-memory", {})).message));
+      await waitFor(parsed.command, async () => done((await api<{ message: string }>("POST", "/health/free-graphics-memory", {})).message));
       return;
     case "speed":
       done(t("slash.speed_here"));

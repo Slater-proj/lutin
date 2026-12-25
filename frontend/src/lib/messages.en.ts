@@ -2641,6 +2641,8 @@ export const en = {
   "slash.project": "command of the project or saved prompt",
   "slash.project_list": "Commands of the Claude project and saved prompts:",
   "slash.unknown": "Unknown command: /{} (type /help). To send a message that starts with a slash, start it with //.",
+  "slash.working": "/{} is under way…",
+  "slash.still_working": "The previous command has not ended yet: wait for its answer.",
   "slash.no_conversation": "Open a conversation of this machine first.",
   "slash.compacted": "Done: {} messages, now {}.",
   "slash.model_now": "Model in use: {}",
