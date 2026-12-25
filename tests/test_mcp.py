@@ -138,6 +138,52 @@ class Mcp(unittest.TestCase):
             change_review.call_tool("mcp__demonstration__noter", {"texte": "x"}, make_context())
         self.assertFalse(NOTES.exists())
 
+    def test_a_key_in_the_command_or_the_address_is_refused_with_the_place_to_put_it(self):
+        # the shapes are put together here, so that no key is written in the file
+        key = "ghp_" + "a1B2" * 9
+        for command, url in (
+            ("npx -y server --api-key Zq8vR2mK7p", ""),
+            ("npx -y server --api-key=Zq8vR2mK7p", ""),
+            (["npx", "server", "--token", key], ""),
+            (["npx", "server", key], ""),
+            ("npx mcp-remote https://mcp.example/sse?api_key=Zq8vR2mK7p", ""),
+            ("npx mcp-remote https://mcp.example/sse --header Authorization: Bearer Zq8vR2mK7pXw", ""),
+            (["npx", "mcp-remote", "https://mcp.example/sse", "--header", "Authorization: Bearer Zq8vR2mK7pXw"], ""),
+            (None, "https://mcp.example/mcp?token=Zq8vR2mK7p"),
+            (None, "https://mcp.example/" + key),
+            (None, "https://someone:Zq8vR2mK7p@mcp.example/mcp"),
+        ):
+            with self.subTest(command=command, url=url):
+                with self.assertRaises(ValueError) as refused:
+                    mcp.add("Clef", command, url)
+                self.assertIn("en-têtes", str(refused.exception))
+                self.assertNotIn("Zq8v", str(refused.exception))
+        self.assertNotIn("clef", mcp.read()["serveurs"])
+
+    def test_an_ordinary_command_or_address_is_not_taken_for_one_with_a_key(self):
+        for command, url in (
+            ("npx -y @modelcontextprotocol/server-filesystem C:/Users/me/token-lab", ""),
+            ("uv tool run server --token-file /run/secrets/token1", ""),
+            ("node server.js --credentials=./google-credentials.json", ""),
+            ("node server.js --credentials C:\\keys\\google.json", ""),
+            ("npx server --max-tokens 200000 --api-version 2026-10-01", ""),
+            ("npx server --api-key ${API_KEY}", ""),
+            ("npx server --access-mode=restricted --secret-scan", ""),
+            (None, "https://mcp.example/mcp?profile=documentation"),
+            (None, "http://127.0.0.1:5678/mcp/0f8fad5b-d9cb-469f-a165-70867728950e"),
+        ):
+            with self.subTest(command=command, url=url):
+                mcp.remove(mcp.add("Sans clef", command, url))
+
+    def test_a_connector_kept_with_a_key_in_its_command_still_works(self):
+        ident = mcp.add("Ancien", ["programme-xyz", "arg"])
+        cfg = mcp.read()
+        cfg["serveurs"][ident]["commande"] = ["programme-xyz", "--api-key", "Zq8vR2mK7p"]
+        mcp.write(cfg)
+        self.addCleanup(mcp.remove, ident)
+        mcp.set_value(ident, actif=False)
+        self.assertEqual(mcp.read()["serveurs"][ident]["commande"][-1], "Zq8vR2mK7p", "kept as it was")
+
     def test_program_not_found_and_bad_input(self):
         ident = mcp.add("Fantôme", ["programme-qui-n-existe-pas-xyz"])
         with self.assertRaises(ValueError) as e:

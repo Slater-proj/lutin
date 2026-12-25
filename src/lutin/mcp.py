@@ -28,7 +28,7 @@ import urllib.parse
 import urllib.request
 
 from . import app_context as _context
-from . import child_env, command_safety, failures, model_trust, outbound_log, secret_files
+from . import child_env, command_safety, failures, model_trust, outbound_log, secret_detector, secret_files
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -119,6 +119,29 @@ def _secrets(env, headers):
     return env, headers
 
 
+_OPTION = re.compile(r"-{1,2}([A-Za-z][\w.\-]*)(?:=(.*))?$", re.S)
+_PLACE = re.compile(r"[/~]|\.{1,2}[/\\]|[A-Za-z]:[/\\]")  # how the path of a file or folder starts
+
+
+def _key_in_sight(command, url):
+    """True when an address or a command line holds a recognised key or password. An option and its value are read
+    together, whether written `--api-key=VALUE` or `--api-key VALUE`; the path of a file (`--token-file /run/token`) is
+    not a key."""
+    if secret_detector.contains(url):
+        return True
+    for i, part in enumerate(command):
+        option = _OPTION.match(part)
+        if option:
+            value = option.group(2) if option.group(2) is not None else "".join(command[i + 1 : i + 2])
+            if _PLACE.match(value):
+                continue
+            part = f"{option.group(1)}={value}"
+        if secret_detector.contains(part):
+            return True
+    # a header typed without quotes is cut at its spaces: `Authorization: Bearer VALUE`
+    return any("authorization" in part.casefold() for part in command) and secret_detector.contains(" ".join(command))
+
+
 def add(nom, commande=None, url="", env=None, headers=None):
     """Register a connector (disabled until it has been tried). `commande`: a list (program and arguments) or a text."""
     if isinstance(commande, str):
@@ -129,6 +152,12 @@ def add(nom, commande=None, url="", env=None, headers=None):
         raise ValueError(_t("Indique soit une commande à lancer, soit une adresse (http…), pas les deux."))
     if url and not re.match(r"^https?://", url, re.I):
         raise ValueError(_t("L'adresse doit commencer par http:// ou https://."))
+    if _key_in_sight(commande, url):
+        raise ValueError(
+            _t(
+                "La commande ou l'adresse contient ce qui ressemble à une clé ou à un mot de passe, et elle s'affiche. Mets la valeur à part : dans les variables d'environnement (pour une commande) ou dans les en-têtes (pour une adresse)."
+            )
+        )
     env, headers = _secrets(env, headers)
     ident = identifier(nom)
     cfg = read()

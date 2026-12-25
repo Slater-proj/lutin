@@ -1361,6 +1361,7 @@
 "(réponse vide)": "(empty response)",
 "Donne un nom au connecteur.": "Give the connector a name.",
 "Indique soit une commande à lancer, soit une adresse (http…), pas les deux.": "Give either a command to run or an address (http…), not both.",
+"La commande ou l'adresse contient ce qui ressemble à une clé ou à un mot de passe, et elle s'affiche. Mets la valeur à part : dans les variables d'environnement (pour une commande) ou dans les en-têtes (pour une adresse).": "The command or the address contains what looks like a key or a password, and it is displayed. Put the value apart: in the environment variables (for a command) or in the headers (for an address).",
 "L'adresse doit commencer par http:// ou https://.": "The address must start with http:// or https://.",
 "Un connecteur porte déjà ce nom.": "A connector already has this name.",
 "12 connecteurs au plus.": "12 connectors at most.",

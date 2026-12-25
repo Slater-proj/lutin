@@ -4,12 +4,14 @@ programs (uv, Node.js) that some connectors and skills need."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .. import addons as _addons
 from .. import mcp as _mcp
 from .. import mcp_catalog as _mcp_catalog
 from .. import offline as _offline
+from .. import secret_detector
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 from .skill_library import _require_online
@@ -393,7 +395,23 @@ def propose_addon_correction(request):
 # started by adding one: the tools are asked for by `refresh`, and a tool is given to the model only once it is
 # `allowed`. Starting a program is for the machine itself, hence the right `configurator` for all writes. The values of
 # the environment variables and headers are secrets: they are never given back, only their names.
-def _connectors_view():
+# A command or an address may hold a key too (an address often is one): only a caller who can change the connectors reads
+# them whole, the others see the program or the server (`_masked`).
+def _masked(entry):
+    """`entry` for a caller who cannot configure: the program without its arguments, the server without the rest of its
+    address."""
+    command = entry["commande"] or []
+    address = re.match(r"(https?://)(?:[^/?#]*@)?([^/?#]*)(.?)", entry["url"], re.I | re.S)
+    return {
+        **entry,
+        "commande": command[:1] + ["…"] * (len(command) > 1),
+        "url": address.group(1) + address.group(2) + ("/…" if address.group(3) else "") if address else "",
+        "erreur": secret_detector.redact(entry["erreur"]),
+    }
+
+
+def _connectors_view(request):
+    whole = request.handler._configurator()
     connectors = [
         {
             "id": entry["id"],
@@ -418,7 +436,7 @@ def _connectors_view():
                 for tool in entry["outils"]
             ],
         }
-        for entry in _mcp.view()
+        for entry in (_mcp.view() if whole else map(_masked, _mcp.view()))
     ]
     return {"connectors": connectors, "tool_limit": _mcp.limit_tools()}
 
@@ -442,8 +460,9 @@ def _text_map(value, field):
 @route("GET", "/mcp-connectors", SESSION)
 def mcp_connectors(request):
     """The connectors with their tools (`allowed` is what the model may call) and `tool_limit`: how many allowed tools
-    the model would receive and how many are left out because there are too many."""
-    return _connectors_view()
+    the model would receive and how many are left out because there are too many. A caller who cannot configure reads the
+    program and the server only: the arguments and the rest of the address are replaced by `…`."""
+    return _connectors_view(request)
 
 
 @route("POST", "/mcp-connectors", CONFIGURATOR)
@@ -467,7 +486,7 @@ def add_mcp_connector(request):
         _text_map(body.get("env"), "env"),
         _text_map(body.get("headers"), "headers"),
     )
-    return 201, _connectors_view()
+    return 201, _connectors_view(request)
 
 
 @route("PATCH", "/mcp-connectors/{id}", CONFIGURATOR)
@@ -501,7 +520,7 @@ def change_mcp_connector(request):
         _text_map(body.get("env"), "env"),
         _text_map(body.get("headers"), "headers"),
     )
-    return _connectors_view()
+    return _connectors_view(request)
 
 
 @route("DELETE", "/mcp-connectors/{id}", CONFIGURATOR)
@@ -509,7 +528,7 @@ def remove_mcp_connector(request):
     """Removes the connector and closes it. The program it started is stopped; nothing else is touched."""
     _connector_one(request.params["id"])
     _mcp.remove(request.params["id"])
-    return _connectors_view()
+    return _connectors_view(request)
 
 
 @route("POST", "/mcp-connectors/{id}/refresh", CONFIGURATOR)
@@ -606,7 +625,7 @@ def add_demo_connector(request):
         "",
         {"PYTHONPATH": str(Path(__file__).resolve().parent.parent.parent)},
     )
-    return 201, _connectors_view()
+    return 201, _connectors_view(request)
 
 
 def _helpers_view():
