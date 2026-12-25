@@ -68,9 +68,9 @@ que tu l'acceptes (l'écran de conversation dit combien attendent) ; une décisi
 
 **Premier lancement.** **Prépare Lutin pour moi** montre ce qui sera fait sur cette machine et combien ça pèse : le moteur, le modèle
 qui lui convient, les réglages. Un seul oui, et tout s'enchaîne, même page fermée ; un arrêt ou une panne garde ce qui est déjà fait.
-**Je choisis moi-même** mène au guide pas à pas. Quand deux modèles tiennent, Lutin propose d'ajouter un petit modèle rapide et de
-**choisir le bon à chaque question** : c'est l'entrée **Automatique** du menu des modèles, sous le champ. Un modèle que tu choisis
-toi-même, dans ce menu ou pour un projet, n'est jamais remplacé.
+**Je choisis moi-même** mène au guide pas à pas. Quand deux modèles tiennent, tu prends le plus capable, le plus léger, ou les deux :
+Lutin choisit alors le bon à chaque question. C'est l'entrée **Automatique** du menu des modèles, sous le champ. Un modèle que tu
+choisis toi-même, dans ce menu ou pour un projet, n'est jamais remplacé.
 
 **Ce que fait la carte depuis la 3.0.** Les décisions en cours sont dessinées à côté de la conversation d'où elles viennent.
 Un **clic** ouvre un élément : le texte que le modèle en lit et d'où il vient, ses **liens** en toutes lettres (fait partie

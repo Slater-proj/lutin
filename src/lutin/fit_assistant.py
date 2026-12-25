@@ -49,7 +49,7 @@ SETTINGS = {"vram": "reserve_vram_go", "ram": "reserve_ram_go", "disk": "reserve
 # The engines that read a GGUF file through the system's cache: what fits nowhere else can stay on the disk.
 READS_FROM_DISK = (engines.LLAMACPP, engines.OLLAMA)
 
-_state = {"facts": None, "when": 0.0, "running": False}
+_state = {"facts": None, "when": 0.0, "running": False, "tried": False}
 _files = {}  # path -> ((time, size), facts of the model)
 _remote = {}  # address -> (when, facts of the model)
 _lock = threading.Lock()
@@ -83,7 +83,7 @@ def _probe(profile, folder):
         pass
     finally:
         with _lock:
-            _state["running"] = False
+            _state["running"], _state["tried"] = False, True
 
 
 def machine(profile=None, folder=None):
@@ -104,6 +104,16 @@ def machine(profile=None, folder=None):
         folder = folder or models_folder()
         threading.Thread(target=_probe, args=(profile, folder), daemon=True, name="machine-probe").start()
     return facts or machine_probe.from_profile(profile, folder)
+
+
+def settled():
+    """Were the real figures of this machine read (or found unreadable)? A choice that downloads gigabytes waits for them: the
+    careful speeds of the first seconds may pick another model."""
+    if os.environ.get("LUTIN_TESTS") and not os.environ.get("LUTIN_DEMO"):
+        return True
+    machine()  # starts the reading when nothing did
+    with _lock:
+        return _state["facts"] is not None or bool(_state["tried"])
 
 
 def refresh():

@@ -7,7 +7,7 @@
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
-  import { downloadSize, rows, type Preparation } from "../lib/prepare";
+  import { downloadSize, rows, WANTED, type Preparation, type Wanted } from "../lib/prepare";
   import { seenInterval } from "../lib/seen_interval";
 
   let { onready, onmanual }: { onready: () => void; onmanual: () => void } = $props();
@@ -17,15 +17,16 @@
   const ICONS: Record<string, IconName> = { engine: "system", fast: "spark", model: "models", settings: "focus" };
 
   let seen = $state<Preparation | null>(null);
-  let both = $state(false);
+  let wanted = $state<Wanted>("best");
   let busy = $state(false);
   let problem = $state("");
   let alive = true;
 
   const plan = $derived(seen?.plan ?? null);
   const going = $derived(seen?.state === "running");
-  const list = $derived(seen ? rows(seen, both) : []);
-  const size = $derived(plan ? downloadSize(plan, both) : 0);
+  const list = $derived(seen ? rows(seen, wanted) : []);
+  const size = $derived(plan ? downloadSize(plan, wanted) : 0);
+  const blocker = $derived(plan ? (plan.blocker ?? (plan.free_gb !== null && size > plan.free_gb ? "no_space" : null)) : null);
   const failed = $derived(seen?.state === "failed" ? seen.steps.find((step) => step.state === "failed") : undefined);
 
   function explain(cause: unknown): string {
@@ -45,7 +46,7 @@
     busy = true;
     problem = "";
     try {
-      await api(method, "/setup/prepare", method === "POST" ? { confirm: true, router: both && !!plan?.fast } : undefined);
+      await api(method, "/setup/prepare", method === "POST" ? { confirm: true, models: plan?.fast ? wanted : "best" } : undefined);
       await read();
     } catch (cause) {
       problem = explain(cause);
@@ -82,7 +83,7 @@
             <span class="muted">
               {#if row.state === "failed"}{row.text}
               {:else if row.state === "running" && row.text}{row.text}
-              {:else}{t(row.said as MessageKey, row.name)}{/if}
+              {:else}{t(row.said as MessageKey)}{/if}
             </span>
           </div>
           <span class="end">
@@ -97,13 +98,19 @@
 
     {#if plan}
       {#if plan.fast}
-        <label class="both">
-          <input type="checkbox" bind:checked={both} disabled={busy} />
-          <span><strong>{t("prepare.both")}</strong><small>{t("prepare.both_help", plan.fast.model.name, gb(plan.fast.model.installed ? 0 : plan.fast.model.size_gb))}</small></span>
-        </label>
+        <fieldset class="wanted">
+          <legend>{t("prepare.which")}</legend>
+          {#each WANTED as one (one)}
+            <label class:on={wanted === one}>
+              <input type="radio" name="wanted" value={one} bind:group={wanted} disabled={busy} />
+              <span><strong>{t(("prepare.want." + one) as MessageKey)}</strong><small>{t(("prepare.want_help." + one) as MessageKey)}</small>
+                <span class="weight">{downloadSize(plan, one) ? gb(downloadSize(plan, one)) : t("prepare.here")}</span></span>
+            </label>
+          {/each}
+        </fieldset>
       {/if}
-      {#if plan.blocker}
-        <p class="warn" role="alert">{plan.blocker === "engine" && plan.engine.reason ? plan.engine.reason : t(("prepare.blocker." + plan.blocker) as MessageKey)}</p>
+      {#if blocker}
+        <p class="warn" role="alert">{blocker === "engine" && plan.engine.reason ? plan.engine.reason : t(("prepare.blocker." + blocker) as MessageKey)}</p>
       {:else if failed}
         <p class="warn" role="alert">{t("prepare.failed")}</p>
       {:else if plan.engine.action === "install"}
@@ -115,11 +122,11 @@
       {#if going}
         <button type="button" class="button" disabled={busy} onclick={() => act("DELETE")}>{t("prepare.stop")}</button>
       {:else if plan}
-        <button type="button" class="button primary go" disabled={busy || !!plan.blocker} onclick={() => act("POST")}>{failed || seen.state === "stopped" ? t("prepare.again") : size ? t("prepare.go", gb(size)) : t("prepare.go_nothing")}</button>
+        <button type="button" class="button primary go" disabled={busy || !!blocker} onclick={() => act("POST")}>{failed || seen.state === "stopped" ? t("prepare.again") : size ? t("prepare.go", gb(size)) : t("prepare.go_nothing")}</button>
       {/if}
       {#if !going}<button type="button" class="button quiet" onclick={onmanual}>{t("prepare.manual")}</button>{/if}
     </div>
-    {#if plan && plan.free_gb !== null && size && !plan.blocker}<p class="muted">{t("prepare.space", gb(Math.max(plan.free_gb - size, 0)))}</p>{/if}
+    {#if plan && plan.free_gb !== null && size && !blocker}<p class="muted">{t("prepare.space", gb(Math.max(plan.free_gb - size, 0)))}</p>{/if}
   {/if}
 </section>
 
@@ -177,8 +184,8 @@
     grid-template-columns: 2.6rem minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-3);
-    min-height: 4.4rem;
-    padding: var(--space-2) 0;
+    min-height: 3.7rem;
+    padding: var(--space-1) 0;
     animation: prepare-in var(--motion-slow) var(--ease-standard) calc(var(--at) * var(--motion-stagger) / 2) both;
   }
 
@@ -266,30 +273,67 @@
     animation-delay: calc(2 * var(--motion-stagger));
   }
 
-  .both {
-    display: flex;
+  .wanted {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
     gap: var(--space-3);
-    align-items: flex-start;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .wanted legend {
+    padding: 0 0 var(--space-2);
+    font-weight: var(--weight-strong);
+  }
+
+  .wanted label {
+    position: relative;
+    display: flex;
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
+    background: var(--color-surface);
     cursor: pointer;
+    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
   }
 
-  .both input {
-    margin-top: 0.25rem;
-    accent-color: var(--color-accent);
+  .wanted label:hover {
+    border-color: var(--color-border-strong);
   }
 
-  .both span {
+  .wanted label.on {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+  }
+
+  .wanted label:has(input:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .wanted input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .wanted label > span {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 0.2rem;
   }
 
-  .both small {
+  .wanted small {
+    flex: 1;
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+  }
+
+  .weight {
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-accent-text);
   }
 
   .actions {

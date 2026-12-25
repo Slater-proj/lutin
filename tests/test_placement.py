@@ -332,6 +332,17 @@ class Speed(unittest.TestCase):
         self.assertTrue(planned(placement.sketch(5 * GIB), MACHINES["large"])["estimated"])
 
 
+class UnknownCard(unittest.TestCase):
+    def test_a_small_card_is_not_taken_for_a_fast_one(self):
+        """Its speed is not known yet: a card of 4 GB is judged near what such cards do (80 to 128 GB/s), a big one as before."""
+        speeds = {}
+        for size in (4, 8, 24):
+            on = machine(card=size)
+            on["cards"][0]["memory_speed"] = None
+            speeds[size] = placement._card(on)[2]
+        self.assertEqual(speeds, {4: 100e9, 8: 200e9, 24: placement.CARD_SPEED["nvidia"]})
+
+
 class OtherFacts(unittest.TestCase):
     def test_a_sketch_from_the_size(self):
         self.assertEqual(placement.sketch(5 * GIB)["bytes"]["experts"], 0)

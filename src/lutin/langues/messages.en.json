@@ -3972,5 +3972,6 @@
 "Le moteur est installé, mais il ne répond pas encore. Réessaie dans un instant.": "The engine is installed, but it does not answer yet. Try again in a moment.",
 "Le téléchargement a échoué.": "The download failed.",
 "Lutin ne peut pas installer ce moteur ici.": "Lutin cannot install this engine here.",
-"Le moteur n'a pas pu être préparé.": "The engine could not be set up."
+"Le moteur n'a pas pu être préparé.": "The engine could not be set up.",
+"Il n'y a pas assez de place sur le disque pour ces modèles.": "There is not enough room on the disk for these models."
 }

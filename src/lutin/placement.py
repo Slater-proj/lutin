@@ -35,7 +35,9 @@ EXPERTS_LEAST = 0.3
 # A download needs room for the file, for what the file system adds, and for the machine to go on working.
 DISK_MARGIN, DISK_LEFT = 1.1, 5 * GIB
 
-# Speeds taken when the machine does not give them: careful ones.
+# Speeds taken when the machine does not give them: careful ones. A small card has a slow memory too (80 GB/s for the slowest
+# of 4 GB, 112 for a GTX 1050 Ti): its size bounds the figure of its maker.
+CARD_SPEED_PER_GIB = 25e9
 CARD_SPEED = {"nvidia": 250e9, "amd": 250e9, "apple": 100e9}
 MEMORY_SPEED = 38e9
 DISK_SPEED = {"nvme": 2.5e9, "ssd": 0.5e9, "hdd": 0.15e9, "network": 0.1e9}
@@ -127,7 +129,9 @@ def _card(machine):
     maker = max(cards, key=lambda card: card["vram_total"])["vendor"]
     cards = [card for card in cards if card["vendor"] == maker]
     free = None if any(card["vram_free"] is None for card in cards) else sum(card["vram_free"] for card in cards)
-    speeds = [card["memory_speed"] or CARD_SPEED[maker] for card in cards]
+    speeds = [
+        card["memory_speed"] or min(CARD_SPEED[maker], card["vram_total"] / GIB * CARD_SPEED_PER_GIB) for card in cards
+    ]
     return sum(card["vram_total"] for card in cards), free, min(speeds), all(card["memory_speed"] for card in cards)
 
 

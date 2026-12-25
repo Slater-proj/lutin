@@ -231,7 +231,7 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.suggestions .chip').click()")
         self.assertEqual(
             p.evaluer("[document.querySelector('#message').value, document.activeElement.id]"),
-            ["Explique-moi ce que contient ce dossier", "message"],
+            ["Aide-moi à rédiger un message", "message"],
             "a suggestion fills the field and puts the cursor in it",
         )
         p.evaluer(

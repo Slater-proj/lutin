@@ -7,6 +7,7 @@ import threading
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import engines
+from .. import fit_assistant as _fit_assistant
 from .. import model_compat as _model_compat
 from .. import model_router as _model_router
 from .. import offline as _offline
@@ -76,14 +77,17 @@ def complete_setup(request):
 
 
 # The first launch in one button (`lutin.prepare`): what is proposed is decided here, once, and done only after a yes.
+WANTED = ("best", "light", "both")
+
+
 def _preparation(profile):
     """What « prepare Lutin for me » would do on this machine, and `blocker`, what stops it: `engine` (it cannot be installed
-    from here: `engine.reason`), `offline`, `no_model`, `no_space`, or null."""
+    from here: `engine.reason`), `offline`, `no_model`, or null. The page compares the space left with what is asked for."""
     engine, state = _m.current_engine(), _m.engine_state()
     about, installed = engine.status(), set(state["installes"])
     action = "none" if about["actif"] else "start" if about["installe"] else "install"
     possible = engine.actions().get({"install": "installer", "start": "demarrer"}.get(action)) or {}
-    chosen = _model_compat.roles_for(profile, _m._CATALOGUE, engine, installed)
+    chosen = _model_compat.roles_for(profile, _m._CATALOGUE, engine, installed, easy=True)
     role = next((one for one in _models.USES["unsure"] if chosen.get(one)), "")
     main, fast = chosen.get(role), chosen.get("rapide")
     if engine.id != engines.OLLAMA and not hasattr(engine, "download_from_ollama"):
@@ -94,17 +98,13 @@ def _preparation(profile):
     free = _models._free_gb(bool(about["actif"]))
     missing = bool(main) and main.id not in installed
     offline = _offline.is_active() and (missing or action == "install")
-    blocker = (
-        "offline"
-        if offline
-        else "engine"
-        if action != "none" and not possible.get("possible")
-        else "no_model"
-        if not main
-        else "no_space"
-        if missing and free is not None and free < main.modele["go"]
-        else None
-    )
+    blocker = None
+    if offline:
+        blocker = "offline"
+    elif action != "none" and not possible.get("possible"):
+        blocker = "engine"
+    elif not main:
+        blocker = "no_model"
     return {
         "engine": {"id": engine.id, "name": engine.name, "action": action, "reason": possible.get("raison") or ""},
         "model": _models._described(role, main, profile, engine, installed) if main else None,
@@ -114,27 +114,34 @@ def _preparation(profile):
     }
 
 
+def _ready_machine():
+    profile = _models.machine_profile()
+    return profile if profile is not None and _fit_assistant.settled() else None
+
+
 @route("GET", "/setup/prepare", SESSION)
 def preparation(request):
     """« Prepare Lutin for me ». `state`: `idle`, `running`, `done`, `failed` or `stopped`; `steps`, in order (`engine`, `fast`
     when it was asked for, `model`, `settings`), each `waiting`, `running`, `done` or `failed` with its `text`, `done` and
-    `total`. `plan`, unless it runs or is done: the engine and what it needs, the model that suits this machine, a second
-    small one for the short questions (null when it would change nothing), the space left and `blocker`. `detected` is
-    false while the machine is still being looked at: ask again in a second."""
+    `total`. `plan`, unless it runs or is done: the engine and what it needs, the model that suits this machine, a small
+    fast one (null when it is not much smaller), the space left and `blocker`. `detected` is false while the machine is
+    still being looked at, its real speeds included: ask again in a second."""
     seen = _prepare.view()
     if seen["state"] in ("running", "done"):
         return {**seen, "detected": True, "plan": None}
-    profile = _models.machine_profile()
+    profile = _ready_machine()
     return {**seen, "detected": profile is not None, "plan": _preparation(profile) if profile is not None else None}
 
 
 @route("POST", "/setup/prepare", CONFIGURATOR)
 def start_preparation(request):
-    """`{"confirm": true, "router": false}` does the whole plan in the background (202): install or start the engine,
-    download, choose the model. `router`: the small model too, and Lutin picks one of the two for each question."""
+    """`{"confirm": true, "models": "best"}` does the whole plan in the background (202): install or start the engine,
+    download, choose the model. `models`: `best` (the one of the plan), `light` (the small one alone) or `both`, the small
+    one first, and Lutin picks one of the two for each question."""
     body = request.body
-    if set(body) - {"confirm", "router"} or not all(isinstance(value, bool) for value in body.values()):
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("confirm, router"))
+    wanted = body.get("models", "best")
+    if set(body) - {"confirm", "models"} or not isinstance(body.get("confirm", False), bool) or wanted not in WANTED:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("confirm, models"))
     if not body.get("confirm"):
         raise ApiError(
             400,
@@ -143,14 +150,19 @@ def start_preparation(request):
         )
     if _prepare.running():
         raise ApiError(409, "busy", _t("La préparation est déjà en cours."))
-    profile = _models.machine_profile()
+    profile = _ready_machine()
     if profile is None:
         raise ApiError(409, "busy", _t("Lutin regarde encore cette machine : réessaie dans un instant."))
     plan = _preparation(profile)
     if plan["blocker"]:
         raise ApiError(409, "action_impossible", _t("Lutin ne peut pas tout préparer ici : choisis toi-même."))
-    main, fast = plan["model"], plan["fast"] if body.get("router") else None
+    main, fast = plan["model"], plan["fast"] if wanted != "best" else None
+    if fast and wanted == "light":
+        main, fast = fast, None
     models = [("fast", fast), ("model", main)] if fast else [("model", main)]
+    size = sum(choice["model"]["size_gb"] for _, choice in models if not choice["model"]["installed"])
+    if plan["free_gb"] is not None and plan["free_gb"] < size:
+        raise ApiError(409, "no_space", _t("Il n'y a pas assez de place sur le disque pour ces modèles."))
     try:
         _prepare.launch(
             _m.current_engine(),

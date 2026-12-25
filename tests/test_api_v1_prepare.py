@@ -8,7 +8,7 @@ from unittest import mock
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
-from lutin import engines, hardware, model_fit, model_router, offline, prepare  # noqa: E402
+from lutin import engines, fit_assistant, hardware, model_fit, model_router, offline, prepare  # noqa: E402
 from lutin.agent import engine as agent_engine  # noqa: E402
 
 A = V.A
@@ -133,12 +133,38 @@ class Prepare(unittest.TestCase):
 
     def test_the_automatic_choice_brings_a_small_model_first(self):
         plan = self.ask()[1]["plan"]
-        self.ask("POST", {"confirm": True, "router": True})
+        self.ask("POST", {"confirm": True, "models": "both"})
         self.assertEqual(self.wait()["state"], "done")
         self.assertEqual(
             self.models, [plan["fast"]["model"]["id"], plan["model"]["model"]["id"]], "the small one is ready first"
         )
         self.assertTrue(A.settings()["routage"])
+
+    def test_the_light_choice_takes_the_small_model_alone(self):
+        fast = self.ask()[1]["plan"]["fast"]
+        self.ask("POST", {"confirm": True, "models": "light"})
+        self.assertEqual(self.wait()["state"], "done")
+        self.assertEqual((self.models, A.settings()["num_ctx"]), ([fast["model"]["id"]], fast["context_tokens"]))
+        self.assertFalse(A.settings()["routage"])
+
+    def test_nothing_is_proposed_before_the_real_speeds_are_known(self):
+        with mock.patch.object(fit_assistant, "settled", lambda: False):
+            self.assertEqual((self.ask()[1]["detected"], self.ask()[1]["plan"]), (False, None))
+
+    def test_a_first_model_fits_with_ease(self):
+        """A model that fits only just, or that answers slowly, is not what a first launch downloads when another one can do."""
+        seen = []
+
+        def judged(engine, model, profile, depots=False):
+            tight = model["go"] > 15
+            seen.append(model["id"])
+            return {"num_ctx": 8192, "memoire_go": 5, "tient": "gpu", "vitesse": 30, "go": model["go"], "juste": tight}
+
+        with mock.patch.object(fit_assistant, "judged", judged):
+            self.assertLessEqual(self.ask()[1]["plan"]["model"]["model"]["size_gb"], 15)
+            self.assertEqual(len(seen), len(set(seen)), "each model is weighed once")
+        with mock.patch.object(fit_assistant, "judged", lambda *a, **k: dict(judged(*a), juste=True)):
+            self.assertIsNotNone(self.ask()[1]["plan"]["model"], "all tight: the best of them")
 
     def test_what_is_there_is_not_done_again(self):
         self.engine.installed = self.engine.active = True
@@ -186,13 +212,13 @@ class Prepare(unittest.TestCase):
         with mock.patch.object(offline, "is_active", lambda *a: True):
             self.assertEqual(self.ask()[1]["plan"]["blocker"], "offline")
         with mock.patch("lutin.api_v1.local_models._free_gb", lambda running: 0.5):
-            self.assertEqual(self.ask()[1]["plan"]["blocker"], "no_space")
+            self.assertEqual(self.ask("POST", {"confirm": True})[1]["error"]["code"], "no_space")
         with mock.patch.object(model_fit, "ready_profile", lambda *a: None):
             self.assertEqual((self.ask()[1]["detected"], self.ask()[1]["plan"]), (False, None))
             self.assertEqual(self.ask("POST", {"confirm": True})[1]["error"]["code"], "busy")
 
     def test_refusals(self):
-        for body in ({"confirm": "yes"}, {"confirm": True, "model": "x"}):
+        for body in ({"confirm": "yes"}, {"confirm": True, "model": "x"}, {"confirm": True, "models": "all"}):
             self.assertEqual(self.ask("POST", body)[1]["error"]["code"], "invalid_request", body)
 
 

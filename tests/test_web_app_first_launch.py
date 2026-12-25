@@ -162,7 +162,7 @@ class FirstLaunch(unittest.TestCase):
         self.assertEqual(p.evaluer(steps), ["engine done", "model waiting", "settings waiting"])
         self.assertIn("à télécharger", p.evaluer("document.querySelector('.prepare .go').innerText"))
         self.axe("on the plan of the preparation")
-        p.evaluer("document.querySelector('.prepare .both input').click()")
+        p.evaluer("document.querySelector('.prepare .wanted input[value=both]').click()")
         p.attendre("document.querySelectorAll('.prepare .list li').length === 4")
         time.sleep(0.6)
         W.Chat.picture(self, "prepare-plan")

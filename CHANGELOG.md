@@ -10,8 +10,8 @@ What changes for you; the state of each step, with what was tried only with fake
   decisions, changed files and menus, changed files kept, put back or compared side by side, six recipes ready to use; a conversation of
   thousands of messages opens at once; the last request answered by a second model, beside the first answer.
 - **One button at the first launch**: Lutin looks at the machine, says what it will install and how big it is, and does it all after one yes, the page
-  closed or not. When two models fit it offers to pick the right one for each question: « Automatic » in the menu of the models. **Changed**: picking a
-  model by hand turns the automatic choice off, and a project's own model is never replaced.
+  closed or not. The most capable model, a light one, or both, and Lutin picks one for each question: « Automatic » in the menu of the models.
+  **Changed**: picking a model by hand turns the automatic choice off, and a project's own model is never replaced.
 - **The Log says what happened**: answers, agents, tasks, changes and sends on one timeline, over an hour or a week.
 - **Code in answers** has the colours of a code editor (Shiki), for 37 languages, line by line while it is written.
 - **Formulas in answers** are laid out as in a book (KaTeX), and more of LaTeX is understood.
