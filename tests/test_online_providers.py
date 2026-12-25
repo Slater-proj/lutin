@@ -656,6 +656,22 @@ class TheOthers(Base):
             with self.subTest(ident):
                 self.assertEqual(set(self.wire(ident, "m")), fields)
 
+    def test_mistral_gets_tool_call_ids_of_the_form_it_takes(self):
+        call = {"function": {"name": "read_file", "arguments": {}}}
+        messages = [
+            {"role": "assistant", "content": "", "tool_calls": [call, call]},
+            {"role": "tool", "content": "A"},
+            {"role": "tool", "content": "B"},
+            {"role": "assistant", "content": "", "tool_calls": [call]},
+            {"role": "tool", "content": "C"},
+        ]
+        sent = self.wire("mistral", "m", messages=messages)["messages"]
+        asked = [one["id"] for message in sent for one in message.get("tool_calls", [])]
+        self.assertEqual(asked, [message["tool_call_id"] for message in sent if message["role"] == "tool"])
+        self.assertEqual(len(set(asked)), 3)
+        for ident in asked:
+            self.assertRegex(ident, r"^[a-zA-Z0-9]{9}$")
+
     def test_the_longest_answer_stays_within_the_models_own(self):
         self.assertEqual(
             self.wire("openai_online", "gpt-9", options={"num_predict": 999_999})["max_completion_tokens"], 64000

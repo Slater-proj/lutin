@@ -108,7 +108,16 @@ class MistralEngine(ChatCompletions):
 
     def wire(self, method, body):
         sent = super().wire(method, body)
-        seed = (body.get("options") or {}).get("seed") if method != "embeddings" else None
+        if method == "embeddings":
+            return sent
+        # The id of a tool call: 9 letters or digits here, not the `call_1` of `to_openai`.
+        idents = {}
+        for message in sent["messages"]:
+            for call in message.get("tool_calls") or ():
+                call["id"] = idents.setdefault(call["id"], f"{len(idents) + 1:09d}")
+            if "tool_call_id" in message:
+                message["tool_call_id"] = idents.get(message["tool_call_id"], message["tool_call_id"])
+        seed = (body.get("options") or {}).get("seed")
         return sent if seed is None else dict(sent, random_seed=seed)
 
     def _read_list(self):
