@@ -37,6 +37,9 @@ class FakeOllama(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8"))
+        if self.path != "/api/chat":  # what the model can do (/api/show): an engine that does not know
+            self.send_error(404)
+            return
         RECEIVED.append(body)
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")

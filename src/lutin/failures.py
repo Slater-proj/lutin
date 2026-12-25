@@ -297,6 +297,7 @@ ERROR_CODES = {
     "invalid_batch": VALIDATION,  # a batch for scripts whose inputs, output or rhythm are refused
     "claimed": VALIDATION,  # a card of the task board that another worker holds
     "not_ready": VALIDATION,
+    "no_space": PERSISTENCE,  # the disk is too full for the models chosen at the first launch
     "lost_claim": VALIDATION,  # the board took the card back: the worker's token is worth nothing
     "not_independent": VALIDATION,  # a review made by the worker who did the work
     "invalid_json": VALIDATION,
