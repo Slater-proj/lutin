@@ -210,8 +210,9 @@ def model_size(name, charge=None):
 
 
 def gb(nbytes):
-    """Human-readable size, such as "12.3 GB" (or "12.3 Go" in French)."""
-    return "{:.1f} {}".format(nbytes / GB, "GB" if i18n.language() == "en" else "Go")
+    """Human-readable size, such as "12.3 GB" (or "12,3 Go" in French)."""
+    text = f"{nbytes / GB:.1f}"
+    return text + " GB" if i18n.language() == "en" else text.replace(".", ",") + " Go"
 
 
 def threshold_level(free, warn_threshold, critical_threshold):

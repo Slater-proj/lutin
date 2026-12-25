@@ -17,6 +17,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from .. import network_words
 from .. import offline
 from .. import security
 from ..i18n import t as _t
@@ -277,7 +278,7 @@ def answer(handler, admission):
                 "engine_unavailable",
                 _t(
                     "Le moteur ou le service appelé ne répond pas ({}). Vérifie qu'il tourne (Modèles › Moteurs), puis réessaie."
-                ).format(str(gone)[:200]),
+                ).format(network_words.plain(gone)[:200]),
             ),
         )
     # Any other failure gets an answer that says it: a dropped connection made the page say « Lutin does not answer ».

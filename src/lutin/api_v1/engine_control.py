@@ -28,6 +28,11 @@ def _source(request):
     return engine, _model_sources.source_of(engine)
 
 
+def _unreachable(error):
+    """A source that does not answer, in words a person understands."""
+    return _t("Pas de connexion à Internet, ou le site ne répond pas ({}).").format(error)
+
+
 def _sourced(action):
     """Runs an operation of a source: not the engine in use -> 409, a catalogue that cannot be read or an engine that
     refuses -> 502 / 400."""
@@ -38,7 +43,7 @@ def _sourced(action):
     except _offline.OfflineError:
         raise
     except OSError as failed:
-        raise ApiError(502, "unreachable", str(failed)) from None
+        raise ApiError(502, "unreachable", _unreachable(failed)) from None
 
 
 def _source_list(action):

@@ -104,7 +104,7 @@ def _read_json(url, http):
     try:
         status, headers, body = http(url, {"Accept": "application/vnd.github+json"})
     except OSError as e:
-        raise ValueError(t("GitHub ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80])) from None
+        raise ValueError(t("GitHub ne répond pas ({}). Vérifie ta connexion.").format(e)) from None
     if github.limit_reached(status, headers):
         raise github.limit_error(headers)
     if status == 404:
@@ -136,7 +136,7 @@ def _text(depot, path, http, limit=MAX_OCTET_FICHIER):
     try:
         status, headers, body = http(url, {})
     except OSError as e:
-        raise ValueError(t("GitHub ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80])) from None
+        raise ValueError(t("GitHub ne répond pas ({}). Vérifie ta connexion.").format(e)) from None
     if github.limit_reached(status, headers) or status == 429:
         raise github.limit_error(headers)
     if status != 200:
@@ -270,9 +270,7 @@ def directory_search(q, http=None, limit=30):
     try:
         status, _headers, body = http(url, {"Accept": "application/json"})
     except OSError as e:
-        raise ValueError(
-            t("L'annuaire des skills ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80])
-        ) from None
+        raise ValueError(t("L'annuaire des skills ne répond pas ({}). Vérifie ta connexion.").format(e)) from None
     if status == 429:
         raise ValueError(t("L'annuaire des skills reçoit trop de demandes. Réessaie dans une minute."))
     if status != 200:

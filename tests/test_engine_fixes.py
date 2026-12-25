@@ -385,8 +385,8 @@ class SanteVideo(unittest.TestCase):
     def test_ollama_model_too_big_for_free_room_stays_blocking_but_explained(self):
         i = self.item(False)
         self.assertEqual(i["niveau"], "critique")
-        self.assertIn("7.0 Go déjà pris", i["valeur"])
-        self.assertIn("il manque environ 2.5 Go", i["conseil"])
+        self.assertIn("7,0 Go déjà pris", i["valeur"])
+        self.assertIn("il manque environ 2,5 Go", i["conseil"])
 
     def test_llamacpp_spreads_by_itself_not_a_blocker(self):
         i = self.item(True)

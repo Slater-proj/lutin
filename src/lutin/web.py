@@ -17,6 +17,7 @@ import urllib.parse
 from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard
+from . import network_words
 from . import web_search
 from . import outbound, outbound_log
 from . import passages
@@ -140,7 +141,9 @@ def web_download(url, data=None, *, hote_autorise=None, headers=None, octets=Fal
         except (urllib.error.URLError, OSError) as error:
             if attempt == 1 and ("timed out" in str(error) or isinstance(error, TimeoutError)):
                 continue
-            raise _m.ToolError(_t("Impossible de joindre le site : {}").format(str(error)[:150])) from None
+            raise _m.ToolError(
+                _t("Impossible de joindre le site : {}").format(network_words.plain(error)[:150])
+            ) from None
     if octets:
         return final, type_, raw
     try:

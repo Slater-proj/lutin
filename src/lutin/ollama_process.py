@@ -16,7 +16,9 @@ def start_ollama():
     """Start Ollama and wait up to 15 seconds for it to answer. Raises ValueError when it is missing or silent."""
     exe = _m.ollama_path()
     if not exe:
-        raise ValueError(_t("Ollama n'est pas installé : lance installer-assistant.bat."))
+        raise ValueError(
+            _t("Ollama n'est pas installé : installe-le dans Modèles › Moteurs, ou lance « lutin setup ».")
+        )
     if _m.ollama_state()["actif"]:
         return _t("Ollama tourne déjà.")
     if os.environ.get("LUTIN_DOCKER"):

@@ -142,9 +142,10 @@ def _how_many(value):
     return None
 
 
-class _Agreed(str):
-    """A template whose « (s) » agree when it is filled: with the number just before, or with the first one when none
-    comes before. « 1 fichier », « 3 fichiers ». The values put in it are left as they are."""
+class _Template(str):
+    """A text to fill, written as a person would: its « (s) » agree with the number just before, or with the first one
+    when none comes before (« 1 fichier », « 3 fichiers »), a French number has its comma, and an error of the network
+    says what happened (`network_words`). The texts put in it are left as they are."""
 
     __slots__ = ("french",)
 
@@ -172,14 +173,19 @@ class _Agreed(str):
             value = filler.get_field(field, values, named)[0]
             number = _how_many(value)
             count = count if number is None else number
-            pieces.append(format(filler.convert_field(value, conversion), spec))
+            if isinstance(value, OSError) and not conversion:
+                from . import network_words  # it needs this module
+
+                value = network_words.plain(value)
+            written = format(filler.convert_field(value, conversion), spec)
+            pieces.append(written.replace(".", ",") if self.french and isinstance(value, float) else written)
         return "".join(pieces)
 
 
 def counted(text, french=True):
-    """The template as it is, whose « (s) » agree with their number once it is filled (`_Agreed`). For a text that `t`
-    does not give: a line of the log, or one translated later."""
-    return _Agreed(text, french) if _AGREES.search(text) else text
+    """The same text, whose « (s) » agree with their number once it is filled (`_Template`). For a text that `t` does not
+    give: a line of the log, or one translated later."""
+    return _Template(text, french) if "{" in text else text
 
 
 def t(text):

@@ -9,6 +9,7 @@ import urllib.error
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import github as _github
 from .. import invisible_text
+from .. import network_words
 from .. import offline as _offline
 from .. import skill_versions as _versions
 from .. import storage as _storage
@@ -336,7 +337,7 @@ def translate_text(request):
     except ValueError as failed:
         raise ApiError(502, "engine_failed", str(failed)) from None
     except (OSError, urllib.error.URLError) as failed:
-        raise ApiError(503, "engine_unreachable", str(failed)) from None
+        raise ApiError(503, "engine_unreachable", network_words.plain(failed)) from None
 
 
 @route("POST", "/third-party-skills/sources", CONFIGURATOR)

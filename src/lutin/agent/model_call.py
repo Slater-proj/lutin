@@ -2,6 +2,7 @@
 template without tools, video memory, crash, malformed call, repetition)."""
 
 from .. import loop_detection
+from .. import network_words
 from .. import observatory
 from .. import engines
 from .. import gate
@@ -828,8 +829,8 @@ def _provider_words(detail):
 def _plain_detail(error, detail):
     """What to tell a person about an engine that does not answer: a refused connection in plain words (the engine is stopped), not Python's
     `<urlopen error [WinError 10061] ...>`; any other detail as it is."""
-    if isinstance(error, urllib.error.URLError) and isinstance(error.reason, ConnectionRefusedError):
-        return _t("la connexion est refusée")
+    if isinstance(error, urllib.error.URLError) and isinstance(error.reason, OSError):
+        return network_words.plain(error)
     return detail
 
 

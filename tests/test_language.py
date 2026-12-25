@@ -6,8 +6,10 @@ import io
 import json
 import os
 import re
+import socket
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -169,10 +171,36 @@ class Traduction(unittest.TestCase):
             # What is put in the text stays as it is, and a text without a number says both.
             self.assertEqual(i18n.t(held).format("note(s).md", 1), "« note(s).md » contient 1 caractère invisible :")
             self.assertEqual(i18n.counted("fichier(s) {}").format("a.md"), "fichier(s) a.md")
-            self.assertEqual(i18n.t("{} morceau(x), http(s)://{n:.1f}").format(2, n=1.25), "2 morceaux, http(s)://1.2")
+            self.assertEqual(i18n.t("{} morceau(x), http(s)://{n:.1f}").format(2, n=1.25), "2 morceaux, http(s)://1,2")
         with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
             for count, expected in ((0, "0 documents"), (1, "1 document"), (2, "2 documents")):
                 self.assertEqual(i18n.t(document).format(count, 3), expected + " processed, 3 with errors.")
+
+    def test_a_number_has_the_mark_of_its_language(self):
+        text = "✔ {} : {} fichier(s), {:.1f} Mo avant compression."
+        for code, expected in (("fr", "1 fichier, 2,3 Mo"), ("en", "1 file, 2.3 MB")):
+            with mock.patch.dict(os.environ, {"LUTIN_LANGUE": code}):
+                said = i18n.t(text).format("v1.2.zip", 1, 2.345)
+                self.assertIn(expected, said)
+                self.assertIn("v1.2.zip", said, "a name or a version keeps its points")
+
+    def test_an_error_of_the_network_is_said_in_plain_words(self):
+        refused = urllib.error.URLError(ConnectionRefusedError(10061, "No connection could be made"))
+        found = urllib.error.HTTPError("http://x", 404, "Not Found", None, None)
+        for error, expected in (
+            (refused, "la connexion est refusée"),
+            (urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed")), "pas de connexion à Internet"),
+            (TimeoutError("timed out"), "pas de réponse à temps"),
+            (ConnectionResetError(10054, "reset"), "la connexion a été coupée"),
+            (found, "HTTP Error 404: Not Found"),
+            (urllib.error.URLError("unknown url type"), "unknown url type"),
+            (FileNotFoundError(2, "No such file", "a.txt"), "a.txt"),
+        ):
+            with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "fr"}):
+                said = i18n.t("GitHub ne répond pas : {}").format(error)
+            self.assertIn(expected, said)
+            self.assertNotIn("urlopen", said)
+        found.close()
 
     def test_a_message_already_agreed_is_still_translated(self):
         with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
