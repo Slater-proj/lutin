@@ -1,6 +1,6 @@
 // Markdown as the models write it, turned into a small tree that components/Markdown.svelte draws with real elements.
 // No HTML is ever produced or interpreted here: a tag in an answer stays text. No dependency: the page works offline and under its strict policy.
-// Covered: paragraphs, headings, fenced code, lists (nested), quotes, tables, rules; inline code, bold, italic, links (http, https, mailto only);
+// Covered: paragraphs, headings, fenced code, lists (nested, and « [x] » to tick), quotes, tables (with the side each column asks), rules; inline code, bold, italic, links (http, https, mailto only);
 // formulas between « $ », « $$ », « \( \) » and « \[ \] » (their LaTeX is read by lib/math.ts).
 // An answer is parsed again at each piece that arrives, so an unfinished construct (an open code fence, a half-written table) must still give a tree.
 
@@ -19,17 +19,20 @@ export type Block =
   | { kind: "paragraph"; children: Inline[] }
   | { kind: "heading"; level: number; children: Inline[] }
   | { kind: "code"; language: string; text: string; closed: boolean } // closed: its last fence is written (a diagram is drawn only then)
-  | { kind: "list"; ordered: boolean; start: number; items: Block[][] }
+  | { kind: "list"; ordered: boolean; start: number; items: Block[][]; ticks?: (boolean | null)[] } // ticks: « - [x] » done, « - [ ] » to do, null an ordinary line
   | { kind: "quote"; children: Block[] }
-  | { kind: "table"; head: Inline[][]; rows: Inline[][][] }
+  | { kind: "table"; head: Inline[][]; rows: Inline[][][]; align?: Align[] } // align: what the colons of the rule ask (« ---: »), absent when they ask nothing
   | { kind: "math"; text: string }
   | { kind: "rule" };
+
+export type Align = "left" | "center" | "right" | null;
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/;
 const HEADING = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const QUOTE = /^ {0,3}>\s?(.*)$/;
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+const TICK = /^\[([ xX])\]\s+(?=\S)/;
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 const MATH_OPEN = /^ {0,3}(?:\$\$|\\\[)/;
 const MATH_LINES = 80;
@@ -43,6 +46,12 @@ function indentOf(line: string): number {
 function cells(line: string): string[] {
   const inner = line.trim().replace(/^\|/, "").replace(/\|$/, "");
   return inner.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+}
+
+/** What the rule of a table asks for each column: « :--- », « :---: », « ---: ». */
+function alignments(line: string, columns: number): Align[] {
+  const asked = cells(line).map((cell): Align => (cell.endsWith(":") ? (cell.startsWith(":") ? "center" : "right") : cell.startsWith(":") ? "left" : null));
+  return Array.from({ length: columns }, (_, column) => asked[column] ?? null);
 }
 
 function startsBlock(line: string): boolean {
@@ -141,11 +150,14 @@ function parseBlocks(lines: string[]): Block[] {
       const base = item[1].length;
       const ordered = /\d/.test(item[2]);
       const items: Block[][] = [];
+      const ticks: (boolean | null)[] = [];
       while (i < lines.length) {
         const next = ITEM.exec(lines[i]);
         if (!next || next[1].length !== base || /\d/.test(next[2]) !== ordered) break;
         const inside = base + next[2].length + 1; // what belongs to this item is indented at least to its text
-        const body = [next[3]];
+        const tick = TICK.exec(next[3]);
+        ticks.push(tick ? tick[1] !== " " : null);
+        const body = [tick ? next[3].slice(tick[0].length) : next[3]];
         i += 1;
         while (i < lines.length) {
           if (!lines[i].trim()) {
@@ -163,11 +175,12 @@ function parseBlocks(lines: string[]): Block[] {
         }
         items.push(parseBlocks(body));
       }
-      blocks.push({ kind: "list", ordered, start: ordered ? Number.parseInt(item[2], 10) : 1, items });
+      blocks.push({ kind: "list", ordered, start: ordered ? Number.parseInt(item[2], 10) : 1, items, ...(ticks.some((tick) => tick !== null) ? { ticks } : {}) });
       continue;
     }
     if (line.includes("|") && i + 1 < lines.length && lines[i + 1].includes("-") && TABLE_RULE.test(lines[i + 1])) {
       const head = cells(line).map(parseInline);
+      const align = alignments(lines[i + 1], head.length);
       const rows: Inline[][][] = [];
       i += 2;
       while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
@@ -175,7 +188,7 @@ function parseBlocks(lines: string[]): Block[] {
         rows.push(head.map((_, column) => row[column] ?? []));
         i += 1;
       }
-      blocks.push({ kind: "table", head, rows });
+      blocks.push({ kind: "table", head, rows, ...(align.some((side) => side) ? { align } : {}) });
       continue;
     }
     const body = [line.trim()];

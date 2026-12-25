@@ -117,8 +117,24 @@ describe("blocks of Markdown", () => {
 
   it("reads a table, with missing cells and an escaped bar", () => {
     expect(parseMarkdown("| Name | Value |\n|:--|--:|\n| `a` | 1 |\n| b \\| c |\nafter")).toEqual([
-      { kind: "table", head: [[text("Name")], [text("Value")]], rows: [[[{ kind: "code", text: "a" }], [text("1")]], [[text("b | c")], []]] },
+      { kind: "table", head: [[text("Name")], [text("Value")]], rows: [[[{ kind: "code", text: "a" }], [text("1")]], [[text("b | c")], []]], align: ["left", "right"] },
       paragraph(text("after")),
     ]);
+  });
+});
+
+describe("lists to tick and the sides of a table", () => {
+  it("reads « [x] » and « [ ] » at the start of a line, and only there", () => {
+    const [list] = parseMarkdown("- [ ] bread\n- [x] milk\n- [link] or not\n- see [x] there");
+    expect(list).toMatchObject({ kind: "list", ticks: [false, true, null, null] });
+    expect(list.kind === "list" && list.items[1]).toEqual([{ kind: "paragraph", children: [{ kind: "text", text: "milk" }] }]);
+    expect(parseMarkdown("- bread")[0]).not.toHaveProperty("ticks");
+  });
+
+  it("reads the side each column asks, and keeps one for every column", () => {
+    const [table] = parseMarkdown("| Name | Price | Many | Left |\n|---|---:|:---:|:--|\n| Apple | 2,50 | 3 | a |");
+    expect(table).toMatchObject({ kind: "table", align: [null, "right", "center", "left"] });
+    expect(parseMarkdown("| a | b |\n|---|---|\n| 1 | 2 |")[0]).not.toHaveProperty("align");
+    expect(parseMarkdown("| a | b |\n|--:|\n| 1 | 2 |")[0]).toMatchObject({ align: ["right", null] });
   });
 });

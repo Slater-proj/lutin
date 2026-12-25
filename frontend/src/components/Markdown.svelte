@@ -1,6 +1,7 @@
 <script lang="ts">
   // An answer written in Markdown, drawn with real elements from the tree of lib/markdown.ts. Nothing here interprets HTML.
   import { t } from "../lib/messages";
+  import Icon from "./Icon.svelte";
   import { parseMarkdown, type Block, type Inline } from "../lib/markdown";
   import { sentenceBefore, siteOf, type WebSource } from "../lib/web_sources";
   import { worthOpening } from "../lib/creations";
@@ -38,6 +39,11 @@
   <Code text={node.text} language={node.language} whole={node.closed || !fresh} onbeside={node.closed && worthOpening(node.language, node.text) ? onbeside : undefined} />
 {/snippet}
 
+{#snippet line(item: Block[], tick: boolean | null)}
+  {#if tick === null}<li>{@render block(item)}</li>
+  {:else}<li class="task"><span class="tick" class:done={tick} role="img" aria-label={t(tick ? "chat.task_done" : "chat.task_todo")}>{#if tick}<Icon name="check" size={12} />{/if}</span><div>{@render block(item)}</div></li>{/if}
+{/snippet}
+
 {#snippet block(nodes: Block[])}
   {#each nodes as node, index (index)}
     {#if node.kind === "paragraph"}
@@ -57,11 +63,11 @@
     {:else if node.kind === "list"}
       {#if node.ordered}
         <ol start={node.start}>
-          {#each node.items as item, at (at)}<li>{@render block(item)}</li>{/each}
+          {#each node.items as item, at (at)}{@render line(item, node.ticks?.[at] ?? null)}{/each}
         </ol>
       {:else}
         <ul>
-          {#each node.items as item, at (at)}<li>{@render block(item)}</li>{/each}
+          {#each node.items as item, at (at)}{@render line(item, node.ticks?.[at] ?? null)}{/each}
         </ul>
       {/if}
     {:else if node.kind === "quote"}
@@ -71,11 +77,11 @@
       <div class="table" tabindex="0">
         <table>
           <thead>
-            <tr>{#each node.head as cell, at (at)}<th scope="col">{@render inline(cell)}</th>{/each}</tr>
+            <tr>{#each node.head as cell, at (at)}<th scope="col" class={node.align?.[at]}>{@render inline(cell)}</th>{/each}</tr>
           </thead>
           <tbody>
             {#each node.rows as row, at (at)}
-              <tr>{#each row as cell, column (column)}<td>{@render inline(cell)}</td>{/each}</tr>
+              <tr>{#each row as cell, column (column)}<td class={node.align?.[column]}>{@render inline(cell)}</td>{/each}</tr>
             {/each}
           </tbody>
         </table>
@@ -199,6 +205,37 @@
     font-size: 0.9em;
   }
 
+  /* a line to tick: its own box instead of the bullet; it says what the model wrote, it is not a control */
+  .task {
+    display: flex;
+    gap: var(--space-2);
+    margin-left: calc(-1 * var(--space-5) + var(--space-1));
+    list-style: none;
+  }
+
+  .task > div {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
+  }
+
+  .tick {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-top: 0.25rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 4px;
+  }
+
+  .tick.done {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
   blockquote {
     display: flex;
     flex-direction: column;
@@ -212,6 +249,11 @@
   .table {
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
     overflow-x: auto;
+    overflow-wrap: break-word; /* a column is never narrower than its longest word or number: the table scrolls instead of cutting them */
+  }
+
+  .table :global(a) {
+    overflow-wrap: anywhere; /* an address is not a word: it does not take the room of the other columns */
   }
 
   table {
@@ -221,6 +263,7 @@
 
   th,
   td {
+    min-width: 6.5rem;
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-border);
     text-align: left;
@@ -230,6 +273,15 @@
   th {
     background: var(--color-surface-raised);
     font-weight: 600;
+  }
+
+  .center {
+    text-align: center;
+  }
+
+  .right {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   hr {
