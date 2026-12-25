@@ -13,7 +13,7 @@ Rules that keep it solid:
 - you choose the autonomy at creation: "autonome" (writes and commands accepted without asking, in the chosen working
   folder and with the usual safeguards: backup of the files changed, bounded commands) or "à blanc" (dry run: nothing is
   written or run, the model shows what it would do);
-- limits: maximum duration (8 h by default), number of turns, stop after errors in a row or three replies in a row with
+- limits: maximum duration (8 h by default, the time it waits for you left out), number of turns, stop after errors in a row or three replies in a row with
   no action at all;
 - the model can stop itself: `mission_terminer` (wrap-up) or `mission_bloquee` (a question for you: the mission waits
   for your answer);
@@ -28,6 +28,7 @@ import re
 import secrets
 import threading
 import time
+from datetime import datetime
 
 from . import budgets
 from . import progress_sheet
@@ -97,10 +98,34 @@ def modify(ident, **fields):
         missions = read()
         for m in missions:
             if m["id"] == ident:
+                before = m["etat"]
                 m.update(fields)
+                _count_the_wait(m, before)
                 _write(missions)
                 return m
     raise ValueError(_t("Cette mission n'existe plus."))
+
+
+WAITING = ("pause", "bloquee")
+
+
+def _count_the_wait(m, before):
+    """The time a mission waits for its owner is not taken from its hours: a question asked at night and answered in the
+    morning would end it. `arret` is when the wait began, `attente` the seconds waited so far."""
+    if before == "en_cours" and m["etat"] in WAITING:
+        m["arret"] = int(time.time())
+    elif before in WAITING and m["etat"] == "en_cours":
+        since = m.pop("arret", 0) or _last_turn(m)
+        m["attente"] = int(m.get("attente") or 0) + max(0, int(time.time()) - max(since, m["debut"]))
+
+
+def _last_turn(m):
+    """When the last turn of a mission wrote its conversation: the wait of one paused by an older version, or brought
+    back by a backup made while it ran, began there. Now when it is not known."""
+    try:
+        return int(datetime.fromisoformat(_m.conv_read(m["conv"])["maj"]).timestamp())
+    except (OSError, ValueError, KeyError, TypeError):
+        return int(time.time())
 
 
 @scheduler.wakes("missions")
@@ -674,7 +699,7 @@ def advance(m):
             return False  # deleted while its folder was copied
     spent = budgets.exceeded(
         "mission",
-        {"hours": (time.time() - m["debut"]) / 3600, "turns": m["tours"]},
+        {"hours": (time.time() - m["debut"] - int(m.get("attente") or 0)) / 3600, "turns": m["tours"]},
         {"hours": m["duree_h"], "turns": min(MAX_TURNS, m.get("tours_max") or MAX_TURNS)},
     )
     if spent is not None:
