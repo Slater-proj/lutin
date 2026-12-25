@@ -675,14 +675,16 @@
   }
 
   // The plan was approved (ADR 0032): the next message starts the work at once.
-  function carryOutPlan(): void {
-    void send(t("plan.go")); // a message of its own: what is typed, an edit and the attached files stay as they are
+  function carryOutPlan(id: string): void {
+    sendAnswers(id, t("plan.go")); // a message of its own: what is typed, an edit and the attached files stay as they are
   }
 
   // The person answered the form the model put to them (lutin.forms): the answers are the next message, sent at once. They are a message of their own:
   // what the field holds, a message being edited and the files attached stay as they are (the answers must never replace an earlier message).
-  function sendAnswers(message: string): void {
-    void send(message);
+  function sendAnswers(id: string, message: string): void {
+    if (!showing(id)) keptFields.giveBack(fieldKey(id, ""), { queue: [message] }); // another conversation was opened meanwhile: they leave when this one is opened again
+    else if (busy) queue = [...queue, message]; // an answer began meanwhile
+    else void send(message);
   }
 
   /** What the field holds goes to the model of the conversation, or to the other place when that was switched on for it. */
@@ -1251,8 +1253,8 @@
           <MemoryWaiting tick={changesTick} />
           <!-- keyed: what one of these panels was showing or saying of a conversation does not stay over the next one -->
           {#key conversation.id}
-            <FormCard conversation={conversation.id} tick={changesTick} onanswered={sendAnswers} />
-            <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
+            <FormCard conversation={conversation.id} tick={changesTick} waiting={busy} onanswered={sendAnswers} />
+            <PlanCard conversation={conversation.id} tick={changesTick} waiting={busy} onapproved={carryOutPlan} />
             <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={may()} />
             <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
           {/key}

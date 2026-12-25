@@ -34,6 +34,8 @@ SEND = "document.querySelector('.composer button[type=submit]')"
 THREAD = "(document.querySelector('.thread')?.innerText ?? '')"
 FIELD = "document.querySelector('#message')?.value"
 
+FORM = {"titre": "Where to", "questions": [{"question": "Which way", "type": "texte"}]}
+
 
 class Races(unittest.TestCase):
     eventually = W.Chat.eventually
@@ -311,6 +313,75 @@ class Races(unittest.TestCase):
         self.ended(first)
         p.attendre(THREAD + ".includes('done.') && !!" + SEND)
         self.assertEqual(p.evaluer(THREAD).count("Asked once"), 1)
+
+    # -- the cards of a conversation while an answer is written ---------------------------------------------------------------------------
+
+    def slow_answer(self, seconds, then=()):
+        """An answer that is being written for `seconds`, then the answers of `then`."""
+        T.SCENARIO[:] = [
+            [{"content": "Being written "}, {"attendre": seconds}, {"content": "done."}],
+            *[[{"content": text}] for text in then],
+        ]
+        self.fill("Something long")
+        self.enter()
+        self.page.attendre(THREAD + ".includes('Being written')")
+
+    def test_20_a_form_filled_while_another_answer_is_written_is_sent_after_it(self):
+        """The server took the answers and the page, busy elsewhere, dropped them: the card was gone and nothing had been said to the model."""
+        p = self.page
+        first, second = self.conversation("A"), T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        T.chat("Ask me", second, reponses=[[T.appel_outil("demander", **FORM)]])
+        self.visit(first, "Answer A1")
+        self.slow_answer(3, then=["To the left, then"])
+        p.evaluer("location.hash = %s" % js("#/chat/" + second))
+        p.attendre("!!document.querySelector('.dock .form fieldset')")
+        self.fill("To the left", ".dock .form fieldset input")
+        send = "document.querySelector('.dock .form button[type=submit]')"
+        self.assertTrue(p.evaluer(send + ".disabled"))
+        self.assertIn(
+            "Une réponse est en train d'être écrite", p.evaluer("document.querySelector('.dock .form').innerText")
+        )
+        self.press(send)
+        p.attendre(THREAD + ".includes('To the left, then')")
+        self.ended(second)
+        self.assertIn("Which way : To the left", "\n".join(self.stored(second)))
+        self.assertEqual(len(self.stored(first)), 4)
+
+    def test_21_answers_the_server_takes_late_go_to_their_own_conversation(self):
+        p = self.page
+        first, second = self.conversation("A"), T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        T.chat("Ask me", second, reponses=[[T.appel_outil("demander", **FORM)]])
+        self.load("#/chat/" + second)
+        p.attendre("!!document.querySelector('.dock .form fieldset')")
+        self.fill("To the left", ".dock .form fieldset input")
+        self.rule("POST", "/form$")
+        self.press("document.querySelector('.dock .form button[type=submit]')")
+        self.click_conversation(first, "Answer A1")
+        self.let_go()
+        self.assertEqual(self.stored(first), ["Request A1", "Answer A1"])
+        T.SCENARIO[:] = [[{"content": "To the left, then"}]]
+        p.evaluer("location.hash = %s" % js("#/chat/" + second))
+        p.attendre(THREAD + ".includes('To the left, then')")
+        self.ended(second)
+        self.assertEqual(self.stored(first), ["Request A1", "Answer A1"])
+
+    def test_22_a_plan_being_edited_stays_open_when_an_answer_ends(self):
+        p = self.page
+        identifier = self.conversation("A")
+        T.appel("PUT", "/conversations/%s/plan/structure" % identifier, {"goal": "The goal", "steps": ["One", "Two"]})
+        self.visit(identifier, "Answer A1")
+        self.slow_answer(2)
+        p.attendre("!!document.querySelector('.splan')")
+        p.evaluer("document.querySelector('.splan').open = true")
+        self.press("[...document.querySelectorAll('.splan button')].find(b => b.innerText === 'Modifier le plan')")
+        p.attendre("!!document.querySelector('.splan textarea')")
+        self.fill("Said another way", ".splan textarea")
+        self.ended(identifier)
+        p.attendre(THREAD + ".includes('done.') && !!" + SEND)
+        time.sleep(0.4)
+        self.assertEqual(p.evaluer("document.querySelector('.splan textarea')?.value"), "Said another way")
+        self.press("document.querySelector('.splan form button[type=submit]')")
+        p.attendre("document.querySelector('.splan')?.innerText.includes('Said another way')")
 
 
 if __name__ == "__main__":

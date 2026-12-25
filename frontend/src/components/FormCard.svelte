@@ -2,12 +2,13 @@
   // The form the model puts to the person (lutin.forms, 2.1): its questions as fields, answered at once. Sent, the server checks the answers and gives the
   // text of the next message, which goes at once (`onanswered`), so the model carries on with what the person said. Closed, it is dropped and the person
   // writes freely. Read again when `tick` moves (the end of each turn). The texts are the model's: shown as text, never as markup.
+  // `waiting`: an answer is being written, here or in another conversation. The answers would not leave: they are filled in meanwhile, and sent after it.
   import { tick as settled } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { answers, missing, OTHER, startDrafts, type Draft, type Form } from "../lib/forms";
   import { t } from "../lib/messages";
 
-  let { conversation, tick, onanswered }: { conversation: string; tick: number; onanswered: (message: string) => void } = $props();
+  let { conversation, tick, waiting, onanswered }: { conversation: string; tick: number; waiting: boolean; onanswered: (conversation: string, message: string) => void } = $props();
 
   let form = $state<Form | null>(null);
   let drafts = $state<Record<string, Draft>>({});
@@ -21,8 +22,8 @@
   async function load(id: string): Promise<void> {
     const mine = ++sequence;
     const answer = await api<{ form: Form | null }>("GET", `/conversations/${encodeURIComponent(id)}/form`).catch(() => null);
-    if (mine !== sequence) return;
-    const next = answer?.form ?? null;
+    if (mine !== sequence || !answer) return; // not read: what is being filled in stays
+    const next = answer.form;
     if (next?.id === form?.id) return; // the same form: what the person is filling in stays
     form = next;
     drafts = next ? startDrafts(next) : {};
@@ -44,7 +45,7 @@
   const unanswered = $derived(new Set(tried ? left.map((question) => question.id) : []));
 
   async function send(): Promise<void> {
-    if (!form || busy) return;
+    if (!form || busy || waiting) return;
     tried = true;
     if (left.length) {
       card?.querySelector<HTMLElement>(`[data-question="${left[0].id}"] input, [data-question="${left[0].id}"] textarea`)?.focus();
@@ -52,10 +53,11 @@
     }
     busy = true;
     problem = "";
+    const asked = conversation; // the answers are for this one, even when another is opened before the server has taken them
     try {
-      const sent = await api<{ form: null; message: string }>("POST", `/conversations/${encodeURIComponent(conversation)}/form`, { id: form.id, answers: answers(form, drafts) });
+      const sent = await api<{ form: null; message: string }>("POST", `/conversations/${encodeURIComponent(asked)}/form`, { id: form.id, answers: answers(form, drafts) });
       form = null;
-      onanswered(sent.message);
+      onanswered(asked, sent.message);
     } catch (cause) {
       problem = cause instanceof ApiError && cause.message ? cause.message : t("error.generic", String(cause));
       if (cause instanceof ApiError && cause.status === 409) void load(conversation);
@@ -134,8 +136,9 @@
       {/each}
       </div>
       <p class="muted">{t("form.help")}</p>
+      {#if waiting}<p class="muted" role="status">{t("form.waiting")}</p>{/if}
       <div class="line">
-        <button type="submit" class="button primary" disabled={busy}>{t("form.send")}</button>
+        <button type="submit" class="button primary" disabled={busy || waiting}>{t("form.send")}</button>
         <button type="button" class="button quiet" disabled={busy} onclick={dismiss}>{t("form.dismiss")}</button>
         {#if closing}
           <span class="closing" role="group" aria-label={t("form.close_confirm")}>
