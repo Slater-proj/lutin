@@ -4,9 +4,14 @@
   import Icon from "./Icon.svelte";
 
   let { on = $bindable(false), disabled = false }: { on?: boolean; disabled?: boolean } = $props();
+
+  function toggle(): void {
+    on = !on;
+    if (on) document.getElementById("message")?.focus(); // what is typed next is the question
+  }
 </script>
 
-<button type="button" class="deep-switch" aria-pressed={on} {disabled} title={t("research.switch_help")} onclick={() => (on = !on)}>
+<button type="button" class="deep-switch" aria-pressed={on} {disabled} title={t("research.switch_help")} onclick={toggle}>
   <Icon name="research" size={18} /><span class="words">{t("research.switch")}</span>
 </button>
 

@@ -2,6 +2,7 @@
   // The header of the open conversation: its title (renamed in place), pin, tools, and on this machine whether the model is in memory (it is chosen under the field).
   import Icon from "./Icon.svelte";
   import { language, t } from "../lib/messages";
+  import { giveFocusBack } from "../lib/focus_trap";
   import { share } from "../lib/first_launch";
   import { memoryText } from "../lib/placement";
   import type { Conversation, InMemory } from "../lib/types";
@@ -45,6 +46,13 @@
     ontitlekey: (event: KeyboardEvent) => void;
     ontogglepin: () => Promise<void>;
   } = $props();
+
+  // the field of the title is gone with the focus in it: the keyboard goes back to the button that opened it
+  let wasRenaming = false;
+  $effect(() => {
+    if (wasRenaming && !renaming) giveFocusBack(null, ".rename-button");
+    wasRenaming = renaming;
+  });
 </script>
 
 <div class="head">

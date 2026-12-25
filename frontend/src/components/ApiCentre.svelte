@@ -393,6 +393,11 @@
     gap: var(--space-2);
   }
 
+  .form input {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   @media (max-width: 720px) {
     .row {
       grid-template-columns: 1fr;

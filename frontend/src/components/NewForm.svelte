@@ -20,7 +20,7 @@
 </script>
 
 <details class="newform" open={opened || empty}>
-  <summary onclick={toggle}>{title}</summary>
+  <summary class:fixed={empty} tabindex={empty ? -1 : undefined} onclick={toggle}>{title}</summary>
   {@render children()}
 </details>
 
@@ -36,6 +36,15 @@
     color: var(--color-accent-text);
     font-weight: 600;
     cursor: pointer;
+  }
+
+  /* an empty list: the form cannot be folded, so its title is a title, without the angle that says it can */
+  .newform > summary.fixed {
+    cursor: default;
+  }
+
+  .newform > summary.fixed::before {
+    display: none;
   }
 
   .newform[open] > summary {

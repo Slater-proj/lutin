@@ -49,8 +49,12 @@
   async function load(): Promise<void> {
     clearTimeout(timer);
     try {
-      runs = (await api<{ teams: TeamRun[] }>("GET", "/team")).teams;
-      off = false;
+      // asked first while the mode is off: its routes then answer 404, which a browser writes in its console at each visit
+      if (off || runs === null) {
+        const settings = await api<{ team_mode?: boolean }>("GET", "/settings").catch(() => null);
+        off = settings?.team_mode === false;
+      }
+      runs = off ? [] : (await api<{ teams: TeamRun[] }>("GET", "/team")).teams;
       unread = "";
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "team_mode_off") {
