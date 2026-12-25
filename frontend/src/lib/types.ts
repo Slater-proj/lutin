@@ -13,6 +13,7 @@ export interface Status {
   offline: boolean;
   engine: { id: string; name: string; running: boolean; place?: Place | "this_machine" };
   model: string;
+  automatic: boolean; // a model is chosen for each question
   installed_models: string[];
   workspace: { path: string };
   can_open_files: boolean; // « Open » asks this machine's system to open a produced file: the browser of this machine only
@@ -177,6 +178,8 @@ export type Project = {
   instructions: string | null;
   preset: ProjectPreset | null;
   secret_ids: string[] | null;
+  /** Its root holds what a folder of code holds. */
+  code?: boolean;
   agents_md: boolean;
   conversations: number;
 };

@@ -60,7 +60,7 @@ PARTS = {
     "memory/waiting": ".proposals .auto",
     "memory/context": "#memory-context",
     "memory/documents": "#documents-search",
-    "memory/checkup": ".doctor ul",
+    "memory/checkup": ".doctor .fine, .doctor ul",
     "memory/learning": ".centre .figures",
     "machines/health": ".health .items",
     "machines/limits": "#setting-num_thread",
@@ -107,6 +107,19 @@ def choose_model(p, value):
     p.attendre("!!" + one)
     p.evaluer(one + ".click()")
     p.attendre("!document.querySelector('.pop')")
+
+
+def choose_other(p, trigger, line):
+    """A menu opened by the « … » button `trigger` (an expression), and one of its lines."""
+    p.attendre("!!" + trigger)
+    p.evaluer(trigger + ".scrollIntoView({block: 'center'})")
+    p.evaluer(trigger + ".click()")
+    wanted = "[...document.querySelectorAll('.menu-box .menu-line')].find(l => l.innerText.trim().startsWith(%s))" % js(
+        line
+    )
+    p.attendre("!!%s && !%s.hasAttribute('data-disabled')" % (wanted, wanted))
+    p.evaluer(wanted + ".click()")
+    p.attendre("!document.querySelector('.menu-box')")
 
 
 def choose_in_list(p, title, line, within=".list"):
@@ -216,13 +229,13 @@ class Chat(unittest.TestCase):
             p.evaluer("[...document.querySelectorAll('nav a[href^=\"#/\"]')].map(a => a.getAttribute('href'))"),
             [
                 "#/chat",
-                "#/map",
                 "#/projects",
                 "#/creations",
+                "#/models",
+                "#/map",
                 "#/memory",
                 "#/agents",
                 "#/automations",
-                "#/models",
                 "#/machines",
                 "#/extensions",
                 "#/journal",
@@ -2298,8 +2311,10 @@ class Chat(unittest.TestCase):
         p.attendre("%s.querySelector('.notice').innerText.includes('à jour')" % section)
         self.assertEqual(asked, ["maj"])
 
-        self.press(
-            "[...document.querySelectorAll('.models .card')].find(c => c.querySelector('strong')?.innerText === 'qwen3:8b').querySelector('button[aria-expanded]')"
+        choose_other(
+            p,
+            "[...document.querySelectorAll('.models .card')].find(c => c.querySelector('strong')?.innerText === 'qwen3:8b').querySelector('.others')",
+            "Autres précisions",
         )
         p.attendre("document.querySelectorAll('.variants li').length === 2")
         self.assertIn("celle du nom seul", p.evaluer("document.querySelector('.variants li').innerText"))
@@ -4194,7 +4209,7 @@ class Chat(unittest.TestCase):
             lambda: T.A.conv_read(c["id"])["messages"][0].get("epingle") is True, "the request is pinned on the server"
         )
         p.attendre("document.querySelector('.thread .pin')?.getAttribute('aria-pressed') === 'true'")
-        self.press("[...document.querySelectorAll('.thread .quiet-action')].find(b => b.innerText === 'Vérifier')")
+        choose_other(p, "document.querySelector('.thread .others')", "Vérifier")
         p.attendre("document.querySelector('section.verify')?.innerText.includes('Bonnes pratiques de production')")
         if AXE.is_file():
             self.axe("with a pinned request and the results of « Verify »")
@@ -4295,11 +4310,11 @@ class Chat(unittest.TestCase):
         self.assertTrue(p.evaluer("!%s.querySelector('.watched')" % plain))
         self.assertIn("Demande à chaque action", p.evaluer(doubtful + ".querySelector('.watched').innerText"))
         self.picture("5a-trust")
-        button = "[...%s.querySelectorAll('button')].find(b => b.innerText.startsWith(%s))"
-        p.evaluer(button % (doubtful, json.dumps("Faire confiance")) + ".click()")
+        others = doubtful + ".querySelector('.others')"
+        choose_other(p, others, "Faire confiance")
         p.attendre("!%s.querySelector('.watched')" % doubtful)
         self.assertTrue(model_trust.trusted("someone/model-abliterated:8b"), "kept by the server")
-        p.evaluer(button % (doubtful, json.dumps("Retirer la confiance")) + ".click()")
+        choose_other(p, others, "Retirer la confiance")
         p.attendre("!!%s.querySelector('.watched')" % doubtful)
         self.assertFalse(model_trust.trusted("someone/model-abliterated:8b"))
         p.evaluer("location.hash = '#/chat'")  # the next test opens the screen itself
@@ -4346,14 +4361,13 @@ class Chat(unittest.TestCase):
         p.attendre("!!%s.closest('.line').querySelector('.button.primary')" % by_name)
         self.assertNotIn("gemma4:12b", T.INSTALLES, "asking is not downloading")
         p.evaluer("%s.closest('.line').querySelector('.button.primary').click()" % by_name)
-        p.attendre("!!document.querySelector('.models .downloads .card')")
+        # the banner of every screen follows it, and says when it is over
+        p.attendre("document.querySelector('.activity .task.done')?.innerText.includes('gemma4:12b')", 20)
         p.evaluer(tab % json.dumps("Installés") + ".click()")
         p.attendre("document.querySelectorAll('.models .cards:not(.downloads) .card').length === 3", 20)
-        p.attendre(
-            "document.querySelector('.models .downloads .card').dataset.state === 'done'"
-        )  # the screen reads the downloads every second
-        card = "[...document.querySelectorAll('.models .card')].find(c => c.innerText.includes('gemma4:12b') && c.querySelector('.danger'))"
-        p.evaluer(card + ".querySelector('.danger').click()")
+        self.assertFalse(p.evaluer("!!document.querySelector('.models .downloads')"), "nothing stopped nor failed")
+        card = "[...document.querySelectorAll('.models .card')].find(c => c.innerText.includes('gemma4:12b') && c.querySelector('.others'))"
+        choose_other(p, card + ".querySelector('.others')", "Supprimer")
         p.attendre("!!%s?.querySelector('.button.danger:not(.quiet)')" % card)
         self.assertIn("gemma4:12b", T.INSTALLES, "asking is not deleting")
         p.evaluer(card + ".querySelector('.button.danger:not(.quiet)').click()")
@@ -5448,10 +5462,15 @@ class Chat(unittest.TestCase):
         p.attendre("!!document.querySelector('#task-name')")
         self.assertTrue(
             p.evaluer("!!document.querySelector('.automations .tasks-empty')"),
-            "no task yet: the page says so and shows the form",
+            "no task yet: the page says what it is for",
         )
         newform = "document.querySelector('.automations details.newform').open"
-        self.assertTrue(p.evaluer(newform), "with no task the form is open: it is the one thing to do")
+        self.assertFalse(p.evaluer(newform), "with no task the page explains itself, the form waits to be asked for")
+        p.evaluer("document.querySelector('.automations .guide .start').click()")
+        p.attendre(newform + " && !document.querySelector('.automations .guide')")
+        self.assertEqual(
+            p.evaluer("document.querySelector('#task-name').value"), "Le point du matin", "an example fills the form"
+        )
         fill = "(() => { const set = (id, value) => { const box = document.querySelector(id); box.value = value; box.dispatchEvent(new Event('input', {bubbles: true})); }; set('#task-name', 'Morning notes'); set('#task-request', 'Summarise my notes'); set('#task-time', '07:45'); document.querySelector('.add').requestSubmit(); })()"
         p.evaluer(fill)
         p.attendre("!!document.querySelector('.automations .tasks .card')")
@@ -5735,7 +5754,8 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/extensions/connectors'")
         p.attendre("!!document.querySelector('#connector-name')")
         self.assertTrue(
-            p.evaluer("!!document.querySelector('.connectors .empty')"), "no connector yet: the page says so"
+            p.evaluer("!!document.querySelector('.connectors .guide .connectors-empty')"),
+            "no connector yet: the page says so",
         )
         command = '"%s" -m lutin.mcp_demo' % sys.executable
         p.evaluer(
@@ -5771,7 +5791,7 @@ class Chat(unittest.TestCase):
         p.attendre("!!document.querySelector('.connectors .confirm')")
         self.assertEqual(len(mcp.read()["serveurs"]), 1, "asking is not removing")
         self.press("document.querySelector('.connectors .confirm .danger')")
-        p.attendre("!!document.querySelector('.connectors .empty')")
+        p.attendre("!!document.querySelector('.connectors .connectors-empty')")
         self.assertEqual(mcp.read()["serveurs"], {})
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
@@ -7077,7 +7097,7 @@ class Chat(unittest.TestCase):
         }
         p.evaluer("location.hash = '#/settings'")
         p.attendre(
-            "!!document.querySelector('.activity .task')", 20
+            "!!document.querySelector('.activity .task.running')", 20
         )  # the bar asks again every 6 s when nothing was running
         text = p.evaluer("document.querySelector('.activity').innerText")
         self.assertIn("author/Model-GGUF", text)
@@ -7093,6 +7113,19 @@ class Chat(unittest.TestCase):
         self.picture("5y-activity-bar")
         if AXE.is_file():
             self.axe("on the activity bar")
+        # a long download: the banner becomes a thin line, the figure stays, and it is remembered
+        tall = p.evaluer("document.querySelector('.activity').offsetHeight")
+        p.evaluer("document.querySelector('.activity .resize').click()")
+        p.attendre("!!document.querySelector('.activity.slim')")
+        self.assertLess(p.evaluer("document.querySelector('.activity').offsetHeight"), tall)
+        self.assertIn("22 %", p.evaluer("document.querySelector('.activity').innerText"))
+        p.evaluer("document.querySelector('.activity .resize').click()")
+        p.attendre("!document.querySelector('.activity.slim')")
+        # stopped from the banner, whatever the screen
+        with mock.patch.object(engines, "cancel_task") as stopped:
+            p.evaluer("document.querySelector('.activity .task button.icon').click()")
+            self.eventually(lambda: stopped.called, "the download was stopped")
+        self.assertEqual(stopped.call_args.args, ("llamacpp",))
         engines.TASKS["llamacpp"].update(
             statut="erreur", erreur="Pas assez de place sur le disque", fin=time.time(), texte="", fait=0, total=0
         )
@@ -7111,6 +7144,38 @@ class Chat(unittest.TestCase):
         )  # the next reading: a closed failure does not come back
         self.assertFalse(p.evaluer("!!document.querySelector('.activity')"), "a failure that was closed stays closed")
         self.assertEqual(p.erreurs, [])
+
+    def test_5ya_the_card_of_a_model_says_how_far_its_download_is_whatever_the_engine(self):
+        """Maintainer, 2026-12-25: with llama.cpp nothing showed where « Download » had been pressed. The card says it now, with its « Stop », and the
+        button to download comes back when it ends."""
+        p = self.page
+        from lutin import engines
+
+        self.addCleanup(lambda: engines.TASKS.pop("llamacpp", None))
+        name = T.INSTALLES[0]
+        engines.TASKS["llamacpp"] = {
+            "action": "telecharger:%s" % name,
+            "statut": "en cours",
+            "texte": "téléchargement",
+            "fait": 1_000_000_000,
+            "total": 4_000_000_000,
+            "erreur": "",
+            "debut": time.time(),
+        }
+        card = "document.querySelector('.model-card .coming')"
+        try:
+            p.evaluer("location.hash = '#/models/installed'")
+            p.attendre("%s?.innerText.includes('sur 4')" % card, 20)
+            self.assertIn("Téléchargement", p.evaluer(card + ".innerText"))
+            self.assertEqual(p.evaluer(card + ".querySelector('.download-ring').dataset.percent"), "25")
+            with mock.patch.object(engines, "cancel_task") as stopped:
+                p.evaluer(card + ".querySelector('button').click()")
+                self.eventually(lambda: stopped.called, "the download was stopped from the card")
+            engines.TASKS.pop("llamacpp")
+            p.attendre("!%s && !document.querySelector('.activity')" % card)
+            self.assertEqual(p.erreurs, [])
+        finally:
+            p.evaluer("location.hash = '#/chat'")
 
     def test_5z_the_selector_says_whether_the_model_is_in_memory(self):
         """Maintainer's request (2026-11-20): " a status of the model loaded in RAM or not, around the selector "."""
@@ -7427,21 +7492,30 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
-    def test_6d_an_empty_list_is_said_in_the_same_frame_on_every_agents_part(self):
-        """Interface review: three empty states looked three ways (a dashed frame, a plain line, nothing); they share one rule now."""
+    def test_6d_an_empty_list_explains_itself_the_same_way_on_every_part(self):
+        """An empty list says what the part is for, with ready-made starts and one button; the form comes when it is asked for (3.0: it was ten
+        empty fields under « nothing yet »)."""
         p = self.page
-        for part, ready in (
-            ("overview", ".centre"),
-            ("tasks", ".tasks-empty"),
-            ("goals", ".goals"),
-            ("missions", ".missions-empty"),
+        for part, name, starts in (
+            ("automations/tasks", "tasks", 3),
+            ("agents/goals", "goals", 2),
+            ("agents/missions", "missions", 2),
+            ("agents/jobs", "jobs", 2),
+            ("extensions/prompts", "prompts", 2),
+            ("extensions/skills", "skills", 0),
+            ("automations/notifications", "notifications", 0),
         ):
-            p.evaluer("location.hash = '#/agents/%s'" % part)
-            p.attendre("!!document.querySelector('.content %s')" % ready)
-            p.attendre("!!document.querySelector('.content .empty')")
-            self.assertEqual(
-                p.evaluer("getComputedStyle(document.querySelector('.content .empty')).borderTopStyle"), "dashed", part
-            )
+            p.evaluer("location.hash = '#/%s'" % part)
+            p.attendre("!!document.querySelector('.content .guide .%s-empty')" % name)
+            self.assertEqual(p.evaluer("document.querySelectorAll('.content .guide .start').length"), starts, part)
+            opened = "[...document.querySelectorAll('.content details.newform')].some(d => d.open)"
+            self.assertFalse(p.evaluer(opened), part)
+            self.axe("on the empty part " + part)
+            p.evaluer("document.querySelector('.content .guide .button.primary').click()")
+            p.attendre("%s && !document.querySelector('.content .guide')" % opened)
+            p.attendre("!!document.activeElement?.closest('details.newform')")  # the person types at once
+            p.evaluer("document.querySelector('.content details.newform > summary').click()")
+            p.attendre("!!document.querySelector('.content .guide')")
         p.evaluer("location.hash = '#/chat'")
 
     def set_advanced(self, value):
@@ -7535,9 +7609,8 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_6g_the_buttons_of_a_model_card_stay_on_one_row_or_wrap_evenly(self):
-        """Interface review 2: use, other precisions, delete and details wrapped with « Details » alone on a second row. A wide card keeps
-        them on one row; a narrower one (two cards side by side, a phone) puts them two by two. The switch follows the width of the row, not
-        the font: with the wider fonts of Linux a free wrap left one button alone again."""
+        """Interface review 2: use, other precisions, delete and details wrapped with « Details » alone on a second row. Since 3.0 what is done
+        once in a while is in the « … » menu, so what is left holds on one row, on a phone too, with the menu last and square."""
         p = self.page
         # a row starts where a button comes back to the left of the one before it (the tops differ within a row when a label takes two
         # lines and the buttons are centred)
@@ -7548,12 +7621,7 @@ class Chat(unittest.TestCase):
             "([...document.querySelector('.model-card .actions').children])"
         )
         try:
-            for width, height, mobile, wide in (
-                (1180, 900, False, True),  # one column of cards
-                (1280, 900, False, False),  # two columns since the narrow rail of 3.0
-                (1440, 900, False, True),  # two columns, each wide enough
-                (390, 844, True, False),
-            ):
+            for width, height, mobile in ((1180, 900, False), (1280, 900, False), (1440, 900, False), (390, 844, True)):
                 p.commande(
                     "Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=mobile
                 )
@@ -7561,20 +7629,16 @@ class Chat(unittest.TestCase):
                 p.evaluer(
                     "window.__old = true; location.reload()"
                 )  # the cards of the page before the reload do not count
-                p.attendre("!window.__old && !!document.querySelector('.model-card .actions .button.danger')")
-                count_rows, buttons, most = p.evaluer(rows)
+                p.attendre("!window.__old && !!document.querySelector('.model-card .actions .others')")
+                count_rows, buttons, _most = p.evaluer(rows)
                 self.assertGreaterEqual(buttons, 3)
-                room = p.evaluer("document.querySelector('.model-card .actions').clientWidth")
-                if wide:
-                    self.assertGreaterEqual(room, 480, "a card of a wide screen has the room of one row")
-                    # six buttons are three by three until the row has the room for all of them (44rem)
-                    expected = 1 if buttons <= 4 or room > 704 else (buttons + 2) // 3
-                    self.assertEqual(count_rows, expected, "%d px (%d buttons in %d px)" % (width, buttons, room))
-                else:
-                    self.assertLess(room, 480, "%d px: a narrower card" % width)
-                    each = 3 if buttons > 4 and room >= 352 else 2
-                    self.assertEqual(count_rows, -(-buttons // each), "%d px: %d by %d" % (width, each, each))
-                    self.assertLessEqual(most, each, "%d px: %d buttons on a row at most" % (width, each))
+                self.assertEqual(count_rows, 1, "%d px: %d buttons" % (width, buttons))
+                self.assertTrue(
+                    p.evaluer(
+                        "(b => b === b.parentElement.lastElementChild && b.offsetWidth < 48)(document.querySelector('.model-card .actions .others'))"
+                    ),
+                    "the menu ends the row, small",
+                )
                 self.assertLessEqual(p.evaluer("document.documentElement.scrollWidth"), width)
             self.assertEqual(p.erreurs, [])
         finally:

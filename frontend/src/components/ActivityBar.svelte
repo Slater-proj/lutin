@@ -1,78 +1,99 @@
 <script lang="ts">
-  // The bar at the top of every screen that says what Lutin is downloading or installing, whoever started it and wherever the person is (an engine, a model by Ollama or by the engine
-  // in use, the model that searches by meaning), and the removals of a model or a conversation (lutin.operations). It reads GET /activity; what ended stays a moment, a failure until it is closed: nothing disappears without saying how it ended.
+  // The banner at the top of every screen that says what Lutin is downloading or installing, whoever started it and wherever the person is: a model by any
+  // engine, an engine, a program, a connector, a skill, a file for ComfyUI, Lutin itself; and the removals (lutin.operations). One look for all of them:
+  // what it is, how much is there, how fast, how long still, and a button to stop it. The banner itself fills with the progress. It can be made a thin
+  // line for a long download. What ended stays a moment, a failure until it is closed: nothing disappears without saying how it ended.
   import { onMount } from "svelte";
-  import { closeKey, nextDelay, percent, fraction, visible, type ActivityItem } from "../lib/activity";
-  import { api } from "../lib/api";
+  import { closeKey, figures, fraction, percent, placeOf, visible, type ActivityItem } from "../lib/activity";
+  import { activity, stopActivity, watchActivity } from "../lib/activity_watch.svelte";
   import { language, t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
 
-  let items = $state<ActivityItem[]>([]);
-  let closed = $state<Set<string>>(new Set());
-  const shown = $derived(visible(items, closed));
-
+  const FIRST = 2; // more than two at once: the others are behind a button, the screen under the banner is what the person came for
+  const SLIM = "lutin.activity-slim";
   const ACTIONS = ["install", "reinstall", "update", "uninstall", "start", "download", "prepare", "copy", "copy_model", "remove", "forget"];
+
+  let closed = $state<Set<string>>(new Set());
+  let all = $state(false);
+  let slim = $state(false);
+
+  const shown = $derived(visible(activity.items, closed));
+  const listed = $derived(all ? shown : shown.slice(0, FIRST));
 
   function title(item: ActivityItem): string {
     return ACTIONS.includes(item.action) ? t(("activity." + item.action) as MessageKey, item.name) : item.name;
+  }
+
+  function picture(item: ActivityItem): IconName {
+    if (item.state === "done") return "check";
+    if (item.state === "failed") return "info";
+    if (["remove", "uninstall", "forget"].includes(item.action)) return "trash";
+    return item.action === "start" ? "models" : "download";
   }
 
   function close(item: ActivityItem): void {
     closed = new Set([...closed, closeKey(item)]);
   }
 
-  onMount(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let running = new Set<string>();
-
-    async function read(): Promise<void> {
-      if (!document.hidden) {
-        try {
-          const answer = await api<{ items: ActivityItem[] }>("GET", "/activity");
-          items = answer.items;
-          const now = new Set(answer.items.filter((item) => item.state === "running").map((item) => item.id));
-          // What ran a moment ago and does not any more: the models and the engines have changed, the rest of the page reads them again.
-          if ([...running].some((id) => !now.has(id))) dispatchEvent(new Event("lutin-status"));
-          running = now;
-        } catch {
-          // The server does not answer for an instant (a restart): the bar keeps what it showed and asks again.
-        }
-      }
-      if (!stopped) timer = setTimeout(() => void read(), nextDelay(items));
+  function resize(): void {
+    slim = !slim;
+    try {
+      sessionStorage.setItem(SLIM, slim ? "1" : "");
+    } catch {
+      // a browser that keeps nothing: the choice lasts as long as the page
     }
+  }
 
-    void read();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
+  onMount(() => {
+    try {
+      slim = sessionStorage.getItem(SLIM) === "1";
+    } catch {
+      // as above
+    }
+    return watchActivity();
   });
 </script>
 
 {#if shown.length}
-  <section class="activity" aria-label={t("activity.label")}>
-    {#each shown as item (item.id)}
+  <section class="activity" class:slim aria-label={t("activity.label")}>
+    {#each listed as item (item.id)}
       {@const part = fraction(item)}
-      <div class="task" class:failed={item.state === "failed"} class:done={item.state === "done"}>
-        <div class="line">
+      {@const running = item.state === "running"}
+      {@const stopping = activity.stopping.includes(item.id)}
+      {@const detail = running ? figures(item, activity.speeds[item.id] ?? 0, language()) : item.text}
+      <div class="task" class:failed={item.state === "failed"} class:done={item.state === "done"} class:running data-id={item.id}>
+        {#if running}
+          <span class="fill" class:unknown={part === null} style={part === null ? undefined : `transform: scaleX(${part})`} aria-hidden="true"></span>
+          <progress class="visually-hidden" max="1" value={part ?? undefined} aria-label={t("activity.progress", title(item))}></progress>
+        {/if}
+        <span class="picture" aria-hidden="true"><Icon name={picture(item)} size={18} /></span>
+        <div class="said">
           <strong>{title(item)}</strong>
-          {#if item.state === "running"}
-            {#if part !== null}<span class="figure">{percent(item, language())}</span>{/if}
-          {:else}
-            <span class="badge">{item.state === "failed" ? t("activity.state_failed") : t("activity.state_done")}</span>
+          {#if detail && (!slim || item.state === "failed")}<p class="text" role={item.state === "failed" ? "alert" : undefined}>{detail}</p>{/if}
+        </div>
+        {#if running}
+          {#if part !== null}<span class="figure">{percent(item, language())}</span>{/if}
+        {:else}
+          <span class="badge">{item.state === "failed" ? t("activity.state_failed") : t("activity.state_done")}</span>
+        {/if}
+        <div class="buttons">
+          <a class="see" href={placeOf(item)}>{t("activity.details")}</a>
+          {#if running && item.stop && may()}
+            <button type="button" class="icon" disabled={stopping} onclick={() => void stopActivity(item)} aria-label={stopping ? t("activity.stopping") : t("activity.stop") + " : " + title(item)} title={stopping ? t("activity.stopping") : t("activity.stop_help")}><Icon name="stop" size={14} /></button>
           {/if}
-          <span class="grow"></span>
-          <a href={item.kind === "conversation" ? "#/chat" : "#/models"}>{t("activity.details")}</a>
-          {#if item.state !== "running"}
-            <button type="button" class="close" onclick={() => close(item)} aria-label={t("activity.close")} title={t("activity.close")}>×</button>
+          {#if running && item === listed[0]}
+            <button type="button" class="icon resize" onclick={resize} aria-expanded={!slim} aria-label={t(slim ? "activity.full" : "activity.slim")} title={t(slim ? "activity.full" : "activity.slim")}><Icon name={slim ? "chevron" : "chevron_up"} size={16} /></button>
+          {/if}
+          {#if !running}
+            <button type="button" class="icon close" onclick={() => close(item)} aria-label={t("activity.close")} title={t("activity.close")}><Icon name="close" size={16} /></button>
           {/if}
         </div>
-        {#if item.state === "running"}
-          <progress max="1" value={part ?? undefined} aria-label={t("activity.progress", title(item))}></progress>
-        {/if}
-        {#if item.text}<p class="text" role={item.state === "failed" ? "alert" : undefined}>{item.text}</p>{/if}
       </div>
     {/each}
+    {#if shown.length > FIRST}
+      <button type="button" class="others" aria-expanded={all} onclick={() => (all = !all)}>{all ? t("activity.fewer") : t("activity.others", shown.length - FIRST)}</button>
+    {/if}
   </section>
 {/if}
 
@@ -84,37 +105,140 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    border-bottom: 1px solid var(--color-border-strong);
     background: var(--color-surface);
     box-shadow: var(--shadow-1);
+    animation: activity-in var(--motion-slow) var(--ease-standard) both;
+  }
+
+  @keyframes activity-in {
+    from {
+      opacity: 0;
+      transform: translateY(calc(-1 * var(--motion-rise)));
+    }
   }
 
   .task {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-
-  .line {
+    position: relative;
+    isolation: isolate;
     display: flex;
     align-items: center;
     gap: var(--space-3);
+    min-height: 3.5rem;
+    padding: var(--space-2) var(--space-4);
+    overflow: hidden;
+    border-bottom: 1px solid var(--color-border);
   }
 
-  .grow {
+  /* The banner is its own bar: it fills from the left, with a bright line under it. */
+  .fill {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    transform-origin: 0 50%;
+    border-bottom: 3px solid var(--color-accent);
+    background: linear-gradient(90deg, transparent, var(--color-accent-soft));
+    transition: transform var(--motion-slow) linear;
+  }
+
+  /* no size known: a light goes across, it claims no figure */
+  .fill.unknown {
+    inset-inline: 0 auto;
+    inline-size: 35%;
+    animation: activity-sweep calc(var(--motion-working) * 1.5) var(--ease-standard) infinite;
+  }
+
+  @keyframes activity-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+
+  .picture {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  .running .picture :global(svg) {
+    animation: activity-fall var(--motion-working) var(--ease-standard) infinite;
+  }
+
+  @keyframes activity-fall {
+    0% {
+      opacity: 0;
+      transform: translateY(-40%);
+    }
+    40%,
+    70% {
+      opacity: 1;
+      transform: none;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(40%);
+    }
+  }
+
+  :global(:root[data-motion="reduced"]) :is(.fill.unknown, .picture :global(svg)),
+  :global(:root[data-motion="none"]) :is(.fill.unknown, .picture :global(svg)) {
+    animation: none;
+  }
+
+  :global(:root[data-motion="reduced"]) .fill.unknown,
+  :global(:root[data-motion="none"]) .fill.unknown {
+    inline-size: 100%;
+  }
+
+  .failed .picture {
+    background: var(--color-danger-soft);
+    color: var(--color-danger);
+  }
+
+  .said {
     flex: 1;
+    min-width: 0;
+  }
+
+  strong,
+  .text {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .text {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .failed .text {
+    color: var(--color-danger);
+    white-space: normal;
   }
 
   .figure {
+    flex: none;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
     font-variant-numeric: tabular-nums;
-    color: var(--color-text-muted);
   }
 
   .badge {
+    flex: none;
     padding: 0 var(--space-2);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-pill);
     background: var(--color-accent-soft);
     color: var(--color-accent-text);
     font-size: var(--text-sm);
@@ -125,33 +249,81 @@
     color: var(--color-danger);
   }
 
-  progress {
-    width: 100%;
-    height: 0.5rem;
-    accent-color: var(--color-accent);
+  .buttons {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: var(--space-1);
   }
 
-  .text {
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--color-text-muted);
+  .see {
+    padding: var(--space-2);
     font-size: var(--text-sm);
   }
 
-  .failed .text {
-    color: var(--color-danger);
-    white-space: normal;
-  }
-
-  .close {
-    min-width: 2rem;
-    min-height: 2rem;
+  .icon {
+    display: grid;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    padding: 0;
     border: 0;
+    border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-text);
-    font-size: var(--text-lg);
     cursor: pointer;
+  }
+
+  .icon:hover:not(:disabled) {
+    background: var(--color-surface-raised);
+  }
+
+  .icon:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .others {
+    align-self: center;
+    min-height: 2rem;
+    padding: 0 var(--space-3);
+    border: 0;
+    background: transparent;
+    color: var(--color-accent-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  /* Made small by the person: one thin line, the figure still there. */
+  .slim .task {
+    min-height: 2.25rem;
+    padding-block: 0;
+  }
+
+  .slim .picture {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .slim .said strong {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-normal, 400);
+  }
+
+  .slim .figure {
+    font-size: var(--text-sm);
+  }
+
+  @media (max-width: 720px) {
+    .task {
+      gap: var(--space-2);
+      padding-inline: var(--space-3);
+    }
+
+    .see {
+      display: none;
+    }
   }
 </style>

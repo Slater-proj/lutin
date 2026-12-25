@@ -40,7 +40,7 @@
     onprepare,
     onrewind,
     online = false,
-    project = false,
+    code = false,
     onresearch,
     onpin,
     onverify,
@@ -58,7 +58,7 @@
     shownLive: ComponentProps<typeof Thread>["live"];
     busy: boolean;
     where: string; // the machine that holds the conversation: "" for this one
-    project?: boolean; // the conversation works in the folder of a project
+    code?: boolean; // the conversation works in a folder of code
     onresearch?: () => void; // the next message becomes a deep research
     conversationId: string; // "" before the first message
     inMemory: InMemory | null;
@@ -107,7 +107,7 @@
     <p class="banner">{modelNotice} <a href="#/models">{t("chat.model_get")}</a></p>
   {/if}
   {#if items.length === 0 && !shownPending && !shownLive}
-    {#if !after}<ChatWelcome {onpick} {online} {project} onresearch={where || status?.access.read_only ? undefined : onresearch} />{/if}
+    {#if !after}<ChatWelcome {onpick} {online} {code} onresearch={where || status?.access.read_only ? undefined : onresearch} />{/if}
   {:else}
     <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate} onask={where || status?.access.read_only ? undefined : onpick} oncontinue={busy || where || status?.access.read_only ? undefined : oncontinue} oncorrect={busy || where || status?.access.read_only ? undefined : oncorrect} onversion={busy || where || status?.access.read_only ? undefined : onversion} redo={busy || where || status?.access.read_only ? [] : redo} redoFrom={busy || where || status?.access.read_only ? undefined : redoFrom} beside={busy || where || status?.access.read_only || !status?.engine.running ? [] : beside} {advice} onadvice={busy || where || status?.access.read_only ? undefined : onadvice} {onprepare} onrewind={busy || where || status?.access.read_only ? undefined : onrewind}
       onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline || status?.access.read_only ? undefined : onverify} onsource={where ? undefined : onsource} oncreation={where ? undefined : oncreation} {creation} onbeside={where || status?.access.read_only ? undefined : onbeside} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}

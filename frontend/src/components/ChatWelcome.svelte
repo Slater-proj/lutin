@@ -1,16 +1,16 @@
 <script lang="ts">
-  // What an empty conversation shows: the face, a few words, and starting points that fit where the person is: in a project, its folder and its code; else
-  // something to write or to create. One of them switches the deep research on, when the conversation can hold one.
+  // What an empty conversation shows: the face, a few words, and starting points that fit where the person is: in a folder of code, this folder and its code;
+  // elsewhere something to write or to create. One of them switches the deep research on, when the conversation can hold one.
   import Icon, { type IconName } from "./Icon.svelte";
   import LutinFace from "./LutinFace.svelte";
   import { t, type MessageKey } from "../lib/messages";
 
-  let { onpick, online = false, project = false, onresearch }: {
+  let { onpick, online = false, code = false, onresearch }: {
     onpick: (text: string) => void;
     /** An online model answers: the page does not say that all runs here. */
     online?: boolean;
-    /** The conversation works in the folder of a project. */
-    project?: boolean;
+    /** The conversation works in a folder of code. */
+    code?: boolean;
     /** Makes the next message a deep research (absent: this conversation cannot have one). */
     onresearch?: () => void;
   } = $props();
@@ -18,7 +18,7 @@
   type Idea = { icon: IconName; label: MessageKey; text?: MessageKey };
   const HERE: readonly Idea[] = [{ icon: "map", label: "chat.suggest_explain" }, { icon: "code", label: "chat.suggest_fix" }];
   const ANYWHERE: readonly Idea[] = [{ icon: "write", label: "chat.suggest_write" }, { icon: "spark", label: "chat.suggest_create_label", text: "chat.suggest_create" }];
-  const ideas = $derived<Idea[]>([...(project ? HERE : ANYWHERE), { icon: "file", label: "chat.suggest_summarise" }, ...(onresearch ? [] : [project ? ANYWHERE[0] : HERE[0]])]);
+  const ideas = $derived<Idea[]>([...(code ? HERE : ANYWHERE), { icon: "file", label: "chat.suggest_summarise" }, ...(onresearch ? [] : [code ? ANYWHERE[0] : HERE[0]])]);
 </script>
 
 <div class="welcome">

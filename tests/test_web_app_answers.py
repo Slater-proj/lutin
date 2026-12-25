@@ -14,7 +14,7 @@ from lutin import images
 T, js = W.T, W.js
 THREAD = R.THREAD
 GO_ON = "document.querySelector('.thread .go-on')"
-CORRECT = "[...document.querySelectorAll('.thread .correct-this')].at(-1)"
+OTHERS = "[...document.querySelectorAll('.thread .others')].at(-1)"
 VERSIONS = "document.querySelector('.thread .versions')"
 
 
@@ -70,7 +70,7 @@ class Answers(unittest.TestCase):
         p = self.page
         one = self.conversation("A")
         self.visit(one, "Answer A1")
-        self.press(CORRECT)
+        W.choose_other(p, OTHERS, "Corriger cette réponse")
         p.attendre("document.activeElement?.id === 'correct-answer'")
         self.assertEqual(p.evaluer("document.querySelector('#correct-answer').value"), "Answer A1")
         self.axe("on an answer being corrected")
@@ -79,7 +79,7 @@ class Answers(unittest.TestCase):
             p.commande("Input.dispatchKeyEvent", type=kind, key="Escape", code="Escape", windowsVirtualKeyCode=27)
         p.attendre("!document.querySelector('#correct-answer')")
         self.assertIn("Answer A1", p.evaluer(THREAD))
-        self.press(CORRECT)
+        W.choose_other(p, OTHERS, "Corriger cette réponse")
         p.attendre("!!document.querySelector('#correct-answer')")
         p.evaluer(
             "(() => { const box = document.querySelector('#correct-answer'); box.value = 'The mast is 12 m high.';"

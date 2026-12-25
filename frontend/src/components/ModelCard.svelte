@@ -9,6 +9,10 @@
 
   import { downloadLabel, type Licence } from "../lib/library";
   import type { Compact } from "../lib/placement";
+  import { comingFor, figures } from "../lib/activity";
+  import { activity, stopActivity } from "../lib/activity_watch.svelte";
+  import { may } from "../lib/rights.svelte";
+  import DownloadRing from "./DownloadRing.svelte";
   import FitBar from "./FitBar.svelte";
 
   type Fit = { level: string; text: string; placement?: Compact } | null;
@@ -32,6 +36,7 @@
     inPlace = false,
     extras = [],
     actions,
+    more,
   }: {
     name: string;
     reference: string;
@@ -52,10 +57,13 @@
     extras?: { text: string; missing?: boolean }[]; // what completes it: its LoRA adapters, its helper model
     asks?: boolean; // not trusted: each of its actions asks the person (ADR 0059)
     actions?: Snippet;
+    more?: Snippet; // what is done less often, after the buttons (the « … » menu and what it opens)
   } = $props();
 
   const lang = language();
   const facts = $derived(readName(name + " " + reference, revision));
+  // While this model comes down, its card says how far it is, where the person pressed « Download », whatever the engine (maintainer, 2026-12-25).
+  const coming = $derived(comingFor(activity.items, model, reference));
   const link = $derived(detailsLink(reference, engine));
   // the bar gives the same figures as the sentence, which stays on the badge and in the placement: it is written only when it says more
   const drawn = $derived(!!fit?.placement?.speed && fit.level !== "too_big");
@@ -103,13 +111,48 @@
   {#if fit?.text && !drawn}<p class="muted">{fit.text}</p>{/if}
   {#if licence?.note}<p class="muted licence-note">{licence.note}</p>{/if}
   {#if incomplete}<p class="problem">{t("managed.incomplete")}</p>{/if}
-  <div class="actions">
+  {#if coming}
+    <div class="coming">
+      <DownloadRing done={coming.done} total={coming.total} label={t("activity.progress", name)} />
+      <p><strong>{t(activity.stopping.includes(coming.id) ? "activity.stopping" : coming.action === "copy_model" ? "mfile.state_copying" : "activity.coming")}</strong><span class="muted">{figures(coming, activity.speeds[coming.id] ?? 0, language())}</span></p>
+      {#if coming.stop && may()}<button type="button" class="button quiet" disabled={activity.stopping.includes(coming.id)} title={t("activity.stop_help")} onclick={() => coming && void stopActivity(coming)}>{t("activity.stop")}<span class="visually-hidden"> {name}</span></button>{/if}
+    </div>
+  {/if}
+  <div class="actions" class:waiting={!!coming}>
     {@render actions?.()}
     {#if link}<a class="button quiet" href={link} target="_blank" rel="noopener noreferrer">{t("card.details")}<span class="visually-hidden"> {name}</span></a>{/if}
+    {@render more?.()}
   </div>
 </li>
 
 <style>
+  .coming {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-accent-soft);
+  }
+
+  .coming p {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .coming .muted {
+    font-size: var(--text-sm);
+  }
+
+  /* the choice is made: its buttons come back when the download ends or stops */
+  .actions.waiting :global(.button.primary) {
+    display: none;
+  }
+
   .model-card {
     display: flex;
     flex-direction: column;
@@ -282,9 +325,37 @@
     max-width: 100%;
   }
 
+  /* The « … » menu: a small square at the end of the row, never stretched. With it the buttons are three at most, so they share one row. */
+  .actions > :global(.others) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    align-self: stretch;
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+  }
+
+  .actions > :global(.others:hover),
+  .actions > :global(.others[data-state="open"]) {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+
+  .actions:has(> :global(.others)) > :global(.button) {
+    flex: 1 1 5rem;
+    max-width: none;
+  }
+
   /* What a screen puts there besides its buttons (the list of precisions to download, a reason, a confirmation): a row of its own, read
      from the left. 2.0.0rc1 gave them the buttons' rule, and the list of precisions became a centred column of half the card. */
-  .actions > :global(:not(.button)) {
+  .actions > :global(:not(.button):not(.others)) {
     flex: 1 1 100%;
     max-width: 100%;
     text-align: start;

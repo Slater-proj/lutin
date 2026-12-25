@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import test_web_app_chat as W  # its helpers for the menus (imported as a module: its tests do not run here)
 import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
 
 import cdp  # noqa: E402
@@ -162,7 +163,7 @@ class ModelFiles(unittest.TestCase):
         self.says(self.card("mine-Q4_K_M"), "Fichier de ce PC")
         self.says(FORM, "Ajouté : mine-Q4_K_M.")
         self.assertFalse((self.engine.models_folder() / path.name).exists(), "nothing was copied")
-        self.click("Retirer de la liste", self.card("mine-Q4_K_M"))
+        W.choose_other(self.page, self.card("mine-Q4_K_M") + ".querySelector('.others')", "Retirer de la liste")
         self.says(self.card("mine-Q4_K_M"), "Son fichier reste sur le disque.")
         self.click("Oui, retirer", self.card("mine-Q4_K_M"))
         self.page.attendre("!%s" % self.card("mine-Q4_K_M"))
@@ -205,7 +206,7 @@ class ModelFiles(unittest.TestCase):
         self.phone()
         path = adapter(self.other / "style.gguf", layers=12)
         wrong = adapter(self.other / "foreign.gguf", architecture="qwen3")
-        self.click("Compléter ce modèle", self.card("big"))
+        W.choose_other(self.page, self.card("big") + ".querySelector('.others')", "Compléter ce modèle")
         field = EXTRAS + ".querySelector('.adapters input[type=text]')"
         self.fill(field, wrong)
         self.click("Ajouter l'adaptateur", EXTRAS)
@@ -224,7 +225,7 @@ class ModelFiles(unittest.TestCase):
         self.page.attendre("!%s" % EXTRAS)
 
     def test_a_helper_model_is_measured_and_kept_only_when_it_is_faster(self):
-        self.click("Compléter ce modèle", self.card("big"))
+        W.choose_other(self.page, self.card("big") + ".querySelector('.others')", "Compléter ce modèle")
         self.page.attendre("%s.querySelectorAll('.draft option').length === 1" % EXTRAS)
         self.click("Mesurer", EXTRAS + ".querySelector('.draft')")
         self.says(EXTRAS, "Mesure en cours")

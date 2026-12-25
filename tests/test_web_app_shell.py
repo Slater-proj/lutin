@@ -189,13 +189,32 @@ class Shell(unittest.TestCase):
         p.attendre("!" + TRAY)
         self.clean()
 
+    def test_4b_the_rail_shows_four_areas_and_keeps_the_others_behind_more(self):
+        p = self.page
+        shown = "[...document.querySelectorAll('nav.rail a')].filter(a => a.getClientRects().length).map(a => a.getAttribute('href').split('/')[1])"
+        p.evaluer("location.hash = '#/chat'")
+        p.attendre("%s.length === 5" % shown)
+        self.assertEqual(p.evaluer(shown), ["chat", "projects", "creations", "models", "settings"])
+        self.assertIn("Automatisations", p.evaluer("document.querySelector('.more-button').title"))
+        p.evaluer("location.hash = '#/journal'")
+        p.attendre("%s.includes('journal')" % shown)  # the area shown is never hidden
+        self.press("document.querySelector('.more-button')")
+        p.attendre("%s.length === 12" % shown)
+        self.assertEqual(p.evaluer("document.querySelector('.more-button').getAttribute('aria-expanded')"), "true")
+        self.axe("with every area in the rail")
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && %s.length === 12" % shown)  # remembered
+        self.press("document.querySelector('.more-button')")
+        p.attendre("%s.length === 6" % shown)
+        self.clean()
+
     def test_5_on_a_phone_four_areas_and_the_others_behind_more(self):
         p = self.page
         p.commande("Emulation.setDeviceMetricsOverride", width=360, height=740, deviceScaleFactor=1, mobile=True)
         try:
             shown = "[...document.querySelectorAll('nav.rail a')].filter(a => a.getClientRects().length).map(a => a.getAttribute('href').split('/')[1])"
             p.attendre("%s.length === 4" % shown)
-            self.assertEqual(p.evaluer(shown), ["chat", "map", "projects", "agents"])
+            self.assertEqual(p.evaluer(shown), ["chat", "projects", "creations", "models"])
             self.press("document.querySelector('.more-button')")
             p.attendre("%s.length === 12" % shown)
             self.assertTrue(

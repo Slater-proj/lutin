@@ -155,10 +155,12 @@ class Pages2(unittest.TestCase):
             self.addCleanup(tasks.save, kind, [])
         project = self.project_id()
         self.visit("#/agents/goals", "!!document.querySelector('.goals')")
-        p.attendre("document.querySelector('.goals').innerText.includes('Aucun objectif')")
+        p.attendre("!!document.querySelector('.goals .goals-empty')")
         if W.AXE.is_file():
             self.axe("on the goals page, empty")
         # create from the page: nothing is sent without a criterion
+        p.evaluer("document.querySelector('.goals .guide .button.primary').click()")
+        p.attendre("document.querySelector('.goals details.newform').open")
         p.attendre("!!document.querySelector('#goal-goal')")
         self.fill("#goal-goal", "Summarise the notes")
         self.assertTrue(

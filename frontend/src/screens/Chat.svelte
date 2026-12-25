@@ -872,7 +872,7 @@
     advice = null;
     unanswered = "";
     preparing = null;
-    const fresh = conversation === null; // this message makes the conversation: once answered, it is named from what it says
+    const fresh = !conversation?.messages.length; // this message makes the conversation (or is the first it keeps): once answered, it is named from what it says
     const at = where; // a new conversation is always one of this machine
     const asked = visit;
     const from = own ? editing : (again?.from ?? null);
@@ -923,7 +923,7 @@
         const stored = await api<Conversation>("GET", conversationPath(at, id)).catch(() => null);
         if (stored && where === at && conversation?.id === id) conversation = stored;          // the person may be reading another conversation now
         if (stored && !at) listing.seen = markSeen(id, stored.updated_at);
-        if (fresh && stored && !at && !failure && !stored.temporary) void nameConversation(id);
+        if (fresh && stored?.messages.some((message) => message.role === "assistant") && !at && !failure && !stored.temporary) void nameConversation(id);
         if (stored && !at && !failure && !stored.temporary) celebrateFirst(stored);
         cut = null;
         pending = null;
@@ -1063,7 +1063,7 @@
 
   function closeComparison(): void {
     comparing = null;
-    document.querySelector<HTMLElement>(".thread .beside")?.focus();
+    [...document.querySelectorAll<HTMLElement>(".thread .others")].at(-1)?.focus();
   }
 
   async function chooseModel(value: string): Promise<void> {
@@ -1347,7 +1347,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn, watching.rejoined !== null) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} oncontinue={() => void send("", online, null, true)} oncorrect={correctAnswer} onversion={showVersion} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} project={!!projectNow} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn, watching.rejoined !== null) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} oncontinue={() => void send("", online, null, true)} oncorrect={correctAnswer} onversion={showVersion} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} code={!!projects?.projects.find((entry) => entry.id === projectNow)?.code} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
     {#snippet researchCard()}{#if research}<ResearchCard bind:research readOnly={!!status?.access.read_only} ondone={(made) => void researched(made)} />{/if}{/snippet}
 
     <div class="dock">

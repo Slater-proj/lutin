@@ -10,6 +10,8 @@
   import Learning from "./Learning.svelte";
   import Proposals from "./Proposals.svelte";
   import RightsNote from "./RightsNote.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
+  import NewForm from "./NewForm.svelte";
 
   type Skill = { name: string; title: string; read_when: string; locked: boolean; hidden: number };
   type Version = { version: number; text: string; author: string; source: string; time: string };
@@ -18,6 +20,7 @@
   let skills = $state<Skill[] | null>(null);
   let gone = $state<Gone[]>([]);
   let problem = $state("");
+  let making = $state(false); // the form is open
   let busy = $state(false);
   let deleting = $state("");
   // The sheet being changed (empty: a new one is being written). A new sheet needs a name; a name cannot be changed afterwards.
@@ -142,7 +145,7 @@
 
   {#if skills}
     {#if skills.length === 0}
-      <p class="empty skills-empty">{t("skills.none")}</p>
+      {#if !making && !editing}<EmptyGuide icon="extensions" text={t("skills.none")} mark="skills-empty" action={may() ? t("skills.add_title") : ""} onaction={() => (making = true)} />{/if}
     {:else}
       {#if skills.length > 5}
         <label class="filter"><span>{t("skills.filter")}</span> <input id="skills-filter" type="search" bind:value={filter} /></label>
@@ -204,6 +207,7 @@
     {/if}
 
     {#if may()}
+    <NewForm title={editing ? t("skills.edit_title", editing) : t("skills.add_title")} empty={skills.length === 0} forceOpen={!!editing} bind:opened={making}>
     <form class="add" onsubmit={save}>
       <h3>{editing ? t("skills.edit_title", editing) : t("skills.add_title")}</h3>
       {#if !editing}
@@ -219,6 +223,7 @@
         {#if editing}<button type="button" class="button" onclick={reset}>{t("chat.cancel")}</button>{/if}
       </div>
     </form>
+    </NewForm>
     {/if}
   {:else if !problem}
     <p class="muted">{t("skills.loading")}</p>
@@ -280,12 +285,6 @@
     gap: var(--space-2);
   }
 
-  .empty {
-    padding: var(--space-4);
-    border: 1px dashed var(--color-border-strong);
-    border-radius: var(--radius-lg);
-    color: var(--color-text-muted);
-  }
 
   label {
     font-weight: 600;

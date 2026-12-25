@@ -5,6 +5,7 @@
   // the server first and can be gone back to. Everything shown is what the server answered.
   import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
+  import Icon from "./Icon.svelte";
   import { api } from "../lib/api";
   import { language, t, type MessageKey } from "../lib/messages";
   import { loadRights, may } from "../lib/rights.svelte";
@@ -25,6 +26,7 @@
 
   const texts = $derived(doctor ? textsOf(doctor.diagnosis) : {});
   const COUNTS = ["duplicates", "contradictions", "broken_references", "unused", "stale", "without_provenance"] as const;
+  const found = $derived(COUNTS.filter((name) => (doctor?.diagnosis.counts[name] ?? 0) > 0));
 
   async function load(): Promise<void> {
     try {
@@ -100,14 +102,19 @@
     {#if doctor.diagnosis.always_loaded}
       <p class="muted">{t("mtools.doctor.always", doctor.diagnosis.always_loaded.notes_shown, doctor.diagnosis.always_loaded.notes_total, doctor.diagnosis.always_loaded.tokens)}</p>
     {/if}
-    <ul class="plain">
-      {#each COUNTS as name (name)}<li>{t(("mtools.c." + name) as MessageKey, doctor.diagnosis.counts[name])}</li>{/each}
-    </ul>
-
-    <h3>{t("mtools.plan_title")}</h3>
-    {#if doctor.plan.operations.length === 0}
-      <p class="muted">{t("mtools.plan_none")}</p>
+    <!-- only what was found: eight lines of « 0 » said less than one sentence -->
+    {#if found.length === 0}
+      <p class="fine"><Icon name="check" size={18} />{t("mtools.plan_none")}</p>
     {:else}
+      <ul class="plain">
+        {#each found as name (name)}<li>{t(("mtools.c." + name) as MessageKey, doctor.diagnosis.counts[name])}</li>{/each}
+      </ul>
+    {/if}
+
+    {#if doctor.plan.operations.length === 0}
+      {#if found.length}<p class="muted">{t("mtools.plan_nothing")}</p>{/if}
+    {:else}
+      <h3>{t("mtools.plan_title")}</h3>
       {#if !allowed}<p class="muted">{t("mtools.read_only")}</p>{/if}
       <ul class="plain" aria-label={t("mtools.plan_title")}>
         {#each doctor.plan.operations as operation (operation.id)}
@@ -198,6 +205,16 @@
 
   h3 {
     font-size: var(--text-md);
+  }
+
+  .fine {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .fine :global(svg) {
+    color: var(--color-accent-text);
   }
 
   h3,

@@ -12,8 +12,11 @@
   import { language, t, type MessageKey } from "../lib/messages";
   import { byUse } from "../lib/model_card";
   import AddModelFile from "./AddModelFile.svelte";
+  import Icon from "./Icon.svelte";
+  import Menu, { type MenuLine } from "./Menu.svelte";
   import MachineSummary from "./MachineSummary.svelte";
   import ModelCard from "./ModelCard.svelte";
+  import { activity } from "../lib/activity_watch.svelte";
   import ModelExtras from "./ModelExtras.svelte";
   import ModelHelp from "./ModelHelp.svelte";
   import ModelVariants from "./ModelVariants.svelte";
@@ -140,6 +143,17 @@
 
   const trusted = (name: string): boolean => trust[name] ?? !readName(name).uncensored;
 
+  /** What is done once in a while with an installed model, behind one button: the card keeps « Use » and where it goes. */
+  function othersOf(entry: Entry): MenuLine[] {
+    const lines: MenuLine[] = [];
+    if (engine === "ollama" && /^[\w.\-/]+:[\w.]+$/.test(entry.name)) lines.push({ label: t("variants.open"), icon: "models", checked: precisions === entry.name, onselect: () => (precisions = precisions === entry.name ? "" : entry.name) });
+    if (!canConfigure) return lines;
+    if (entry.adapters && !entry.missing) lines.push({ label: t("extras.open"), icon: "plus", checked: completing === entry.name, onselect: () => (completing = completing === entry.name ? "" : entry.name) });
+    lines.push({ label: t(trusted(entry.name) ? "trust.take" : "trust.give"), icon: "check", hint: t("trust.short"), disabled: busy, onselect: () => void setTrust(entry.name, !trusted(entry.name)) });
+    if (entry.removable && asking !== "delete:" + entry.name) lines.push({ separator: true }, { label: t(entry.in_place ? "mfile.forget" : "models.delete"), icon: "trash", danger: true, disabled: busy, onselect: () => (asking = "delete:" + entry.name) });
+    return lines;
+  }
+
   function setTrust(name: string, value: boolean): Promise<void> {
     return act(async () => {
       trust = (await api<{ models: Record<string, boolean> }>("PUT", "/models/trust", { model: name, trusted: value })).models;
@@ -171,10 +185,12 @@
 
   $effect(() => {
     void installedKey; // read again when the Models screen sees another list of models
+    void activity.ended; // or when a download ended, whatever the engine
     if (part === "installed") void loadInstalled();
   });
 
   $effect(() => {
+    void activity.ended; // a model that has just come is no longer to be downloaded
     if (part === "recommended" && !external) void loadRecommended();
   });
 
@@ -182,6 +198,13 @@
   // the server), instead of an empty page until words are typed.
   $effect(() => {
     if (part === "search" && !external && found === null) untrack(() => void search()); // what is typed meanwhile does not start it again
+  });
+
+  let endedSeen = activity.ended;
+  $effect(() => {
+    if (activity.ended === endedSeen) return;
+    endedSeen = activity.ended;
+    if (part === "search" && page === 1) untrack(() => void search());
   });
 
   // A search is not one of the actions that wait for each other: the one the page starts when it opens must not swallow the one the person asks for.
@@ -448,25 +471,15 @@
             {#snippet actions()}
               {#if entry.missing}<p class="problem">{t("mfile.missing")}</p>
               {:else if !entry.in_use && engine !== "colibri"}<button type="button" class="button primary" disabled={busy} onclick={() => use(entry)}>{t("models.use")}</button>{/if}
-              {#if canConfigure}
-                <button type="button" class="button quiet" disabled={busy} title={t("trust.help")} onclick={() => setTrust(entry.name, !trusted(entry.name))}>{t(trusted(entry.name) ? "trust.take" : "trust.give")}<span class="visually-hidden"> {entry.name}</span></button>
-              {/if}
-              {#if engine === "ollama" && /^[\w.\-/]+:[\w.]+$/.test(entry.name)}
-                <button type="button" class="button quiet" aria-expanded={precisions === entry.name} onclick={() => (precisions = precisions === entry.name ? "" : entry.name)}>{t("variants.open")}<span class="visually-hidden"> {entry.name}</span></button>
-              {/if}
-              {#if entry.removable && canConfigure}
-                {#if asking === "delete:" + entry.name}
-                  <span>{t(entry.in_place ? "mfile.forget_confirm" : "upkeep.delete_confirm", entry.name)}</span>
-                  <button type="button" class="button danger" disabled={busy} onclick={() => remove(entry)}>{t(entry.in_place ? "mfile.forget_yes" : "upkeep.delete_yes")}</button>
-                  <button type="button" class="button" onclick={() => (asking = "")}>{t("chat.cancel")}</button>
-                {:else}
-                  <button type="button" class="button quiet danger" disabled={busy} onclick={() => (asking = "delete:" + entry.name)}>{t(entry.in_place ? "mfile.forget" : "models.delete")}<span class="visually-hidden"> {entry.name}</span></button>
-                {/if}
-              {/if}
-              {#if entry.adapters && canConfigure && !entry.missing}
-                <button type="button" class="button quiet" aria-expanded={completing === entry.name} onclick={() => (completing = completing === entry.name ? "" : entry.name)}>{t("extras.open")}<span class="visually-hidden"> {entry.name}</span></button>
+              {#if asking === "delete:" + entry.name}
+                <span>{t(entry.in_place ? "mfile.forget_confirm" : "upkeep.delete_confirm", entry.name)}</span>
+                <button type="button" class="button danger" disabled={busy} onclick={() => remove(entry)}>{t(entry.in_place ? "mfile.forget_yes" : "upkeep.delete_yes")}</button>
+                <button type="button" class="button" onclick={() => (asking = "")}>{t("chat.cancel")}</button>
               {/if}
               {@render placementButton(entry, "installed:" + entryKey(entry))}
+            {/snippet}
+            {#snippet more()}
+              {#if othersOf(entry).length}<Menu lines={othersOf(entry)} label={t("emodels.others", entry.name)} title={t("emodels.others", entry.name)} triggerClass="others">{#snippet trigger()}<Icon name="more" size={18} />{/snippet}</Menu>{/if}
               {#if precisions === entry.name}<div class="variants"><ModelVariants model={entry.name} {onstarted} /></div>{/if}
             {/snippet}
           </ModelCard>

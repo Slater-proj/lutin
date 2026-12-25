@@ -99,12 +99,10 @@
 </form>
 <!-- As LM Studio does: the room taken in the context and the speed stay under the field once the answer is written (those of the last answer of this
      conversation), not only while it is written. The keys are said while nothing is known yet. -->
-<p class="meter" id="keys">
+<p class="meter" id="keys" title={meterContext ? t("chat.filled_help", t("chat.tokens", meterContext.used, meterContext.total)) + (meterCached ? " · " + t("chat.cached", meterCached) : "") : undefined}>
   {#if meterContext}
     {#if meterContext.total > 0}<progress class="context-gauge" max={meterContext.total} value={Math.min(meterContext.used, meterContext.total)} aria-hidden="true"></progress>{/if}
-    {t("chat.tokens", meterContext.used, meterContext.total)}{meterContext.total > 0 ? " (" + t("percent", Math.round((100 * meterContext.used) / meterContext.total)) + ")" : ""}{meterSpeed
-      ? " · " + t("chat.speed", meterSpeed)
-      : ""}{meterCached ? " · " + t("chat.cached", meterCached) : ""}
+    {meterContext.total > 0 ? t("chat.filled", Math.round((100 * meterContext.used) / meterContext.total)) : t("chat.tokens", meterContext.used, meterContext.total)}{meterSpeed ? " · " + t("chat.speed", meterSpeed) : ""}
   {:else if meterSpeed}{t("chat.speed", meterSpeed)}{:else}{t("chat.keys")}{/if}
 </p>
 

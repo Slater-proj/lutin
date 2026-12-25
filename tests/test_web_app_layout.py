@@ -33,8 +33,18 @@ class LayoutPage(unittest.TestCase):
         cls.addClassCleanup(cls.page.fermer)
         cls.page.commande("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
 
+    def forget_the_layout(self):
+        """On Windows the file cannot be removed while the server writes it: the page saves a width a little after the drag."""
+        for _ in range(50):
+            try:
+                (T.A.DATA / page_layout.FILE).unlink(missing_ok=True)
+                return
+            except PermissionError:
+                time.sleep(0.1)
+        self.fail("the layout is still being written after five seconds")
+
     def setUp(self):
-        self.addCleanup((T.A.DATA / page_layout.FILE).unlink, True)
+        self.addCleanup(self.forget_the_layout)
 
     def js(self, expression):
         return self.page.evaluer(expression)

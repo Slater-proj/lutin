@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The navigation (ADR 0052): the areas of the registry in a rail, the living logo at its top. On a phone, a bar at the bottom: four areas and « More »,
-  // which opens the others above it. The addresses are links: a middle click, a bookmark and the back button work.
+  // The navigation (ADR 0052): four areas, « More » and Settings; the living logo at the top. « More » shows the other areas: in the rail, where it is
+  // remembered; on a phone, whose bar is at the bottom, in a sheet above it. The addresses are links: a middle click, a bookmark and the back button work.
   import { AREAS, type Area, type AreaId } from "../lib/areas";
   import { t, type MessageKey } from "../lib/messages";
   import Icon from "./Icon.svelte";
@@ -17,10 +17,33 @@
     healthLevel: "ok" | "warning" | "critical" | "";
   } = $props();
 
-  let more = $state(false);
+  const UNFOLDED = "lutin-rail-unfolded";
+  const narrow = matchMedia("(max-width: 720px)");
+  let phone = $state(narrow.matches);
+  let more = $state(false); // the sheet of a phone
+  let unfolded = $state(localStorage.getItem(UNFOLDED) === "1"); // the rail of a computer
   let moreButton = $state<HTMLButtonElement | null>(null);
+  const FIRST = AREAS.filter((entry) => entry.primary);
+  const OTHERS = AREAS.filter((entry) => !entry.primary && entry.id !== "settings");
   const GROUPS = ["work", "alone", "machine"] as const;
+  const open = $derived(phone ? more : unfolded);
   const hiddenHere = $derived(!AREAS.find((entry) => entry.id === area)?.primary); // on a phone: the area shown is behind « More »
+  const names = $derived(OTHERS.map((entry) => t(("nav." + entry.id) as MessageKey)).join(", "));
+
+  $effect(() => {
+    const changed = (): void => void (phone = narrow.matches);
+    narrow.addEventListener("change", changed);
+    return () => narrow.removeEventListener("change", changed);
+  });
+
+  function toggle(): void {
+    if (phone) {
+      more = !more;
+      return;
+    }
+    unfolded = !unfolded;
+    localStorage.setItem(UNFOLDED, unfolded ? "1" : "0");
+  }
 
   $effect(() => {
     void area; // an area was chosen: the sheet of a phone has done its work
@@ -37,32 +60,41 @@
 {#snippet link(entry: Area)}
   <a href={"#/" + entry.id + (entry.id === "chat" && lastChat ? "/" + lastChat : "")} aria-current={area === entry.id ? "page" : undefined} title={t(("nav.hint." + entry.id) as MessageKey)}>
     <Icon name={entry.icon} /><span class="name" class:long={entry.id === "chat"}>{t(("nav." + entry.id) as MessageKey)}</span>{#if entry.id === "chat"}<span class="name short">{t("nav.chat_short")}</span>{/if}
-    {#if entry.id === "machines" && nodeWaiting > 0}<span class="count" aria-hidden="true">{nodeWaiting}</span><span class="visually-hidden">{t("nav.waiting", nodeWaiting)}</span>{/if}
-    <!-- The health light: the machine needs attention (memory, disk, graphics card), the details in Machines › State and health. -->
-    {#if entry.id === "machines" && (healthLevel === "warning" || healthLevel === "critical")}<span class={"health-dot " + healthLevel} title={t(("nav.health_" + healthLevel) as MessageKey)} aria-hidden="true"></span><span class="visually-hidden">{t(("nav.health_" + healthLevel) as MessageKey)}</span>{/if}
+    {#if entry.id === "machines"}{@render signs()}{/if}
   </a>
 {/snippet}
 
+{#snippet signs()}
+    {#if nodeWaiting > 0}<span class="count" aria-hidden="true">{nodeWaiting}</span><span class="visually-hidden">{t("nav.waiting", nodeWaiting)}</span>{/if}
+    <!-- The health light: the machine needs attention (memory, disk, graphics card), the details in Machines › State and health. -->
+    {#if (healthLevel === "warning" || healthLevel === "critical")}<span class={"health-dot " + healthLevel} title={t(("nav.health_" + healthLevel) as MessageKey)} aria-hidden="true"></span><span class="visually-hidden">{t(("nav.health_" + healthLevel) as MessageKey)}</span>{/if}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<nav class="rail" class:more aria-label={t("nav.label")} onkeydown={onKey}>
+<nav class="rail" class:more class:unfolded aria-label={t("nav.label")} onkeydown={onKey}>
   <p class="brand"><LutinFace {mood} size={40} tile label="Lutin" /></p>
   <ul>
-    {#each GROUPS as group, index (group)}
-      {#if index > 0}<li class="line" aria-hidden="true"></li>{/if}
-      {#each AREAS.filter((entry) => entry.group === group) as entry (entry.id)}
-        <li data-area={entry.id} class:secondary={!entry.primary}>{@render link(entry)}</li>
+    {#each FIRST as entry (entry.id)}<li data-area={entry.id}>{@render link(entry)}</li>{/each}
+    {#each GROUPS as group (group)}
+      <li class="line" aria-hidden="true"></li>
+      {#each OTHERS.filter((entry) => entry.group === group) as entry (entry.id)}
+        <li data-area={entry.id} class="secondary" class:shown={entry.id === area}>{@render link(entry)}</li>
       {/each}
     {/each}
+    <li class="more-line">
+      <button type="button" class="more-button" class:here={phone && hiddenHere} bind:this={moreButton} aria-expanded={open} aria-controls={phone && more ? "more-areas" : undefined} title={open ? undefined : names} onclick={toggle}>
+        <Icon name={open ? (phone ? "close" : "chevron_up") : "more"} /><span class="name">{t(open && !phone ? "nav.less" : "nav.more")}</span>
+        <!-- folded, only what asks for an answer or stops the work: a warning waits in Machines -->
+        {#if !open && area !== "machines" && (nodeWaiting > 0 || healthLevel === "critical")}{@render signs()}{/if}
+      </button>
+    </li>
+    <li data-area="settings" class="foot">{@render link(AREAS.find((entry) => entry.id === "settings")!)}</li>
   </ul>
   {#if more}
     <ul class="sheet" id="more-areas">
       {#each AREAS.filter((entry) => !entry.primary) as entry (entry.id)}<li>{@render link(entry)}</li>{/each}
     </ul>
   {/if}
-  <button type="button" class="more-button" class:here={hiddenHere} bind:this={moreButton} aria-expanded={more} aria-controls={more ? "more-areas" : undefined} onclick={() => (more = !more)}>
-    <Icon name={more ? "close" : "more"} /><span class="name">{t("nav.more")}</span>
-    {#if nodeWaiting > 0}<span class="count" aria-hidden="true">{nodeWaiting}</span>{/if}
-  </button>
   {#if version}<p class="version" title={"Lutin " + version}><span class="visually-hidden">Lutin </span>{version}</p>{/if}
 </nav>
 
@@ -107,8 +139,19 @@
     background: var(--color-border);
   }
 
-  li[data-area="settings"] {
+  .foot {
     margin-top: auto;
+  }
+
+  /* folded: the four areas of every day, and the one shown when it is another */
+  .rail:not(.unfolded) .line,
+  .rail:not(.unfolded) .secondary:not(.shown) {
+    display: none;
+  }
+
+  .unfolded .secondary,
+  .unfolded .line {
+    animation: area-in var(--motion-base) var(--ease-standard) both;
   }
 
   a,
@@ -145,7 +188,8 @@
 
   /* only where a pointer hovers: on a touch screen the last link touched kept this colour, one label darker than the others (QA V13) */
   @media (hover: hover) {
-    a:hover {
+    a:hover,
+    .more-button:hover {
       background: var(--color-surface-raised);
       color: var(--color-text);
     }
@@ -201,7 +245,11 @@
     background: var(--color-danger);
   }
 
-  .more-button,
+  .more-button {
+    width: 100%;
+    font-family: inherit;
+  }
+
   .sheet {
     display: none;
   }
@@ -218,7 +266,8 @@
 
   /* A window without much height: the icons closer, the names kept. */
   @media (max-height: 820px) and (min-width: 721px) {
-    a {
+    a,
+    .more-button {
       min-height: var(--target);
       gap: 1px;
     }
@@ -254,7 +303,7 @@
     }
 
     .brand,
-    .line,
+    .rail .line,
     .version,
     .long {
       display: none;
@@ -265,7 +314,6 @@
     }
 
     ul {
-      flex: 4;
       flex-direction: row;
     }
 
@@ -274,17 +322,9 @@
       min-width: 0;
     }
 
-    li[data-area="settings"] {
-      margin-top: 0;
-    }
-
-    .more-button {
-      display: flex;
-      flex: 1;
-      min-width: 0;
-    }
-
-    li.secondary {
+    .foot,
+    .rail .secondary,
+    .rail .secondary.shown {
       display: none;
     }
 
@@ -317,6 +357,13 @@
 
     .sheet a[aria-current="page"]::before {
       display: none;
+    }
+  }
+
+  @keyframes area-in {
+    from {
+      opacity: 0;
+      transform: translateY(calc(-1 * var(--motion-rise)));
     }
   }
 

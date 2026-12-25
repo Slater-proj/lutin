@@ -10,6 +10,7 @@
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import Cloud from "@lucide/svelte/icons/cloud";
   import Cpu from "@lucide/svelte/icons/cpu";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
@@ -59,6 +60,7 @@
   import Volume2 from "@lucide/svelte/icons/volume-2";
   import X from "@lucide/svelte/icons/x";
   import Code from "@lucide/svelte/icons/code";
+  import Download from "@lucide/svelte/icons/download";
   import Eye from "@lucide/svelte/icons/eye";
   import Feather from "@lucide/svelte/icons/feather";
   import Flag from "@lucide/svelte/icons/flag";
@@ -96,10 +98,12 @@
     attach: Paperclip,
     file: FileText,
     down: ArrowDown,
+    download: Download,
     private: EyeOff,
     search: Search,
     research: Telescope,
     chevron: ChevronDown,
+    chevron_up: ChevronUp,
     right: ChevronRight,
     check: Check,
     more: Ellipsis,

@@ -174,7 +174,7 @@ class Stories(unittest.TestCase):
         p.attendre("!!%s.closest('.line').querySelector('.button.primary')" % by_name)
         self.assertEqual(T.INSTALLES, [], "asking is not downloading")
         p.evaluer("%s.closest('.line').querySelector('.button.primary').click()" % by_name)
-        p.attendre("document.querySelector('.models .downloads .card')?.dataset.state === 'done'", 20)
+        p.attendre("!!document.querySelector('.activity .task.done')", 20)
         self.assertEqual(T.INSTALLES, ["qwen3:8b"])
         # back in the chat the person writes at once: the model is listed, the notice is gone, the answer comes from it
         self.click_text("nav", "Conversations", tag="a")

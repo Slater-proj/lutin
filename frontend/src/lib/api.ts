@@ -26,11 +26,17 @@ export class ApiError extends Error {
   }
 }
 
+/** Something may have started (a download, an installation): the bar at the top reads again now instead of at its next turn (lib/activity_watch.svelte.ts). */
+function acted(method: string, path: string): void {
+  if (method !== "GET" && !path.startsWith("/conversations") && !path.startsWith("/approvals") && typeof window !== "undefined") window.dispatchEvent(new Event("lutin-acted"));
+}
+
 async function send(method: string, path: string, body: unknown, signal?: AbortSignal, raw = false): Promise<Response> {
   const headers: Record<string, string> = { "X-Token": pageToken() };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const ask = (): Promise<Response> => fetch(PREFIX + path, { method, headers, body: body === undefined ? undefined : raw ? String(body) : JSON.stringify(body), credentials: "same-origin", signal });
   let response: Response;
+  acted(method, path);
   try {
     // A read whose connection is cut is asked once more: a screen asks its parts once, and one of them would stay empty. A change never is: the
     // server may have made it before the cut.
@@ -43,6 +49,7 @@ async function send(method: string, path: string, body: unknown, signal?: AbortS
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
     throw new ApiError(0, "unreachable", "");
   }
+  acted(method, path);
   if (!response.ok) throw await failure(response);
   return response;
 }

@@ -308,7 +308,7 @@
     {/if}
 
     {#if may()}
-    <NewForm title={t("recipes.import_title")} empty={(view ?? []).length === 0} forceOpen={editing}>
+    <NewForm title={t("recipes.import_title")} empty={false} forceOpen={editing}>
     <form class="card add" onsubmit={save}>
       <h3>{t("recipes.import_title")}</h3>
       <label for="recipe-json">{t("recipes.json")}</label>

@@ -8,19 +8,19 @@ export interface Area {
   readonly icon: IconName;
   /** The part of the rail: what one works in, what Lutin does by itself, what it runs on. A line separates them. */
   readonly group: "work" | "alone" | "machine";
-  /** Kept in the bar of a phone; the others are behind « More ». */
+  /** Always shown: what one comes for every day. The others are behind « More », on a phone as in the rail of a computer (there, Settings stays at the foot). */
   readonly primary: boolean;
 }
 
 export const AREAS = [
   { id: "chat", icon: "chat", group: "work", primary: true },
-  { id: "map", icon: "map", group: "work", primary: true },
   { id: "projects", icon: "projects", group: "work", primary: true },
-  { id: "creations", icon: "write", group: "work", primary: false },
+  { id: "creations", icon: "write", group: "work", primary: true },
+  { id: "models", icon: "models", group: "machine", primary: true },
+  { id: "map", icon: "map", group: "work", primary: false },
   { id: "memory", icon: "memory", group: "work", primary: false },
-  { id: "agents", icon: "agents", group: "alone", primary: true },
+  { id: "agents", icon: "agents", group: "alone", primary: false },
   { id: "automations", icon: "automations", group: "alone", primary: false },
-  { id: "models", icon: "models", group: "machine", primary: false },
   { id: "machines", icon: "machines", group: "machine", primary: false },
   { id: "extensions", icon: "extensions", group: "machine", primary: false },
   { id: "journal", icon: "journal", group: "machine", primary: false },

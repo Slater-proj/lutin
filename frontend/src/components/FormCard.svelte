@@ -135,11 +135,11 @@
         </fieldset>
       {/each}
       </div>
-      <p class="muted">{t("form.help")}</p>
       {#if waiting}<p class="muted" role="status">{t("form.waiting")}</p>{/if}
       <div class="line">
-        <button type="submit" class="button primary" disabled={busy || waiting}>{t("form.send")}</button>
+        <button type="submit" class="button primary" disabled={busy || waiting} title={t("form.keys")}>{t("form.send")}</button>
         <button type="button" class="button quiet" disabled={busy} onclick={dismiss}>{t("form.dismiss")}</button>
+        {#if !closing}<span class="muted">{t("form.help")}</span>{/if}
         {#if closing}
           <span class="closing" role="group" aria-label={t("form.close_confirm")}>
             <span>{t("form.close_confirm")}</span>
@@ -179,12 +179,12 @@
     gap: var(--space-2);
   }
 
-  /* the questions scroll, the buttons stay in sight */
+  /* the questions scroll, the buttons and the message field stay in sight */
   .questions {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    max-height: 45vh;
+    max-height: max(8rem, calc(70dvh - 23rem));
     overflow-y: auto;
   }
 
@@ -213,9 +213,16 @@
 
   .pick {
     display: flex;
-    align-items: baseline;
-    gap: var(--space-1);
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-sm);
     cursor: pointer;
+  }
+
+  .pick:hover,
+  .pick:has(input:checked) {
+    background: var(--color-surface-raised);
   }
 
   .own,
@@ -229,6 +236,7 @@
   .line {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-2);
   }
 

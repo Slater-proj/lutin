@@ -157,6 +157,17 @@
   const when = (at: string | undefined): string => (at ? formatMoment(at, language()) : "");
 
   /** The request an answer answers: the user item just before it. */
+  /** What is done less often with an answer: behind one button, so that the row under every answer stays short. */
+  function othersOf(item: Extract<Item, { role: "assistant" }>, index: number): MenuLine[] {
+    const still = !pending && !live;
+    const lines: MenuLine[] = [];
+    if (onverify && questionOf(index)) lines.push({ label: t("thread.verify"), icon: "search", hint: t("thread.verify_hint"), disabled: verifying, onselect: () => onverify(questionOf(index)) });
+    if (oncorrect && item.written !== undefined && !correcting && still) lines.push({ label: t("thread.correct"), icon: "pencil", hint: t("thread.correct_help"), onselect: () => correct(item) });
+    if (onfork && still) lines.push({ label: t("thread.fork"), icon: "git", hint: t("thread.fork_hint"), onselect: () => onfork(forkPoint(items, index)) });
+    if (beside.length && index === lastAnswer && still) lines.push(...(lines.length ? [{ separator: true } as const] : []), { heading: t("second.menu_label") }, ...beside);
+    return lines;
+  }
+
   function questionOf(index: number): string {
     for (let i = index - 1; i >= 0; i -= 1) {
       const item = items[i];
@@ -298,15 +309,13 @@
             <ReadAloud id={`${machine}/${conversation}/${index}`} text={answerText(item.blocks)} />
             {#if onbeside && answerText(item.blocks).length > LONG}<button type="button" class="quiet-action open-beside" onclick={() => onbeside("document", "", answerText(item.blocks))}>{t("creation.open_beside")}</button>{/if}
             {#if onregenerate && index === lastAnswer && !pending && !live}<button type="button" class="quiet-action regenerate" onclick={onregenerate}>{t("chat.regenerate")}</button>{/if}
-            {#if beside.length && index === lastAnswer && !pending && !live}<Menu lines={beside} label={t("second.menu_label")} triggerClass="quiet-action beside">{#snippet trigger()}{t("second.menu")}{/snippet}</Menu>{/if}
             {#if redo.length && index === lastAnswer && !pending && !live}<Menu lines={redo} label={t("online.redo_label")} triggerClass="quiet-action redo">{#snippet trigger()}<Icon name="cloud" size={16} />{t("online.redo")}{/snippet}</Menu>{/if}
             {#if redoFrom && index !== lastAnswer && !pending && !live}
               {@const lines = redoFrom(forkPoint(items, index) ?? -1)}
               {#if lines.length}<Menu {lines} label={t("online.redo_label")} triggerClass="quiet-action redo">{#snippet trigger()}<Icon name="cloud" size={16} />{t("online.redo")}{/snippet}</Menu>{/if}
             {/if}
-            {#if onfork && !pending && !live}<button type="button" class="quiet-action fork" onclick={() => onfork(forkPoint(items, index))}>{t("thread.fork")}</button>{/if}
-            {#if onverify && questionOf(index)}<button type="button" class="quiet-action verify" disabled={verifying} aria-busy={verifying} onclick={() => onverify(questionOf(index))}>{verifying ? t("thread.verifying") : t("thread.verify")}</button>{/if}
-            {#if oncorrect && item.written !== undefined && !correcting && !pending && !live}<button type="button" class="quiet-action correct-this" title={t("thread.correct_help")} onclick={() => correct(item)}><Icon name="pencil" size={16} /><span class="visually-hidden">{t("thread.correct")}</span></button>{/if}
+            {#if othersOf(item, index).length}<Menu lines={othersOf(item, index)} label={t("thread.others")} title={t("thread.others")} triggerClass="quiet-action others">{#snippet trigger()}<Icon name="more" size={16} />{/snippet}</Menu>{/if}
+            {#if verifying && index === lastAnswer}<span class="when" role="status">{t("thread.verifying")}</span>{/if}
             {#if item.edited}<span class="when">{t("thread.corrected")}</span>{/if}
             {#if item.at}<time class="when" datetime={item.at}>{when(item.at)}</time>{/if}
           </div>
@@ -382,7 +391,7 @@
     transform: scaleX(-1);
   }
 
-  .quiet-action:is(.go-on, .correct-this) {
+  .quiet-action.go-on {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);

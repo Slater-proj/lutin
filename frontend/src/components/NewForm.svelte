@@ -1,26 +1,32 @@
 <script lang="ts">
-  // A « new … » form folded behind its title once the list above it has something in it: the list is the page, the form is a button away. With
-  // an empty list the form is open (it is the one thing to do), and it opens by itself when `forceOpen` says so (a task being edited). The form
-  // inside keeps its own heading for what the page says; the summary says it too, so the heading is not drawn twice.
-  import type { Snippet } from "svelte";
+  // A « new … » form folded behind its title: the list above it is the page, the form is a button away. With an empty list even the title is hidden, the
+  // page explains itself and its button opens the form (EmptyGuide.svelte, `opened`); it opens by itself when `forceOpen` says so (a task being edited).
+  // The form inside keeps its own heading for what the page says; the summary says it too, so the heading is not drawn twice.
+  import { tick, type Snippet } from "svelte";
 
-  let { title, empty, forceOpen = false, children }: { title: string; empty: boolean; forceOpen?: boolean; children: Snippet } = $props();
+  let { title, empty, forceOpen = false, opened = $bindable(false), children }: { title: string; empty: boolean; forceOpen?: boolean; opened?: boolean; children: Snippet } = $props();
 
   // Only the title opens and folds it (the open state is drawn from `opened`, never read back from the browser): once a first item is added the form
   // folds again by itself, and so does it when the edit that forced it open ends.
-  let opened = $state(false);
+  let box = $state<HTMLDetailsElement | null>(null);
   $effect(() => {
+    void empty;
     opened = forceOpen;
+  });
+
+  // Opened by a press: the person types at once in its first field.
+  $effect(() => {
+    if (opened && !forceOpen) void tick().then(() => box?.querySelector<HTMLElement>("form input:not([type=checkbox], [type=radio]), form textarea")?.focus());
   });
 
   function toggle(event: MouseEvent): void {
     event.preventDefault(); // the details element would flip its own state; it is drawn from `opened`
-    if (!empty) opened = !opened;
+    opened = !opened;
   }
 </script>
 
-<details class="newform" open={opened || empty}>
-  <summary class:fixed={empty} tabindex={empty ? -1 : undefined} onclick={toggle}>{title}</summary>
+<details class="newform" open={opened} hidden={empty && !opened} bind:this={box}>
+  <summary onclick={toggle}>{title}</summary>
   {@render children()}
 </details>
 
@@ -36,15 +42,6 @@
     color: var(--color-accent-text);
     font-weight: 600;
     cursor: pointer;
-  }
-
-  /* an empty list: the form cannot be folded, so its title is a title, without the angle that says it can */
-  .newform > summary.fixed {
-    cursor: default;
-  }
-
-  .newform > summary.fixed::before {
-    display: none;
   }
 
   .newform[open] > summary {

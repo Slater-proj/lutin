@@ -190,7 +190,7 @@ class Panel(WithTwoModels, W.Online):
         WithTwoModels.setUp(self)
 
     def compare(self):
-        self.click("document.querySelector('.thread .beside')")
+        self.click("document.querySelector('.thread .others')")
         self.click(f"[...document.querySelectorAll('[role=menuitem]')].find(e => e.innerText.includes('{OTHER}'))")
         self.page.attendre("%s?.innerText.includes(%s)" % (self.PANEL, json.dumps(SECOND)))
 
@@ -220,7 +220,7 @@ class Panel(WithTwoModels, W.Online):
         self.assertLessEqual(self.js("document.documentElement.scrollWidth"), 390)
         self.shot("second-phone")
         self.click("document.querySelector('.second-panel .close')")
-        self.page.attendre("!%s && document.activeElement?.classList.contains('beside')" % self.PANEL)
+        self.page.attendre("!%s && document.activeElement?.classList.contains('others')" % self.PANEL)
         end = time.monotonic() + 5
         while second_answer.HELD and time.monotonic() < end:
             time.sleep(0.05)

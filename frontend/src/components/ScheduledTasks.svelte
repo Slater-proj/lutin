@@ -4,6 +4,7 @@
   import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import NewForm from "./NewForm.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
   import RightsNote from "./RightsNote.svelte";
   import TaskTimingForm from "./TaskTimingForm.svelte";
   import { may } from "../lib/rights.svelte";
@@ -27,6 +28,16 @@
   let checked = $state([true, true, true, true, true, false, false]);
   // The id of the task being changed: the form below then saves it instead of adding a new one.
   let editing = $state("");
+  let making = $state(false); // the form is open
+
+  /** A ready-made task in the form: the person reads it, changes it, and adds it. */
+  function start(key: "morning" | "week" | "menu", at: string, days: number[]): void {
+    resetForm();
+    name = t(`tasks.start_${key}`);
+    request = t(`tasks.start_${key}_request`);
+    time = at;
+    checked = checked.map((_, day) => days.includes(day));
+  }
   // The id of the cron or interval task whose timing is being changed (its own form opens under it).
   let timing = $state("");
   // The channel a finished task writes to (empty: none). The channels are set up in the Settings; a failure to read them only hides the choice.
@@ -158,7 +169,10 @@
 
 {#if data}
   {#if data.tasks.length === 0}
-    <p class="empty tasks-empty">{t("tasks.none")}</p>
+    {#if !making && !editing}
+      <EmptyGuide icon="automations" text={t("tasks.none")} mark="tasks-empty" action={may() ? t("tasks.add_title") : ""} onaction={() => (making = true)}
+        starts={[{ label: t("tasks.start_morning"), use: () => start("morning", "08:00", [0, 1, 2, 3, 4]) }, { label: t("tasks.start_week"), use: () => start("week", "17:00", [4]) }, { label: t("tasks.start_menu"), use: () => start("menu", "10:00", [6]) }]} />
+    {/if}
   {:else}
     <ul class="list tasks" aria-label={t("tasks.title")}>
       {#each data.tasks as task (task.id)}
@@ -219,7 +233,7 @@
   {/if}
 
   {#if may()}
-  <NewForm title={editing ? t("tasks.edit_title") : t("tasks.add_title")} empty={data.tasks.length === 0} forceOpen={!!editing}>
+  <NewForm title={editing ? t("tasks.edit_title") : t("tasks.add_title")} empty={data.tasks.length === 0} forceOpen={!!editing} bind:opened={making}>
   <form class="add" onsubmit={create}>
     <h3>{editing ? t("tasks.edit_title") : t("tasks.add_title")}</h3>
     <label for="task-name">{t("tasks.name")}</label>

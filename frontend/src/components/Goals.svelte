@@ -4,6 +4,7 @@
   // continuing (with more budget), accepting and cancelling are for a session with the configurator right (the controls are not drawn otherwise). A goal
   // starts only here or through the API, never because the model decided it. Read again every 3 s while one is at work, every 15 s otherwise.
   import NewForm from "./NewForm.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
   import { onDestroy, onMount } from "svelte";
   import { api } from "../lib/api";
   import {
@@ -43,6 +44,13 @@
   let hours = $state<number>(HOURS_RANGE.start);
   let cycles = $state<number>(CYCLES_RANGE.start);
   let autonomous = $state(false);
+  let making = $state(false); // the form is open
+
+  function start(key: "notes" | "guide"): void {
+    title = t(`goals.start_${key}`);
+    goalText = t(`goals.start_${key}_goal`);
+    criteria = t(`goals.start_${key}_criteria`);
+  }
   let note = $state("");
   let moreHours = $state<number | null>(null);
   let moreCycles = $state<number | null>(null);
@@ -134,9 +142,12 @@
   {#if data === null}
     <p class="muted">{t("diag.loading")}</p>
   {:else}
-    <p class="summary" role="status">{t("goals.summary", working, waiting)}</p>
+    {#if working || waiting}<p class="summary" role="status">{t("goals.summary", working, waiting)}</p>{/if}
     {#if data.goals.length === 0}
-      <p class="empty">{t("goals.none")}</p>
+      {#if !making}
+        <EmptyGuide icon="agents" text={t("goals.none")} mark="goals-empty" action={allowed ? t("goals.new") : ""} onaction={() => (making = true)}
+          starts={[{ label: t("goals.start_notes"), use: () => start("notes") }, { label: t("goals.start_guide"), use: () => start("guide") }]} />
+      {/if}
     {:else}
       <ul class="cards" aria-label={t("goals.list")}>
         {#each data.goals as goal (goal.id)}
@@ -229,7 +240,7 @@
     {/if}
 
     {#if allowed}
-      <NewForm title={t("goals.new")} empty={data.goals.length === 0}>
+      <NewForm title={t("goals.new")} empty={data.goals.length === 0} bind:opened={making}>
       <form class="add" onsubmit={create}>
         <h3>{t("goals.new")}</h3>
         <label for="goal-title">{t("goals.f_title")}</label>

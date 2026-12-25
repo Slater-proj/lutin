@@ -196,8 +196,11 @@ class FirstLaunch(unittest.TestCase):
 
     def test_2_a_download_is_a_ring_that_fills_by_turning(self):
         p = self.page
-        self.downloading("anneau:1b", 250, 1000)
-        self.visit("#/models", "!!" + RING)
+        name = T.INSTALLES[
+            0
+        ]  # the ring is on the card of the model that comes down (another precision of it, or itself again)
+        self.downloading(name, 250, 1000)
+        self.visit("#/models/installed", "!!" + RING)
         self.assertEqual(p.evaluer(RING + ".dataset.percent"), "25")
         self.assertEqual(p.evaluer(RING + ".querySelector('.hole').innerText.trim()"), "25 %")
         self.assertEqual(p.evaluer(RING + ".querySelector('progress').value"), 25)
@@ -205,11 +208,11 @@ class FirstLaunch(unittest.TestCase):
         self.assertEqual(p.evaluer(turns), ["rotate(90deg)", "rotate(0deg)"])
         self.assertIn("transform", p.evaluer("getComputedStyle(%s.querySelector('.fill')).transitionProperty" % RING))
         self.axe("on a download ring")
-        T.A.PULLS["anneau:1b"]["fait"] = 750  # the next reading of the server
+        T.A.PULLS[name]["fait"] = 750  # the next reading of the server
         p.attendre(RING + ".dataset.percent === '75'", 10)
         self.assertEqual(p.evaluer(turns), ["rotate(180deg)", "rotate(90deg)"])
         # No total known yet: an empty ring and the bytes beside it.
-        T.A.PULLS["anneau:1b"].update(fait=5_000_000, total=0)
+        T.A.PULLS[name].update(fait=5_000_000, total=0)
         p.attendre(RING + ".dataset.percent === ''", 10)
         self.assertTrue(p.evaluer("!!%s.querySelector('.bytes')" % RING))
         self.assertEqual(p.erreurs, [])
@@ -290,7 +293,8 @@ class FirstLaunch(unittest.TestCase):
                 p.attendre(SCREEN + " === 'choose'")
                 self.assertEqual(p.evaluer("window.__anims"), [], "no slide in « %s »" % value)
                 W.api_v1._setup_path().write_text('{"done": true, "skipped": true}', encoding="utf-8")  # the guide left
-                self.visit("#/models", "!!" + RING, value)
+                T.INSTALLES[:] = ["anneau:2b"]  # its card is where the ring is
+                self.visit("#/models/installed", "!!" + RING, value)
                 self.assertEqual(p.evaluer(RING + ".dataset.percent"), "50")
                 if value == "none":
                     self.assertEqual(

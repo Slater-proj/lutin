@@ -784,6 +784,7 @@ class Races(unittest.TestCase):
         with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
             self.load("#/automations/recipes")
             p.attendre("!!document.querySelector('.recipes')")
+            self.press("document.querySelector('.recipes details.newform > summary')")
             self.press(
                 "[...document.querySelectorAll('.recipes button')].find(b => b.innerText === 'Fill with an example')"
             )
