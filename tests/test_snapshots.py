@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -154,6 +155,20 @@ class Snapshots(unittest.TestCase):
             fourth = snapshots.take(self.folder)
         self.assertEqual([s["id"] for s in snapshots.listing()], [fourth["id"]])
         self.assertNotIn(first["id"], os.listdir(snapshots.folder()))
+
+    def test_what_a_stop_left_goes_after_a_day(self):
+        """Lutin stopped while it copied: the folder has no record, so nothing counted it nor removed it."""
+        cut, recent = snapshots.folder() / "s-00000000000a", snapshots.folder() / "s-00000000000b"
+        damaged = snapshots.folder() / "s-00000000000c"
+        for base in (cut, recent, damaged):
+            (base / "blobs").mkdir(parents=True)
+            (base / "blobs" / "x").write_bytes(b"part")
+        (damaged / "snapshot.json").write_text("{cut", encoding="utf-8")
+        for base in (cut, damaged):
+            os.utime(base, (time.time() - 2 * 86400,) * 2)
+        snap = snapshots.take(self.folder)
+        left = sorted(p.name for p in snapshots.folder().iterdir())
+        self.assertEqual(left, sorted([recent.name, damaged.name, snap["id"]]), "what may still be read stays")
 
     def test_lutin_data_is_never_a_snapshot(self):
         for path in (_m.DATA, _m.DATA / "sub", _m.DATA.parent):
