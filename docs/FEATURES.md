@@ -224,8 +224,19 @@ Click **📎** next to the message box, or paste (Ctrl+V) or drop files. Up to 4
 
 - **Documents**: PDF, Word, LibreOffice (text, sheets, slides), PowerPoint, Excel, HTML. The text is read once, on upload (a scanned PDF with no text is refused right away, with the reason).
 - **Text and code files**: notes, Markdown, CSV, JSON, logs, subtitles, and source code in the common languages (a text file is recognized by its content too, whatever its extension).
+- **Recordings** (3.0): WAV, MP3 or FLAC (the page converts M4A, OGG and the like when the browser can read them). A model of this machine that takes sound gets the recording itself; for any other, the words are written down first by something here that hears, and the model reads them. When nothing here hears, the file is refused with what to install. An online model or another machine never receives a recording.
 
 The text of the files is added to your message **for the model only**: the conversation keeps just the name. Only the most recent messages replay their files, and a long file is cut to a share of the context window (with a note saying how much was cut), so it never swamps the model. Nothing in a file is ever executed. Files stay in Lutin's data folder (`pieces/`) and orphans are deleted after two days.
+
+## Voice: listen to an answer, dictate a message (3.0)
+
+Everything happens on your devices: no voice goes to a service on the Internet.
+
+- **Listen to an answer**: *Read aloud* under a finished answer, then *Pause* or *Stop reading*. It uses the voices installed on the device you are reading on, never the online voices some browsers offer; the voice follows the language of the answer. Code, tables and formulas are announced, not read. One answer is read at a time, and reading stops when you open another conversation. The voices and the speed are chosen in *Settings › General › Voice* and kept in this browser. Without a voice of its own on the device, the button is not shown and the settings say why.
+- **Dictate a message**: the microphone at the end of the message box, then *Done*. What you said is written where the cursor is, for you to read again: nothing is sent by itself. Five minutes at most. The recording goes to the computer that runs Lutin, stays in its memory while it is written down, and is not kept.
+- **What writes it down**, in this order: the model of the conversation if it hears, VoiceStudio if it is set up and running, then another installed model that hears. With Ollama that is a model with the `audio` capability (for example `gemma4:e2b`); with llama.cpp, a model whose projector has an audio part. When there is nothing, the microphone says what to install and where.
+- **The microphone needs a safe address**: browsers only open it on `localhost` or over HTTPS. From a phone that opens Lutin over plain HTTP, the button says so.
+- **Be told when a long answer is ready**: off by default, in *Settings › General › Display*. The browser asks for its permission when you turn it on, and Lutin then notifies you when an answer that took ten seconds or more ends while its page is out of sight. The page must stay open.
 
 ## Images
 

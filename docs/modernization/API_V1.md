@@ -161,10 +161,19 @@ message}`, the text the page sends as the next message; or `{"id", "dismiss": tr
 
 `POST /api/v1/images` takes the **bytes of the image as the body** (not JSON; PNG, JPEG, GIF or WebP, recognised from the content, at most 8 MB) and answers `201 {"id", "url"}`.
 `POST /api/v1/attachments` takes the bytes of a document (at most 20 MB), its name in the `X-Name` header (URL-encoded), and answers `201 {"id", "name", "characters"}`: the text is extracted at once and a file with none is refused (`400`).
+A recording (WAV, MP3 or FLAC, recognised from its first bytes) is an attachment too: the answer adds `recording`, `heard` (the model that answers takes the sound itself) or `transcribed` (its words were written down, and that is what the model reads).
+Who answers is told by `?conversation=`, `?engine=` and `?model=`. 409 `nothing_hears` (nothing on this machine hears: the message says what to install) and 409 `needs_wav` (what hears here only reads WAV: convert and send again). A recording meant for another machine is refused.
 `GET /api/v1/attachments/{id}?name=` (right `read`, like the images) gives the document back as it was sent, always as a download (`Content-Disposition: attachment`, never displayed); `name` is the name it is saved under.
 An upload over its limit is read, thrown away and answered `413 too_large`. The next message names them: `images: ["<id>"]`, `attachments: [{"id", "name"}]` (4 images and 5 documents at most).
 `GET /api/v1/images/{id}` gives the image back. It is the one route with the right **`read`**: a session is enough and the page token is not asked, because a browser tag (`<img>`) sends the cookie and cannot send a header.
 The right is for a `GET` only (declared in `route()`, tested), and a test lists the routes that have it. Stored messages keep the shape of the chat format: `images` is a list of identifiers and `pieces` a list of `{"id", "nom"}`.
+
+## Speech
+
+`src/lutin/speech.py`; contract in `tests/test_speech.py`. Both routes take the same query as a recording above, and need a session.
+
+- `GET /api/v1/speech`: `{"available", "by", "main"}`: what would write a dictation down (`by`: the name of a model, or VoiceStudio; `main`: it is the model that answers). No model is loaded to answer.
+- `POST /api/v1/speech/transcriptions` takes the bytes of the recording as the body (at most 12 MB; the page sends a 16 kHz mono WAV) and answers `{"text", "by"}`; `text` is empty when nothing was heard. The recording stays in memory and is not kept. 400 `invalid_request` (not a recording), 409 `nothing_hears`, `needs_wav`, 413 `too_large`. An engine outside this machine is never asked.
 
 ## Machine and guided choice
 
