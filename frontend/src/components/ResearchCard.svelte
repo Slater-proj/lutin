@@ -58,12 +58,20 @@
     if (busy) return false;
     busy = true;
     problem = "";
+    const asked = research.id;
+    const its = path;
     try {
-      research = await api<Research>("PATCH", path, { action, ...extra });
+      const now = await api<Research>("PATCH", its, { action, ...extra });
+      if (research?.id !== asked) return false; // another conversation was opened meanwhile: its own research stays
+      research = now;
       return true;
     } catch (cause) {
+      if (research?.id !== asked) return false;
       problem = explainError(cause);
-      if (cause instanceof ApiError && cause.code === "wrong_state") research = await api<Research>("GET", path).catch(() => research);
+      if (cause instanceof ApiError && cause.code === "wrong_state") {
+        const now = await api<Research>("GET", its).catch(() => null);
+        if (now && research?.id === asked) research = now;
+      }
       return false;
     } finally {
       busy = false;

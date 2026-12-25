@@ -5,6 +5,7 @@ Each test holds or refuses one request of the page itself, so the moment is cert
 conversation is shown, sent or deleted in another one, and nothing that was typed is lost.
 Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
 
+import json
 import threading
 import time
 import unittest
@@ -164,6 +165,48 @@ class Races(unittest.TestCase):
         self.assertFalse(p.evaluer(W.option_of("auto_approve_writes") + ".checked"))
         self.assertTrue(T.appel("GET", "/conversations/%s/options" % first)["auto_approve_writes"])
         W.close_panel(p, "tools")
+
+    def test_04_a_research_that_answers_late_does_not_show_in_another_conversation(self):
+        p = self.page
+        first, second = self.conversation("A"), self.conversation("B")
+        self.visit(second, "Answer B1")
+        part = {
+            "question": "Where from",
+            "query": "where",
+            "searches": [],
+            "read": False,
+            "checked": False,
+            "checks": [],
+        }
+        plan = {
+            "id": "0123456789ab",
+            "conversation": first,
+            "depth": "quick",
+            "state": "plan",
+            "parts": [part],
+            "pages": [],
+            "seconds": 0,
+        }
+        plan |= {
+            "question": "What of it",
+            "title": "What of it",
+            "why": "",
+            "error": "",
+            "now": "",
+            "preview": "",
+            "creation": "",
+        }
+        plan["limits"] = {"parts": 3, "pages": 10, "minutes": 10}
+        self.rule("GET", "^/conversations/%s/research$" % first, answer={"research": plan}, now=True)
+        self.click_conversation(first, "Answer A1")
+        p.attendre("!!document.querySelector('.research .primary')")
+        self.rule("PATCH", "^/research/", answer={**plan, "state": "paused"})
+        self.press("document.querySelector('.research .primary')")
+        self.assertEqual(len(self.asked("PATCH /research/")), 1)
+        self.click_conversation(second, "Answer B1")
+        p.attendre("!document.querySelector('.research')")
+        self.let_go()
+        self.assertFalse(p.evaluer("!!document.querySelector('.research')"), "it belongs to the other conversation")
 
     # -- nothing that was typed is lost, nor sent elsewhere -------------------------------------------------------------------------------
 
