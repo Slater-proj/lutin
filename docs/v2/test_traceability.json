@@ -1378,6 +1378,10 @@
   "test_web_app_placement": [
    "end to end"
   ],
+  "test_web_app_races": [
+   "end to end",
+   "concurrency"
+  ],
   "test_web_app_research": [
    "end to end"
   ],

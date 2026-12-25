@@ -207,8 +207,11 @@
     const machine = where;
     if (!id) return;
     const read = await api<Conversation>("GET", conversationPath(machine, id));
-    if (conversation?.id === id && where === machine) conversation = read; // not over another one opened meanwhile
+    if (showing(id, machine)) conversation = read; // not over another one opened meanwhile
   }
+
+  /** Whether this conversation is the one on screen: an answer that comes after another one was opened must not be shown over it. */
+  const showing = (id: string, machine = ""): boolean => !gone && conversation?.id === id && where === machine;
 
   const opening = latestOnly(); // two conversations clicked quickly: the slower answer of the first must not replace the second
   // The conversation asked for, from the click (or the address) until it is on screen or could not be read: what is sent meanwhile waits for it.
@@ -307,11 +310,13 @@
     let kept = false;
     await guarded(async () => {
       try {
-        options = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(id)}/options`, patch);
+        const now = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(id)}/options`, patch);
+        if (showing(id)) options = now; // never over those of another conversation opened meanwhile: they say what is approved without asking
         kept = true;
       } catch (cause) {
         // The change was shown at once; the server did not keep it: what is on screen must be what the server holds, above all for an approval.
-        options = await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`).catch(() => options);
+        const held = await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`).catch(() => null);
+        if (held && showing(id)) options = held;
         throw cause;
       }
     });
@@ -441,10 +446,12 @@
     if (!renaming) return; // Enter then the loss of focus: saved once
     renaming = false;
     const current = conversation;
+    const machine = where;
     const title = titleDraft.trim();
     if (!current || !title || title === current.title) return;
     await guarded(async () => {
-      conversation = await api<Conversation>("PATCH", conversationPath(where, current.id), { title });
+      const changed = await api<Conversation>("PATCH", conversationPath(machine, current.id), { title });
+      if (showing(current.id, machine)) conversation = changed; // leaving the title for another conversation is what saves it
       await listing.loadList();
     });
   }
@@ -455,9 +462,11 @@
 
   async function togglePin(): Promise<void> {
     const current = conversation;
+    const machine = where;
     if (!current) return;
     await guarded(async () => {
-      conversation = await api<Conversation>("PATCH", conversationPath(where, current.id), { pinned: !current.pinned });
+      const changed = await api<Conversation>("PATCH", conversationPath(machine, current.id), { pinned: !current.pinned });
+      if (showing(current.id, machine)) conversation = changed;
       await listing.loadList();
     });
   }
@@ -484,7 +493,9 @@
     await guarded(async () => {
       await api("PATCH", `/conversations/${encodeURIComponent(id)}`, { project });
       await listing.loadList();
-      if (conversation?.id === id && !where) options = await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`);
+      if (!showing(id)) return;
+      const now = await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`);
+      if (showing(id)) options = now;
     });
   }
 
