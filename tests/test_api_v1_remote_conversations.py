@@ -9,6 +9,7 @@ reads of this computer (network cards, autostart, memory) is replaced."""
 import json
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import test_api_v1_machines as M  # its callers, the fake engine of tests/test_engine.py and `until` (imported as a module: its tests do not run here)
@@ -260,6 +261,13 @@ class RemoteConversations(unittest.TestCase):
         )
         self.assertEqual((status, data), (200, b"Ligne une.\nLigne deux.\n"))
         self.assertIn("attachment", headers.get("Content-Disposition", ""))
+        for name in ("réunion d'équipe ~ " + "é" * 60 + ".txt", "a&b=c?.txt"):
+            address = "/api/v1/machines/{}/attachments/{}?name={}".format(
+                self.host["id"], document["id"], urllib.parse.quote(name)
+            )
+            status, headers, data = raw("GET", address, None)
+            self.assertEqual((status, data), (200, b"Ligne une.\nLigne deux.\n"), name)
+            self.assertIn(".txt", headers.get("Content-Disposition", ""))
         self.assertEqual(
             raw("GET", "/api/v1/machines/{}/images/{}".format(self.host["id"], "..%2Fsecret"), None)[0], 404
         )

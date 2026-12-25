@@ -359,9 +359,8 @@ def remote_attachment(request):
     if not RE_FILE_ID.match(request.params["attachment"]):
         raise ApiError(404, "not_found", _t("Fichier joint inconnu."))
     name = attachments.clean_name(request.query.get("name") or "") or request.params["attachment"]
-    data, _ = _relay_file(
-        _host(request.params["id"]), "/piece/" + request.params["attachment"] + "?nom=" + urllib.parse.quote(name)
-    )
+    # the other machine is not told the name: it is only used here, and a long or unusual one made it refuse the address
+    data, _ = _relay_file(_host(request.params["id"]), "/piece/" + request.params["attachment"])
     return Binary(
         data,
         "application/octet-stream",
