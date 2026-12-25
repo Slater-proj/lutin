@@ -428,6 +428,10 @@
    "unit",
    "security"
   ],
+  "test_console": [
+   "integration",
+   "security"
+  ],
   "test_context_snapshot": [
    "memory"
   ],

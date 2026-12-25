@@ -10,10 +10,11 @@ HELP_GENERAL = "Lutin : un assistant IA local qui choisit les modèles adaptés 
 # What each command does, for the general help. Aligned when shown (`general_help`): the columns were spaced by hand for the
 # old French names and drifted when the commands took their English names.
 HELP_COMMANDS = (
-    ("lutin", "démarre (la première fois : installation guidée ; sinon il ne change rien)"),
+    ("lutin", "ouvre Lutin : la console ici, la page dans le navigateur (la première fois : installation guidée)"),
+    ("lutin serve", "le serveur seul, sans console (service, script, autre machine)"),
     ("lutin setup", "installation guidée (sans effet si Lutin est déjà installé ; --reconfigure pour changer)"),
     ("lutin update", "met à jour Lutin et cherche des mises à jour de modèles"),
-    ("lutin chat", "discuter dans le terminal"),
+    ("lutin chat", "la console seule, sans ouvrir le navigateur"),
     ('lutin run "tâche"', "une tâche sans personne pour répondre (--json : événements NDJSON, code de sortie)"),
     ("lutin models", "modèles conseillés pour ta machine, installés, mises à jour"),
     ("lutin pin", "code PIN pour connecter un appareil (niveau « réseau »)"),
@@ -203,7 +204,7 @@ def parser():
     ru.add_argument(
         "--auto-commands", dest="auto_commands", action="store_true", help=_t("lancer les commandes sans demander")
     )
-    c = command("chat", help=_t("discuter dans le terminal"))
+    c = command("chat", help=_t("la console seule, sans ouvrir le navigateur"))
     c.add_argument("message", nargs="*", help=_t("un message à envoyer tout de suite (sinon, mode interactif)"))
     model_actions, mv_models = values(
         {

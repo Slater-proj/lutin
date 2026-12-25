@@ -25,6 +25,7 @@ from .serve import (  # noqa: F401
     NORMAL_EXITS,
     RESTART_CODE,
     command_autostart,
+    command_open,
     command_serve,
     command_setup,
     command_tray,
@@ -108,7 +109,7 @@ def main(argv=None):
     }
     try:
         if args.commande is None:
-            return command_serve(argparse.Namespace(sans_navigateur=False))
+            return command_open(argparse.Namespace(sans_navigateur=False))
         # The English name or the old French name: the same command.
         return commands[COMMAND_ALIASES.get(args.commande, args.commande)](args) or 0
     except KeyboardInterrupt:

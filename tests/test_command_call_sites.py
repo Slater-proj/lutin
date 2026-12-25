@@ -48,6 +48,9 @@ LISTED = {
     # Fixed programs chosen by Lutin.
     ("addons_comfyui/folder.py", "_from_process"): (2, "PowerShell / ps to find a running ComfyUI"),
     ("addons_comfyui/process.py", "ensure_comfyui"): (1, "ComfyUI's own Python on its main.py"),
+    ("console/app.py", "Console.__init__"): (1, "default argument: the browser, on the address of Lutin (/page)"),
+    ("console/app.py", "start"): (1, "the same browser, given to the console when the machine has a screen"),
+    ("console/host.py", "Host._run"): (1, "Lutin itself, behind its console"),
     ("cli/serve.py", "start_child"): (1, "Lutin itself, restarted by its supervisor"),
     ("cli/update.py", "detailed_update"): (
         3,
