@@ -2,13 +2,13 @@
 
 # Everyday features
 
-What Lutin does besides chatting. Everything runs on your machine; nothing here sends anything to the Internet.
+What Lutin does besides chatting. Everything runs on your machine unless you choose otherwise; what goes out (a web search, a download, an online model) is said in its section.
 
 ## Finding anything: Ctrl+K
 
 **Ctrl+K** (or **⌘K** on a Mac, or the 🔎 button at the top) opens a search box over everything: tabs, **conversations** (by title), **installed models** (to switch), settings groups and common actions (new conversation, free the video memory, tracking sheet, test my PC, check that everything works…). Type a few letters (no need for accents or capitals), **↑ ↓** to choose, **Enter** to go, **Esc** to close. The link `/#palette` opens it directly.
 
-An **empty conversation** shows starting points (summarise a file, fix some code, search the web, schedule a task, change model): clicking one fills the message box, **nothing is sent** until you press Enter. In a conversation, a tool call reads as a sentence (“Reads README.md”, “Runs …”); hover it to see the exact call.
+An **empty conversation** shows starting points (explain a project, fix some code, write, create a page, summarise a document, research a question): clicking one fills the message box, **nothing is sent** until you press Enter. In a conversation, a tool call reads as a sentence (“Reads README.md”, “Runs …”); hover it to see the exact call.
 
 ## Test my PC
 
@@ -329,8 +329,8 @@ Ask for a letter, a small tool, a quiz, a diagram or a script: Lutin puts it **b
 
 - **Select a passage** and choose: rewrite, shorten, expand, fix, explain, or say what you want. Only that passage is written again, by the model of this machine; the difference is shown, and nothing changes until you press **Keep**.
 - **Edit it yourself**: the button « Edit » gives the text (Ctrl+S saves). Lutin starts from your version next time.
-- **Every version is kept**, with who wrote it: compare any of them with the current one, or put it back.
-- **A page runs in a closed frame**: it cannot read your conversations, reach the network or keep anything. When it fails, the error is shown with a button that asks Lutin to correct it.
+- **The last 50 versions are kept**, with who wrote it: compare any of them with the current one, or put it back.
+- **A page runs in a closed frame**: it cannot read your conversations, send anything or keep anything. At worst, when it tries to go to a site, the browser looks that site's name up before refusing. When it fails, the error is shown with a button that asks Lutin to correct it.
 - **Take it away**: download it (Markdown, PDF, Word, HTML…), copy it, or save it in the folder of the project.
 - A long code block or a page given in an answer has a button « Open beside ».
 

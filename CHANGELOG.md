@@ -46,7 +46,11 @@ What changes for you; the state of each step, with what was tried only with fake
   conversation, or a branch from it.
 - **Safety**: an encrypted store of secrets; nothing of 2.2 is rewritten before you say so (Settings › Safety).
 - **A backup holds the memory of your projects**: before, only the 40 latest notes of the person were in it.
-- **Needs Python 3.12** at least; five Python packages, pinned with their hashes (ADR 0053).
+- **Needs Python 3.12** at least; four Python packages and what they need, pinned with their hashes (ADR 0053).
+- **Closed further after two reviews**: a page made in the conversation can no longer open a socket or a frame that sends something; what is typed in
+  a creation is kept whatever the model writes meanwhile; a deep research paused while it reads loses no page, searches again when nothing was found, and
+  never turns a document of a project into a search on the web; a change of yours stays protected after a small change of the model; « Stop » at the
+  first launch also reaches a download that is just starting; a figure of a web answer that no page holds is named under it.
 - **Fixed**: the precisions of a model of experts (`qwen4:35b-a3b`) are offered; dates and numbers follow the language of the interface, not of the
   browser; two pages no longer scroll sideways on a phone; `LUTIN_HOME` holds the data even for a script that imports Lutin; a last line without
   an end no longer runs into the next one in the differences of a file.

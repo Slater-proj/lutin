@@ -2,13 +2,13 @@
 
 # Fonctions du quotidien
 
-Ce que Lutin fait en plus de discuter. Tout se passe sur ta machine ; rien ici n'envoie quoi que ce soit sur Internet.
+Ce que Lutin fait en plus de discuter. Tout se passe sur ta machine, sauf si tu en décides autrement ; ce qui sort (une recherche web, un téléchargement, un modèle en ligne) est dit dans sa partie.
 
 ## Tout trouver : Ctrl+K
 
 **Ctrl+K** (ou **⌘K** sur Mac, ou le bouton 🔎 en haut) ouvre une recherche sur tout : onglets, **conversations** (par titre), **modèles installés** (pour changer), groupes de réglages et actions courantes (nouvelle conversation, libérer la mémoire vidéo, fiche de suivi, tester mon PC, vérifier que tout marche…). Tape quelques lettres (accents et majuscules inutiles), **↑ ↓** pour choisir, **Entrée** pour y aller, **Échap** pour fermer. Le lien `/#palette` l'ouvre directement.
 
-Une **conversation vide** propose des départs (résumer un fichier, corriger du code, chercher sur le web, programmer une tâche, changer de modèle) : un clic remplit la zone de message, **rien n'est envoyé** tant que tu n'as pas appuyé sur Entrée. Dans une conversation, un appel d'outil se lit comme une phrase (« Lit README.md », « Lance … ») ; survole-le pour voir l'appel exact.
+Une **conversation vide** propose des départs (expliquer un projet, corriger du code, rédiger, créer une page, résumer un document, faire une recherche) : un clic remplit la zone de message, **rien n'est envoyé** tant que tu n'as pas appuyé sur Entrée. Dans une conversation, un appel d'outil se lit comme une phrase (« Lit README.md », « Lance … ») ; survole-le pour voir l'appel exact.
 
 ## Tester mon PC
 
@@ -337,8 +337,8 @@ Demande une lettre, un petit outil, un quiz, un schéma ou un script : Lutin le 
 
 - **Sélectionne un passage** et choisis : réécrire, raccourcir, développer, corriger, expliquer, ou dis ce que tu veux. Seul ce passage est réécrit, par le modèle de cette machine ; la différence est montrée, et rien ne change tant que tu n'as pas appuyé sur **Garder**.
 - **Modifie toi-même** : le bouton « Modifier » donne le texte (Ctrl+S enregistre). Lutin repart de ta version la fois suivante.
-- **Chaque version est gardée**, avec son auteur : compare-la avec l'actuelle, ou remets-la.
-- **Une page s'exécute dans un cadre fermé** : elle ne peut ni lire tes conversations, ni joindre internet, ni rien garder. Quand elle échoue, l'erreur s'affiche avec un bouton qui demande à Lutin de la corriger.
+- **Les 50 dernières versions sont gardées**, avec leur auteur : compare-la avec l'actuelle, ou remets-la.
+- **Une page s'exécute dans un cadre fermé** : elle ne peut ni lire tes conversations, ni rien envoyer, ni rien garder. Au pire, quand elle essaie d'aller sur un site, le navigateur cherche le nom de ce site avant de refuser. Quand elle échoue, l'erreur s'affiche avec un bouton qui demande à Lutin de la corriger.
 - **Emporte-la** : télécharge (Markdown, PDF, Word, HTML…), copie, ou enregistre dans le dossier du projet.
 - Un long bloc de code ou une page donnés dans une réponse ont un bouton « Ouvrir à côté ».
 
