@@ -104,7 +104,7 @@ class Request(Run):
 
     def test_a_new_conversation_takes_the_start_of_the_request_as_its_title(self):
         self.run_turn("  one   two\nthree " + "x" * 100, self.answering())
-        self.assertEqual(self.conv["titre"], ("one two three " + "x" * 100)[:60])
+        self.assertEqual(self.conv["titre"], ("one two three " + "x" * 100)[:59] + "…")
 
     def test_a_conversation_that_has_a_title_keeps_it(self):
         self.conv["titre"] = "Mine"

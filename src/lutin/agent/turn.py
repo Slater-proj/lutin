@@ -27,7 +27,7 @@ from .. import agent  # names that tests replace on lutin.agent are read through
 from .engine import _estimate_before_load
 from .context import fit_window, history_room, overflows
 from .scribe import SCRIBE_MESSAGES, _signature, cancel_scribe, scribe, start_scribe, unread_messages
-from .summaries import prune
+from .summaries import prune, short_title
 
 
 def timestamp():
@@ -405,7 +405,7 @@ def _add_request(state, images, attachments):
         for line in lines:
             state.emit({"type": "info", "texte": line})
     if conv["titre"] == "Nouvelle conversation":
-        conv["titre"] = " ".join(text.split())[:60]
+        conv["titre"] = short_title(text)
     _m.repair_conversation(conv)
     # Kept before the model is asked: a stop of Lutin or of the PC, or a reload of the page, never loses the question.
     _m.conv_write(conv)

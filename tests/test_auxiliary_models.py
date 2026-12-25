@@ -328,6 +328,30 @@ class TheCallSites(Base):
             self.main.text = "Titre : <b>Voyage</b> à Lisbonne"
             self.assertEqual(summaries.proposed_title(conv, settings), "Voyage à Lisbonne")
 
+    def test_a_sentence_is_no_title_and_an_empty_conversation_has_none(self):
+        """A small model answered the request for a title: « Bien sûr, je suis prêt à vous aider. Veuillez fournir la con »."""
+        settings = self.settings(modeles_annexes={"summaries": "tiny:1b"})
+        conv = {"messages": [{"role": "user", "content": "bonjour"}, {"role": "assistant", "content": "salut"}]}
+        with mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)):
+            for text in (
+                "Bien sûr, je suis prêt à vous aider. Veuillez fournir la conversation.",
+                "Voici un titre qui résume très bien toute la conversation que nous venons d'avoir",
+            ):
+                self.main.text = text
+                with self.assertRaises(ValueError):
+                    summaries.proposed_title(conv, settings)
+            self.main.text = "**Menu de la semaine**\n\nCe titre résume la demande."
+            self.assertEqual(summaries.proposed_title(conv, settings), "Menu de la semaine")
+            before = len(self.main.bodies)
+            self.assertEqual(summaries.proposed_title({"messages": []}, settings), "")
+            self.assertEqual(len(self.main.bodies), before, "nothing is asked for an empty conversation")
+
+    def test_a_long_request_is_cut_at_a_word(self):
+        text = "Aide-moi à écrire un court mail à ma dentiste pour décaler mon rendez-vous de mardi à jeudi."
+        self.assertEqual(summaries.short_title(text), "Aide-moi à écrire un court mail à ma dentiste pour décaler…")
+        self.assertEqual(summaries.short_title(" Un\ntitre "), "Un titre")
+        self.assertEqual(len(summaries.short_title("a" * 200)), 60)
+
     def test_the_title_is_asked_in_the_language_of_the_conversation(self):
         """The title follows what the person writes, not the language of the interface."""
         self.main.text = "Un titre"

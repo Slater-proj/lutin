@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 from . import app_context as _context
+from . import turn_state
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 TURN_RUNNING = "turn_running"
@@ -65,12 +66,26 @@ def seats():
     return _m.CONCURRENT_TURNS + sum(EXTRA.values())
 
 
+# Turns that wait for a person and compute nothing: how many may be kept beside those that answer.
+MAX_WAITING = 8
+
+
+def crowded():
+    """True when no seat is free. To be called with TURNS_LOCK held.
+
+    A turn that waits for an agreement holds no seat: two requests left unanswered used to refuse every other message."""
+    waiting = sum(
+        1 for ident in _m.ACTIVE_TURNS if (turn_state.of(ident) or {}).get("state") == turn_state.WAITING_APPROVAL
+    )
+    return len(_m.ACTIVE_TURNS) - min(waiting, MAX_WAITING) >= seats()
+
+
 def full():
     """True when no seat is free.
 
     A cheap check before doing any work; the seat itself is taken by `reserve`."""
     with _m.TURNS_LOCK:
-        return len(_m.ACTIVE_TURNS) >= seats()
+        return crowded()
 
 
 class Seat:
@@ -136,7 +151,7 @@ def reserve(conv, *, work=None, wait_s=0, give_up=None, poll_s=2, also=None, eph
             if ident in _m.ACTIVE_TURNS or _m.TURN_QUEUES.get(ident):
                 # a message waiting in the queue goes first (F-9)
                 refused = TurnRefused(TURN_RUNNING)
-            elif len(_m.ACTIVE_TURNS) >= seats():
+            elif crowded():
                 refused = TurnRefused(TOO_MANY_TURNS)
             else:
                 return _take(conv, work, also, ephemeral)
@@ -271,7 +286,7 @@ def take_turn(ticket, conv, *, work=None, give_up=None, poll_s=0.25, on_move=Non
                 ticket.cancelled.set()
                 continue
             place = line.index(ticket) + 1
-            if place == 1 and ticket.conversation not in _m.ACTIVE_TURNS and len(_m.ACTIVE_TURNS) < seats():
+            if place == 1 and ticket.conversation not in _m.ACTIVE_TURNS and not crowded():
                 _leave(ticket)
                 try:
                     return _take(conv, work, None)
