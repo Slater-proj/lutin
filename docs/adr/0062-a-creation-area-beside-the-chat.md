@@ -19,12 +19,15 @@ local model change one passage only.
   changes; writing a creation into a folder of the person goes through the rights of a configurator. On a very small context window the tool
   is left out.
 - **The person** opens one from its card or from a code block, edits the text, sees each version with who wrote it, compares and puts one back.
-  A change names the version it starts from: when the model wrote in between, the change is refused, not merged in silence.
+  A change names the version it starts from: when the model wrote in between, nothing is merged in silence: the
+  page says so, the change is saved after the newer version, and both are kept.
 - **One passage at a time.** A selected passage goes to the model of this machine with an action (rewrite, shorten, lengthen, correct, explain,
   or a request). It comes back as a difference to keep or to leave. Only the passage is written again, which a small model does well and fast.
 - **A page runs in a frame that has nothing**: `sandbox="allow-scripts"` without `allow-same-origin`, a document served with its own
   `Content-Security-Policy` (`default-src 'none'`, inline scripts and styles, `data:` and `blob:` images). It reads neither the address, the
-  storage nor the session of Lutin, and reaches no network. What it tries to load and the errors it meets are shown, with a button that asks
+  storage nor the session of Lutin, and sends nothing. A policy of Trusted Types and a few functions taken away close what the
+  `Content-Security-Policy` leaves open (nested frames, `<meta>` redirections, WebRTC). One thing stays: when the page tries to go to another
+  address, the browser may look its name up and open a connection before it refuses; no content of the page leaves. What it tries to load and the errors it meets are shown, with a button that asks
   the model to correct them.
 - **A library** (« Creations » in the rail) lists them all, with search. The backup holds them, and they are put back with their versions.
 

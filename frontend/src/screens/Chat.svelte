@@ -111,6 +111,8 @@
   let creation = $state("");
   const written = $derived(shownLive ? shownLive.blocks.map(madeBy).filter((made) => made !== null) : []); // by the answer being written
 
+  let writingIn = ""; // the creation whose text the person is changing: another one does not take its place by itself
+
   function openCreation(id: string): void {
     source = null;
     comparing = null;
@@ -122,7 +124,7 @@
   $effect(() => {
     const made = written;
     untrack(() => {
-      if (made.length > shownWritten && matchMedia("(min-width: 1100px)").matches) {
+      if (made.length > shownWritten && !(creation && writingIn === creation) && matchMedia("(min-width: 1100px)").matches) {
         source = null;
         comparing = null;
         creation = made[made.length - 1].id;
@@ -614,9 +616,11 @@
   let deep = $state(false); // the next message is a question to look into
   let depth = $state<Depth>("normal");
   let research = $state<Research | null>(null);
+  let researchStarts = false; // its conversation is being made for it
   $effect(() => {
     const id = openedConversation;
     research = null;
+    if (!researchStarts) deep = false; // the switch was for the conversation left
     if (!id || where) return;
     api<{ research: Research | null }>("GET", `/conversations/${encodeURIComponent(id)}/research`)
       .then((found) => {
@@ -628,6 +632,7 @@
   async function startResearch(): Promise<void> {
     const question = draft.trim();
     if (!question || busy) return;
+    researchStarts = true;
     await guarded(async () => {
       const fresh = conversation === null;
       const { id, temporary } = await ensureConversation();
@@ -638,6 +643,7 @@
       if (fresh && !temporary) void change(id, { title: question.length > 60 ? question.slice(0, 59).trimEnd() + "…" : question });
       follow.toBottom();
     });
+    researchStarts = false;
   }
 
   /** The report is written (or the card was put away): the conversation holds it, and it opens beside where both fit. */
@@ -965,7 +971,7 @@
       } else commandNotice = t("chat.wait_to_send"); // files or an edit leave with the next message, once this answer ends
       return;
     }
-    if (deep && editing === null) return startResearch(); // read by the model of this machine, whoever answers the conversation
+    if (deep && !where && !research && editing === null) return startResearch(); // read by the model of this machine, whoever answers the conversation
     await placeRead; // who answers is known before the message leaves
     void sendTyped();
   }
@@ -1122,7 +1128,7 @@
     {/if}
     {#if creation && conversation}
       {#await loadCreationPanel() then { default: CreationPanel }}
-        {#key creation}<CreationPanel id={creation} stamp={creationStamp} onask={askAbout} onclose={() => (creation = "")} />{/key}
+        {#key creation}<CreationPanel id={creation} stamp={creationStamp} onask={askAbout} onwriting={() => (writingIn = creation)} onclose={() => (creation = writingIn = "")} />{/key}
       {/await}
     {/if}
     {#if source && conversation}

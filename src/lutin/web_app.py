@@ -49,11 +49,12 @@ DIAGRAM_SCRIPTS = (
 # The page that runs a creation of kind « page » (ADR 0062): the HTML a model wrote, with its styles and scripts. It is as alone as the diagrams:
 # no origin (so no cookie, no token, no storage of Lutin), no address it can reach (`default-src 'none'`), no form, no window; and the policy of the
 # interface (`frame-src 'self'`) stops it from going to another site inside its frame. The shell receives the text by message and writes it over
-# itself, so the page keeps the policy of the shell.
+# itself, so the page keeps the policy of the shell. What a policy does not cover (WebRTC, preconnect) is taken away by the shell.
 CREATION = "creation.html"
 CREATION_CSP = (
     "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; "
-    "media-src data: blob:; sandbox allow-scripts; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+    "media-src data: blob:; sandbox allow-scripts; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; "
+    "require-trusted-types-for 'script'; trusted-types default"
 )
 CREATION_SHELL = Path(__file__).resolve().parent / "web" / "creation_frame.js"
 _diagram = {"key": None, "page": None}

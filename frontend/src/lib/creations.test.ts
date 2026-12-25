@@ -1,8 +1,40 @@
-import { describe, expect, it } from "vitest";
-import { kindOfCode, locate, madeBy, placed, titleOf, unified, worthOpening } from "./creations";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { kindOfCode, locate, madeBy, placed, saved, titleOf, unified, worthOpening } from "./creations";
 import type { Block } from "./turn";
 
 const call = (result: string | null, name = "creation"): Block => ({ kind: "tool", name, arguments: {}, result, produced: { media: [], files: [] } });
+
+describe("a very long line", () => {
+  it("is searched in a moment", () => {
+    const line = "**word** and more ".repeat(12_000);
+    const from = performance.now();
+    expect(locate(line + "the end of it", "more the end of it")).not.toBeNull();
+    expect(performance.now() - from).toBeLessThan(1000);
+  });
+});
+
+describe("what the person wrote", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answers = (...given: [number, unknown][]): string[] => {
+    const asked: string[] = [];
+    vi.stubGlobal("document", { querySelector: () => null });
+    vi.stubGlobal("fetch", async (_path: string, init?: RequestInit) => {
+      asked.push((init?.method ?? "GET") + " " + (init?.body ?? ""));
+      const [status, body] = given.shift()!;
+      return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    });
+    return asked;
+  };
+  it("goes after the version the model wrote in the meantime", async () => {
+    const asked = answers([409, { error: { code: "changed", message: "newer" } }], [200, { version: 4 }], [200, { version: 5 }]);
+    expect(await saved("/creations/a", "mine", 3)).toEqual({ made: { version: 5 }, after: 4 });
+    expect(asked).toEqual(['PATCH {"content":"mine","base":3}', "GET ", 'PATCH {"content":"mine","base":4}']);
+  });
+  it("says any other refusal", async () => {
+    answers([413, { error: { code: "too_big", message: "too big" } }]);
+    await expect(saved("/creations/a", "mine", 3)).rejects.toMatchObject({ code: "too_big" });
+  });
+});
 
 describe("a creation in the thread", () => {
   it("is read from the answer of the tool, in both languages", () => {

@@ -135,9 +135,9 @@
     return typeof value === "string" ? value : JSON.stringify(value, null, 2);
   }
 
-  /** What was written before an answer, its day and today: the figures in it are not news of the model. */
+  /** What was written and read before an answer, its day and today: the figures in it are not news of the model. */
   function saidBefore(index: number): string {
-    const said = items.slice(0, index).map((item) => (item.role === "user" ? item.text : item.blocks.map((block) => (block.kind === "text" ? block.text : "")).join(" ")));
+    const said = items.slice(0, index).map((item) => (item.role === "user" ? item.text : item.blocks.map((block) => (block.kind === "text" ? block.text : block.kind === "tool" ? (block.result ?? "") : "")).join(" ")));
     return [...said, items[index]?.at ?? "", new Date().toLocaleDateString("sv")].join(" "); // "sv": 2026-12-25
   }
 </script>

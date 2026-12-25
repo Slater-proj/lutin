@@ -1,10 +1,10 @@
 <script lang="ts">
   // The creation area (ADR 0062): what the model made, beside the conversation. One looks at it (the document drawn, the page running, the diagram),
   // edits it, works on one passage, compares and restores its versions, and saves it where one wants. The conversation stays usable beside it.
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { api, ApiError, download } from "../lib/api";
   import { copyText } from "../lib/clipboard";
-  import { KIND_ICON, locate, placed, unified, type Creation } from "../lib/creations";
+  import { KIND_ICON, locate, placed, saved, unified, type Creation } from "../lib/creations";
   import { formatMoment } from "../lib/format";
   import { language, t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
@@ -21,7 +21,7 @@
   import type { WebSource } from "../lib/web_sources";
   import SidePanel from "./SidePanel.svelte";
 
-  let { id, stamp = 0, onask, onclose, ongone }: {
+  let { id, stamp = 0, onask, onclose, ongone, onwriting }: {
     id: string;
     /** Changes when the model may have written a version: it is read again. */
     stamp?: number;
@@ -30,6 +30,8 @@
     onclose: () => void;
     /** It was deleted here. */
     ongone?: () => void;
+    /** The person types in it. */
+    onwriting?: () => void;
   } = $props();
 
   let creation = $state<Creation | null>(null);
@@ -95,9 +97,11 @@
   async function send(body: Record<string, unknown>, said = ""): Promise<boolean> {
     saving = true;
     problem = notice = "";
+    const untouched = text === creation?.content;
     try {
-      creation = await api<Creation>("PATCH", path, body);
-      text = creation.content;
+      const found = await api<Creation>("PATCH", path, body);
+      if (untouched || text === body.content) text = found.content; // what was typed since, or before a new title, stays in the field
+      creation = found;
       passage = null;
       notice = said;
       return true;
@@ -109,9 +113,29 @@
     }
   }
 
-  const save = async (): Promise<void> => {
-    if (dirty && creation) await send({ content: text, base: creation.version }, t("creation.saved"));
-  };
+  /** What is being edited becomes a version. When the model wrote one in between, this one goes after it: both are in the list, nothing is lost. */
+  async function save(): Promise<void> {
+    if (!dirty || !creation) return;
+    saving = true;
+    problem = notice = "";
+    const sent = text;
+    try {
+      const { made, after } = await saved(path, sent, creation.version);
+      if (text === sent) text = made.content;
+      creation = made;
+      passage = null;
+      notice = after ? t("creation.saved_after", after) : t("creation.saved");
+    } catch (cause) {
+      problem = explainError(cause);
+    }
+    saving = false;
+  }
+
+  // The panel goes away by itself too: another card, another conversation, a source opened in its place.
+  let dropped = false; // deleted, or closed without saving on purpose
+  onDestroy(() => {
+    if (!dropped && creation && view === "edit" && text !== creation.content && text.trim()) void saved(path, text, creation.version).catch(() => undefined);
+  });
 
   async function keep(chosen: { from: number; to: number; text: string }, proposal: string): Promise<void> {
     if (!creation) return;
@@ -121,8 +145,10 @@
   }
 
   async function show(next: typeof view): Promise<void> {
-    if (view === "edit" && dirty) await save();
-    if (problem) return;
+    if (view === "edit" && dirty) {
+      await save();
+      if (problem) return;
+    }
     passage = null;
     view = next;
     if (next === "edit") {
@@ -188,6 +214,7 @@
   async function remove(): Promise<void> {
     try {
       await api("DELETE", path);
+      dropped = true;
       (ongone ?? onclose)();
     } catch (cause) {
       problem = explainError(cause);
@@ -202,9 +229,9 @@
       label: t("creation.version_line", one.n, t(one.author === "person" ? "creation.by_you" : "creation.by_lutin")),
       hint: [formatMoment(one.created, language()), one.request.length > 70 ? one.request.slice(0, 69) + "…" : one.request].filter(Boolean).join(" · "),
       checked: one.n === creation?.version,
-      onselect: () => {
-        view = "look";
-        void read(one.n);
+      onselect: async () => {
+        await show("look");
+        if (view === "look") void read(one.n);
       },
     })),
   );
@@ -229,9 +256,17 @@
     setTimeout(() => (copied = false), 1500);
   }
 
+  let refused = $state(false); // closing could not save: the next press closes all the same
   function close(): void {
     if (!dirty) onclose();
-    else void save().then(() => { if (!problem) onclose(); }); // what was written is never lost
+    else if (refused) {
+      dropped = true;
+      onclose();
+    } else
+      void save().then(() => {
+        if (!problem) onclose();
+        else refused = true;
+      });
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -282,11 +317,11 @@
         <button type="button" class="tool primary" disabled={saving} onclick={() => { view = "look"; void send({ restore: creation!.version }, t("creation.restored")); }}>{t("creation.restore")}</button>
       </div>
     {/if}
-    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    {#if problem}<p class="problem" role="alert">{problem}{#if refused && dirty}{" " + t("creation.close_anyway")}{/if}</p>{/if}
     <p class="notice" role="status">{notice}</p>
 
     {#if view === "edit"}
-      <textarea bind:this={editor} class="editor" bind:value={text} spellcheck={creation.kind === "document"} aria-label={t("creation.text")} onselect={choose} onkeyup={(event) => { if (event.shiftKey) choose(); }}></textarea>
+      <textarea bind:this={editor} class="editor" bind:value={text} oninput={() => { refused = false; onwriting?.(); }} spellcheck={creation.kind === "document"} aria-label={t("creation.text")} onselect={choose} onkeyup={(event) => { if (event.shiftKey) choose(); }}></textarea>
     {:else if view === "compare"}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <pre class="body compare" tabindex="0"><Diff text={unified(creation.content, before)} /></pre>

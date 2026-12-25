@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A page the model wrote, running (ADR 0062). The frame has no origin, no session and no network (web_app.creation_page); what it says comes by
+  // A page the model wrote, running (ADR 0062). The frame has no origin, no session and sends nothing (web_app.creation_page); what it says comes by
   // message and is only ever shown as text.
   let { html, title, onsays }: { html: string; title: string; onsays: (kind: "error" | "blocked" | "says" | "escape", text: string) => void } = $props();
 

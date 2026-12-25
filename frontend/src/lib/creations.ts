@@ -1,6 +1,7 @@
 // The creations of a conversation (ADR 0062): what the page knows of them. The server keeps them with their versions (src/lutin/creations.py); the
-// text goes to a view of its own kind (components/CreationPanel.svelte). Pure functions, tested in creations.test.ts.
+// text goes to a view of its own kind (components/CreationPanel.svelte). Tested in creations.test.ts.
 import type { IconName } from "../components/Icon.svelte";
+import { api, ApiError } from "./api";
 import type { Block } from "./turn";
 
 export type CreationKind = "document" | "page" | "diagram" | "code";
@@ -149,14 +150,17 @@ export function locate(source: string, selected: string): { from: number; to: nu
     plain += character;
     at.push(index);
   };
+  let atStart = true; // only spaces since the start of the line
   for (let i = 0; i < source.length; i += 1) {
     const character = source[i];
+    const opens = atStart;
+    atStart = character === "\n" || (atStart && (character === " " || character === "\t"));
     if (/\s/.test(character)) {
       if (plain && !plain.endsWith(" ")) keep(" ", i);
       continue;
     }
     if ("*_`~|".includes(character)) continue;
-    if (/^[ \t]*$/.test(source.slice(source.lastIndexOf("\n", i - 1) + 1, i))) {
+    if (opens) {
       const mark = /^(?:#{1,6}|[-+>]|\d{1,3}[.)])(?=\s)/.exec(source.slice(i, i + 8)); // the mark of a heading, a list, a quote
       if (mark) {
         i += mark[0].length - 1;
@@ -173,6 +177,17 @@ export function locate(source: string, selected: string): { from: number; to: nu
   const found = plain.indexOf(needle);
   if (!needle || found < 0 || plain.indexOf(needle, found + 1) >= 0) return null;
   return withMarks(source, at[found], at[found + needle.length - 1] + 1);
+}
+
+/** Writes a version by the person, from version `base`. When a newer one exists, it goes after it, and `after` is the number of that newer one. */
+export async function saved(path: string, content: string, base: number): Promise<{ made: Creation; after: number }> {
+  try {
+    return { made: await api<Creation>("PATCH", path, { content, base }), after: 0 };
+  } catch (cause) {
+    if (!(cause instanceof ApiError && cause.code === "changed")) throw cause;
+    const latest = (await api<Creation>("GET", path)).version;
+    return { made: await api<Creation>("PATCH", path, { content, base: latest }), after: latest };
+  }
 }
 
 /** A proposal in the place of the passage, or null when the text changed under it. */

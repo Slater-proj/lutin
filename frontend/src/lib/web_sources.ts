@@ -98,17 +98,22 @@ export function webCited(blocks: Block[]): { cited: WebSource[]; others: WebSour
   return { cited, others: [...all.values()].filter((source) => source.passages.length && !cited.includes(source)) };
 }
 
-const FIGURE = /\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,]\d+)*/g;
+const FIGURE = /\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)*/g;
 const MOST_FIGURES = 6;
-const plainFigure = (figure: string): string => figure.replace(/[ \u00a0\u202f]/g, "").replace(/,/g, ".");
+const bareFigure = (figure: string): string => figure.replace(/[ \u00a0\u202f]/g, "").replace(/,/g, ".");
+/** « 1 240,50 » is 1240.5, « 03 » is 3. */
+const plainFigure = (figure: string): string => bareFigure(figure).replace(/^0+(?=\d)/, "").replace(/^(\d+\.\d*?)0+$/, "$1").replace(/\.$/, "");
 
 /** Every way to write a figure that a text allows: « 3.15.0 » also holds « 3.15 », « 1 240 » also « 240 ». */
 function figuresOf(text: string, into: Set<string>): void {
   for (const [figure] of text.matchAll(FIGURE)) {
-    const parts = plainFigure(figure).split(".");
-    parts.forEach((part, at) => into.add(part).add(parts.slice(0, at + 1).join(".")));
-    into.add(parts.join("")); // 1,240 and 1240
-    for (const run of figure.split(/\D/)) into.add(run);
+    const parts = bareFigure(figure).split(".");
+    for (const run of figure.split(/\D/)) into.add(run).add(plainFigure(run));
+    if (parts.length > 6) continue; // a row of numbers without spaces, not a figure
+    parts.forEach((_, at) => {
+      const start = parts.slice(0, at + 1);
+      into.add(start.join(".")).add(start.join("")).add(plainFigure(start.slice(0, -1).join("") + "." + start[at])); // a version, 1,240 and 1.240,50
+    });
   }
 }
 
@@ -129,8 +134,7 @@ export function unreadFigures(blocks: Block[], asked: () => string): string[] {
       .replace(/\*\*|__/g, "");
     for (const match of said.matchAll(FIGURE)) {
       const figure = plainFigure(match[0]);
-      const digits = figure.replaceAll(".", "");
-      if (digits.length < 2 || known.has(figure) || known.has(digits)) continue;
+      if (figure.replace(".", "").length < 2 || known.has(figure) || known.has(bareFigure(match[0]).replaceAll(".", ""))) continue;
       const after = /^[ \u00a0\u202f]?(?:%|°\w?|[€$]|\p{L}{1,14}(?!\p{L}))/u.exec(said.slice(match.index + match[0].length));
       const shown = match[0] + (after?.[0] ?? "");
       if (!out.includes(shown)) out.push(shown);

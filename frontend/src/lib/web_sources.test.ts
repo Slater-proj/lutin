@@ -34,8 +34,14 @@ describe("the figures no page holds", () => {
   });
   it("knows a figure written in another way", () => {
     const blocks = (page: string, text: string): Block[] => [tool("web_lire", PAGE.replace("The bridge opened in 1931.", page)), { kind: "text", text }];
-    for (const [page, text] of [["1,240 hives", "1240 hives"], ["1240 hives", "1 240 hives"], ["version 3.15.3", "version 3.15"], ["12.5 %", "12,5 %"], ["2026-10-25", "25 October 2026"]])
+    for (const [page, text] of [["1,240 hives", "1240 hives"], ["1240 hives", "1 240 hives"], ["version 3.15.3", "version 3.15"], ["12.5 %", "12,5 %"], ["2026-10-25", "25 October 2026"], ["3 mars 2024", "2024-03-03"], ["12,5 %", "12,50 %"], ["1.240,50 €", "1 240,50 €"], ["1 240,50 €", "1240.5 €"]])
       expect(unreadFigures(blocks(page, text), () => ""), page + " / " + text).toEqual([]);
+  });
+  it("does not freeze on a page of numbers", () => {
+    const page = Array.from({ length: 20_000 }, (_, n) => n).join(",");
+    const from = performance.now();
+    expect(unreadFigures([tool("web_lire", PAGE + "\n" + page), { kind: "text", text: "In 1777 and 99999." }], () => "")).toEqual(["99999"]);
+    expect(performance.now() - from).toBeLessThan(500);
   });
   it("says nothing without a page read", () => {
     expect(unreadFigures([{ kind: "text", text: "In 1789." }], () => "")).toEqual([]);

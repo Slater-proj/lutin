@@ -6,7 +6,9 @@ import base64
 import json
 import os
 import shutil
+import socket
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -43,6 +45,21 @@ document.title = cookie + ' ' + above;
 fetch('/api/v1/status').then(() => { b.textContent = 'reached'; }, () => { b.dataset.net = 'refused'; });
 %s
 </script></body></html>"""
+# What a policy does not stop: each line would open a socket or a connection to the port given
+WAYS_OUT = """<!doctype html><html><head><link rel="preconnect" href="http://127.0.0.1:%(tcp)d">
+<script>const RTC = "const p = new (window.RTCPeerConnection || window.webkitRTCPeerConnection)({iceServers: [{urls: 'stun:127.0.0.1:%(udp)d'}]});"
+  + "p.createDataChannel('x'); p.createOffer().then(o => p.setLocalDescription(o));";
+const inside = "<script>" + RTC + "<" + "/script>", quoted = inside.replaceAll('"', "&quot;");</script></head>
+<body><h1>Here</h1><div id="made"></div><div id="host"></div>
+<iframe srcdoc="&lt;script&gt;const p = new RTCPeerConnection({iceServers: [{urls: 'stun:127.0.0.1:%(udp)d'}]});p.createDataChannel('x');p.createOffer().then(o => p.setLocalDescription(o));&lt;/script&gt;"></iframe>
+<script>try { eval(RTC); } catch (e) { }</script>
+<script>const f = document.createElement("iframe"); f.srcdoc = inside; document.body.append(f);</script>
+<script>host.attachShadow({mode: "closed"}).innerHTML = '<iframe srcdoc="' + quoted + '"></iframe>';</script>
+<script>const g = document.createElementNS("http://www.w3.org/1999/xhtml", "x:iframe"); g.setAttribute("srcdoc", inside); document.body.append(g);</script>
+<script>const l = document.createElement("link"); l.rel = "preconnect"; l.href = "http://127.0.0.1:%(tcp)d"; document.head.append(l);</script>
+<script>const x = new DOMParser().parseFromString('<x:link xmlns:x="http://www.w3.org/1999/xhtml" rel="preconnect" href="http://127.0.0.1:%(tcp)d"/>', "application/xml");
+document.body.append(document.importNode(x.documentElement, true));</script>
+<script>made.innerHTML = "<b>done</b>"; alert(made.innerText + ", left: " + document.querySelectorAll("iframe, link").length);</script></body></html>"""
 LONG = (
     "# A guide\n\n"
     + "This paragraph explains one thing about the subject, slowly and clearly. " * 30
@@ -208,15 +225,51 @@ class Creations(unittest.TestCase):
         self.assertEqual(creations.view(ident)["content"], LETTER)
         self.assertEqual(creations.view(ident)["version"], 4)
 
-    def frames(self, ident, expression):
-        """Runs `expression` in the page of the creation, through a world of its own."""
-        tree = self.page.commande("Page.getFrameTree")["frameTree"]
-        frame = next(f["frame"]["id"] for f in tree.get("childFrames", []) if "creation.html" in f["frame"]["url"])
-        world = self.page.commande("Page.createIsolatedWorld", frameId=frame, grantUniveralAccess=True)
-        done = self.page.commande(
-            "Runtime.evaluate", expression=expression, contextId=world["executionContextId"], returnByValue=True
+    def type(self, words):
+        self.js(
+            "(() => { const e = document.querySelector('.creation-panel .editor'); e.value = %s;"
+            " e.dispatchEvent(new Event('input', {bubbles: true})); })()" % json.dumps(words)
         )
-        return done["result"].get("value")
+
+    def test_what_is_typed_in_a_creation_is_never_lost(self):
+        _, ident = self.conversation("document", "Letter to the town hall", LETTER)
+        panel = "document.querySelector('.creation-panel')"
+        self.js("document.querySelector('.creation-card').click()")
+        self.wait("!!document.querySelector('.creation-panel .markdown h3')")
+        self.press("Modifier", panel)
+        # the model writes a version while the person types: theirs goes after it, and both are kept
+        self.type("Mine, first")
+        creations.change(ident, "From the model", "lutin")
+        self.press("Enregistrer", panel)
+        self.wait("%s.innerText.includes('Lutin avait écrit la version 2 entre-temps')" % panel)
+        self.assertEqual(
+            [creations.view(ident, n)["content"] for n in (1, 2, 3)][1:], ["From the model", "Mine, first"]
+        )
+        # a new title leaves the text being written
+        self.type("Mine, second")
+        self.menu("Plus d'actions", "Renommer")
+        self.js(
+            "(() => { const e = document.querySelector('#creation-name'); e.value = 'New name';"
+            " e.dispatchEvent(new Event('input', {bubbles: true})); e.form.requestSubmit(); })()"
+        )
+        self.wait("!document.querySelector('#creation-name') && %s.innerText.includes('New name')" % panel)
+        self.assertEqual(self.js("document.querySelector('.creation-panel .editor').value"), "Mine, second")
+        # an older version looked at, then the conversation left: what was typed is a version each time
+        self.menu("Versions", "Version 1")
+        self.wait("%s.innerText.includes('Tu regardes la version 1')" % panel)
+        self.assertEqual(creations.view(ident)["content"], "Mine, second")
+        self.menu("Versions", "Version 4")
+        self.wait("!%s.innerText.includes('Tu regardes')" % panel)
+        self.press("Modifier", panel)
+        self.type("Mine, third")
+        self.js("location.hash = '#/creations'")
+        self.wait("!!document.querySelector('.cards .card') && !document.querySelector('.creation-panel')")
+        for _ in range(50):
+            if creations.view(ident)["content"] == "Mine, third":
+                break
+            time.sleep(0.1)
+        self.assertEqual((creations.view(ident)["content"], creations.view(ident)["version"]), ("Mine, third", 5))
+        self.assertEqual(self.page.erreurs, [])
 
     def test_a_page_runs_alone(self):
         self.conversation("page", "Counter", PAGE % "")
@@ -229,6 +282,33 @@ class Creations(unittest.TestCase):
         self.assertEqual(frame, ["allow-scripts", True])
         self.wait("document.querySelector('.creation-panel').innerText.includes('a voulu joindre internet')")
         self.clean("creation-page")
+
+    def test_a_page_opens_no_socket(self):
+        heard = []
+        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        tcp = socket.socket()
+        for one in (udp, tcp):
+            one.bind(("127.0.0.1", 0))
+            self.addCleanup(one.close)
+        tcp.listen(8)
+
+        def listen(what, wait):
+            try:
+                wait()
+                heard.append(what)
+            except OSError:
+                pass  # closed at the end of the test
+
+        for what, wait in (("udp", lambda: udp.recvfrom(100)), ("tcp", tcp.accept)):
+            threading.Thread(target=listen, args=(what, wait), daemon=True).start()
+        self.conversation("page", "Ways out", WAYS_OUT % {"udp": udp.getsockname()[1], "tcp": tcp.getsockname()[1]})
+        self.js("document.querySelector('.creation-card').click()")
+        self.wait("!!document.querySelector('.creation-panel iframe')")
+        self.wait(
+            "document.querySelector('.creation-panel').innerText.includes('left: 0')"
+        )  # it ran to its end, with no frame in it
+        time.sleep(1.5)  # the time a browser takes to look for a way out
+        self.assertEqual(heard, [])
 
     def test_a_page_that_fails_can_be_fixed_in_one_press(self):
         self.conversation("page", "Broken", PAGE % "missingFunction();")
