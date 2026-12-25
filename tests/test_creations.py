@@ -73,6 +73,28 @@ class Tool(Case):
             with self.subTest(request=request, path=path, allowed=allowed):
                 self.assertTrue(made(request, path, allowed)[1], "a file: the person is asked")
 
+    def test_a_page_wrapped_as_in_a_conversation(self):
+        """qwen3:8b gave « # Title », then the page in a block of code."""
+        inner = PAGE + "\n"
+        for given in (f"# Clock\n\n```html\n{PAGE}\n```\n", f"```\n{PAGE}", f"# Clock\n\n{inner}", inner):
+            with self.subTest(given[:12]):
+                made = ident_of(self.call(titre="Clock", type="page", contenu=given))
+                self.assertEqual(creations.view(made)["content"].strip(), PAGE)
+                self.call(id=made, contenu=f"```html\n{PAGE.replace('Clock', 'Watch')}\n```")
+                self.assertTrue(creations.view(made)["content"].startswith("<!doctype html>"))
+        said = "Just words, and ```a``` word."
+        self.assertEqual(creations.view(ident_of(self.call(titre="T", type="page", contenu=said)))["content"], said)
+
+    def test_a_file_this_conversation_worked_on_stays_that_file(self):
+        context = {"conv": self.conv, "outils_autorises": {"creation"}}
+        call = {"chemin": "clock.html", "contenu": PAGE}
+        self.assertTrue(creations.meant(call, context))
+        self.conv["messages"] += [
+            {"role": "tool", "content": "Écrit : clock.html"},
+            {"role": "user", "content": "In blue"},
+        ]
+        self.assertFalse(creations.meant(call, context))
+
     def test_the_passage_to_replace_is_there_once(self):
         ident = ident_of(self.call(titre="T", contenu="one two one"))
         for old, words in (("three", "n'est pas dans la création"), ("one", "2 fois"), ("", "n'est pas dans")):

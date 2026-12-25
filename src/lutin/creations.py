@@ -117,6 +117,19 @@ def _title(value):
     return title
 
 
+def page_of(content):
+    """The page in what a model gave for one. Some write a title and a block of code around it, as in a conversation: the
+    page would then show « ```html » and its own source."""
+    text = str(content or "")
+    if text.lstrip()[:1] == "<":
+        return text
+    block = re.search(r"```(?:html?|svg)?[ \t]*\r?\n(\s*<.*?)(?:\r?\n```|\Z)", text, re.S | re.I)
+    if block:
+        return block.group(1).strip() + "\n"
+    titled = re.match(r"\s*(?:#{1,6} [^\n]*\n\s*)+(?=<)", text)
+    return text[titled.end() :] if titled else text
+
+
 def _content(value):
     if not isinstance(value, str) or not value.strip():
         raise CreationError("invalid", _t("La création est vide : donne son contenu complet."))
@@ -229,7 +242,7 @@ def create(conversation, kind, title, content, author="lutin", request="", langu
     """A new creation of a conversation; returns its id."""
     if kind not in KINDS:
         raise CreationError("invalid", _t("Type de création inconnu : {}.").format(kind))
-    title, content = _title(title), _content(content)
+    title, content = _title(title), _content(page_of(content) if kind == "page" else content)
     language = str(language or "").strip()
     if not RE_LANGUAGE.match(language):
         language = ""
@@ -478,7 +491,7 @@ def tool(args, ctx):
                         "La personne a modifié cette création depuis : relis-la (creation avec son id seul) et garde ses changements."
                     ),
                 )
-            text = content
+            text = page_of(content) if found["kind"] == "page" else content
         number = change(ident, turn_secrets.mask(text), "lutin", request)
         if args.get("titre") and str(args["titre"]).strip():
             rename(ident, args["titre"])
@@ -496,13 +509,15 @@ RE_FILE_ASKED = re.compile(
 
 def meant(args, ctx):
     """Is this document rather a creation? A small model writes « make me a page » into the folder with the document tool: the
-    page belongs beside the conversation, where the person sees it, unless they spoke of a file, a folder, or an existing page."""
+    page belongs beside the conversation, where the person sees it, unless they spoke of a file, a folder, or a page already worked on."""
     path = str(args.get("chemin") or "")
     if not re.search(r"\.html?$", path, re.I) or "creation" not in ctx.get("outils_autorises", ()):
         return False
     if RE_FILE_ASKED.search(_last_request(ctx.get("conv") or {})) or re.search(r"[\\/]", path):
         return False
-    return not (_context.root() / path).exists() and bool(str(args.get("contenu") or "").strip())
+    # a file this conversation already worked on is still that file
+    known = any(path in str(m.get("content") or "") for m in (ctx.get("conv") or {}).get("messages") or ())
+    return not known and bool(str(args.get("contenu") or "").strip())
 
 
 def told(ident, number, title):

@@ -84,11 +84,13 @@ def document_tool(path, contenu, titre, ctx):
     PDF and Word are built from a text in simple Markdown (see documents.py). The result is read back before it is
     announced.
     """
-    from .. import documents, text_extraction
+    from .. import creations, documents, text_extraction
 
     f = safe_path(path, ecriture=True)
     ext = f.suffix.lower()
     if ext in DOCUMENT_TEXTS:
+        if ext in (".html", ".htm"):
+            contenu = creations.page_of(contenu)
         modified_time_before = f.stat().st_mtime_ns if f.is_file() else None
         result = write_tool(path, contenu, ctx)
         # the file was really written (not refused, not simulated)

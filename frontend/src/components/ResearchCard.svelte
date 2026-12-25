@@ -128,7 +128,7 @@
       {#if research.preview}<p class="preview" aria-hidden="true">{research.preview}</p>{/if}
     {:else}
       <p class="now still" role="status">
-        {#if research.state === "failed"}<span><strong>{t("research.failed")}</strong>{research.error}</span>{:else}{t(research.why === "restart" ? "research.paused_restart" : research.state === "paused" ? "research.paused" : "research.stopped")}{/if}
+        {#if research.state === "failed"}<span><strong>{t("research.failed")}</strong> {research.error}</span>{:else}{t(research.why === "restart" ? "research.paused_restart" : research.state === "paused" ? "research.paused" : "research.stopped")}{/if}
       </p>
     {/if}
 

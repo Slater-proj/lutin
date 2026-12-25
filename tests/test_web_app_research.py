@@ -83,7 +83,7 @@ class Research(unittest.TestCase):
         model = R.Model()
 
         def asked(r, messages, room, stop, temperature, told, form):
-            answer = model(r, messages, room, stop, temperature, told)
+            answer = model(r, messages, room, stop, temperature, told, form)
             while told and not self.gate.wait(0.05):  # held while a part is written
                 research._check(stop)
             time.sleep(0.05)
