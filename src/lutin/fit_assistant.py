@@ -336,6 +336,10 @@ def compact(plan):
         "context": plan["context"],
         "whole": plan["whole_on_card"],
         "measured": (plan.get("measured") or {}).get("speed"),
+        # Not enough room on the disk today: said on the card, never a reason to hide the model.
+        "disk_short": next(
+            ({"size": note["size"], "free": note["free"]} for note in plan["notes"] if note["code"] == "disk"), None
+        ),
         # Blocked by its speed alone: the person may try anyway.
         "insist": [note["code"] for note in plan["notes"] if note["blocks"]] == ["speed"],
     }
@@ -483,6 +487,7 @@ def judged(engine, model, profile, depots=False):
         "vitesse": (low * high) ** 0.5,
         "go": offered["size_gb"],
         "juste": fit["niveau"] == "limite",
+        "disque": placed["disk_short"] is None,  # there is room for it today
     }
 
 
@@ -512,7 +517,11 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
     if companion:
         options["draft"] = companion(ref, context or int(_m.settings().get("num_ctx") or placement.WANTED_CONTEXT))
     busy = engine_loaded(engine)
-    plan = _plan(engine, facts, _settled(on) if busy else on, profile, **options)
+    plan = _plan(engine, facts, _settled(on) if busy or not installed else on, profile, **options)
+    if not busy and not installed:
+        # A model to choose is judged on the whole machine; what is open now is only worth a warning.
+        now = _plan(engine, facts, on, profile, **options)
+        plan["notes"] += [note for note in now["notes"] if note["code"] in ("card_busy", "memory_busy", "commit")]
     plan["measured"] = measured_speed.of_model(engine.id, ref) if installed else None
     if plan["measured"]:
         plan["measured"].update(

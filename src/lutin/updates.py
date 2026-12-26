@@ -147,7 +147,7 @@ def news(profil, catalogue, choisis, installes, ignores=()):
             reason = t("Ton modèle n'est plus dans le catalogue ; celui-ci est recommandé pour ta machine.")
         elif old.get("remplace_par") == new.id:
             reason = t("Le modèle installé est remplacé par celui-ci.")
-        elif model_selection.best_context(old, budget, model_selection.ram_for_experts(profil)) is None:
+        elif model_selection.best_context(old, budget, model_selection.ram_when_quiet(profil)) is None:
             reason = t("Le modèle installé ne tient plus dans la mémoire disponible.")
         elif new.modele["notes"].get(role, 0) >= old["notes"].get(role, 0) + 1:
             reason = t("Mieux noté pour ce rôle ({} contre {}).").format(

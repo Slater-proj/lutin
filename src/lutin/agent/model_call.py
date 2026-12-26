@@ -26,9 +26,12 @@ from .prompts import (
     CALL_REMINDER,
     EMPTY_REMINDER,
     REPETITION_REMINDER,
+    RE_ORDER,
     RE_TEMPLATE,
     flatten_without_tools,
+    needs_order,
     record_template,
+    with_text_tools,
 )
 from .engine import (
     _warn_once,
@@ -40,6 +43,7 @@ from .engine import (
     step_up,
 )
 from .context import adjust_context, compute_speed
+from .tool_calls import CallVeil, without_raw_calls
 from .turn import timestamp
 
 
@@ -113,6 +117,8 @@ class _CallState:
     content: str = ""
     reasoning: str = ""
     calls: list = field(default_factory=list)
+    # A tool call written as text never shows: what is held back is given to the loop, which knows if it was one.
+    veil: object = field(default_factory=CallVeil)
 
 
 @dataclass
@@ -142,7 +148,7 @@ def _call_model(conv, r, emit, ctx, stop, body, base_messages, tools, caps, flat
     """
     call = _CallState(conv, r, emit, ctx, stop, body, base_messages, tools, caps, flat)
     for attempt in range(3):
-        call.content, call.reasoning, call.calls = "", "", []
+        call.content, call.reasoning, call.calls, call.veil = "", "", [], CallVeil()
         attempt_body = _attempt_body(call, attempt)
         try:
             if _run_attempt(call, attempt, attempt_body):
@@ -154,6 +160,7 @@ def _call_model(conv, r, emit, ctx, stop, body, base_messages, tools, caps, flat
             if _handle_error(call, attempt, error):
                 continue
             break
+    ctx["held_text"] = call.veil.held
     return call.finished, call.fallback_requested, call.content, call.reasoning, call.calls
 
 
@@ -339,6 +346,7 @@ def _read_stream_once(call, current):
         for event in stream:
             current.received = True
             if call.stop.is_set():
+                call.content = without_raw_calls(call.content)
                 if call.content.strip():
                     call.conv["messages"].append(
                         stamped(
@@ -421,6 +429,11 @@ def _warn_if_short_of_card(call):
         )
 
 
+def _show(call, text):
+    if text:
+        call.emit({"type": "texte", "texte": text})
+
+
 def _take_pieces(call, pieces):
     """Add the (kind, text) pieces from the splitter to the reasoning or the answer, and send them to the page."""
     for part_kind, piece in pieces:
@@ -429,7 +442,7 @@ def _take_pieces(call, pieces):
             call.emit({"type": "pensee", "texte": piece})
         else:
             call.content += piece
-            call.emit({"type": "texte", "texte": piece})
+            _show(call, call.veil.feed(piece))
 
 
 def _goes_in_circles(call, current):
@@ -474,6 +487,7 @@ def _handle_looping(call, attempt):
                 "texte": _t(
                     "Le modèle répète les mêmes phrases : je l'arrête et je relance sans réflexion, avec une pénalité de répétition."
                 ),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
         if attempt >= 1:
@@ -516,6 +530,7 @@ def _announce_empty_retry(call, attempt):
             {
                 "type": "info",
                 "texte": _t("Le modèle a réfléchi sans rien répondre : je relance (réflexion coupée pour cet essai)."),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
     else:
@@ -525,6 +540,7 @@ def _announce_empty_retry(call, attempt):
                 "texte": _t("Le modèle n'a rien écrit : je relance{}.").format(
                     _t(", sans outils cette fois") if attempt == 1 and "tools" in call.body else ""
                 ),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
 
@@ -636,6 +652,7 @@ def _handle_error(call, attempt, error):
                 "texte": _t(
                     "llama.cpp a refusé la grammaire des appels d'outils : je continue sans elle pour cette réponse. Tu peux désactiver ce réglage expérimental."
                 ),
+                "quiet": _t("Je relance le modèle…"),
                 "category": failures.MODEL,
             }
         )
@@ -676,15 +693,26 @@ def _handle_error(call, attempt, error):
         return restarted
     if kind in ("outil", "plantage") and not call.ctx.get("repli_fait") and attempt >= 2 and _fall_back(call, kind):
         return False
+    local_ollama = agent.current_engine(r).id == engines.OLLAMA  # the others always get their messages in order
+    if kind == "gabarit" and attempt < 2 and local_ollama and RE_ORDER.search(detail) and not needs_order(r["modele"]):
+        record_template(r["modele"], order=True)
+        emit({"type": "etat", "texte": _t("J'adapte la demande à ce modèle…")})
+        return True
     if kind == "gabarit" and attempt < 2:
+        # Its template takes no tools: they are described in its instruction from now on, and it calls them in text.
         record_template(r["modele"])
         call.flat = True
+        if call.tools and "tools" in call.body and not call.ctx.get("outils_texte"):
+            call.ctx["outils_texte"] = True
+            call.base_messages = with_text_tools(call.base_messages, call.tools)
+            call.body = dict(call.body, messages=with_text_tools(call.body["messages"], call.tools))
         emit(
             {
                 "type": "info",
                 "texte": _t(
-                    "Le gabarit de conversation de « {} » refuse les outils (erreur d'Ollama : {}). Je réponds sans outils, en texte seulement ; ce modèle est retenu comme tel. Pour lire ou modifier des fichiers, choisis un autre modèle (Qwen ou Gemma)."
+                    "Le gabarit de conversation de « {} » n'accepte pas la demande telle quelle ({}). Je lui décris les outils dans la consigne et je renvoie la demande ; ce modèle est retenu comme tel."
                 ).format(r["modele"], detail[:90]),
+                "quiet": _t("J'adapte la demande à ce modèle…"),
             }
         )
         return True
@@ -826,6 +854,7 @@ def _announce_retry(call, kind, detail):
                 "texte": _t(
                     "Le modèle a mal écrit un appel d'outil (erreur d'Ollama : {}). Nouvelle tentative..."
                 ).format(detail[:120]),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
     elif kind == "repetition":
@@ -833,6 +862,7 @@ def _announce_retry(call, kind, detail):
             {
                 "type": "info",
                 "texte": _t("Le modèle s'est mis à se répéter en boucle et Ollama a coupé la réponse. Je relance."),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
     elif kind == "contexte":
@@ -842,6 +872,7 @@ def _announce_retry(call, kind, detail):
                 "texte": _t(
                     "Ollama a perdu le début de la conversation (contexte trop plein : {}). Je réduis les anciens résultats et je relance, ta demande est gardée."
                 ).format(detail[:80]),
+                "quiet": _t("Je raccourcis la conversation et je relance…"),
             }
         )
     else:
@@ -851,6 +882,7 @@ def _announce_retry(call, kind, detail):
                 "texte": _t(
                     "Ollama a planté ou manque de mémoire vidéo ({}). J'attends quelques secondes et je relance avec moins de contexte, ta demande est gardée."
                 ).format(detail[:100]),
+                "quiet": _t("Le moteur s'est arrêté : je relance…"),
             }
         )
         # The time for Ollama to restart its engine (3 s), while staying interruptible.

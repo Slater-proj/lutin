@@ -1202,6 +1202,9 @@
    "integration",
    "recovery"
   ],
+  "test_strict_templates": [
+   "execution"
+  ],
   "test_tasks": [
    "execution",
    "migration",

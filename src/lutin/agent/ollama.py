@@ -17,6 +17,8 @@ import urllib.request
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .. import app_context as _context
+from .. import message_order
+from . import prompts
 from .. import model_info
 
 # Model -> capabilities announced by Ollama ("tools", "thinking"...), kept in memory.
@@ -78,6 +80,8 @@ def as_it_thinks(body):
     """The request the model can hold: asked not to think, one that always does would write its reflection as the answer.
     How long to think (`effort`) goes to a model that has levels; another would refuse it, or think as usual."""
     model = body.get("model")
+    if body.get("messages") and prompts.needs_order(model):
+        body = dict(body, messages=message_order.in_order(body["messages"]))
     options = body.get("options") or {}
     if any(name in options for name in NOT_OLLAMA):
         body = dict(body, options={name: value for name, value in options.items() if name not in NOT_OLLAMA})

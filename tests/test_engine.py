@@ -415,6 +415,9 @@ def drop_seq(event, seen):
 
 
 def stored_event(e):
+    if e.get("type") == "status" and e.get("detail"):
+        # put right by Lutin itself: the page shows a short word, the technical reason goes with it
+        return {"type": "info", "texte": e["detail"], "shown": e["text"]}
     known = STORED_EVENTS.get(e.get("type"))
     if known is None:
         return e
@@ -2217,7 +2220,9 @@ class Assistant(unittest.TestCase):
         try:
             ev = chat("Salut", reponses=[[{"error": erreur}], [{"content": "Réponse en texte"}]])
             self.assertEqual(texte_de(ev), "Réponse en texte")
-            self.assertTrue(any(e["type"] == "info" and "refuse les outils" in e["texte"] for e in ev))
+            self.assertTrue(
+                any(e["type"] == "info" and "n'accepte pas la demande telle quelle" in e["texte"] for e in ev)
+            )
             self.assertNotIn("tools", RECUES[-1], "le second essai n'a plus d'outils")
             self.assertIn("qwen3.8:27b", _dialogue.TEMPLATE_WITHOUT_TOOLS)
             ev = chat("Encore une question", reponses=[[{"content": "Toujours en texte"}]])

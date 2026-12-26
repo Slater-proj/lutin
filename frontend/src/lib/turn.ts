@@ -1,5 +1,6 @@
 // What a conversation looks like on screen, built from two sources: the stored messages, and the events of the answer being written.
 // Pure functions: no DOM, no network (tested in turn.test.ts).
+import { withoutRawCalls } from "./readable";
 import { engineFailure, type EngineFailure } from "./engine_failure";
 import { t } from "./messages";
 import { PLACES, type SentTo } from "./outbound";
@@ -184,7 +185,9 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
       const item = items[items.length - 1];
       if (message.sent_to && item.role === "assistant") item.sent = farthest(item.sent, message.sent_to);
       if (message.thinking) blocks.push({ kind: "thinking", text: message.thinking });
-      if (message.content) blocks.push({ kind: "text", text: message.content });
+      const said = withoutRawCalls(message.content ?? "");
+      if (said) blocks.push({ kind: "text", text: said });
+      else if (message.content) blocks.push({ kind: "notice", text: t("chat.action_not_run") }); // kept by an earlier version: a call that nobody ran
       if (item.role === "assistant") {
         if (message.content && !message.tool_calls?.length) item.written = index; // the message to correct, or to go on with
         if (message.unfinished && !message.tool_calls?.length) item.unfinished = true;

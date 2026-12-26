@@ -21,6 +21,7 @@
    "type": "texte"
   },
   {
+   "quiet": "Le modèle annonce une action : je lui demande de la faire…",
    "seq": 4,
    "texte": "Le modèle dit avoir agi (fichier, commande, recherche…) sans appeler d'outil : je lui demande de le faire pour de vrai.",
    "type": "info"

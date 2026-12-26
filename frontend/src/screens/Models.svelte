@@ -84,6 +84,18 @@
       }
     });
 
+  // The engine goes on from what it already has; the room on the disk is checked again first.
+  const again = (download: Download): Promise<void> =>
+    guarded(async () => {
+      stopping = download.name;
+      try {
+        await api("POST", "/models", { name: download.name });
+        await load();
+      } finally {
+        stopping = "";
+      }
+    });
+
   // A download that ends (lib/activity_watch.svelte.ts follows them all) changes the list. Read once more a second later: the server lists the models, then
   // the downloads, so a read that falls on the very end can show the download done and the model still missing.
   let endedSeen = activity.ended;
@@ -131,6 +143,7 @@
           {#if download.update_engine_advised}<p><a class="button" href="#/models/engines">{t("failure.update_engine")}</a></p>{/if}
           {#if canConfigure}
             <div class="actions">
+              <button type="button" class="button" disabled={stopping === download.name} onclick={() => again(download)}>{t("models.download_again")}</button>
               <button type="button" class="button quiet" disabled={stopping === download.name} onclick={() => forget(download)}>{t("models.download_forget")}</button>
             </div>
           {/if}

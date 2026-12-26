@@ -54,7 +54,7 @@ def judge(m, profil, ctx_voulu=0, experts_en_ram=True):
     full = dict(pseudo_model(m), **{k: v for k, v in m.items() if k in ("kv_mo_1k", "ctx_max", "params_b", "actifs_b")})
     full["go"] = m["go"]
     budget = profil.budget_go()
-    free_ram = model_selection.ram_for_experts(profil)
+    free_ram = model_selection.ram_when_quiet(profil)
     fit = model_selection.best_context(full, budget, free_ram, experts_en_ram=experts_en_ram and not profil.sans_gpu())
     if (
         fit is None

@@ -103,6 +103,7 @@ class LlamaInstall(unittest.TestCase):
         self.engine = ml.LlamaCppEngine()
         for target, value in (
             ("lutin.llamacpp_engine.common._system", lambda: "windows"),
+            ("lutin.llamacpp_engine._system", lambda: "windows"),
             ("platform.machine", lambda: "AMD64"),
         ):
             patch = mock.patch(target, value)
@@ -147,6 +148,17 @@ class LlamaInstall(unittest.TestCase):
     def test_files_missing_from_the_latest_versions_are_looked_for_further(self):
         pages = [[release("b900", PROCESSOR)], [release("b880", PROCESSOR)], [release("b870", *CUDA_12, PROCESSOR)]]
         self.assertEqual(self.attempt(pages, RECENT, installed="cuda")[0], "llama-b870-bin-win-cuda-12.4-x64.zip")
+
+    def test_a_mac_with_an_intel_processor_is_sent_to_ollama(self):
+        apple = release("b900", "llama-b900-bin-macos-arm64.tar.gz")
+        with (
+            mock.patch("lutin.llamacpp_engine.common._system", lambda: "macos"),
+            mock.patch("platform.machine", lambda: "x86_64"),
+        ):
+            asked, said = self.attempt([[apple]], {}, wished="metal")
+        self.assertIsNone(asked)
+        self.assertIn("Utilise Ollama", said)
+        self.assertNotIn("github.com", said)
 
     def test_the_update_is_still_offered_when_only_the_next_cuda_is_published(self):
         ml.configure("llamacpp", variante_installee="cuda")

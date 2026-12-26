@@ -16,6 +16,7 @@ export interface Compact {
   context: number;
   whole: boolean;
   insist: boolean;
+  disk_short?: { size: number; free: number } | null; // the disk has no room for it today: a warning, never a reason to hide it
   measured?: number | null; // tokens per second measured here with this engine
 }
 

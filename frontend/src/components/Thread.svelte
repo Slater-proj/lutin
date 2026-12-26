@@ -32,6 +32,7 @@
   import ToolCheck from "./ToolCheck.svelte";
   import { sourcesOfAnswer, toolChips, webRef, type SourceRef } from "../lib/sources";
   import CreationCard from "./CreationCard.svelte";
+  import { argumentLines, askedForm } from "../lib/readable";
   import { kindOfCode, madeBy, type CreationKind } from "../lib/creations";
   import SourceChips from "./SourceChips.svelte";
   import WebSources from "./WebSources.svelte";
@@ -177,11 +178,6 @@
     return "";
   }
 
-  function shown(value: unknown): string {
-    if (value === null || value === undefined) return "";
-    return typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  }
-
   /** What was written and read before an answer, its day and today: the figures in it are not news of the model. */
   function saidBefore(index: number): string {
     const said = items.slice(0, index).map((item) => (item.role === "user" ? item.text : item.blocks.map((block) => (block.kind === "text" ? block.text : block.kind === "tool" ? (block.result ?? "") : "")).join(" ")));
@@ -227,11 +223,21 @@
       <details class="aside unfold tool" class:done={block.result !== null}>
         <summary title={block.name}>{#if block.result !== null}<ToolCheck draw={writing} /><span class="visually-hidden">{t("chat.tool_done") + " · "}</span>{:else if writing}<span class="working" aria-hidden="true"></span>{/if}<span class="name">{toolLabel(block.name)}{#if toolAbout(block.arguments)}<span class="muted about">{" · " + toolAbout(block.arguments)}</span>{/if}{#if block.result === null}<span class="muted">{" · " + t("chat.tool_running")}</span>{/if}</span></summary>
         <div class="body">
-          {#if shown(block.arguments)}
-            <p class="label">{t("chat.tool_arguments")}</p>
-            <pre>{shown(block.arguments)}</pre>
+          {#if askedForm(block.name, block.arguments)}
+            {@const form = askedForm(block.name, block.arguments)!}
+            {#if form.title}<p class="label">{form.title}</p>{/if}
+            {#if form.intro}<p class="text">{form.intro}</p>{/if}
+            <ol class="asked">
+              {#each form.questions as question, at (at)}<li><span>{question.text}</span>{#if question.options.length}<small>{question.options.join(" · ")}</small>{/if}</li>{/each}
+            </ol>
+          {:else if argumentLines(block.arguments).length}
+            <dl class="given">
+              {#each argumentLines(block.arguments) as line, at (at)}
+                <div class:long={line.long}>{#if line.name}<dt>{line.name}</dt>{/if}<dd>{#if line.long}<pre>{line.value}</pre>{:else}{line.value}{/if}</dd></div>
+              {/each}
+            </dl>
           {/if}
-          {#if block.result !== null}
+          {#if block.result !== null && !askedForm(block.name, block.arguments)}
             <p class="label">{t("chat.tool_result")}</p>
             <pre>{block.result}</pre>
           {/if}
@@ -649,6 +655,47 @@
     background: var(--color-code-bg);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .given {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  .given div {
+    display: flex;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .given div.long {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .given dt {
+    flex: none;
+    color: var(--color-text-muted);
+  }
+
+  .given dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .asked {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding-inline-start: 1.4em;
+  }
+
+  .asked small {
+    display: block;
+    color: var(--color-text-muted);
   }
 
   .notice {

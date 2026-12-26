@@ -41,10 +41,78 @@ _BARE_JSON = re.compile(r"\s*(\{\s*\"name\")")
 # small one that saw several families, writes them in its answer.
 _MARK = re.compile(r"\[TOOL_CALLS\]|<\|tool_call\|>|<\|python_tag\|>")
 _MARK_NAME = re.compile(
-    r"\s*([A-Za-z_][A-Za-z0-9_]{0,80})\s*(?:\[CALL_ID\][A-Za-z0-9_-]{0,40}\s*)?(?:\[ARGS\]\s*)?(?=\{)"
+    # A stray sign between the name and its arguments (`lister**{...}`) is what a hesitating model adds: read past it.
+    r"\s*([A-Za-z_][A-Za-z0-9_]{0,80})[\s*:`]{0,8}(?:\[CALL_ID\][A-Za-z0-9_-]{0,40}\s*)?(?:\[ARGS\]\s*)?(?=\{)"
 )
 _MARK_START = re.compile(r"\s*(?=[\[{])")
-_DECODER = json.JSONDecoder()
+# `strict=False`: a real line break inside a text, as in the content of a file, is read as one.
+_DECODER = json.JSONDecoder(strict=False)
+# Where the text of a call starts, whatever the family: from there on it is not for the eyes of the person.
+_CALL_TEXT = re.compile(r"\[TOOL_CALLS\]|<\|tool_call\|>|<\|python_tag\|>|<tool_call>|<function=")
+_CALL_STARTS = ("[TOOL_CALLS]", "<|tool_call|>", "<|python_tag|>", "<tool_call>", "<function=")
+# The same, followed by what makes it a call and not a word about calls.
+_RAW_CALL = re.compile(
+    r"(?:\[TOOL_CALLS\]|<\|tool_call\|>|<\|python_tag\|>|<tool_call>)[\s*:`]{0,8}(?:[A-Za-z_][A-Za-z0-9_]{0,80})?"
+    r"[\s*:`]{0,8}(?:\[(?:CALL_ID|ARGS)\]|[\[{])|<function=[A-Za-z_]+>"
+)
+_WHOLE_CALL = re.compile(r"\s*(?:```(?:json)?\s*)?\{\s*\"(?:name|function|arguments)\"")
+# An answer that starts with a brace or a fence is held this long, the time to know whether it is a call.
+_UNDECIDED = 40
+
+
+def raw_call_at(content):
+    """Where the raw text of a tool call starts in an answer, or None. One shown as an example, in a block of code or
+    between backquotes, is a text like another."""
+    content = str(content or "")
+    for found in _RAW_CALL.finditer(content):
+        before = content[: found.start()]
+        line = before[before.rfind("\n") + 1 :]
+        if before.count("```") % 2 == 0 and line.count("`") % 2 == 0:
+            return found.start()
+    return None
+
+
+def without_raw_calls(content):
+    """An answer without the raw text of the calls that were not run: what comes before the first one."""
+    at = raw_call_at(content)
+    return str(content or "") if at is None else content[:at].rstrip()
+
+
+class CallVeil:
+    """What the person sees of an answer while it is written: everything but the text of a tool call.
+
+    `feed` gives back what can be shown now. From the first mark of a call on, nothing is shown: `held` keeps it, and the
+    loop shows it only if it was a text after all (an explanation of what a call looks like)."""
+
+    def __init__(self):
+        self.held, self.closed, self.seen = "", False, ""
+
+    def feed(self, piece):
+        self.held += piece
+        if self.closed:
+            return ""
+        if len(self.seen) < _UNDECIDED:
+            start = (self.seen + self.held).lstrip()
+            if _WHOLE_CALL.match(start):
+                self.closed = True
+                return ""
+            if not self.seen.strip() and start[:1] in ("{", "`") and len(start) < _UNDECIDED:
+                return ""
+        found = _CALL_TEXT.search(self.held)
+        if found:
+            self.closed, at = True, found.start()
+        else:
+            at = len(self.held) - self._possible_start()
+        shown, self.held = self.held[:at], self.held[at:]
+        self.seen = (self.seen + shown)[:_UNDECIDED]
+        return shown
+
+    def _possible_start(self):
+        """How many of the last characters could be the start of a mark."""
+        for size in range(min(max(map(len, _CALL_STARTS)) - 1, len(self.held)), 0, -1):
+            if any(mark.startswith(self.held[-size:]) for mark in _CALL_STARTS):
+                return size
+        return 0
 
 
 def _json_loads(text):
@@ -616,6 +684,7 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                         "texte": _t(
                             "↻ Le modèle refait le même appel ({} fois) : je lui dis de passer à autre chose."
                         ).format(repeats),
+                        "quiet": "",
                     }
                 )
                 result = loop_detection.Guard.message(repeats)

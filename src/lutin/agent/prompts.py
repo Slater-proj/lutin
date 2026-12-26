@@ -27,14 +27,19 @@ CALL_REMINDER = "Ton dernier appel d'outil était mal formé et a été rejeté.
 # The model's chat template (jinja, inside the model itself) refuses the tools or the "tool" role: Ollama answers 400
 # "Unable to generate parser for this template" (some Mistral: "Only user, system and assistant roles are
 # supported", or "roles must alternate"). It is neither a crash nor a badly written call: this model cannot be used
-# with tools.
+# with tools the usual way: they are described to it in words (`text_tools_block`).
 RE_TEMPLATE = re.compile(
     r"Unable to generate parser|raise_exception|roles? (are|must)|only user, system and assistant|(chat|prompt|go) template|jinja"
-    r"|\btemplate:|template (error|invalid|parse|parsing|rendering|execut)",
+    r"|unexpected role|tool call ids?|\btemplate:|template (error|invalid|parse|parsing|rendering|execut)",
     re.I,
 )
 # Models whose template refuses the tools (also kept in gabarits.json, so the test is not redone at every start).
+# Up to 3.0.0rc3 the file was a plain list, and held models refused for the order of the messages alone (Mistral): it is
+# not read any more, those models are tried again.
 TEMPLATE_WITHOUT_TOOLS = set()
+# Models whose template only wants the messages in another order (`message_order`): they keep their tools.
+TEMPLATE_IN_ORDER = set()
+RE_ORDER = re.compile(r"alternate|after role|unexpected role|must be at the beginning|non-empty|must start with", re.I)
 
 
 def _templates_file():
@@ -43,15 +48,29 @@ def _templates_file():
 
 def known_templates():
     """The models whose template refuses tools (read from gabarits.json and kept in memory)."""
-    TEMPLATE_WITHOUT_TOOLS.update(str(x) for x in (_m.read_json(_templates_file(), []) or []) if isinstance(x, str))
+    kept = _m.read_json(_templates_file(), {})
+    for name, models in (("text_tools", TEMPLATE_WITHOUT_TOOLS), ("in_order", TEMPLATE_IN_ORDER)):
+        listed = kept.get(name) if isinstance(kept, dict) else None
+        models.update(str(x) for x in listed or () if isinstance(x, str))
     return TEMPLATE_WITHOUT_TOOLS
 
 
-def record_template(model):
-    """Remember that the model's template refuses tools, in memory and in gabarits.json."""
-    TEMPLATE_WITHOUT_TOOLS.add(model)
+def needs_order(model):
+    """Does the template of this model refuse messages that are not in turn? Learnt from its first refusal."""
+    known_templates()
+    return model in TEMPLATE_IN_ORDER
+
+
+def record_template(model, order=False):
+    """Remember that the model's template refuses tools (`order`: only the order of the messages), in memory and in
+    gabarits.json."""
+    known_templates()
+    (TEMPLATE_IN_ORDER if order else TEMPLATE_WITHOUT_TOOLS).add(model)
     try:
-        _m.write_atomic(_templates_file(), json.dumps(sorted(TEMPLATE_WITHOUT_TOOLS)))
+        _m.write_atomic(
+            _templates_file(),
+            json.dumps({"text_tools": sorted(TEMPLATE_WITHOUT_TOOLS), "in_order": sorted(TEMPLATE_IN_ORDER)}),
+        )
     except OSError:
         pass
 
@@ -83,6 +102,14 @@ def text_tools_block(tools):
         first = (f.get("description") or "").split(". ")[0].split("\n")[0][:110]
         lines.append("- {}({}) : {}".format(f.get("name", ""), arguments, first))
     return "Tu as ces outils :\n" + "\n".join(lines) + "\n\n" + TEXT_TOOLS_FORMAT
+
+
+def with_text_tools(messages, tools):
+    """The same messages, with the tools described in the instruction (`text_tools_block`)."""
+    block = text_tools_block(tools)
+    if messages and messages[0].get("role") == "system":
+        return [dict(messages[0], content=(messages[0].get("content") or "") + "\n\n" + block), *messages[1:]]
+    return [{"role": "system", "content": block}, *messages]
 
 
 def flatten_without_tools(body):
@@ -329,4 +356,4 @@ def plan_block(r):
 
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
-_context.register(__name__, TEMPLATE_WITHOUT_TOOLS)
+_context.register(__name__, TEMPLATE_WITHOUT_TOOLS, TEMPLATE_IN_ORDER)

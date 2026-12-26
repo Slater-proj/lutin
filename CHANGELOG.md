@@ -2,7 +2,7 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 3.0.0 (in preparation on `lutin/v3.0`; release candidate `3.0.0rc1` published on 2026-12-25)
+## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc3`, published on 2026-12-26)
 
 What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
 
@@ -128,6 +128,25 @@ first point below is why.
 - **The README** begins with what Lutin is for, in plain words, with a moving picture; the reference has its own page.
 
 ### Since 3.0.0rc3
+
+**Models are used the way they want to be**
+
+- **Mistral Small 4, Devstral 2, Ministral 3 and Mistral Small 3.2 act instead of announcing.** Their templates refuse some orders of messages and some
+  names of calls that Lutin sent in ordinary use (a form left unanswered, a note before the question): the model was then marked as « refuses the
+  tools », for good, and kept answering « I start » without doing anything. The messages are now put in an order every template accepts, a model judged
+  wrongly gets its tools back, and one whose template really has none (Gemma 3) is told of them in words. Llama 3 gets its calls one by one.
+- **Mistral thinks when it is asked to**, at the only level its template accepts.
+- **Only what is useful in the conversation**: the raw text of a tool call never shows, not even while it is written; one that cannot be read is asked
+  again, then said plainly; what Lutin puts right by itself is a short status, no longer a technical notice. The details of a tool are lines instead
+  of JSON, and a form of the past is read as its questions.
+- **A long plan that ends with « I start » and no action** is sent back to the model once, then the person is told that nothing was done.
+
+**Models are proposed for what the machine can run**
+
+- **A full disk no longer hides a model**: its card says how much it takes and how much is left; the room is checked again when « Download » is pressed,
+  and « Try again » waits beside the answer.
+- **The programs open at this moment no longer lower the opinion on a model**: it is judged on the card and the memory of the machine, minus what is kept
+  for the rest of the PC; what is busy now is a warning.
 
 **Lutin without an update for months keeps working**: what the others publish in the meantime no longer stops it.
 

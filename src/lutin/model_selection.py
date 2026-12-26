@@ -80,6 +80,13 @@ def ram_for_experts(profil):
     return profil.ram_libre_go or profil.ram_go * 0.5
 
 
+def ram_when_quiet(profil):
+    """The RAM where experts can wait once the other programs are closed: a model to choose is judged on the machine, not
+    on what is open at this moment. A quarter stays for the system and what the person keeps running."""
+    now = ram_for_experts(profil)
+    return max(now, profil.ram_go * 0.75) if now else now
+
+
 def experts_split(model, num_ctx, budget_go, ram_libre_go):
     """For an expert model that does not fit on the card: (memory needed, GB on the card, GB in RAM) if it fits, else None.
 
@@ -164,7 +171,7 @@ def choose(profil, catalogue, experts_en_ram=True, juge=None):
     """
     budget = profil.budget_go()
     cpu = profil.sans_gpu()
-    free_ram = ram_for_experts(profil)
+    free_ram = ram_when_quiet(profil)
     result, judged = {}, {}
     for role in ROLES:
         best, best_score = None, None
@@ -231,7 +238,7 @@ def list_models(profil, catalogue, avance=False, experts_en_ram=True):
     Advanced ones appear only if the user opened the option.
     """
     budget, cpu = profil.budget_go(), profil.sans_gpu()
-    free_ram = ram_for_experts(profil)
+    free_ram = ram_when_quiet(profil)
     result = []
     for m in catalogue["modeles"]:
         if m.get("avance") and not avance:

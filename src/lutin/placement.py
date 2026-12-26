@@ -14,7 +14,7 @@ corrects it (`calibration`).
 All sizes are in bytes, all speeds in bytes per second.
 """
 
-from . import gguf_model
+from . import disk_room, gguf_model
 
 MIB, GIB = 1 << 20, 1 << 30
 
@@ -36,7 +36,6 @@ LAZY_LEAST = 4 * GIB
 # Under this share of its experts outside the disk, a mixture of experts does nothing but wait for it.
 EXPERTS_LEAST = 0.3
 # A download needs room for the file, for what the file system adds, and for the machine to go on working.
-DISK_MARGIN, DISK_LEFT = 1.1, 5 * GIB
 
 # Speeds taken when the machine does not give them: careful ones. A small card has a slow memory too (80 GB/s for the slowest
 # of 4 GB, 112 for a GTX 1050 Ti): its size bounds the figure of its maker.
@@ -380,9 +379,11 @@ def _notes(facts, chosen, machine, reserve, room, free, download, experts_in_ram
     if facts["missing_parts"] or facts["missing_bytes"]:
         say("incomplete", True, parts=facts["missing_parts"], bytes=facts["missing_bytes"])
     if download and disk["free"] is not None:
-        needed = round(download * DISK_MARGIN) + DISK_LEFT
+        needed = download + disk_room.KEPT  # what the download itself asks for
         if disk["free"] < needed:
-            say("disk", True, needed=needed, free=disk["free"])
+            # Room is made in a minute and says nothing of what the machine can run: a warning, and the download itself
+            # checks again (`disk_room.require`).
+            say("disk", False, size=download, needed=needed, free=disk["free"])
         elif disk["free"] - download < reserve["disk"]:
             say("disk_reserve", False, left=disk["free"] - download, reserve=reserve["disk"])
     on_disk = chosen["disk"]["experts"]
@@ -430,7 +431,8 @@ def _level(result, room):
     middle = _middle(result["speed"])
     if middle < SLOW_SPEED or result["context"] < COMFORT_CONTEXT <= result["wanted_context"]:
         return "tight"
-    if codes & {"slow_disk", "from_disk", "layers", "card_busy", "memory_busy", "commit"}:
+    # What other programs hold now (« card_busy »...) is a note, not a level: the machine is judged, not the moment.
+    if codes & {"slow_disk", "from_disk", "layers"}:
         return "tight"
     used = sum(
         result["vram"].get(part, 0) for part in ("dense", "conversation", "experts", "vision", "draft", "overhead")

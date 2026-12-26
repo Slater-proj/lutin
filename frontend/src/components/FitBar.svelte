@@ -2,6 +2,7 @@
   // Where a model goes, in one line for a list: the share of the video memory, of the memory and of the disk, and its speed. The large view is
   // PlacementPanel.
   import { language, t } from "../lib/messages";
+  import Icon from "./Icon.svelte";
   import { memoryText, speedText, type Compact } from "../lib/placement";
 
   let { placement }: { placement: Compact } = $props();
@@ -10,6 +11,8 @@
   const parts = $derived(
     ([["vram", placement.vram], ["ram", placement.ram], ["disk", placement.disk]] as const).filter(([, bytes]) => bytes > 0),
   );
+  // billions of bytes, as the size written on the card
+  const fileText = (bytes: number): string => (bytes / 1e9).toLocaleString(lang, { maximumFractionDigits: bytes < 1e10 ? 1 : 0 });
   const LABELS = { vram: "placement.tank.vram", ram: "placement.tank.ram", disk: "placement.tank.disk" } as const;
 </script>
 
@@ -22,8 +25,22 @@
     </span>
   </div>
 {/if}
+{#if placement.disk_short}
+  <p class="disk-short"><Icon name="info" size={16} /><span>{t("placement.disk_short", fileText(placement.disk_short.size), fileText(placement.disk_short.free))}</span></p>
+{/if}
 
 <style>
+  .disk-short {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: var(--space-1) 0 0;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--color-warning-soft);
+    font-size: var(--text-sm);
+  }
+
   .fit-bar {
     display: flex;
     flex-direction: column;

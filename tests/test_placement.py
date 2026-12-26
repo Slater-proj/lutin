@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 import context  # noqa: F401
-from lutin import i18n, machine_probe, placement, placement_texts
+from lutin import disk_room, i18n, machine_probe, placement, placement_texts
 
 GIB, MIB = 1 << 30, 1 << 20
 
@@ -229,11 +229,13 @@ class Blockers(unittest.TestCase):
     def test_the_disk(self):
         facts = MODELS["dense 8B"]
         size = round(4.7 * GIB)
-        plan = planned(facts, machine(24, 64, free=8), download=size)
+        plan = planned(facts, machine(24, 64, free=5), download=size)
         note = plan["notes"][0]
-        self.assertEqual((note["code"], note["blocks"], note["free"]), ("disk", True, 8 * GIB))
-        self.assertEqual(note["needed"], round(size * 1.1) + 5 * GIB)
-        self.assertEqual((plan["level"], plan["speed"]), ("blocked", None))
+        self.assertEqual((note["code"], note["blocks"], note["free"]), ("disk", False, 5 * GIB))
+        self.assertEqual((note["size"], note["needed"]), (size, size + disk_room.KEPT), "what the download checks")
+        # Room is made in a minute: the model is judged as if there were some, and the card says what it takes.
+        roomy = planned(facts, machine(24, 64, free=800), download=size)
+        self.assertEqual((plan["level"], plan["speed"]), (roomy["level"], roomy["speed"]))
         self.assertEqual(
             codes(planned(facts, machine(24, 64, free=8))), [], "already downloaded: nothing more to write"
         )
@@ -281,7 +283,7 @@ class Blockers(unittest.TestCase):
 
     def test_what_is_busy_now_warns_and_does_not_block(self):
         plan = planned(MODELS["dense 8B"], machine(24, 64, card_free=3, memory_free=0.5))
-        self.assertEqual((codes(plan), codes(plan, True), plan["level"]), (["card_busy", "memory_busy"], [], "tight"))
+        self.assertEqual((codes(plan), codes(plan, True), plan["level"]), (["card_busy", "memory_busy"], [], "great"))
         on = machine(24, 64)
         on["memory"]["commit_free"] = GIB
         self.assertEqual(codes(planned(MODELS["dense 8B"], on)), ["commit"])
@@ -403,15 +405,17 @@ class OtherFacts(unittest.TestCase):
 
 class Sentences(unittest.TestCase):
     def test_the_figures_are_written_as_the_language_wants(self):
-        plan = planned(MODELS["dense 8B"], machine(24, 64, free=8), download=round(4.7 * GIB))
+        plan = planned(MODELS["dense 8B"], machine(24, 64, free=2), download=round(4.7 * GIB))
         with mock.patch.dict("os.environ", {"LUTIN_LANGUE": "fr"}):
             self.assertEqual(
-                placement_texts.summary(plan),
-                "Pas assez de place sur le disque\u00a0: il faut 10\u00a0Go, il en reste 8,0.",
+                placement_texts.told(plan)[0]["text"],
+                "Attention\u00a0: il prend 5,0\u00a0Go et il reste 2,1\u00a0Go sur le disque. "
+                "Libère de l'espace avant de le télécharger.",
             )
         with mock.patch.dict("os.environ", {"LUTIN_LANGUE": "en"}):
             self.assertEqual(
-                placement_texts.summary(plan), "Not enough room on the disk: it takes 10 GB, 8.0 are left."
+                placement_texts.told(plan)[0]["text"],
+                "Careful: it takes 5.0 GB and 2.1 GB are left on the disk. Free some space before downloading it.",
             )
 
     def test_where_the_model_goes(self):
@@ -424,7 +428,7 @@ class Sentences(unittest.TestCase):
                 self.assertTrue(placement_texts.summary(planned(MODELS[facts], MACHINES[on])).startswith(start), start)
 
     def test_every_code_has_its_ways(self):
-        figures = dict.fromkeys(("needed", "free", "left", "reserve", "short", "room", "bytes", "parts"), GIB)
+        figures = dict.fromkeys(("size", "needed", "free", "left", "reserve", "short", "room", "bytes", "parts"), GIB)
         figures.update(share=0.5, context=8192, wanted=32768, silent=False, speed=1.5, kind="hdd")
         for code in placement_texts.WAYS:
             for blocks in (True, False):

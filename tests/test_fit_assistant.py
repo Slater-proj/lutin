@@ -94,12 +94,15 @@ class Verdicts(Known):
             self.assertIsNone(fit_assistant.full_plan(OLLAMA, "x:1b", size=5))
             self.assertIsNone(fit_assistant.launch_plan(LLAMACPP, "x.gguf", 8192))
 
-    def test_a_model_already_here_asks_no_room_on_the_disk(self):
+    def test_a_full_disk_is_a_warning_on_the_card_and_hides_nothing(self):
         profile = hardware.demo_profile()
         profile.disques = [hardware.Disk("C:\\", 3.0, 931.0)]
         with known_machine(profile):
-            self.assertEqual(fit_assistant.verdict(OLLAMA, 5e9)["niveau"], "trop_gros")
-            self.assertNotEqual(fit_assistant.verdict(OLLAMA, 5e9, download=False)["niveau"], "trop_gros")
+            missing, here = fit_assistant.verdict(OLLAMA, 5e9), fit_assistant.verdict(OLLAMA, 5e9, download=False)
+            self.assertEqual(missing["niveau"], here["niveau"], "judged on what the machine can run")
+            self.assertEqual(missing["placement"]["speed"], here["placement"]["speed"])
+            self.assertGreater(missing["placement"]["disk_short"]["size"], 4e9)
+            self.assertIsNone(here["placement"]["disk_short"], "already here: nothing more to write")
 
     def test_a_mixture_is_recognised_by_the_catalogue_or_by_its_name(self):
         named = fit_assistant.from_catalogue(20 * GIB, name="Qwen3.6-35B-A3B-UD-Q4_K_M.gguf")

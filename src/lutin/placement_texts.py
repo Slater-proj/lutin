@@ -39,6 +39,11 @@ def _size(value, exact=False):
 size = _size  # the sentences of other modules write their sizes the same way
 
 
+def _file(value):
+    """A size on the disk, in billions of bytes: as on the card of the model and on the page of its download."""
+    return _size(value * GIB / 1e9)
+
+
 def _count(value):
     text = f"{value:,}"
     return text.replace(",", "\u202f") if _i18n.language() == "fr" else text
@@ -72,9 +77,9 @@ def sentence(note):
 def _sentence(note):
     code = note["code"]
     if code == "disk":
-        return _t("Pas assez de place sur le disque : il faut {} Go, il en reste {}.").format(
-            _size(note["needed"]), _size(note["free"])
-        )
+        return _t(
+            "Attention : il prend {} Go et il reste {} Go sur le disque. Libère de l'espace avant de le télécharger."
+        ).format(_file(note["size"]), _file(note["free"]))
     if code == "disk_reserve":
         return _t("Il ne restera que {} Go sur le disque, moins que les {} Go que tu veux garder.").format(
             _size(note["left"]), _size(note["reserve"])

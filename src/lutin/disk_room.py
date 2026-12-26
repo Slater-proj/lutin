@@ -35,7 +35,7 @@ def require(folder, size):
         return
     raise NoRoom(
         _t(
-            "Il n'y a pas assez de place sur le disque {} : il faut encore {:.1f} Go et il reste {:.1f} Go. Libère de la place, supprime un modèle dont tu ne te sers plus, ou change le dossier des modèles (Modèles › Moteurs)."
+            "Toujours pas assez de place sur le disque {} : il faut encore {:.1f} Go et il reste {:.1f} Go. Libère de la place, supprime un modèle dont tu ne te sers plus, ou change le dossier des modèles (Modèles › Moteurs)."
         ).format(Path(folder).anchor or folder, size / 1e9, here / 1e9)
     )
 

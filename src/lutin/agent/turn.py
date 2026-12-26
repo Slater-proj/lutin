@@ -507,6 +507,7 @@ def _check_repetition(state):
                     "texte": _t(
                         "↻ Cette réponse ressemble presque mot pour mot à la précédente : à ta prochaine demande, j'ordonnerai au modèle d'agir au lieu de répéter."
                     ),
+                    "quiet": "",
                 }
             )
         else:

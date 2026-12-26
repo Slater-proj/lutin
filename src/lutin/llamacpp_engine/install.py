@@ -198,6 +198,12 @@ class LlamaCppInstallMixin:
                 break
         if choice is None and wished in ("cuda", "vulkan"):
             variante, choice = self._nearest_build(releases, systeme, arch, wished, pinned)
+        if choice is None and systeme == "macos" and arch in ("x86_64", "amd64", "x64"):
+            raise EngineError(
+                _t(
+                    "llama.cpp ne publie plus de programme pour les Mac à processeur Intel. Utilise Ollama, qui fonctionne encore sur ton Mac : écran « Modèles », puis « Moteurs »."
+                )
+            )
         if choice is None:
             raise EngineError(
                 _t(

@@ -81,6 +81,10 @@ def event(stored):
     known = EVENTS.get(stored.get("type")) if isinstance(stored, dict) else None
     if known is None:
         return stored
+    if "quiet" in stored:
+        # What the loop put right by itself: the person sees a short word on what goes on, the log has the detail.
+        known_fields = {"text": stored["quiet"], "detail": stored.get("texte", "")}
+        return {"type": "status", **known_fields, **({"seq": stored["seq"]} if "seq" in stored else {})}
     name, fields = known
     if name == "error":  # the shape of every v1 error, with the event's seq (V2 F-6) so that `since` counts it too
         error = {"type": name, "error": {"code": "turn_failed", "message": stored.get("texte", "")}}

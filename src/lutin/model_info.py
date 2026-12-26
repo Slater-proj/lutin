@@ -76,6 +76,13 @@ def ignores_no_thinking(template):
     return not re.search(r"enable_thinking|(?<![.\w'\"])thinking\b(?!['\"])", tags)
 
 
+def accepted_efforts(template):
+    """The efforts of reflection a template accepts, when it refuses any other (Mistral Small 4: « none » or « high »);
+    empty when it does not say."""
+    listed = re.search(r"reasoning_effort\s+not\s+in\s*[\[(]([^\])]*)[\])]", str(template or ""))
+    return tuple(re.findall(r"['\"]([a-z_]+)['\"]", listed.group(1))) if listed else ()
+
+
 def extract(show):
     """The useful figures of a /api/show answer: {params_b, actifs_b, ctx_max, kv_mo_1k, capacites}.
 

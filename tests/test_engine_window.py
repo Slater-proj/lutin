@@ -494,9 +494,11 @@ class ReflectionThatCannotBeTurnedOff(unittest.TestCase):
             self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
         self.assertEqual(self.sent(self.THINKS, tokens=0).get("max_tokens"), None, "no limit stays no limit")
 
-    def test_nothing_is_asked_of_a_reflection_wanted_or_of_a_distant_server(self):
+    def test_a_reflection_wanted_changes_no_length_and_a_distant_server_is_asked_nothing(self):
         self.assertEqual(self.sent(self.THINKS, think=True)["max_tokens"], 60)
-        self.assertEqual(self.asked, [])
+        # its template is read once: some think only when asked for « high » (Mistral Small 4)
+        self.assertLessEqual(len(self.asked), 1)
+        self.asked.clear()
         self.assertEqual(self.sent(self.THINKS, url="https://example.test/v1")["max_tokens"], 60)
         self.assertEqual(self.asked, [])
 
