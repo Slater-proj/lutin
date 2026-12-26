@@ -376,7 +376,7 @@ class Online(unittest.TestCase):
         def reads(r, function, body, timeout):
             asked = body["messages"][-1]["content"]
             if asked.count("\n") and fact not in asked:
-                gate.wait(8)
+                gate.wait(40)  # longer than the page waits: a busy machine must not miss the reading
             return {"message": {"content": "> " + fact if fact in asked else "RIEN"}}
 
         with mock.patch.object(long_reading, "near_chat", reads):

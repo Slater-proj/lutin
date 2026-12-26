@@ -126,7 +126,11 @@ def roles_for(profil, catalogue, moteur, installes=(), depots=False, easy=False)
 
     def at_ease(model):
         found = judge(model)
-        return found if found and not found["juste"] and found["disque"] and found["vitesse"] >= EASY_SPEED else None
+        return (
+            found
+            if found and not found["juste"] and found.get("disque", True) and found["vitesse"] >= EASY_SPEED
+            else None
+        )
 
     def choose(rule):
         experts = engine_capabilities.of(moteur).experts_in_ram
