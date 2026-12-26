@@ -30,7 +30,7 @@ for folder in ("project", "donnees", "memoire"):
 from lutin import core as _m  # noqa: E402  (core first: agent is one of its parts)
 from lutin import agent, engine_capabilities, engines  # noqa: E402
 from lutin.agent import engine as agent_engine  # noqa: E402
-from lutin.agent import prompts  # noqa: E402
+from lutin.agent import model_call, prompts  # noqa: E402
 from lutin.engine_capabilities import EngineCapabilities  # noqa: E402
 
 TOOL = {"type": "function", "function": {"name": "read", "description": "d", "parameters": {"type": "object"}}}
@@ -85,6 +85,21 @@ class Scripted(engines.Engine):
         if isinstance(script, BaseException):
             raise script
         return Stream(script, self.on_event)
+
+
+class Silence(unittest.TestCase):
+    """How long an engine may stay silent: a very large model reads a long conversation before its first word."""
+
+    def test_it_follows_the_weight_of_the_model(self):
+        engine = Scripted([])
+        with mock.patch.object(agent, "current_engine", lambda r=None: engine):
+            for gb, seconds in ((0, 900), (5, 900), (43, 2580), (400, 7200)):
+                engine.models = lambda gb=gb: {"tailles": {"m": gb * 10**9}}
+                self.assertEqual(model_call._silence_allowed({"modele": "m"}), seconds)
+            engine.models = mock.Mock(side_effect=OSError("off"))
+            self.assertEqual(model_call._silence_allowed({"modele": "m"}), 900)
+            engine.online = True
+            self.assertEqual(model_call._silence_allowed({"modele": "m"}), 900, "an online model answers at once")
 
 
 class InstantStop(threading.Event):

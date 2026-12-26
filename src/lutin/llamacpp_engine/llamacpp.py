@@ -734,7 +734,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
             adapters = self._ready_adapters(model, router)
             places = 1 if router else SERVER["places_voulues"]
             try:
-                size_gb = Path(model_file).stat().st_size / 1e9
+                size_gb = gguf_parts.weight(Path(model_file)) / 1e9
                 machine_args, fitted = command_line.machine_settings(
                     help_text, variant, size_gb, (engines.CONTEXT.get("profil_attendu") or engines.CONTEXT["profil"])()
                 )
@@ -946,7 +946,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
     def _patience(model_file, wait):
         """The seconds a start may take: a file of tens of gigabytes on a slow disk needs more than the usual time."""
         try:
-            return max(wait, Path(model_file).stat().st_size / SLOWEST_DISK)
+            return max(wait, gguf_parts.weight(Path(model_file)) / SLOWEST_DISK)
         except (OSError, TypeError):
             return wait
 
@@ -954,7 +954,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
         from .. import fit_assistant
 
         try:
-            return fit_assistant.stays_on_disk(self, Path(model_file).stat().st_size)
+            return fit_assistant.stays_on_disk(self, gguf_parts.weight(Path(model_file)))
         except Exception:  # noqa: BLE001  (an unread machine must never prevent a start)
             return False
 

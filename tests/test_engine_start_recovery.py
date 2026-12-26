@@ -5,15 +5,17 @@ memory that cannot hold it, options it does not know, a file it cannot read.
 """
 
 import importlib
+import os
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import context  # noqa: F401
 
 import test_llamacpp_router as router  # the stand-in engine, its settings and its commands
 
-from lutin import engines, failures, fit_assistant, health, machine_probe, placement  # noqa: E402
+from lutin import engines, failures, fit_assistant, gguf_parts, health, machine_probe, placement  # noqa: E402
 from lutin import core as _m  # noqa: E402
 from lutin import llamacpp_engine as ml  # noqa: E402
 from lutin.api_v1 import events  # noqa: E402
@@ -235,6 +237,27 @@ class Spread(router.Base):
         self.ask()
         self.assertEqual(len(self.commands), 2)
         self.assertNotIn("fit-target", (self.m.folder() / "modeles.ini").read_text(encoding="utf-8"))
+
+    def test_a_model_in_several_files_counts_whole(self):
+        """The first file of a model of 120 GB is often a header of a few megabytes."""
+        folder = self.m.models_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        first, second = (folder / f"Huge-Q4_K_M-0000{n}-of-00002.gguf" for n in (1, 2))
+        first.write_bytes(b"GGUF")
+        second.write_bytes(b"x")
+        real = Path.stat
+
+        def stat(path, **options):
+            found = real(path, **options)
+            if path.name == second.name:
+                return os.stat_result((*found[:6], 120 * 10**9, *found[7:]))
+            return found
+
+        with mock.patch.object(Path, "stat", stat):
+            self.assertEqual(gguf_parts.weight(first), 4 + 120 * 10**9)
+            self.assertGreaterEqual(self.m._patience(first, 180), 1500)
+            self.assertTrue(self.m._stays_on_disk(first), "120 GB do not fit in this memory")
+        self.assertEqual(self.m._patience(first, 180), 180)
 
     def test_another_model_keeps_its_own_placement(self):
         self.refuses = lambda command: None if "--n-cpu-moe" in command else LOGS["card"]

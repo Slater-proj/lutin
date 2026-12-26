@@ -300,6 +300,22 @@ def _announce_provider_retry(call, error, wait, backoff):
     call.emit({"type": "info", "texte": text.format(engine_label, wait), "category": category})
 
 
+# How long an engine may say nothing before it is taken for frozen: the usual time, then a minute for each gigabyte. A
+# model of 100 GB read from the disk can take more than a quarter of an hour over a long conversation before its first
+# word; Stop always ends the wait.
+SILENCE_S, SILENCE_PER_GB_S, SILENCE_MOST_S = 900, 60, 7200
+
+
+def _silence_allowed(r):
+    if answers_online(r) or r.get("machine"):
+        return SILENCE_S
+    try:
+        size = (agent.current_engine(r).models().get("tailles") or {}).get(r["modele"]) or 0
+    except Exception:  # noqa: BLE001  (a size that cannot be read never prevents an answer)
+        size = 0
+    return round(max(SILENCE_S, min(SILENCE_MOST_S, size / 1e9 * SILENCE_PER_GB_S)))
+
+
 def _read_stream_once(call, current):
     """Read the engine's stream into the call's content, reasoning and tool calls; `current.looping` if it goes round."""
     chosen_engine = agent.current_engine(call.r)
@@ -313,9 +329,10 @@ def _read_stream_once(call, current):
     origin = gate.of_conversation(call.conv, gate.CONVERSATION, left, once=bool(call.ctx.get(ALLOWED_ONCE)))
     # The chosen engine (engines.py); Stop cuts even a model that is loading or frozen. The values are bound
     # as defaults so the lambda cannot see a later attempt's.
+    silence = _silence_allowed(call.r)
     with engines.InterruptibleStream(
         lambda chosen_engine=chosen_engine, attempt_body=current.body: gate.chat_stream(
-            chosen_engine, attempt_body, 900, origin
+            chosen_engine, attempt_body, silence, origin
         ),
         call.stop,
     ) as stream:

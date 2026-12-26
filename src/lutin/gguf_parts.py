@@ -50,6 +50,13 @@ def files_of(name):
     return [_SPLIT.sub(f"-{number:05d}-of-{total:05d}", str(name)) for number in range(1, total + 1)]
 
 
+def weight(path):
+    """The bytes of the model whose first file is at `path`, all its files together. The first one alone says nothing: it
+    is often a few megabytes of header in front of a hundred gigabytes. OSError when the first file cannot be read."""
+    first, *others = [path.with_name(name) for name in files_of(path.name)]
+    return first.stat().st_size + sum(other.stat().st_size for other in others if other.is_file())
+
+
 def grouped(sizes):
     """{name of the first file: size of the whole model} from {name of a file: its size}.
 

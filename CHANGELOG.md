@@ -146,6 +146,9 @@ first point below is why.
 
 - **The room on the disk is checked before a download**, for the whole model, several files included; a disk that fills up on the way is named.
 - **A long download survives the network**: it goes on after each cut as long as something comes in, instead of three cuts in all; the same with Ollama.
+- **A model published in several files counts whole**: its first file, often a few megabytes, was taken for the model, so a model of 100 GB was given
+  the time of a small one to start, and copied to a memory that could not hold it instead of staying on the disk.
+- **A longer silence is allowed before the first word** of a very large model, by its weight, instead of a quarter of an hour for all; Stop always works.
 - **A connection closed before the end is no longer taken for the end**, and a file replaced on the server is never mixed with the part already here.
 
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
