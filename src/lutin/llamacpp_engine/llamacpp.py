@@ -924,7 +924,10 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
                     )
                     return self.start(model, ctx, wait, own)
                 self._forget_care(model)  # everything was tried: the next request starts from the beginning
-                raise start_failure.error(failure, model, self._log_tail(), self._short_commit())
+                # asked of the machine only when it changes what is said, to a person who waits for an answer
+                lacked = failure.code == start_failure.MEMORY and not self._on_trial()
+                short = lacked and self._short_commit()
+                raise start_failure.error(failure, model, self._log_tail(), short)
             if self._is_ready():
                 if adapters and not router:
                     self._set_strengths(adapters)

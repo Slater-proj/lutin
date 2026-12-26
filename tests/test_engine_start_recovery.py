@@ -200,6 +200,25 @@ class Spread(router.Base):
             self.assertTrue(raised.exception.actions)
         self.assertTrue((self.m.folder() / "serveur-echec.log").is_file())
 
+    def test_the_machine_is_not_asked_about_its_memory_for_another_cause(self):
+        ml.configure("llamacpp", variante_installee="cpu")
+        for name, asked in (("odd", 0), ("host", 1)):
+            self.refuses = lambda command, name=name: LOGS[name]
+            with (
+                self.subTest(name),
+                mock.patch.object(fit_assistant, "short_commit", return_value=False) as short,
+                self.assertRaises(start_failure.StartError),
+            ):
+                self.ask()
+            self.assertEqual(short.call_count, asked)
+        with (
+            mock.patch.object(fit_assistant, "short_commit") as short,
+            mock.patch.dict(ml.SERVER, {"essai_moe": 10}),
+            self.assertRaises(start_failure.StartError),
+        ):
+            self.m.start("un", 4096)
+        self.assertEqual(short.call_count, 0, "a trial of the search for the best setting: nobody reads the advice")
+
     def test_options_this_build_refuses_leave_the_old_ones(self):
         self.refuses = lambda command: LOGS["option"] if "--fit-target" in command else None
         self.ask()
