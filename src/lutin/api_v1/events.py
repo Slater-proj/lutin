@@ -51,8 +51,8 @@ EVENTS = {
     "formulaire": ("form_request", {"id": "id", "titre": "title", "questions": "questions"}),
     "accord_impossible": ("approval_unavailable", {"titre": "title", "detail": "detail"}),
     "etat": ("status", {"texte": "text"}),
-    # with "quiet", a "status" instead: that word is its text, and "texte" its detail (see `event`)
-    "info": ("notice", {"texte": "text", "category": "category", "quiet": "text"}),
+    # with "quiet", a "status" is sent instead (see `event`): this field never leaves under its own name
+    "info": ("notice", {"texte": "text", "category": "category", "quiet": "quiet"}),
     "essai": ("dry_run", {"titre": "title", "detail": "detail", "diff": "diff"}),
     "erreur": ("error", {"texte": "message", "category": "category", "refus": "details", "moteur": "details"}),
     "jetons": ("tokens", {"utilise": "used", "total": "total", "reel": "measured"}),
