@@ -10,6 +10,7 @@ import re
 
 from .. import engine_capabilities
 from ..i18n import t as _t
+from .. import message_order
 from ..openai_engine import to_openai
 from . import base
 from .base import OnlineEngine
@@ -110,6 +111,8 @@ class MistralEngine(ChatCompletions):
         sent = super().wire(method, body)
         if method == "embeddings":
             return sent
+        # It refuses a message of the person right after a tool result, or two in a row, like the templates of its models.
+        sent["messages"] = message_order.in_order(sent["messages"])
         # The id of a tool call: 9 letters or digits here, not the `call_1` of `to_openai`.
         idents = {}
         for message in sent["messages"]:

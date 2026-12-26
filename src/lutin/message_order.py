@@ -8,6 +8,7 @@ refuses the tools ». Here the same words are sent, in the order all of them tak
 
 from .i18n import t as _t
 
+
 # What stands for the answer that never came between a tool result and the person's next message.
 ACKNOWLEDGED = "OK."
 

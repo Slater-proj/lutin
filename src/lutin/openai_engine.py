@@ -58,10 +58,12 @@ def form(fields, data, kind):
     return body, "multipart/form-data; boundary=" + limit
 
 
-def to_openai(body, gabarit=False, extras=False, one_call=False):
+def to_openai(body, gabarit=False, extras=False, one_call=False, strict=None):
     """The body of a chat request in Ollama's format -> the body of `/v1/chat/completions`. `extras`: give back with each
     tool call the `extra_content` it came with (Gemini signs its calls; another server would refuse the field).
-    `one_call`: the template of the model takes one call per message only (Llama 3)."""
+    `one_call`: the template of the model takes one call per message only (Llama 3). `strict`: the server applies the
+    template of a model, which may refuse an order of the messages or a form of the calls (none: when it is local)."""
+    strict = gabarit if strict is None else strict
     messages, pending, counter = [], [], 0
     for message in body.get("messages") or []:
         role = message.get("role")
@@ -71,7 +73,7 @@ def to_openai(body, gabarit=False, extras=False, one_call=False):
                 function = call.get("function") or {}
                 counter += 1
                 # Mistral's templates want nine letters or digits, and refuse the whole conversation for another form.
-                ident = "call%05d" % counter if gabarit else call.get("id") or "call_%d" % counter
+                ident = "call%05d" % counter if strict else call.get("id") or "call_%d" % counter
                 pending.append((ident, function.get("name", "")))
                 arguments = function.get("arguments")
                 calls.append(
@@ -113,8 +115,7 @@ def to_openai(body, gabarit=False, extras=False, one_call=False):
             messages.append({"role": "user", "content": parts})
         else:
             messages.append({"role": role or "user", "content": message.get("content") or ""})
-    if gabarit:
-        # A server of this machine applies the template of the model, which may be strict on the order of the roles.
+    if strict:
         messages = message_order.in_order(message_order.one_call_each(messages) if one_call else messages)
     options = body.get("options") or {}
     stream = bool(body.get("stream", True))
@@ -675,7 +676,7 @@ class OpenAIEngine(engines.Engine):
             return body
         several = any(len(message.get("tool_calls") or ()) > 1 for message in body.get("messages") or ())
         one_call = bool(several and self._template_way(str(body.get("model") or "")).get("one_call"))
-        return to_openai(dict(body, stream=method == "chat_stream"), self._template(), one_call=one_call)
+        return to_openai(dict(body, stream=method == "chat_stream"), self._template(), one_call=one_call, strict=True)
 
     def chat(self, body, timeout=60):
         """A complete answer in Ollama's format."""

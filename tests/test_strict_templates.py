@@ -111,6 +111,17 @@ class Order(unittest.TestCase):
             self.assertEqual(call["tool_calls"][0]["id"], result["tool_call_id"])
         self.assertEqual((sent[3]["content"], sent[5]["content"]), ("first", "second"))
 
+    def test_a_server_of_the_network_and_mistral_online_get_the_same_order(self):
+        from lutin.providers.openai_like import MistralEngine
+
+        body = {"model": "m", "messages": CONVERSATIONS["a form left unanswered"]}
+        other = openai_engine.OpenAIEngine.__new__(openai_engine.OpenAIEngine)
+        other.address = lambda: "http://192.0.2.7:8080/v1"
+        strict(other.wire("chat", body)["messages"])
+        online = MistralEngine.__new__(MistralEngine)
+        online.longest_answer = lambda body: 100
+        strict(online.wire("chat", body)["messages"])
+
     def test_an_online_provider_is_sent_what_it_was(self):
         messages = [SYSTEM, user("notes"), user()]
         self.assertEqual(len(self.sent(messages, local=False)), 3)

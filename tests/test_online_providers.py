@@ -718,7 +718,9 @@ class TheOthers(Base):
         self.assertEqual(
             self.wire("gemini", "m", messages=messages)["messages"][0]["tool_calls"][0]["extra_content"], extra
         )
-        self.assertNotIn("extra_content", self.wire("mistral", "m", messages=messages)["messages"][0]["tool_calls"][0])
+        sent = self.wire("mistral", "m", messages=messages)["messages"]  # it opens with a message of the person
+        [other] = [call for message in sent for call in message.get("tool_calls", [])]
+        self.assertNotIn("extra_content", other)
 
 
 class PersonalData(Base):
