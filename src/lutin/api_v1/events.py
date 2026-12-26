@@ -53,7 +53,7 @@ EVENTS = {
     "etat": ("status", {"texte": "text"}),
     "info": ("notice", {"texte": "text", "category": "category"}),
     "essai": ("dry_run", {"titre": "title", "detail": "detail", "diff": "diff"}),
-    "erreur": ("error", {"texte": "message", "category": "category", "refus": "details"}),
+    "erreur": ("error", {"texte": "message", "category": "category", "refus": "details", "moteur": "details"}),
     "jetons": ("tokens", {"utilise": "used", "total": "total", "reel": "measured"}),
     "vitesse": (
         "speed",
