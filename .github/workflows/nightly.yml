@@ -8,10 +8,10 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "41 2 * * *"
-  # A schedule and a manual run start only from the default branch: until V2 reaches it, a push that changes the
-  # nightly itself runs it on the V2 branch.
+  # A schedule and a manual run start only from the default branch: until V3 reaches it, a push that changes the
+  # nightly itself runs it on the V3 branch.
   push:
-    branches: [lutin/v2.0]
+    branches: [lutin/v3.0]
     paths:
       - "tools/nightly.py"
       - ".github/workflows/nightly.yml"
@@ -34,6 +34,9 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Runtime dependencies, as the installers put them (ADR 0053)
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r src/lutin/data/requirements.txt
       - name: Mesures
         run: python -B tools/nightly.py collect report.json
       - name: Rapport précédent

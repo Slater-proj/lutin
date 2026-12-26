@@ -235,8 +235,19 @@ def _published_checksum(name, archive, http):
     return m.group(1)
 
 
-def install(nom, folders=None, dire=print, http=updates.http_get, downloader=None, systeme=None, architecture=None):
+def install(
+    nom,
+    folders=None,
+    dire=print,
+    http=updates.http_get,
+    downloader=None,
+    systeme=None,
+    architecture=None,
+    follow=None,
+):
     """Downloads, checks and installs uv or Node.js in Lutin's folder. Returns the path of the program.
+
+    `follow(text, done, total)` is told how far the download is (the bar at the top of the page).
 
     Raises ValueError with a clear reason at each step that fails.
     """
@@ -261,7 +272,7 @@ def install(nom, folders=None, dire=print, http=updates.http_get, downloader=Non
         downloaded = Path(tmp) / archive
         dire(_t("Téléchargement de {}…").format(archive))
         try:
-            downloader(url, downloaded, lambda t, fait, total: None, taille_min=1_000_000)
+            downloader(url, downloaded, follow or (lambda text, done, total: None), taille_min=1_000_000)
         except (OSError, RuntimeError) as e:
             raise ValueError(_t("Téléchargement impossible : {}").format(e)) from e
         if checksum_of(downloaded) != expected:

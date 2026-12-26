@@ -9,6 +9,13 @@ import os
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 REMINDER_CHOICES = ("scenario", "toujours", "jamais")
+# What is left free for the rest of the PC (None: decided by what the person does on it).
+RESERVE_BOUNDS = {
+    "reserve_vram_go": (0.0, 256.0),
+    "reserve_ram_go": (0.0, 1024.0),
+    "reserve_disque_go": (0.0, 20000.0),
+}
+PC_USES = ("", "nothing", "office", "games")
 LOAD_BOUNDS = {"num_thread": (1, 256), "garde_min": (0, 240)}
 RESOURCE_BOUNDS = {
     "seuil_ram_go": (0.5, 64.0),
@@ -30,6 +37,14 @@ def clean_resources(r):
             r[key] = max(low, min(high, float(r.get(key, _m.DEFAULT_SETTINGS[key]))))
         except (TypeError, ValueError):
             r[key] = _m.DEFAULT_SETTINGS[key]
+    if r.get("usage_pc") not in PC_USES:
+        r["usage_pc"] = ""
+    for key, (low, high) in RESERVE_BOUNDS.items():
+        value = r.get(key)
+        try:
+            r[key] = None if value in (None, "") else max(low, min(high, float(value)))
+        except (TypeError, ValueError):
+            r[key] = None
     # Integers, or None = automatic.
     for key, (low, high) in LOAD_BOUNDS.items():
         v = r.get(key)
@@ -96,9 +111,10 @@ def model_options(r, temperature, **extra):
 
 
 def sampling_options(r, reflechit):
-    """The model profile, then the values the user set by hand on top of it."""
+    """The model profile, then the values the user set by hand on top of it, then those of the style of this conversation."""
     options = sampling_profile(r["modele"], reflechit)
     for key in SAMPLING_BOUNDS:
         if r.get(key) is not None:
             options[key] = r[key]
+    options.update(r.get("_sampling") or {})
     return options

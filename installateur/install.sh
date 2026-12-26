@@ -2,8 +2,9 @@
 # Installe ou met a jour Lutin pour l'utilisateur courant (Linux, macOS) :
 #   curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash
 # Ce que fait ce script, et rien d'autre :
-#   1. verifie Python 3.10 ou plus (il ne l'installe pas : il dit quelle commande lancer)
+#   1. verifie Python 3.12 ou plus (il ne l'installe pas : il dit quelle commande lancer)
 #   2. cree (ou reutilise) un environnement prive dans ~/.local/share/lutin/venv et y installe Lutin
+#      - fait par un Python trop ancien : il est refait ; tes donnees, a cote, ne sont pas touchees
 #      - deja installe a la meme version : il ne change rien et le dit ; version differente : mise a jour
 #   3. place la commande « lutin » dans ~/.local/bin
 #   4. lance « lutin setup » (sans effet si Lutin est deja configure) sauf avec --sans-setup
@@ -28,6 +29,11 @@ t() { case "$LANGUE" in fr*|FR*) printf '%s' "$1" ;; *) printf '%s' "$2" ;; esac
 info()  { printf '\033[36m[Lutin]\033[0m %s\n' "$*"; }
 echec() { printf '\033[31m[%s]\033[0m %s\n' "$(t ERREUR ERROR)" "$*" >&2; exit 1; }
 
+# cryptography (ADR 0053) n'est plus publiee pour les Mac a processeur Intel : autant le dire avant de faire installer Python.
+if [ -z "$SOURCE" ] && [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" != 1 ]; then
+  echec "$(t "Lutin 3 ne s'installe pas sur un Mac a processeur Intel : une bibliotheque dont il a besoin (cryptography) n'est plus publiee pour ces machines. Rien n'a ete change. L'autre voie est Docker : voir le README." "Lutin 3 cannot be installed on a Mac with an Intel processor: a library it needs (cryptography) is no longer published for these machines. Nothing was changed. The other way is Docker: see the README.")"
+fi
+
 DONNEES="${LUTIN_DOSSIER:-${XDG_DATA_HOME:-$HOME/.local/share}/lutin}"
 VENV="$DONNEES/venv"
 BIN="${LUTIN_BIN:-$HOME/.local/bin}"
@@ -39,13 +45,25 @@ version_installee() {
 }
 AVANT="$(version_installee)"
 
-if [ ! -x "$VENV/bin/python" ]; then
+convient() { command -v "$1" >/dev/null 2>&1 && "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; }
+
+# L'ancien environnement attend a cote jusqu'a ce que le nouveau reponde : un echec le remet en place.
+ANCIEN="$DONNEES/venv.ancien"
+TRAVAIL=""
+A_REMETTRE=0
+nettoyer() {
+  [ -z "$TRAVAIL" ] || rm -rf "$TRAVAIL"
+  if [ "$A_REMETTRE" = 1 ]; then rm -rf "$VENV"; mv "$ANCIEN" "$VENV"; fi
+}
+trap nettoyer EXIT
+
+if ! convient "$VENV/bin/python"; then
   PYTHON=""
-  for c in python3 python; do
-    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then PYTHON="$c"; break; fi
+  for c in python3 python python3.14 python3.13 python3.12; do
+    if convient "$c"; then PYTHON="$c"; break; fi
   done
   if [ -z "$PYTHON" ]; then
-    echo "$(t "Python 3.10 ou plus est requis." "Python 3.10 or more is required.")" >&2
+    echo "$(t "Python 3.12 ou plus est requis." "Python 3.12 or more is required.")" >&2
     if command -v apt-get >/dev/null 2>&1; then echo "  Debian / Ubuntu :  sudo apt install python3 python3-venv python3-pip" >&2
     elif command -v dnf >/dev/null 2>&1; then echo "  Fedora :           sudo dnf install python3" >&2
     elif command -v pacman >/dev/null 2>&1; then echo "  Arch :             sudo pacman -S python" >&2
@@ -54,6 +72,12 @@ if [ ! -x "$VENV/bin/python" ]; then
     exit 1
   fi
   info "Python : $($PYTHON --version)"
+  if [ -e "$VENV" ]; then
+    info "$(t "L'environnement prive vient d'un Python trop ancien : il est refait, tes donnees restent." "The private environment comes from a Python that is too old: it is made again, your data stays.")"
+    rm -rf "$ANCIEN"
+    mv "$VENV" "$ANCIEN"
+    A_REMETTRE=1
+  fi
   info "$(t "Creation de l'environnement prive..." "Creating the private environment...")"
   "$PYTHON" -m venv "$VENV" || echec "$(t "Impossible de creer l'environnement (sur Debian/Ubuntu : sudo apt install python3-venv)." "Could not create the environment (on Debian/Ubuntu: sudo apt install python3-venv).")"
 fi
@@ -72,9 +96,21 @@ PYEOF
 fi
 info "$(t "Verification de Lutin ($SOURCE)..." "Checking Lutin ($SOURCE)...")"
 "$VENV/bin/python" -m pip install --upgrade --quiet pip
-"$VENV/bin/python" -m pip install --upgrade --quiet "$SOURCE" || echec "$(t "pip n'a pas pu installer Lutin ($SOURCE)." "pip could not install Lutin ($SOURCE).")"
+# La roue d'abord, dans un dossier a part : elle contient la liste exacte de ses dependances, avec leurs empreintes (ADR 0053).
+# Elles sont installees avant Lutin : si l'une manque ou ne correspond pas, la version en place n'est pas touchee.
+TRAVAIL="$(mktemp -d)"
+"$VENV/bin/python" -m pip wheel --no-deps --quiet -w "$TRAVAIL" "$SOURCE" && "$VENV/bin/python" -m zipfile -e "$TRAVAIL"/*.whl "$TRAVAIL/roue" \
+  || echec "$(t "pip n'a pas pu lire Lutin ($SOURCE)." "pip could not read Lutin ($SOURCE).")"
+VERROU="$TRAVAIL/roue/lutin/data/requirements.txt"
+if [ -f "$VERROU" ]; then
+  "$VENV/bin/python" -m pip install --quiet --require-hashes --only-binary :all: -r "$VERROU" \
+    || echec "$(t "pip n'a pas pu installer les dependances de Lutin (rien n'a change)." "pip could not install the dependencies of Lutin (nothing changed).")"
+fi
+"$VENV/bin/python" -m pip install --upgrade --quiet "$TRAVAIL"/*.whl || echec "$(t "pip n'a pas pu installer Lutin ($SOURCE)." "pip could not install Lutin ($SOURCE).")"
 APRES="$(version_installee)"
 [ -n "$APRES" ] || echec "$(t "Lutin est installe mais ne repond pas (python -m lutin --version)." "Lutin is installed but does not answer (python -m lutin --version).")"
+A_REMETTRE=0
+rm -rf "$ANCIEN"
 printf '%s\n' "${MARQUEUR:-$SOURCE}" > "$DONNEES/source.txt"          # pour « lutin update »
 if [ -z "$AVANT" ]; then info "$(t "Lutin $APRES installe." "Lutin $APRES installed.")"
 elif [ "$AVANT" = "$APRES" ]; then info "$(t "Lutin $APRES : deja a jour, rien a faire." "Lutin $APRES: already up to date, nothing to do.")"

@@ -4,6 +4,8 @@ advice for a small machine, the benchmark and the comparison of engines."""
 
 from __future__ import annotations
 
+import time
+
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import engines as _engines
 from ..i18n import t as _t
@@ -28,7 +30,10 @@ ENGINE_SETTINGS = {
     "models_kept": "modeles_max",
     "cpu_moe_layers": "n_cpu_moe",
     "ngram_speculation": "speculation_ngram",
+    "planned_placement": "placement_planifie",
     "pinned_version": "version_epinglee",
+    "cache_type": "type_cache",
+    "flash_attention": "attention_flash",
     "install_folder": "dossier",
     "models_folder": "dossier_modeles",
     "server": "serveur",
@@ -37,6 +42,9 @@ ENGINE_SETTINGS = {
     "lmstudio_port": "port_lmstudio",
     "exllamav3_port": "port_exllamav3",
 }
+
+
+AUTOMATIC = ("cache_type", "flash_attention")  # « auto » is kept as no choice at all
 
 
 def _folder_view(info):
@@ -85,6 +93,13 @@ def _engine_settings_view(engine):
             "cpu_moe_layers": advanced["n_cpu_moe"],
             "cpu_moe_possible": bool(advanced["n_cpu_moe_possible"]),
             "pinned_version": advanced["version_epinglee"],
+            "cache_type": advanced.get("type_cache") or "auto",
+            "cache_type_possible": bool(advanced.get("type_cache_possible")),
+            "flash_attention": advanced.get("attention_flash") or "auto",
+            "flash_attention_possible": bool(advanced.get("attention_flash_possible")),
+            "cache_refused": bool(advanced.get("cache_refuse")),
+            "planned_placement": bool(advanced.get("placement_planifie", True)),
+            "planned_placement_possible": bool(advanced.get("placement_planifie_possible")),
             "ngram_speculation": bool(advanced.get("speculation_ngram", True)),
             "ngram_speculation_possible": bool(advanced.get("speculation_ngram_possible")),
         },
@@ -113,9 +128,10 @@ def engine_settings(request):
 def change_engine_settings(request):
     """Any of `url`, `key`, `variant` (auto, cuda, vulkan, cpu, metal), `router`, `models_kept` (1 to 8),
     `cpu_moe_layers` (0 to 512), `pinned_version`
-    (« b6500 », "" to follow the latest), `install_folder`, `models_folder`, `server`, `colibri_model`, `colibri_port`,
+    (« b6500 », "" to follow the latest), `planned_placement` (true: the model goes where the planner says), `install_folder`, `models_folder`, `server`, `colibri_model`, `colibri_port`,
     `lmstudio_port`,
-    `exllamav3_port`; an empty value goes back to the default. A llama.cpp setting stops its server: it counts from the
+    `exllamav3_port`, `cache_type` (auto, f16, q8_0, q4_0: how the conversation is kept in memory), `flash_attention`
+    (auto, on, off); an empty value goes back to the default. A llama.cpp setting stops its server: it counts from the
     next message. 400 with what
     is wrong."""
     from .. import llamacpp_engine as _llamacpp
@@ -126,7 +142,8 @@ def change_engine_settings(request):
     unknown = set(request.body) - set(ENGINE_SETTINGS)
     if unknown or not request.body:
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(ENGINE_SETTINGS)))
-    _llamacpp.apply_settings(engine, {ENGINE_SETTINGS[name]: value for name, value in request.body.items()})
+    asked = {name: "" if value == "auto" and name in AUTOMATIC else value for name, value in request.body.items()}
+    _llamacpp.apply_settings(engine, {ENGINE_SETTINGS[name]: value for name, value in asked.items()})
     return _engine_settings_view(engine)
 
 
@@ -171,6 +188,8 @@ def change_engines_folder(request):
 
 
 def _engine_measure(entry):
+    from .. import measured_speed
+
     return {
         "engine": entry.get("moteur", ""),
         "name": entry.get("nom", ""),
@@ -181,8 +200,10 @@ def _engine_measure(entry):
         "first_token_s": entry.get("premier_jeton_s"),
         "load_s": entry.get("charge_s"),
         "reading_tokens_per_s": entry.get("lecture_tok_s"),
+        "reading": measured_speed.long_reading(entry),
         "ram_bytes": entry.get("ram"),
         "vram_bytes": entry.get("vram"),
+        "least_free": measured_speed.tightest(entry),
         "version": entry.get("version", ""),
         "rank": entry.get("rang"),
     }
@@ -233,6 +254,8 @@ def _tuning_view():
     from .. import llamacpp_tuning as _tuning
 
     state = _tuning.view()
+    if state["genre"] != "experts":  # the search of the options has its own route, below
+        state = _tuning._blank()
     return {
         "state": TUNING_STATES.get(state["etat"], state["etat"]),
         "model": state["modele"],
@@ -293,6 +316,127 @@ def llamacpp_tuning_start(request):
     return 202, _tuning_view()
 
 
+def draft_words(value):
+    """The most words a draft model guesses at once, as asked (None: llama.cpp decides); 400 when it is not 1 to 16."""
+    from .. import llamacpp_sweep as _sweep
+
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= _sweep.DRAFT_WORDS:
+        raise ApiError(
+            400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("words", "1…16")
+        )
+    return value
+
+
+def _sweep_view():
+    from .. import llamacpp_sweep as _sweep
+    from .. import llamacpp_tuning as _tuning
+
+    state = _tuning.view()
+    if state["genre"] != "options":
+        state = _tuning._blank()
+    engine = _known_engine("llamacpp")
+
+    def figures(entry):
+        return {"writing": entry.get("ecriture"), "reading": entry.get("lecture")}
+
+    def options(entry):
+        return {
+            "batch": entry.get("ubatch"),
+            "guess_ahead": bool(entry.get("mtp")),
+            "draft": entry.get("brouillon") or "",
+        }
+
+    best = state["meilleur"]
+    return {
+        "state": TUNING_STATES.get(state["etat"], state["etat"]),
+        "model": state["modele"],
+        "seconds": round(time.time() - state["debut"]) if state["etat"] == "en cours" else 0,
+        "budget_s": _sweep.BUDGET_S,
+        "trials": [
+            {
+                **options(t["options"]),
+                **figures(t),
+                "least_free": {"ram": t.get("ram_libre"), "vram": t.get("vram_libre")},
+                "error": t["erreur"],
+                "kept": t["garde"],
+            }
+            for t in state["essais"]
+        ],
+        "best": best
+        and {**options(best["options"]), "before": figures(best["avant"]), "after": figures(best["apres"])},
+        "advice": state["conseil"],
+        "kept": {
+            name: {
+                **options(entry),
+                "before": figures(entry.get("avant") or {}),
+                "after": figures(entry.get("apres") or {}),
+                "date": entry.get("date", ""),
+                "in_use": _sweep.in_use(engine, name),
+            }
+            for name, entry in ({} if engine.is_external() else _sweep.options_kept(engine)).items()
+        },
+    }
+
+
+@route("GET", "/engines/llamacpp/sweep", SESSION)
+def llamacpp_sweep_state(request):
+    """« Optimise »: the search of the options of one model on llama.cpp (how much is read at once, the words guessed ahead).
+    `state` (idle, running, done, stopped), the `model`, the `seconds` spent of `budget_s`, each trial (`batch`,
+    `guess_ahead`, `draft`, the small model that guesses the words, `writing` and `reading` in tokens/s, `least_free` bytes, `error`, `kept`), what is proposed (`best`, with
+    `before` and `after`), the `advice` in words, and the options `kept` per model
+    (`in_use`: false in router mode, or when the server refused to start with them)."""
+    return _sweep_view()
+
+
+@route("POST", "/engines/llamacpp/sweep", CONFIGURATOR)
+def llamacpp_sweep_start(request):
+    """`{"model": "..."}` starts the search in the background (202, five minutes at most plus the trial under way),
+    with `"draft": "small model"` (and `"words"`, 1 to 16, the most guessed at once) that draft model alone is tried, kept if
+    the answers come faster and taken away otherwise; `{"stop": true}` ends it after that trial, `{"apply": true}` keeps what it proposes for its model, `{"forget": "model"}`
+    goes back to Lutin's own settings. 400 when it cannot run (the message says why), 409 `busy` during an answer, a measure
+    or another search. Answers are refused with a message while it runs."""
+    from .. import engine_metrics as _metrics
+    from .. import llamacpp_sweep as _sweep
+    from .. import llamacpp_tuning as _tuning
+    from ..llamacpp_engine import EngineError
+
+    body = request.body
+    engine = _known_engine("llamacpp")
+    if body == {"stop": True}:
+        _tuning.stop()
+        return _sweep_view()
+    draft, words = body.get("draft"), body.get("words")
+    asked = body.get("model", body.get("forget"))
+    texts = isinstance(asked, str) and asked.strip() and (draft is None or (isinstance(draft, str) and draft.strip()))
+    if not (
+        body == {"apply": True}
+        or (texts and set(body) in ({"model"}, {"forget"}, {"model", "draft"}, {"model", "draft", "words"}))
+    ):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Attendu : {}.").format('{"model": "…"} | {"stop": true} | {"apply": true} | {"forget": "…"}'),
+        )
+    busy = lambda: bool(_m.ACTIVE_TURNS or _metrics.STATE["en_cours"] or _m.BENCH["en_cours"])  # noqa: E731
+    try:
+        if "model" in body and not draft:
+            _sweep.check(engine, asked)
+        if busy() or _tuning.running():
+            raise ApiError(409, "busy", _t("Une réponse, une mesure ou une recherche est en cours : attends sa fin."))
+        if "model" in body:
+            _sweep.start(engine, asked, busy, *((draft, draft_words(words)) if draft else ()))
+            return 202, _sweep_view()
+        if "apply" in body:
+            _sweep.apply(engine)
+        else:
+            _sweep.forget(engine, asked)
+    except (_tuning.TuningError, EngineError) as error:
+        raise ApiError(400, "invalid_request", str(error)) from None
+    return _sweep_view()
+
+
 @route("POST", "/engines/{id}/measure", CONFIGURATOR)
 def engine_measure(request):
     """{"model": "...", "mode": "quick" | "deep"}: measures this engine with one of its models (load, first token,
@@ -301,6 +445,7 @@ def engine_measure(request):
     stopped or lacks the model."""
     from .. import engine_bench as _engine_bench
     from .. import engine_metrics as _metrics
+    from .. import measured_speed as _measured_speed
 
     _refused_during_tuning()
     engine = _known_engine(request.params["id"])
@@ -310,8 +455,106 @@ def engine_measure(request):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("model, mode"))
     if _m.ACTIVE_TURNS or _metrics.STATE["en_cours"]:
         raise ApiError(409, "busy", _t("Une réponse ou une autre mesure est en cours : attends sa fin."))
-    _metrics.launch(_m.DATA, engine, model, mode, memoire=lambda: _engine_bench.memory_of_engine(engine.id, model))
+    _metrics.launch(
+        _m.DATA,
+        engine,
+        model,
+        mode,
+        memoire=lambda: _engine_bench.memory_of_engine(engine.id, model),
+        prevision=lambda context: _measured_speed.predict(engine, model, context),
+        machine=_measured_speed.today,
+    )
     return 202, {"started": True}
+
+
+def _limits_view(engine, model):
+    from .. import engine_metrics as _metrics
+    from .. import model_limits as _limits
+
+    entry, progress = _limits.of_model(engine.id, model), _limits.PROGRESS
+    mine = progress["moteur"] == engine.id and progress["modele"] == model
+    running = mine and _metrics.STATE["en_cours"] and not progress["termine"]
+
+    def trials(kept):
+        return [{"tokens": t["jetons"], "found": t["trouves"], "seconds": t["s"]} for t in kept]
+
+    thinking = (entry or {}).get("reflexion")
+    return {
+        "running": running,
+        "busy": bool(_metrics.STATE["en_cours"]),
+        "step": {"longueur": "length", "reflexion": "thinking"}.get(progress["etape"], "") if running else "",
+        "trials": trials(progress["essais"]) if running else [],
+        "error": _metrics.STATE["erreur"] if mine and not running else "",
+        "sizes": list(_limits.SIZES),
+        "codes": len(_limits.CODES),
+        "measure": entry
+        and {
+            "date": entry.get("date", ""),
+            "trials": trials(entry.get("essais") or []),
+            "window": entry.get("fenetre"),
+            "ignored": entry.get("ignore") is True,
+            "thinking": thinking
+            and {
+                "questions": thinking["questions"],
+                "without": {"right": thinking["sans"], "seconds": thinking["sans_s"]},
+                "with": {"right": thinking["avec"], "seconds": thinking["avec_s"]},
+                "advised": _limits.verdict(thinking),
+            },
+            "advice": _limits.advice(entry),
+        },
+        "thinking_default": bool(_m.settings().get("reflexion")),
+    }
+
+
+@route("GET", "/engines/{id}/limits", SESSION)
+def engine_limits(request):
+    """How far one model really follows here: `?model=` gives `{running, busy, step, trials, error, sizes, codes, measure,
+    thinking_default}`. A trial: a text of `tokens` that hides `codes` codes, how many it `found`. `measure.window`: the
+    conversation of this model is kept to it (null: no limit was found), unless `ignored`; `measure.thinking`: right
+    answers and seconds with and without, and what is `advised` (`on`, `off` or empty)."""
+    engine, model = _known_engine(request.params["id"]), request.query.get("model", "").strip()[:200]
+    if not model:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("model"))
+    return _limits_view(engine, model)
+
+
+@route("POST", "/engines/{id}/limits", CONFIGURATOR)
+def engine_limits_change(request):
+    """`{"model": "..."}` measures in the background how far this model follows and whether thinking helps it (202, a few
+    minutes); `{"model", "stop": true}` ends it, nothing is kept; `{"model", "ignore": true | false}` stops or resumes
+    keeping its conversations to the measured length (404 `not_found` without a measure). 409 `busy` during an answer or
+    another measure."""
+    from .. import engine_metrics as _metrics
+    from .. import model_limits as _limits
+    from ..agent import context as _context_window
+
+    engine, body = _known_engine(request.params["id"]), request.body
+    model = body.get("model")
+    if (
+        not (isinstance(model, str) and model.strip())
+        or set(body) not in ({"model"}, {"model", "stop"}, {"model", "ignore"})
+        or not all(isinstance(body.get(name, False), bool) for name in ("stop", "ignore"))
+    ):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("model, stop, ignore"))
+    if body.get("stop"):
+        _limits.stop()
+        return _limits_view(engine, model)
+    if "ignore" in body:
+        try:
+            _limits.ignore(engine.id, model, body["ignore"])
+        except LookupError:
+            raise ApiError(404, "not_found", _t("Ce modèle n'a pas encore été mesuré.")) from None
+        return _limits_view(engine, model)
+    _refused_during_tuning()
+    if _m.ACTIVE_TURNS or _metrics.STATE["en_cours"]:
+        raise ApiError(409, "busy", _t("Une réponse ou une autre mesure est en cours : attends sa fin."))
+    r = dict(_m.settings(), moteur=engine.id, modele=model, machine="")
+    window = _context_window.effective_window(r, measured=False)[0]
+    try:
+        _limits.launch(engine, model, window, "thinking" in (engine.model_capabilities(model) or ()))
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
+    return 202, _limits_view(engine, model)
 
 
 def _models_folder_view():
@@ -437,6 +680,7 @@ def calibration_start(request):
 
 @route("DELETE", "/calibration", CONFIGURATOR)
 def calibration_cancel(request):
+    """Stops the calibration in progress and answers its state."""
     from .. import calibration as _calibration
 
     _calibration.cancel()

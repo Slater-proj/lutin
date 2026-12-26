@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import engine_bench
+from . import engine_bench, memory_peak
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -65,9 +65,13 @@ def record(dossier, moteur, model, mesure, mode="rapide", date=None):
         "premier_jeton_s": mesure.get("premier_jeton_s"),
         "charge_s": mesure.get("charge_s"),
         "lecture_tok_s": mesure.get("lecture_tok_s"),
+        "lectures": mesure.get("lectures") or [],  # how fast a long text is read (`engine_bench.reading`)
         "ram": mesure.get("ram"),
         "vram": mesure.get("vram"),
+        "serre": mesure.get("serre"),  # the least memory that stayed free while it ran (`memory_peak`)
         "version": mesure.get("version", ""),
+        "machine": mesure.get("machine"),  # the card and its driver that day (`measured_speed.today`)
+        "prevu": mesure.get("prevu"),  # what the planner said before the measure (`measured_speed`)
         "erreur": ("; ".join(mesure.get("erreurs") or []))[:200],
     }
     with LOCK:
@@ -128,9 +132,29 @@ def view(dossier, moteurs_, settings):
     }
 
 
-def launch(dossier, moteur, model, mode="rapide", ctx=4096, memoire=None, synchrone=False, clock=time.monotonic):
+def _said(source, *given):
+    try:
+        return source(*given) if source else None
+    except Exception:  # noqa: BLE001  (a measure is worth keeping without what is said beside it)
+        return None
+
+
+def launch(
+    dossier,
+    moteur,
+    model,
+    mode="rapide",
+    ctx=4096,
+    memoire=None,
+    synchrone=False,
+    clock=time.monotonic,
+    prevision=None,
+    machine=None,
+):
     """Measure `moteur` with `modele` in a thread.
 
+    `prevision(ctx)` says what the planner predicts for this model: kept beside the measure, it tells how far off it is.
+    `machine()` says the card and its driver: a later change of either calls for another measure.
     Raises ValueError if a measurement is already running, if the engine is stopped or if the model is not installed
     on it.
     """
@@ -147,7 +171,13 @@ def launch(dossier, moteur, model, mode="rapide", ctx=4096, memoire=None, synchr
 
     def work():
         try:
-            measurement = engine_bench.measure(moteur, model, mode, ctx, clock, memoire)
+            with memory_peak.Watch() as seen:
+                measurement = engine_bench.measure(moteur, model, mode, ctx, clock, memoire)
+                if measurement.get("ok"):
+                    measurement["lectures"] = _said(engine_bench.reading, moteur, model, ctx, clock)
+            measurement["serre"] = seen.result()
+            measurement["prevu"] = _said(prevision, ctx)
+            measurement["machine"] = _said(machine)
             record(dossier, moteur, model, measurement, mode)
             STATE["erreur"] = (
                 ""

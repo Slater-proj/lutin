@@ -3,7 +3,7 @@
     python tools/api_inventory.py            prints the inventory (JSON)
     python tools/api_inventory.py --write    updates tests/fixtures/api_contract.json
 
-Why: the routes live in two long `if` chains (`do_GET`, `do_POST` in src/lutin/server/handler.py and the helpers of its mixins), with no table to read. Before
+Why: the routes live in two long `if` chains (`_answer_get`, `_answer_post` in src/lutin/server/handler.py and the helpers of its mixins), with no table to read. Before
 the page is rebuilt and the API gets a versioned English form (docs/adr/0001, 0002), the present contract has to be
 written down and kept from drifting silently: `tests/test_api_contract.py` fails when a route or a stream event appears
 or disappears without this inventory being updated on purpose.
@@ -38,7 +38,8 @@ SERVER = ROOT / "src" / "lutin" / "server"
 SOURCES = ROOT / "src" / "lutin"
 FIXTURE = ROOT / "tests" / "fixtures" / "api_contract.json"
 HANDLER = "Handler"
-METHODS = {"do_GET": "GET", "do_POST": "POST"}
+# `do_GET` and `do_POST` only call the door, then these (lutin.server.admission); kept for a handler written the older way.
+METHODS = {"do_GET": "GET", "do_POST": "POST", "_answer_get": "GET", "_answer_post": "POST"}
 # Whitespace and line breaks allowed: `ruff format` may put the dictionary of a long call on its own lines.
 EVENT = re.compile(r'emit\(\s*\{\s*"type":\s*"([a-z_]+)"')
 GATES = {"_configurator": "configurator", "_strict_configurator": "configurator_strict"}

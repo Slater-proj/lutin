@@ -21,7 +21,7 @@ from unittest import mock
 import context  # noqa: F401
 
 from lutin import core as A  # noqa: E402
-from lutin import store  # noqa: E402
+from lutin import backup, memory_store, store  # noqa: E402
 
 
 def conversation(ident, title, maj, messages=(), **fields):
@@ -64,7 +64,9 @@ class Store(unittest.TestCase):
         self.assertEqual(
             [entry["id"] for entry in listed], ["0000000b", "0000000a"], "pinned first, then the most recent, as in 0.x"
         )
-        self.assertEqual(sorted(listed[1]), ["epingle", "id", "maj", "memoire", "messages", "origine", "titre"])
+        self.assertEqual(
+            sorted(listed[1]), ["epingle", "id", "maj", "memoire", "messages", "origine", "project", "titre"]
+        )
         self.assertEqual(listed[1]["messages"], 2)
         self.assertEqual([m["content"] for m in A.conv_read("0000000a")["messages"]], ["Bonjour", "Salut"])
         self.assertEqual(A.options_read("0000000a"), {"web": True})
@@ -107,6 +109,42 @@ class Store(unittest.TestCase):
         self.assertEqual(A.conv_read("0000000c")["titre"], "Sauvée")
         self.assertTrue((folder / "0000000d.json").is_file(), "unreadable and without a copy: left where it is")
         self.assertRaises(ValueError, A.conv_read, "0000000d")
+
+    def test_a_file_that_does_not_read_is_reported_once_until_it_changes(self):
+        """Each reading of the list made a backup of it, a row in the database and a line in the log."""
+        A.conv_write(conversation("0000000a", "One", "2026-01-01T10:00:00"))
+        folder = self.data / "conversations"
+        folder.mkdir()
+        cut = folder / "0000000d.json"
+        cut.write_text("{cut", encoding="utf-8")
+        with mock.patch.object(A, "log_event") as log:
+            for _ in range(5):
+                self.assertEqual(len(A.conv_list()), 1)
+        said = [c.args[0] for c in log.call_args_list if "0000000d.json" in c.args[0]]
+        self.assertEqual(len(said), 1)
+        self.assertEqual(list(self.data.rglob("avant-import-*.zip")), [], "nothing was imported: nothing to save")
+        rows = store.connection().execute("SELECT count(*) FROM migrations WHERE name LIKE 'import-json-%'").fetchone()
+        self.assertEqual(rows[0], 0)
+        cut.write_text(json.dumps(conversation("0000000d", "Repaired", "2026-01-01T00:00:00")), encoding="utf-8")
+        self.assertEqual(A.conv_read("0000000d")["titre"], "Repaired")
+        self.assertEqual(len(list(self.data.rglob("avant-import-*.zip"))), 1)
+
+    def test_half_a_character_does_not_lose_the_conversation(self):
+        """An emoji cut in two (a page that shortens a text), a file name that is not text: SQLite refused the write."""
+        c = conversation(
+            "0000000a",
+            "Cut \ud83d",
+            "2026-01-01T10:00:00",
+            [{"role": "user", "content": "before \ud83d after"}, {"role": "tool", "content": "\ud83d\ude00 whole"}],
+        )
+        A.conv_write(c)
+        self.assertEqual(
+            [m["content"] for m in A.conv_read("0000000a")["messages"]], ["before \ufffd after", "\U0001f600 whole"]
+        )
+        self.assertEqual(A.conv_list()[0]["titre"], "Cut \ufffd")
+        self.assertEqual([entry["id"] for entry in store.search("before")], ["0000000a"])
+        store.options_write("0000000a", {"note": "\ud83d"})
+        self.assertEqual(store.options_read("0000000a"), {"note": "\ufffd"})
 
     def test_written_read_listed_searched_and_deleted(self):
         c = A.conv_new()
@@ -159,7 +197,7 @@ class Store(unittest.TestCase):
         shutil.copytree(self.data / "conversations", home / "donnees" / "conversations")
         with mock.patch.dict("os.environ", {"LUTIN_HOME": str(home)}), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.main(["export", "--conversations", str(target)]), 0)
-        self.assertIn("1 conversation(s)", out.getvalue())
+        self.assertIn("1 conversation", out.getvalue())
         self.assertEqual(
             sorted(p.name for p in (target / "conversations").iterdir()),
             ["0000000a.json"],
@@ -227,6 +265,57 @@ class Store(unittest.TestCase):
         A.conv_write(c)
         self.assertEqual([entry["id"] for entry in A.conv_list()], [c["id"]], "the new database works")
 
+    def test_a_backup_is_restored_over_a_database_damaged_in_the_middle(self):
+        """Some pages of the file are unreadable: it opens, so nothing set it aside, and the copy of the state before the
+        restore failed on it. The restore, which repairs exactly that, never began."""
+        memory = self.data / "memoire"
+        memory.mkdir()
+        patch = mock.patch.object(A, "MEMORY", memory)
+        patch.start()
+        self.addCleanup(patch.stop)
+        text = "long text " * 1500
+        for n in range(30):
+            A.conv_write(
+                conversation("%08x" % n, "Title %d" % n, "2026-01-01T10:00:00", [{"role": "user", "content": text}])
+            )
+        memory_store.add("Known by the backup", author="user", source="test")
+        folders = {"config": None, "donnees": self.data, "memoire": memory}
+        archive = self.data / "backup.zip"
+        backup.export(folders, archive)
+        memory_store.add("Added since", author="user", source="test")
+        store.connection().execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        store.close()
+        with open(self.data / "lutin.db", "r+b") as f:
+            size = f.seek(0, 2)
+            f.seek(size // 2 // 4096 * 4096)
+            f.write(b"\xa5" * 4096 * 20)
+        damaged = (self.data / "lutin.db").read_bytes()
+        done = backup.restore(folders, archive, self.data / "import")
+        self.assertEqual(len(A.conv_list()), 30)
+        self.assertEqual(A.conv_read("%08x" % 29)["messages"][0]["content"], text)
+        (aside,) = store.set_aside_copies()
+        self.assertEqual((aside / "lutin.db").read_bytes(), damaged, "the damaged database is kept as it was")
+        self.assertIn(str(aside), done["secours"])
+        (kept,) = (self.data / "import").glob("*.zip")
+        with zipfile.ZipFile(kept) as z:
+            self.assertIn("Added since", z.read("memoire/MEMOIRE.md").decode("utf-8"))
+        notes = [m["text"] for m in memory_store.listing("user")]
+        self.assertEqual(sorted(notes), ["Added since", "Known by the backup"], "each note once")
+        self.assertEqual(len(memory_store.history(memory_store.listing("user")[0]["id"])), 1)
+
+    def test_a_locked_database_stops_a_restore_and_is_not_set_aside(self):
+        A.conv_write(conversation("0000000a", "One", "2026-01-01T10:00:00"))
+        folders = {"config": None, "donnees": self.data, "memoire": None}
+        archive = self.data / "backup.zip"
+        backup.export(folders, archive)
+        busy = sqlite3.OperationalError("database is locked")
+        busy.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        with mock.patch.object(store, "ids", side_effect=busy), self.assertRaises(sqlite3.OperationalError):
+            backup.restore(folders, archive, self.data / "import")
+        self.assertEqual(store.set_aside_copies(), [])
+        self.assertEqual(list((self.data / "import").glob("*.zip")), [])
+        self.assertEqual(len(A.conv_list()), 1)
+
     def test_a_locked_database_is_not_set_aside(self):
         self.data.mkdir(parents=True, exist_ok=True)
         (self.data / "lutin.db").write_bytes(b"x" * 100)
@@ -274,7 +363,7 @@ class Store(unittest.TestCase):
         A.conv_write(A.conv_new())
         lines = cli.diagnostic_base(self.data)
         self.assertEqual([level for level, _ in lines], ["ok"])
-        self.assertIn("1 conversation(s)", lines[0][1])
+        self.assertIn("1 conversation", lines[0][1])
 
     def test_a_reader_never_sees_half_a_conversation(self):
         c = A.conv_new()

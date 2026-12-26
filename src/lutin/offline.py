@@ -10,16 +10,15 @@ machine). Every point that goes out to the Internet calls `guard(url)` or `requi
 forgot `guard`. The test `test_offline.py` watches the real connections.
 """
 
-import ipaddress
 import json
 import os
-import socket
 import sys
 import threading
 from pathlib import Path
 from urllib.parse import urlparse
 from .i18n import t as _t
 from . import app_context as _context
+from . import locality
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 _cache = {"chemin": "", "mtime": None, "taille": None, "valeur": False}
@@ -90,6 +89,18 @@ def allowed_hosts(env=None):
     return hosts
 
 
+def _not_asked(host):
+    raise OSError(f"{host}: not resolved in offline mode")
+
+
+def place_of(address, strict=None):
+    """The place of an address (`locality.of`), without a word to the name server in the strict mode: that question would
+    leave the machine. A name is then as far as can be, unless the person set it as a service of Lutin."""
+    strict = is_active() if strict is None else strict
+    ask = not strict or locality.host_of(address) in allowed_hosts()
+    return locality.of(address, resolve=None if ask else _not_asked)
+
+
 def guard(url, chemin_config=None):
     """Call before any outgoing connection. Does nothing outside strict mode; otherwise refuses any host not allowed."""
     if not is_active(chemin_config):
@@ -122,20 +133,7 @@ def require_online(action, chemin_config=None):
 # it before any socket of this process connects or sends, and in strict mode it refuses an address that is neither this
 # machine nor the local network. The callers keep `guard`: its message says what was refused before anything is tried,
 # the net is what holds when one forgets.
-#
-# Shared address space: Tailscale and carrier NAT, a network the user set up, not the internet.
-_SHARED = ipaddress.ip_network("100.64.0.0/10")
 _NET = {"installed": False}
-
-
-def _ip_allowed(text):
-    try:
-        ip = ipaddress.ip_address(str(text).split("%")[0])
-    except ValueError:
-        return False
-    if ip.version == 6 and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
-    return ip.is_loopback or ip.is_private or ip.is_link_local or (ip.version == 4 and ip in _SHARED)
 
 
 def address_allowed(host):
@@ -145,18 +143,9 @@ def address_allowed(host):
     A name is resolved here and allowed only when every address it gives is.
     """
     host = str(host or "").strip("[]").lower()
-    if not host or host in allowed_hosts() or _ip_allowed(host):
+    if not host or host in allowed_hosts():
         return bool(host)
-    try:
-        ipaddress.ip_address(host.split("%")[0])
-        return False  # a public address
-    except ValueError:
-        pass
-    try:
-        found = {info[4][0] for info in socket.getaddrinfo(host, None)}
-    except OSError:
-        return False
-    return bool(found) and all(_ip_allowed(address) for address in found)
+    return locality.of(host) != locality.INTERNET
 
 
 def _audit(event, args):

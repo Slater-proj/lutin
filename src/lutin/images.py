@@ -11,6 +11,7 @@ import re
 import secrets
 import time
 
+from .i18n import counted
 from .i18n import t as _t
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
@@ -132,18 +133,20 @@ def for_model(messages, sees=True):
                 m.pop("images")
         else:
             m.pop("images")
-            m["content"] = (m.get("content") or "") + f"\n[{len(ids)} image(s) jointe(s), non visible(s) ici]"
+            m["content"] = (m.get("content") or "") + counted("\n[{} image(s) jointe(s), non visible(s) ici]").format(
+                len(ids)
+            )
         out.append(m)
     return out
 
 
 def referenced():
     """Return the identifiers cited by at least one conversation."""
-    from . import store
+    from . import answer_versions, store
 
     seen = set()
     for c in store.every():
-        for m in c.get("messages", []):
+        for m in answer_versions.every_message(c):
             seen.update(m.get("images") or [])
             seen.update(m.get("medias") or [])
     return seen

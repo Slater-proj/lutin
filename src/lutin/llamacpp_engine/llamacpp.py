@@ -7,6 +7,7 @@ under a running answer, and reports its state and actions.
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -15,10 +16,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .. import engine_capabilities, engines, gguf_parts, secret_detector
+from .. import app_context as _context
+from .. import engine_capabilities, engines, gguf_header, gguf_model, gguf_parts, secret_detector
 from ..i18n import t as _t
 from ..openai_engine import OpenAIEngine
-from . import command_line, common
+from . import command_line, common, start_failure
 from .common import (
     DEFAULT_CTX,
     DEFAULT_MAX_MODELS,
@@ -28,11 +30,15 @@ from .common import (
     STARTUP_MAX_S,
     EngineError,
     free_space,
-    library_help,
 )
 from .config_file import normalize_address, read_config, write_config
 from .install import LlamaCppInstallMixin, find_server_in
+from .local_files import LlamaCppLocalFilesMixin
 from .model_files import LlamaCppModelFilesMixin
+
+# the keys of the servers started here, for as long as Lutin runs: engine id -> key
+SERVER_KEYS = {}
+_context.register(__name__, SERVER_KEYS)
 
 
 class _CountedStream:
@@ -60,11 +66,25 @@ class _CountedStream:
         return getattr(self.stream, name)
 
 
+# What llama-server writes when it cannot use an adapter (`common/common.cpp`, `src/llama-adapter.cpp`).
+_ADAPTER_REFUSED = re.compile(r"(?:fail|error|unable)[^\n]{0,80}lora|wrong base model", re.IGNORECASE)
+
+LOG_READ = 400_000  # characters of the log of a start that failed, where its cause is looked for
+SLOWEST_DISK = 80e6  # bytes per second: a start is given the time to read its file from such a disk
+
 SLOTS_KEPT = 8  # the caches of conversations kept on disk, one per model and setting
 SLOTS_MAX_BYTES = 4 * 1024**3  # and their room at most: the oldest go first
 
 
-class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine):
+def projector_beside(path, shared):
+    """The image projector of the model at `path`: the one of its Ollama model (`shared`), or the one downloaded with it
+    from Hugging Face; None for a model that does not see images."""
+    if shared is not None and Path(path) == shared["fichier"]:
+        return shared.get("projecteur")
+    return gguf_parts.projector_of(Path(path))
+
+
+class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLocalFilesMixin, OpenAIEngine):
     """llama.cpp as an engine: managed by Lutin, or an external `llama-server` reached by its address."""
 
     id = engines.LLAMACPP
@@ -135,15 +155,15 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
     def _server_key(self):
         """Return the access key of the server Lutin starts.
 
-        It is generated once and kept in moteurs.json, readable by the user alone: nobody else on the machine or the
-        local network can talk to the server.
+        It is generated once and kept (ADR 0061): nobody else on the machine or the local network can talk to the
+        server. While it cannot be kept (a locked store), the same one serves until Lutin stops.
         """
         config = read_config()
         section_data = config.setdefault(self.id, {})
         if not section_data.get("cle_serveur"):
             import secrets
 
-            section_data["cle_serveur"] = secrets.token_urlsafe(24)
+            section_data["cle_serveur"] = SERVER_KEYS.setdefault(self.id, secrets.token_urlsafe(24))
             try:
                 write_config(config)
             except (OSError, EngineError):
@@ -154,6 +174,164 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         """Tell whether the installed llama-server knows this option (from its help; False if it cannot be read)."""
         exe = self.server_ready()
         return exe is not None and option in command_line.server_help(exe)
+
+    def expert_cache_possible(self):
+        """Tell whether the experts asked most often can be kept on the card (`--moe-cache-fit`, NVIDIA cards)."""
+        return self.config().get("variante_installee") == "cuda" and self.option_available("--moe-cache-fit")
+
+    def _measured(self, model):
+        """The options a search measured for this model and the person kept (`llamacpp_sweep`)."""
+        from .. import llamacpp_sweep
+
+        return llamacpp_sweep.clean((self.config().get(llamacpp_sweep.SETTING) or {}).get(model))
+
+    def draft_file(self, options):
+        """The file of the draft model among these options of a model (`_measured`), None when there is none or when it is
+        not here any more."""
+        if not options.get("brouillon"):
+            return None
+        try:
+            return self._model_file(options["brouillon"])
+        except EngineError:
+            return None
+
+    def draft_bytes(self, model, context, options=None):
+        """The memory the draft model of `model` takes for a conversation of `context` tokens; 0 without one."""
+        from .. import fit_assistant
+
+        if self.router_active():
+            return 0
+        path = self.draft_file(self._measured(model) if options is None else options)
+        return fit_assistant.draft_bytes(path, context) if path else 0
+
+    def cache_choice(self):
+        """(type of the conversation cache, « flash » attention) the person chose, "" for automatic. Automatic too once this
+        machine refused to start with them, until the next change."""
+        config = self.config()
+        kind, attention = config.get("type_cache"), config.get("attention_flash")
+        if SERVER.get("cache_8_refuse"):
+            return "", ""
+        return (
+            kind if kind in command_line.CACHE_KINDS else "",
+            attention if attention in command_line.ATTENTION else "",
+        )
+
+    def cache_type(self):
+        """The type of the conversation cache when the person's choices decide it, None when it is automatic."""
+        kind, attention = self.cache_choice()
+        return kind or ("f16" if attention == "off" else None)
+
+    def _cache_arguments(self, help_text, variant):
+        if SERVER.get("cache_8_refuse"):
+            return []
+        return command_line.cache_arguments(help_text, variant, *self.cache_choice())
+
+    def _planned(self, *asked, **more):
+        """The options that put this model where the planner said (`command_line.planned`), [] for the usual start."""
+        return self._placed(*asked, **more)[0]
+
+    def _step(self, model):
+        """How careful the start of this model must be (`command_line.cautious`): as planned, unless it failed a moment ago
+        and the memory has not come back since."""
+        known = SERVER["prudence"].get(model)
+        if not known:
+            return command_line.AS_PLANNED
+        lacked = known["cause"] == start_failure.MEMORY  # an option refused stays refused
+        if lacked and not known["en_cours"] and self._free_memory() - known["memoire"] > 4 << 30:
+            self._forget_care(model)
+            return command_line.AS_PLANNED
+        return known["etape"]
+
+    @staticmethod
+    def _forget_care(model):
+        SERVER["prudence"] = {name: kept for name, kept in SERVER["prudence"].items() if name != model}
+
+    @staticmethod
+    def _free_memory():
+        """The bytes a program can still get now, 0 when the machine does not say."""
+        from .. import fit_assistant
+
+        try:
+            memory = fit_assistant.memory_now(fit_assistant.machine())
+        except Exception:  # noqa: BLE001  (an unread machine: the careful start stays)
+            return 0
+        return min(value for value in (memory["commit_free"], memory["free"], 1 << 60) if value) % (1 << 60)
+
+    def _more_careful(self, model, failure):
+        """Choose the next way of starting a model that failed, False when none is left. Without a card there is one only."""
+        step, without_plan = SERVER["etape"], False
+        if self._on_trial() or not SERVER["carte"] or step >= command_line.NO_CARD:
+            return False
+        if failure.code == start_failure.MEMORY:
+            step += 1
+            if step == command_line.CAREFUL and not SERVER["plan_possible"]:
+                step += 1  # nothing to be careful with: `--fit` was not told anything
+        elif SERVER.get("plan") and step == command_line.AS_PLANNED and not SERVER["reste_disque"]:
+            without_plan = True  # an option this build or this card refuses: the usual start
+        elif SERVER.get("plan"):
+            step = command_line.LIGHT  # the usual start would copy the whole file to the memory
+        else:
+            return False
+        SERVER["prudence"] = {
+            **SERVER["prudence"],
+            # "en_cours": this very start goes on, whatever the memory does meanwhile
+            model: {
+                "etape": step,
+                "memoire": self._free_memory(),
+                "cause": failure.code,
+                "en_cours": True,
+                "sans_plan": without_plan,
+            },
+        }
+        return True
+
+    @staticmethod
+    def _on_trial():
+        """During the search for the best setting, a start that fails is a result: nothing is tried in its place."""
+        return SERVER.get("essai_moe") is not None or SERVER.get("essai_options") is not None
+
+    def careful_start(self, model):
+        """What to tell the person about the way this model had to be started, "" for the usual one."""
+        known = SERVER["prudence"].get(model)
+        if not known or SERVER["modele"] != model or SERVER["etape"] == command_line.AS_PLANNED:
+            return ""
+        if known["cause"] != start_failure.MEMORY:
+            return _t(
+                "llama.cpp refusait les réglages prévus pour « {} » : il a démarré avec des réglages plus simples, il peut répondre plus lentement."
+            ).format(model)
+        if SERVER["etape"] == command_line.NO_CARD:
+            return _t(
+                "« {} » n'a pas pu démarrer sur la carte graphique : il tourne sur le processeur, c'est nettement plus lent. Une version plus légère ira plus vite."
+            ).format(model)
+        return _t(
+            "La mémoire libre était trop juste pour « {} » : j'en ai laissé une plus grande partie sur le disque, il répondra plus lentement. En fermant des programmes, il retrouvera sa vitesse."
+        ).format(model)
+
+    def _placed(self, help_text, variant, path, ctx, projector=None, places=1, draft=None, step=0):
+        """(`_planned`, the plan behind it or None). `draft`: the file of the draft model that goes with this one. `step`:
+        how careful to be."""
+        if variant not in ("cuda", "vulkan", "metal") or SERVER.get("plan_refuse"):
+            return [], None
+        if self.config().get("placement_planifie", True) is False:
+            return [], None
+        from .. import fit_assistant
+
+        try:
+            size = Path(projector).stat().st_size if projector else 0
+            companion = fit_assistant.draft_bytes(draft, ctx * places) if draft else 0
+            beside = {"draft": companion} if companion else {}
+            plan = fit_assistant.launch_plan(self, path, ctx, size, places, **beside)
+            if not plan:
+                return [], None
+            margin = plan["margin"]
+            if companion and "--spec-draft-model" not in help_text:
+                margin += plan["vram"].get("draft", 0)  # an older `--fit` does not count the draft model itself
+            return command_line.planned(help_text, plan, margin, step), plan
+        except Exception as error:  # noqa: BLE001  (a plan must never prevent a start)
+            (engines.CONTEXT.get("journal") or (lambda text: None))(
+                f"Placement non calculé pour {Path(path).name} ({error}) : démarrage habituel."
+            )
+            return [], None
 
     def router_possible(self):
         """Tell whether this llama-server can run in router mode."""
@@ -267,12 +445,19 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         folder = self.models_folder()
         names, sizes = [], {}
         if folder.is_dir():
-            for path in sorted(folder.rglob("*.gguf")):
-                if not gguf_parts.is_model_file(path.name):
-                    continue  # an image projector or a multi-token prediction head: a part of a model (gguf_parts)
-                name = path.relative_to(folder).with_suffix("").as_posix()
+            # An image projector or a multi-token prediction head is a part of a model, and a model in several files is one
+            # model (gguf_parts).
+            files = {path.relative_to(folder).as_posix(): path.stat().st_size for path in folder.rglob("*.gguf")}
+            for file, size in sorted(gguf_parts.grouped(files).items()):
+                name = gguf_parts.whole_name(file)[: -len(".gguf")]
+                if name not in sizes:
+                    names.append(name)
+                    sizes[name] = size
+        # The files used where another tool put them; one that is away (a disk unplugged) cannot answer: not listed here.
+        for name, entry in self.added().items():
+            if name not in sizes and entry["taille"] is not None:
                 names.append(name)
-                sizes[name] = path.stat().st_size
+                sizes[name] = entry["taille"]
         shared = self.shared()
         # Under their Ollama names: the same list of models from one engine to the other.
         for name in sorted(shared):
@@ -422,6 +607,31 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             if counted:
                 self._answer_finished()
 
+    def hears(self, model):
+        """Managed: read in the model's projector, so that no model is loaded to know it. External: what the server says."""
+        if self.is_external():
+            return super().hears(model)
+        try:
+            projector = projector_beside(self._model_file(model), self.shared().get(str(model)))
+            stamp = (str(projector), Path(projector).stat().st_mtime_ns) if projector else None
+        except (EngineError, OSError):
+            return False
+        if stamp is None:
+            return False
+        cache = self.__dict__.setdefault("_projectors", {})
+        if stamp not in cache:
+            cache[stamp] = gguf_model.projector_hears(projector)
+        return cache[stamp]
+
+    def transcribe(self, data, kind, model, context=0, timeout=600):
+        """The words said in a recording, after making sure the server runs the wanted model."""
+        counted = self._ensure_server({"model": model, "options": {"num_ctx": context}})
+        try:
+            return super().transcribe(data, kind, model, context, timeout)
+        finally:
+            if counted:
+                self._answer_finished()
+
     def chat_stream(self, body, timeout=900):
         """Answer a chat request as a stream; the server is not restarted until the stream is closed."""
         counted = self._ensure_server(body)
@@ -445,22 +655,57 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             return False
         if router:
             return not (SERVER["modele"] == ROUTER and model in SERVER["noms"] and ctx - SERVER["ctx"] < 1024)
+        if SERVER["places_voulues"] > SERVER["places"]:
+            return True
         return not (SERVER["modele"] == model and ctx - SERVER["ctx"] < 1024)
+
+    def hold(self, places):
+        """How many conversations the server holds at the same time from its next start (a team of agents at work,
+        `team_room`). A server that holds more is not restarted to hold fewer."""
+        SERVER["places_voulues"] = max(1, int(places))
 
     def _wait_for_answers(self, model, ctx, router, own, max_wait=900):
         """Another model or a larger context needs a restart: wait for the running answers to finish (else they would be cut midway)."""
         deadline = time.time() + max_wait
-        while time.time() < deadline:
+        with SERVER["verrou"]:
+            SERVER["attentes"] += own
+        try:
+            while time.time() < deadline:
+                with SERVER["verrou"]:
+                    # Two requests that both wait for a restart are not answering: each would wait for the other.
+                    if SERVER["actifs"] - SERVER["attentes"] <= 0 or not self._needs_restart(model, ctx, router):
+                        return
+                time.sleep(0.3)
+        finally:
             with SERVER["verrou"]:
-                if SERVER["actifs"] - own <= 0 or not self._needs_restart(model, ctx, router):
-                    return
-            time.sleep(0.3)
+                SERVER["attentes"] -= own
 
     def start(self, model, ctx=DEFAULT_CTX, wait=STARTUP_MAX_S, own=0):
         """Start (or restart) llama-server for this model and context, and wait until it answers.
 
-        `propres` is the number of running answers that belong to the caller (they do not block a restart).
+        `own` is the number of running answers that belong to the caller (they do not block a restart).
         """
+        if self._launch(model, ctx, wait, own):
+            self._wait_until_ready(self._patience(self._model_file(model), wait))
+
+    def _wait_until_ready(self, wait):
+        """Another request started the server that suits this one: wait for its model to be in memory, as that request
+        does. When that start fails, its own request says why; this one meets a server that does not answer."""
+        deadline = time.time() + wait
+        gone = 0
+        while time.time() < deadline and gone < 10:
+            with SERVER["verrou"]:
+                process, ready = SERVER["proc"], SERVER.get("pret", True)
+            if process is None:
+                return
+            if process.poll() is not None:
+                gone += 1  # stopped at once: that request may be starting it again with other options
+            elif ready or self._is_ready():
+                return
+            time.sleep(0.2)
+
+    def _launch(self, model, ctx, wait, own):
+        """Start the server when the running one does not suit. True: one that suits is there, still loading its model."""
         exe = self.server_ready()
         if exe is None:
             raise EngineError(_t("llama.cpp n'est pas installé : Modèles › Moteurs › Installer."))
@@ -471,7 +716,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             process = SERVER["proc"]
             if process is not None and process.poll() is None and not self._needs_restart(model, ctx, router):
                 # The server (or the router, which loads and unloads by itself) already suits.
-                return None
+                return not SERVER.get("pret", True)
             self.save_slot()
             self.stop()
             port = int(self.config().get("port") or DEFAULT_PORT)
@@ -486,9 +731,10 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             # A version that does not read the variable: the old way.
             elif "--api-key" in help_text:
                 command += ["--api-key", self._server_key()]
-            shared = self.shared().get(str(model))
+            adapters = self._ready_adapters(model, router)
+            places = 1 if router else SERVER["places_voulues"]
             try:
-                size_gb = Path(model_file).stat().st_size / 1e9
+                size_gb = gguf_parts.weight(Path(model_file)) / 1e9
                 machine_args, fitted = command_line.machine_settings(
                     help_text, variant, size_gb, (engines.CONTEXT.get("profil_attendu") or engines.CONTEXT["profil"])()
                 )
@@ -496,6 +742,11 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 machine_args, fitted = [], False
             trial = SERVER.get("essai_moe")
             moe = int(trial) if trial is not None else int(self.config().get("n_cpu_moe") or 0)
+            step = command_line.AS_PLANNED if router or self._on_trial() else self._step(model)
+            if step >= command_line.LIGHT:
+                moe = 0  # the careful start says itself where the experts go
+            SERVER.update({"etape": step, "carte": variant in ("cuda", "vulkan", "metal") and not router})
+            SERVER["plan_possible"] = False
             if router:
                 ctx = max(ctx, DEFAULT_CTX)
                 names, preset_content = self._preset(ctx, variant, fitted, machine_args, moe)
@@ -513,16 +764,45 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     command += machine_args[machine_args.index("--cache-ram") : machine_args.index("--cache-ram") + 2]
                 SERVER["noms"] = names
             else:
-                command += ["-m", str(model_file), "-c", str(ctx)]
-                if shared is not None and shared.get("projecteur") and Path(model_file) == shared["fichier"]:
-                    # An Ollama model that sees images: its projector is in the same folder.
-                    command += ["--mmproj", str(shared["projecteur"])]
+                # the length is the one of each conversation: the engine shares the whole between its places
+                command += ["-m", str(model_file), "-c", str(ctx * places)]
+                if places > 1:
+                    command += command_line.places(help_text, places, ctx)
+                command += command_line.adapters(help_text, adapters)
+                eyes = self._projector(model, model_file)
+                tried = SERVER.get("essai_options")  # {}: the usual options, measured first
+                measured = self._measured(model) if tried is None else tried
+                if model in SERVER["mesures_refuse"] or step:
+                    measured = {}
+                # Not with images: llama.cpp refuses a draft model beside a projector.
+                draft = self.draft_file(measured) if command_line.draft_names(help_text) and not eyes else None
+                plan = None
+                if eyes:
+                    command += ["--mmproj", str(eyes)]
                 if moe and "--n-cpu-moe" in help_text:
                     # Experts imposed in the settings: `--fit` gives up when tensor placements are already given
                     # (common/fit.cpp: "tensor_buft_overrides already set by user, abort") and the layers would stay at
                     # llama.cpp's default choice. The usual recipe instead: all layers on the card, the experts of the
                     # first N layers on the processor.
                     machine_args, fitted = command_line.without_fit(machine_args), False
+                    planned = []
+                else:
+                    projector = command[command.index("--mmproj") + 1] if "--mmproj" in command else None
+                    asked = (help_text, variant, model_file, ctx, projector, places, draft)
+                    if SERVER["prudence"].get(model, {}).get("sans_plan"):
+                        planned, plan = [], None
+                    else:
+                        planned, plan = self._placed(*asked, **({"step": step} if step else {}))
+                    SERVER["reste_disque"] = bool(plan and plan.get("mapped"))
+                    SERVER["plan_possible"] = plan is not None and "--fit-target" in help_text
+                    if step >= command_line.LIGHT:
+                        header = gguf_header.layers_and_experts(model_file)
+                        mixture = bool(header.get("experts"))
+                        planned = command_line.cautious(help_text, step, header.get("layers", 0), mixture, plan)
+                if planned:
+                    machine_args, fitted = command_line.without_fit(machine_args), True
+                    for option, value in planned:
+                        command += [option] if value is None else [option, value]
                 command += machine_args
                 if moe and "--n-cpu-moe" in help_text:
                     # Mixture-of-experts model: its experts stay on the processor, the rest goes on the card.
@@ -534,18 +814,25 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     command += ["-ngl", "99"]
                 # Also with `--fit`: a model that is "borderline" for the card (22 GB on 24) was kept ENTIRELY in RAM on
                 # top of its layers on the card.
-                if gpu and not moe:
+                if gpu and not moe and not planned and not self._stays_on_disk(model_file):
                     # The file is not left in RAM once its weights are in the card (otherwise: 22 GB in VRAM AND 22 GB
-                    # in RAM, and a PC that saturates).
+                    # in RAM, and a PC that saturates). Not a file the memory cannot hold: read as it is needed.
                     command += command_line.without_projector(help_text)
-                command += [] if SERVER.get("cache_8_refuse") else command_line.compressed_cache(help_text, variant)
+                if step < command_line.LIGHT:
+                    command += self._cache_arguments(help_text, variant)
                 if "--slot-save-path" in help_text:
                     # the cache of a conversation kept on disk when Lutin leaves this model, given back when it returns
                     self._slot_folder().mkdir(parents=True, exist_ok=True)
                     command += ["--slot-save-path", str(self._slot_folder()) + os.sep]
                 projector = "--mmproj" in command  # not measured with images: left out there
-                if self.config().get("speculation_ngram", True) and not projector and not SERVER.get("ngram_refuse"):
+                ngram = self.config().get("speculation_ngram", True) and not SERVER.get("ngram_refuse")
+                if ngram and not projector and step < command_line.LIGHT:
                     command += command_line.ngram_speculation(help_text)
+                usual = command
+                if measured:
+                    layers = None if not gpu else 99 if plan is None or plan["vram"].get("draft") else 0
+                    command = command_line.with_measured(command, measured, help_text, draft, layers)
+                SERVER["mesures"] = command != usual
             log_path = self.folder() / "serveur.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
             # The process keeps its own copy of the log file, so it is closed here as soon as it has started.
@@ -566,22 +853,62 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     "pret": False,
                     "modele": ROUTER if router else model,
                     "ctx": ctx,
-                    "cache_8": "-ctk" in command or "cache-type-k = q8_0" in (preset_content if router else ""),
+                    "places": places,
+                    "cache_8": "-ctk" in command or "cache-type-k = " in (preset_content if router else ""),
+                    "attention": "-fa" in command or "flash-attn = " in (preset_content if router else ""),
+                    "cache_autre": self._cache_said(command)
+                    + "".join(f"|{a['fichier']}:{a['force']}" for a in adapters),
+                    "adaptateurs": bool(adapters),
                     "ngram": "--spec-type" in command,
+                    "plan": "--fit-target" in command or "fit-target = " in (preset_content if router else ""),
                 }
             )
-            SERVER["slot"] = self._slot_name(model_file, ctx) if "--slot-save-path" in command else ""
+            # several conversations: the first place is not the one of the person's conversation any more
+            kept = "--slot-save-path" in command and places == 1
+            SERVER["slot"] = self._slot_name(model_file, ctx) if kept else ""
             # the secrets seen until now: one seen later is in this server's cache, which is then not kept (ADR 0037)
             SERVER["secrets_au_depart"] = secret_detector.held_total()
         started = SERVER["proc"]
-        deadline = time.time() + wait
+        deadline = time.time() + self._patience(model_file, wait)
         while time.time() < deadline:
             if started is None or SERVER["proc"] is not started:
                 raise EngineError(
                     _t("Le serveur llama.cpp a été arrêté ou remplacé pendant son démarrage : relance la demande.")
                 )
             if started.poll() is not None:
-                if SERVER.get("cache_8") and not SERVER.get("cache_8_refuse"):
+                failure = start_failure.read(self._log_tail(LOG_READ))
+                self._keep_failed_log()
+                if SERVER.get("adaptateurs") and _ADAPTER_REFUSED.search(self._log_tail(4000)):
+                    # Never started without: the answers would not be the ones of the model the person set up.
+                    raise EngineError(
+                        _t(
+                            "llama.cpp refuse un adaptateur de « {} » : retire-le depuis la carte du modèle (Modèles › Installés). {}"
+                        ).format(model, self._log_tail())
+                    )
+                if SERVER.get("mesures") and model not in SERVER["mesures_refuse"]:
+                    # What a search measured is refused now (another version, less memory free): started without.
+                    SERVER["mesures_refuse"] = SERVER["mesures_refuse"] | {model}  # this model only
+                    (engines.CONTEXT.get("journal") or (lambda text: None))(
+                        f"llama-server s'est arrêté au démarrage avec les réglages mesurés ({self._log_tail()}) : relancé sans."
+                    )
+                    return self.start(model, ctx, wait, own)
+                if router and SERVER.get("plan") and not SERVER.get("plan_refuse"):
+                    # Options this build refuses, in the file of the router: started the usual way, until the next version.
+                    SERVER["plan_refuse"] = True
+                    (engines.CONTEXT.get("journal") or (lambda text: None))(
+                        f"llama-server s'est arrêté au démarrage avec le placement prévu ({self._log_tail()}) : relancé sans."
+                    )
+                    return self.start(model, ctx, wait, own)
+                if failure.code in start_failure.FINAL:
+                    self._forget_care(model)
+                    raise start_failure.error(failure, model)
+                if self._more_careful(model, failure):
+                    (engines.CONTEXT.get("journal") or (lambda text: None))(
+                        f"llama-server s'est arrêté au démarrage ({failure.code} : {failure.line or self._log_tail()}) :"
+                        f" relancé plus prudemment, étape {SERVER['prudence'][model]['etape']}."
+                    )
+                    return self.start(model, ctx, wait, own)
+                if (SERVER.get("cache_8") or SERVER.get("attention")) and not SERVER.get("cache_8_refuse"):
                     # A model or a card that refuses flash attention: started as before, for the rest of the session.
                     SERVER["cache_8_refuse"] = True
                     # through the context: importing core here would replace the engines' context (its data folder)
@@ -596,16 +923,56 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                         f"llama-server s'est arrêté au démarrage avec la spéculation n-gram ({self._log_tail()}) : relancé sans."
                     )
                     return self.start(model, ctx, wait, own)
-                tail = self._log_tail()
-                raise EngineError(_t("llama-server s'est arrêté au démarrage : {}").format(tail) + library_help(tail))
+                self._forget_care(model)  # everything was tried: the next request starts from the beginning
+                # asked of the machine only when it changes what is said, to a person who waits for an answer
+                lacked = failure.code == start_failure.MEMORY and not self._on_trial()
+                short = lacked and self._short_commit()
+                raise start_failure.error(failure, model, self._log_tail(), short)
             if self._is_ready():
+                if adapters and not router:
+                    self._set_strengths(adapters)
                 # The model is in memory: until now the pill says "loading".
                 SERVER["pret"] = True
+                if model in SERVER["prudence"]:
+                    SERVER["prudence"][model]["en_cours"] = False
                 self._restore_slot()
                 return None
             time.sleep(0.5)
         self.stop()
-        raise EngineError(_t("llama-server ne répond pas après {} s : {}").format(wait, self._log_tail()))
+        waited = round(self._patience(model_file, wait))
+        raise EngineError(_t("llama-server ne répond pas après {} s : {}").format(waited, self._log_tail()))
+
+    @staticmethod
+    def _patience(model_file, wait):
+        """The seconds a start may take: a file of tens of gigabytes on a slow disk needs more than the usual time."""
+        try:
+            return max(wait, gguf_parts.weight(Path(model_file)) / SLOWEST_DISK)
+        except (OSError, TypeError):
+            return wait
+
+    def _stays_on_disk(self, model_file):
+        from .. import fit_assistant
+
+        try:
+            return fit_assistant.stays_on_disk(self, gguf_parts.weight(Path(model_file)))
+        except Exception:  # noqa: BLE001  (an unread machine must never prevent a start)
+            return False
+
+    @staticmethod
+    def _short_commit():
+        from .. import fit_assistant
+
+        try:
+            return fit_assistant.short_commit()
+        except Exception:  # noqa: BLE001  (it only changes the advice given)
+            return False
+
+    def _keep_failed_log(self):
+        """Keep the log of a start that failed beside the current one, which the next start writes again from nothing."""
+        try:
+            shutil.copyfile(self.folder() / "serveur.log", self.folder() / "serveur-echec.log")
+        except OSError:
+            pass
 
     def _preset(self, ctx, variant, fitted, machine_args, moe):
         """Return (model names, text of the preset file) for all installed chat and embeddings models."""
@@ -615,16 +982,26 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 path = self._model_file(name)
             except EngineError:
                 continue
-            shared = self.shared().get(str(name))
-            projector = shared.get("projecteur") if shared is not None and Path(path) == shared["fichier"] else None
-            models.append((name, path, projector))
+            models.append((name, path, self._projector(name, path)))
         threads = int(machine_args[machine_args.index("--threads") + 1]) if "--threads" in machine_args else 0
         moe = moe if moe and self.option_available("--n-cpu-moe") else 0
         # Experts imposed: all layers on the card (see `demarrer`).
         all_on_card = variant in ("cuda", "vulkan", "metal") and (not fitted or bool(moe))
         cache = int(machine_args[machine_args.index("--cache-ram") + 1]) if "--cache-ram" in machine_args else None
         gpu = variant in ("cuda", "vulkan", "metal")
-        settings = {
+        exe = self.server_ready()
+        help_text = command_line.server_help(exe) if exe else ""
+        planned = {name: self._planned(help_text, variant, path, ctx, eyes) for name, path, eyes in models if not moe}
+        if any(planned.values()):
+            # Each model its own placement; the ones without a plan keep the usual options, in their section too.
+            usual = [("--n-gpu-layers", "99")] if all_on_card else []
+            loaded = command_line.without_projector(help_text) if gpu else []
+            usual += [(loaded[0], loaded[1] if len(loaded) > 1 else None)] if loaded else []
+            settings = {"par_modele": {name: options or usual for name, options in planned.items()}}
+            gpu = all_on_card = False
+        else:
+            settings = {}
+        settings |= {
             "cache_ram": cache,
             "fils": threads,
             "n_cpu_moe": moe,
@@ -633,10 +1010,14 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             "chargement_direct": bool(
                 gpu and not moe and not self.option_available("--no-mmap") and self.option_available("--load-mode")
             ),
-            "cache_8_bits": not SERVER.get("cache_8_refuse")
-            and variant in ("cuda", "metal")
-            and all(self.option_available(option) for option in ("--cache-type-k", "--cache-type-v", "--flash-attn")),
+            "cache": command_line.preset_cache(self._cache_arguments(help_text, variant)),
         }
+        own = settings.setdefault("par_modele", {})
+        for name in self.adapters() if "--lora" in help_text else ():
+            present = [item for item in self.adapters(name) if item["present"]]
+            said = command_line.preset_adapters(present, Path(exe).parent)
+            if said:
+                own[name] = [*own.get(name, []), *(("--" + option, value) for option, value in said)]
         return tuple(n for n, _, _ in models), command_line.preset_text(models, ctx, settings)
 
     # -- the cache of a conversation kept on disk (slot save and restore)
@@ -651,7 +1032,8 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             info = Path(model_file).stat()
         except OSError:
             return ""
-        cache = "q8_0" if SERVER.get("cache_8") else "f16"
+        # Another type, another attention, adapters: another cache too (nothing is added for the usual one).
+        cache = ("q8_0" if SERVER.get("cache_8") else "f16") + SERVER.get("cache_autre", "")
         key = "|".join((str(Path(model_file)), str(info.st_size), str(int(info.st_mtime)), str(int(ctx)), cache))
         return "lutin-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:24] + ".bin"
 
@@ -740,12 +1122,13 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         except (urllib.error.URLError, OSError, ValueError):
             return False
 
-    def _log_tail(self):
-        """Return the last lines of the server log (300 characters at most)."""
+    def _log_tail(self, most=300):
+        """Return the last lines of the server log: three of them on one line, or as many as `most` characters hold."""
         try:
-            return " ".join(
-                (self.folder() / "serveur.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()[-3:]
-            )[-300:]
+            lines = (self.folder() / "serveur.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()
+            if most == 300:
+                return " ".join(lines[-3:])[-most:]
+            return "\n".join(lines)[-most:]
         except OSError:
             return ""
 
@@ -761,7 +1144,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             llamacpp_tuning.interrupted()
         with SERVER["verrou"]:
             process = SERVER["proc"]
-            SERVER.update({"proc": None, "modele": "", "ctx": 0, "noms": ()})
+            SERVER.update({"proc": None, "modele": "", "ctx": 0, "noms": (), "places": 1})
         if process is not None and process.poll() is None:
             try:
                 process.terminate()
@@ -772,13 +1155,73 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 except OSError:
                     pass
 
+    def _projector(self, model, path):
+        """The image projector that goes with this model, or None."""
+        added = self._added_file(model)
+        if added is not None:
+            eyes = added["projecteur"]
+            return eyes if eyes and eyes.is_file() else None
+        return projector_beside(path, self.shared().get(str(model)))
+
+    def _ready_adapters(self, model, router):
+        """The adapters `model` is to be started with; EngineError when they cannot be used, for the answers would be those
+        of another model without a word."""
+        adapters = self.adapters(model)
+        away = [item["fichier"].name for item in adapters if not item["present"]]
+        if away:
+            raise EngineError(
+                _t(
+                    "L'adaptateur « {} » n'est plus là où il était : remets le fichier, ou retire l'adaptateur depuis la carte du modèle (Modèles › Installés)."
+                ).format(away[0])
+            )
+        if router and command_line.preset_adapters(adapters, Path(self.server_ready()).parent) is None:
+            raise EngineError(
+                _t(
+                    "En mode routeur, un adaptateur rangé sur un autre disque que llama.cpp ne marche qu'avec une force de 1 : règle-la à 1, ou désactive le mode routeur."
+                )
+            )
+        return adapters
+
+    def _set_strengths(self, adapters):
+        """Give the server that has just started the strength of each adapter, in the order of the command line."""
+        if all(item["force"] == 1 for item in adapters):
+            return
+        port = int(self.config().get("port") or DEFAULT_PORT)
+        request = urllib.request.Request(
+            "http://127.0.0.1:%d/lora-adapters" % port,
+            data=json.dumps([{"id": place, "scale": item["force"]} for place, item in enumerate(adapters)]).encode(),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + self._server_key()},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                response.read()
+        except (urllib.error.URLError, OSError) as error:
+            self.stop()
+            raise EngineError(_t("llama.cpp n'a pas pris la force des adaptateurs : {}").format(error)) from error
+
+    @staticmethod
+    def _cache_said(command):
+        """What makes the cache of this server another one than usual, for the name of its file; "" when it is usual."""
+        kind = command[command.index("-ctk") + 1] if "-ctk" in command else ""
+        kind = "|" + kind if kind not in ("", "q8_0") else ""
+        attention = "|fa-off" if "-fa" in command and command[command.index("-fa") + 1 :][:1] == ["off"] else ""
+        return kind + attention
+
     def _model_file(self, model):
+        added = self._added_file(model)
+        if added is not None:
+            if added["taille"] is None:
+                raise EngineError(
+                    _t("Le fichier de « {} » n'est plus là où il était : {}").format(model, added["fichier"])
+                )
+            return added["fichier"]
         shared = self.shared().get(str(model))
-        if shared is not None and not (self.models_folder() / (str(model) + ".gguf")).is_file():
+        if shared is not None and not gguf_parts.first_file(self.models_folder(), model).is_file():
             # An Ollama model: its GGUF file, read in place.
             return shared["fichier"]
         folder = self.models_folder()
-        path = (folder / (str(model) + ".gguf")).resolve()
+        path = gguf_parts.first_file(folder, model).resolve()
         if folder.resolve() not in path.parents or not path.is_file():
             raise EngineError(_t("Modèle introuvable dans {} : « {} ».").format(folder, model))
         if not gguf_parts.is_model_file(path.name):

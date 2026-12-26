@@ -19,14 +19,14 @@ The examples read a few environment variables, so you can copy them as they are:
 
 | Variable | What to put in it |
 |---|---|
-| `LUTIN_URL` | Lutin's address, `http://127.0.0.1:8777` by default (Settings › API shows it) |
-| `LUTIN_TOKEN` | a token of the OpenAI endpoint (Settings › API › Tokens) |
-| `LUTIN_CONSOLE` | the console file of Lutin's data folder: `%APPDATA%\Lutin\console.json` on Windows, `~/.local/share/lutin/console.json` on Linux, `$LUTIN_HOME/console.json` in portable mode |
+| `LUTIN_URL` | Lutin's address, `http://127.0.0.1:8777` by default (Machines › API shows it) |
+| `LUTIN_TOKEN` | a token of the OpenAI endpoint (Machines › API › Tokens) |
+| `LUTIN_CONSOLE` | the console file of Lutin's data folder: `%APPDATA%\Lutin\donnees\console.json` on Windows, `~/.local/share/lutin/console.json` on Linux, `$LUTIN_HOME/donnees/console.json` in portable mode |
 
 ## 1. The OpenAI endpoint `/v1`
 
 A plain door to the models: editors, notebooks and OpenAI client libraries can point at it. It is **off by default**.
-Turn it on in Settings › API (or `PATCH /api/v1/openai-endpoint {"enabled": true, "understood": true}`), then make a
+Turn it on in Machines › API (or `PATCH /api/v1/openai-endpoint {"enabled": true, "understood": true}`), then make a
 token there: it is shown once, expires (30 days by default) and can be revoked at once. A token gives the models of
 this machine and nothing else: no tool, no file, no memory, no conversation, never the rest of the API. Details:
 [ADR 0035](adr/0035-an-openai-compatible-endpoint-off-by-default.md) and [ADR 0042](adr/0042-images-in-the-openai-endpoint.md).
@@ -137,7 +137,7 @@ page after pairing (`lutin pin`), never this token.
 
 ## 3. The command line
 
-The commands of a terminal are listed in the [README](../README.md#in-the-terminal); `lutin --help` explains each one.
+The commands of a terminal are listed in the [reference](REFERENCE.md#in-the-terminal); `lutin --help` explains each one.
 Two of them are made for scripts:
 
 - `lutin run "task"` runs one task with nobody to answer: what asks for an approval is refused and said. `--json`

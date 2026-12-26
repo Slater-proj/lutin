@@ -11,7 +11,7 @@ migration (every column already exists).
 
 import unittest
 
-import test_engine as T  # noqa: F401  (the environment of the tests: temporary folders, offline)
+# first: it sets the import path, then starts the environment of the tests (temporary folders, offline)
 from test_memory_store import Base
 
 from lutin import memory_metadata, memory_store, schema_migrations, store  # noqa: E402

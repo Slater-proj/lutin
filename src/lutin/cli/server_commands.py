@@ -1,5 +1,6 @@
 """Commands that talk to the Lutin that runs: chat in the terminal, pairing PIN, connected devices."""
 
+import os
 import sys
 
 from .. import run_task, terminal_chat, client
@@ -8,7 +9,14 @@ from .installation import ready_client
 
 
 def command_chat(args):
-    """`lutin chat`: talk to the running Lutin in the terminal."""
+    """`lutin chat`: talk to Lutin in the terminal. The console, started with its server when none runs; one message given on
+    the command line, or no real terminal: the plain text of `terminal_chat`."""
+    from ..console import keys
+
+    if not args.message and keys.is_terminal() and os.environ.get("TERM") != "dumb":
+        from .serve import open_console
+
+        return open_console(browser=False)
     local_client = ready_client()
     if not local_client:
         return 1

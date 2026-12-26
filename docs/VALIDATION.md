@@ -33,7 +33,7 @@ Do this with two real PCs (A = where you work, B = the other one).
 
 | Step | Do | See |
 |---|---|---|
-| Pair | On B: Settings › This machine, turn on lending, copy the code; on A: "Add a machine" | B appears, green status within 10 s |
+| Pair | On B: Machines › Lend this machine, turn on lending, copy the code; on A: "Add a machine" | B appears, green status within 10 s |
 | Wake | Switch B off, "Wake" button on A | B starts; the status turns green without a second click (the machine is probed every 2 s) |
 | Icon | On B, after Windows starts | Lutin's icon sits next to the clock (maybe under the "^" arrow) |
 | Answer here | Choose "This machine" or "B" in "Who answers your messages?" | The answer really comes from the chosen engine (engine name shown in the conversation) |
@@ -45,7 +45,7 @@ Do this with two real PCs (A = where you work, B = the other one).
 
 | Step | Do | See |
 |---|---|---|
-| Channel | Settings › General › Notifications: add Gotify / ntfy / Telegram / webhook, "Send a test" | The message arrives on your phone or your Discord/Slack channel |
+| Channel | Automations › Notifications: add Gotify / ntfy / Telegram / webhook, "Send a test" | The message arrives on your phone or your Discord/Slack channel |
 | Task | Create a "tell me the time" task, run it twice | One conversation, two dated exchanges |
 | Result | Attach the channel to the task, run it | The task's answer arrives on your channel |
 | Failure | Switch the engine off, run the task again | The conversation shows the reason (not silence) and the notification says it |
@@ -68,6 +68,7 @@ Do this with two real PCs (A = where you work, B = the other one).
 | Recall | State a precise fact, chat for a long while, ask for it again in other words | The fact is found (plural, accents, rewording) |
 | By meaning | Turn on meaning search (embeddings model), ask again with a synonym | The fact is found; without the model, word search carries on with no error |
 | Measure | `python tools/measure_recall.py` | Recall@1 of at least 92% on the reference corpus |
+| Measure | `python tools/measure_recall.py --meaning` (Ollama running, embedding model installed) | The two searches merged at least as good as the words alone on the rephrased questions, and better without a common word; few questions without an answer above the threshold |
 
 ## 6. Security
 
@@ -112,6 +113,49 @@ Before you start: make a backup (Settings › « Your data », or `lutin backup`
 | Engine cache | Two messages in a row in the same conversation (llama.cpp) | Under the message box, the number of tokens taken from the cache on the second message |
 | Measure to send | `python tools/llamacpp_measure.py --server <llama-server> --model <file.gguf>` | Paste the output in a report: it decides what Lutin turns on next (slot pinning, n-gram speculation) |
 
+## 10. New in 3.0 (pre-releases `3.0.0rcN`)
+
+The automatic tests use fake engines, fake cards and fake programs: these lines need real ones. What was already tried for real is [below](#tried-with-real-models). Start with the first two lines, on a copy.
+
+| Step | Do | See |
+|---|---|---|
+| Your data, on a copy | Lutin closed: `python tools/try_migration.py` in a copy of the repository | Counts of conversations, memories and secrets, the same before, after and once back; « the original did not move » |
+| Encrypted store | After a backup: Settings › Safety, or `lutin secrets migrate` | The keys you had still work; the files of 2.2 hold none any more; `lutin secrets undo` puts them back |
+| A model over the card and the memory | Models › Recommended: a model of experts larger than your card (a Qwen 4 35B for example), installed with llama.cpp | The three reservoirs are close to what the system shows once it is loaded; it starts without an error |
+| Measured speed | On its plan: « Measure its speed here » | The speed and the wait before the first word; the forecasts of the other models move with it |
+| Optimise | On its plan: « Optimise (5 min) » | Each setting tried with its speed; nothing changes before you apply; « Stop » gives the engine back |
+| How far it follows | On its plan: « How far it follows », « Measure » | The lengths where the codes are found, then lost; the conversation is kept under that length only if you ask |
+| Two models compared | « Compare » under an answer, another installed model | Both answers side by side; « Keep this one » replaces the answer; the first one can be taken back |
+| Online, with your key | Models › Online: a key, a small month budget; then « Redo online » under an answer | A card shows the exact text and the most it can cost; nothing leaves before your click; the Log keeps the send and what it cost |
+| Stopped at the budget | A month budget lower than the most a request can cost | It is refused before anything leaves, and the message says why |
+| Several agents | Agents › Team, two agents at the same time, a task that splits in two | The second one starts only when the page says there is room; the changes wait for you before they reach the project |
+| An outside program | An agent profile with Aider, Claude Code (API key) or Codex, whichever you installed | It works in its copy; its changes are reviewed like the others; its cost is in the budget |
+| Engines for very large models | Models › Engines: Strata, Basalt or Basalt-Ada, if your card is one of theirs | The page finds the folder, starts the model and answers with it; « Stop » frees the card |
+| On a phone | The page of a paired device, installed as an application | Four areas at the bottom, the others under « More »; once Lutin is stopped, it says so and comes back by itself |
+
+To send with your report: `python tools/measure_self_check.py --model <model>`, `python tools/measure_recall.py --meaning` and the bench of
+[team mode](v2/TEAM_GATE.md). They decide what is on by default next.
+
+### Tried with real models
+
+What does not depend on the machine: how right the models are. Speeds are not given here, Lutin measures them on yours.
+
+| Question | Answer |
+|---|---|
+| Can the model use its tools? (`tests/eval/runner.py --real`, 17 runs) | `qwen3:8b` 14 of 17, `granite4:tiny-h` 8 of 17: the small one follows a simple request, and often misses one with several steps or an approval |
+| Does the search by meaning help? (`measure_recall.py --meaning`) | On rephrased questions: words 96 % first, meaning 92 %, both 96 %. With no word in common: words 0 %, meaning 50 %, both 33 %. Worth turning on; the threshold of 0.55 is kept |
+| Can a small model check an answer? (`measure_self_check.py`, 24 answers) | `granite4:tiny-h`: 75 % of the errors found, 82 % of its alarms right. `qwen3:8b`: 100 % and 92 %. `qwen3:4b`: nothing, it always thinks. The check stays off by default |
+| How far does a model follow? | `granite4:tiny-h` finds the three codes at 3,992, 7,883 and 15,666 tokens, the longest its window allowed |
+| Deep research with a small model | `granite4:tiny-h`: a plan of 5 parts, 25 sources, 40 claims checked, 17 sentences left without a source and counted |
+| A page made in the conversation | `granite4:tiny-h`: a mistake in its script; `qwen3:8b`: right |
+
+What a small model did wrong, and what Lutin does about it since: it said « corrected » with no edit made (sent back to it), forgot the number of its web
+pages (Lutin puts them back), looked for a file in the search of contents (the search says so), made up a date (Lutin names the figures no page holds; it
+does not correct them). Not caught: a source that said the opposite, a spelling mistake it did not see. Use a larger model when the answer matters.
+
+**Still to be tried on real hardware**: llama.cpp with a model larger than the card, « Optimise », larger cards, AMD and Intel cards, several agents at once,
+the outside programs, an online provider with a real key, the engines for very large models, a phone.
+
 ## When everything is ticked
 
-Put the date, the version (`lutin --version`), the system and the graphics card in your report, with the lines that failed. A version is ready for 1.0 when every line passes on at least one Windows and one Linux machine.
+Put the date, the version (`lutin --version`), the system and the graphics card in your report, with the lines that failed. A version is ready to become stable when every line passes on at least one Windows and one Linux machine.

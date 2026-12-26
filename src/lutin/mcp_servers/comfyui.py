@@ -160,7 +160,11 @@ def run_workflow(args):
                 return "ComfyUI failed.", {"status": "error", "messages": messages, "id": job}
             files = _files(entry)
             if files or status == "success":
-                return f"Done ({len(files)} file(s)).", {"status": "done", "files": files, "id": job}
+                return f"Done: {len(files)} " + ("file." if len(files) == 1 else "files."), {
+                    "status": "done",
+                    "files": files,
+                    "id": job,
+                }
         INTERRUPTED.wait(poll)
     return f"ComfyUI did not finish within {int(timeout)} s.", {"status": "timeout", "id": job}
 

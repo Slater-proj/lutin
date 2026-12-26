@@ -2,12 +2,20 @@
 // (conv:<id>, part:<id>:<n>, file:<path>, the same forms as src/lutin/source_reading.py), shown as chips that open the exact passage in a side
 // panel (GET /api/v1/sources). Pure functions: no DOM, no network (tested in sources.test.ts).
 import type { Block } from "./turn";
+import type { WebSource } from "./web_sources";
 
 export interface SourceRef {
   id: string;
   from?: number; // message positions or file lines, as `lire_source` was called
   to?: number;
+  /** A web page the answer rests on (« web:<n> »): what was read of it is in the conversation, nothing is asked again. */
+  web?: WebSource;
+  /** The sentence of the answer it was opened from. */
+  claim?: string;
 }
+
+/** A chip or a number of a web page, for the side panel. */
+export const webRef = (web: WebSource, claim = ""): SourceRef => ({ id: `web:${web.n}`, web, claim });
 
 /** The tools whose arguments and results name sources. */
 export const SOURCE_TOOLS = new Set(["carte", "rappeler", "lire_source", "sous_question"]);
@@ -34,6 +42,14 @@ export function sourceIds(text: string): string[] {
   return out;
 }
 
+/** The sources written in `text`; a file cited with its lines (« file:src/a.py:12-40 », what `rappeler` gives) opens on them. */
+export function sourceRefs(text: string): SourceRef[] {
+  return sourceIds(text).map((id) => {
+    const lines = id.startsWith("file:") ? /^(.+):(\d+)-(\d+)$/.exec(id) : null;
+    return lines ? { id: lines[1], from: Number(lines[2]), to: Number(lines[3]) } : { id };
+  });
+}
+
 const whole = (value: unknown): number | undefined => (typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : undefined);
 
 /** The sources a tool card cites: the passage `lire_source` read (with its range), the ids a `sous_question` was given, the ids a result names. */
@@ -50,14 +66,16 @@ export function sourcesOfTool(name: string, args: unknown, result: string | null
   if (name === "sous_question" && Array.isArray(given.ids)) {
     for (const id of given.ids) if (typeof id === "string") add({ id: id.trim() });
   }
-  if (name !== "lire_source") for (const id of sourceIds(result ?? "")) add({ id });
+  if (name !== "lire_source") for (const ref of sourceRefs(result ?? "")) add(ref);
   return refs.slice(0, MAX_CHIPS);
 }
 
 /** The sources the text of an answer cites. */
 export function sourcesOfAnswer(blocks: Block[]): SourceRef[] {
   const text = blocks.filter((block) => block.kind === "text").map((block) => (block as { text: string }).text).join("\n");
-  return sourceIds(text).slice(0, MAX_CHIPS).map((id) => ({ id }));
+  return sourceRefs(text)
+    .filter((ref, at, all) => all.findIndex((one) => one.id === ref.id) === at)
+    .slice(0, MAX_CHIPS);
 }
 
 /** The chips of the tool at `index` in one answer: each source is shown once, under the text of the answer when it cites it (what the answer

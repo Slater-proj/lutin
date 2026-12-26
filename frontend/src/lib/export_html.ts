@@ -2,7 +2,8 @@
 // The rules that make it safe to open and to pass on: every piece of text is escaped (a conversation's content is never markup, whatever it holds); the style is inline;
 // there is no script, no image, no font, nothing fetched (a Content-Security-Policy in the page says so too); a link is kept only when the Markdown reader keeps it
 // (http, https, mailto) and then escaped. Reasoning, system messages and pictures are not written (a note says how many pictures were left out).
-import { parseMarkdown, type Block, type Inline } from "./markdown";
+import { firstCharacters } from "./format";
+import { parseMarkdown, type Align, type Block, type Inline } from "./markdown";
 import { exportName, type ExportedMessage } from "./export";
 
 const TOOL_MAX = 1200;
@@ -40,6 +41,9 @@ function inline(nodes: Inline[]): string {
     .join("");
 }
 
+const tick = (done: boolean | null): string => (done === null ? "" : done ? "☑ " : "☐ ");
+const side = (align: Align | undefined): string => (align ? ` class="${align}"` : "");
+
 function blocks(list: Block[]): string {
   return list
     .map((block) => {
@@ -55,13 +59,13 @@ function blocks(list: Block[]): string {
         case "list": {
           const tag = block.ordered ? "ol" : "ul";
           const start = block.ordered && block.start !== 1 ? ` start="${Math.trunc(block.start) || 1}"` : "";
-          return `<${tag}${start}>${block.items.map((item) => `<li>${blocks(item)}</li>`).join("")}</${tag}>`;
+          return `<${tag}${start}>${block.items.map((item, at) => `<li>${tick(block.ticks?.[at] ?? null)}${blocks(item)}</li>`).join("")}</${tag}>`;
         }
         case "quote":
           return `<blockquote>${blocks(block.children)}</blockquote>`;
         case "table":
-          return `<table><thead><tr>${block.head.map((cell) => `<th>${inline(cell)}</th>`).join("")}</tr></thead><tbody>${block.rows
-            .map((row) => `<tr>${row.map((cell) => `<td>${inline(cell)}</td>`).join("")}</tr>`)
+          return `<table><thead><tr>${block.head.map((cell, at) => `<th${side(block.align?.[at])}>${inline(cell)}</th>`).join("")}</tr></thead><tbody>${block.rows
+            .map((row) => `<tr>${row.map((cell, at) => `<td${side(block.align?.[at])}>${inline(cell)}</td>`).join("")}</tr>`)
             .join("")}</tbody></table>`;
         case "math":
           return `<pre class="math">${escapeHtml(block.text)}</pre>`;
@@ -84,7 +88,7 @@ pre { overflow-x: auto; padding: .75rem; background: #f3f5f8; border-radius: .4r
 code { padding: .1rem .3rem; background: #f3f5f8; border-radius: .25rem; font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
 pre code { padding: 0; background: none; }
 blockquote { margin: .5rem 0; padding: .1rem .9rem; border-left: 3px solid #8886; background: #f3f5f8; }
-table { border-collapse: collapse; } th, td { padding: .3rem .6rem; border: 1px solid #8886; }
+table { border-collapse: collapse; } th, td { padding: .3rem .6rem; border: 1px solid #8886; } .center { text-align: center; } .right { text-align: right; }
 .tool { margin: .5rem 0; padding: .5rem .75rem; background: #f3f5f8; border-left: 3px solid #8886; font-size: .85rem; white-space: pre-wrap; }
 .note { color: #667; font-size: .85rem; font-style: italic; }
 `;
@@ -104,7 +108,7 @@ export function toHtml(title: string, messages: (ExportedMessage & { images?: un
       if (text) parts.push(`<section class="lutin"><h2>${escapeHtml(labels.lutin)}</h2>${blocks(parseMarkdown(text))}</section>`);
       else if (called.length) parts.push(`<p class="note">${escapeHtml(labels.tool + " " + called.join(", "))}</p>`);
     } else if (message.role === "tool" && text) {
-      const cut = text.length > TOOL_MAX ? text.slice(0, TOOL_MAX) + " […]" : text;
+      const cut = text.length > TOOL_MAX ? firstCharacters(text, TOOL_MAX) + " […]" : text;
       parts.push(`<div class="tool"><strong>${escapeHtml(labels.tool + " " + (message.tool_name ?? ""))}</strong>\n${escapeHtml(cut)}</div>`);
     }
   }

@@ -1,12 +1,13 @@
 """`lutin update`: update Lutin itself (with a backup first) and look for model updates."""
 
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-from .. import __version__, config, offline, hardware, updates, ollama_client, backup
+from .. import __version__, config, locked_requirements, offline, hardware, updates, ollama_client, backup
 from ..i18n import t as _t
 from .installation import context
 
@@ -19,6 +20,7 @@ def backup_before_update(dire=print):
     The last three backups are kept. It never blocks the update: if the backup fails, say so and carry on. Returns the
     path of the file, or None.
     """
+    backup_file = None
     try:
         folder = Path(config.folders()["cache"]) / "avant-mise-a-jour"
         folder.mkdir(parents=True, exist_ok=True)
@@ -28,7 +30,9 @@ def backup_before_update(dire=print):
             old.unlink(missing_ok=True)
         dire(_t("Sauvegarde de tes données avant la mise à jour : {}").format(backup_file))
         return backup_file
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, sqlite3.Error) as error:  # sqlite3: a damaged database, which the update may repair
+        if backup_file:
+            backup_file.unlink(missing_ok=True)  # never a part of a backup that looks like one
         dire(_t("Sauvegarde avant mise à jour impossible ({}) : la mise à jour continue.").format(error))
         return None
 
@@ -99,9 +103,24 @@ def detailed_update(dire=print, erreur=None, capturer=False, revenir_a=None):
                 if verified
                 else _t("⚠ Cette publication n'a pas de SHA256SUMS.txt : la roue n'a pas pu être vérifiée.")
             )
-        code = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--upgrade", "--quiet", source], capture_output=capturer
-        ).returncode
+        needed = locked_requirements.python_too_old(source)
+        if needed:
+            erreur(
+                _t(
+                    "✘ La nouvelle version de Lutin demande Python {} ou plus récent, et celle-ci tourne avec Python {}. Ta version reste en place et continue de fonctionner. Sous Windows, relance l'installateur de Lutin (il apporte son Python) ; ailleurs, installe Python {} puis relance le script d'installation : https://github.com/Slater-proj/lutin/releases"
+                ).format(needed, "{}.{}".format(*sys.version_info[:2]), needed)
+            )
+            return 1, before, None
+        code = 0
+        requirements = locked_requirements.of_wheel(source)
+        if requirements:
+            listed = Path(folder) / "requirements.txt"
+            listed.write_text(requirements, encoding="utf-8")
+            code = subprocess.run(locked_requirements.install_command(listed), capture_output=capturer).returncode
+        if code == 0:
+            code = subprocess.run(
+                [sys.executable, "-m", "pip", "install", "--upgrade", "--quiet", source], capture_output=capturer
+            ).returncode
     if code != 0:
         erreur(_t("✘ La mise à jour de Lutin a échoué (pip). Ta version actuelle reste en place."))
         return 1, before, None

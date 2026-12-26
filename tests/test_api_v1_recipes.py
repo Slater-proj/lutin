@@ -7,6 +7,8 @@ mission names its recipe; a refused check answers 409; a device without the conf
 saves nor starts.
 """
 
+import json
+import os
 import shutil
 import sys
 import tempfile
@@ -16,7 +18,7 @@ import unittest.mock
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
 from lutin import security as S  # noqa: E402
-from lutin import approval_rules, recipes  # noqa: E402
+from lutin import approval_rules, ready_recipes, recipes  # noqa: E402
 
 A = V.A
 CHECK = f'"{sys.executable}" -c "print(1)"'
@@ -75,6 +77,32 @@ class Recipes(unittest.TestCase):
         self.assertEqual(call("DELETE", "/api/v1/recipes/release-notes")[1], {"recipes": []})
         self.assertEqual(call("DELETE", "/api/v1/recipes/release-notes")[0], 404)
 
+    def test_the_ready_recipes_are_offered_until_they_are_added(self):
+        """3.0 C.7: whole recipes, written nowhere; one added as it is offered starts from its form and leaves the offer."""
+        offered = call("GET", "/api/v1/recipes")[1]["ready"]
+        self.assertGreaterEqual(len(offered), 5)
+        self.assertFalse(recipes.folder().is_dir() and list(recipes.folder().glob("*.json")), "nothing is written")
+        chosen = next(r for r in offered if r["name"] == "explain-project")
+        self.assertEqual(chosen["parameters"][0]["default"], "VISITE.md")
+        self.assertNotIn("executer", chosen["tools"], "it reads, and writes its report")
+        status, saved = call("POST", "/api/v1/recipes", chosen)
+        self.assertEqual((status, saved["version"]), (201, 1), saved)
+        listed = call("GET", "/api/v1/recipes")[1]
+        self.assertEqual([r["name"] for r in listed["recipes"]], ["explain-project"])
+        self.assertNotIn("explain-project", [r["name"] for r in listed["ready"]])
+        self.assertEqual(call("DELETE", "/api/v1/recipes/explain-project")[0], 200)
+        self.assertEqual(len(call("GET", "/api/v1/recipes")[1]["ready"]), len(offered))
+
+    def test_every_ready_recipe_can_be_saved_and_filled(self):
+        """Each one passes the checks of a recipe in both languages, and takes a value for each of its parameters."""
+        for language in ("fr", "en"):
+            with self.subTest(language), unittest.mock.patch.dict(os.environ, {"LUTIN_LANGUE": language}):
+                for one in ready_recipes.offered(set()):
+                    values = {p["name"]: p.get("default", "src/app.py") for p in one["parameters"]}
+                    filled = recipes.fill(one, values)
+                    self.assertNotIn("{{", json.dumps(filled, ensure_ascii=False), one["name"])
+                    self.assertLessEqual(len(one["goal"]), 300, "shown whole in the list")
+
     def test_an_invalid_recipe_is_refused_with_its_code(self):
         for body, code in (
             ({"name": "x"}, "invalid_recipe"),
@@ -84,7 +112,7 @@ class Recipes(unittest.TestCase):
         ):
             status, answer = call("POST", "/api/v1/recipes", body)
             self.assertEqual((status >= 400, answer["error"]["code"]), (True, code), body)
-        self.assertEqual(call("GET", "/api/v1/recipes")[1], {"recipes": []})
+        self.assertEqual(call("GET", "/api/v1/recipes")[1]["recipes"], [])
 
     def test_a_task_waits_for_the_approval_of_its_checks_then_starts(self):
         call("POST", "/api/v1/recipes", recipe())

@@ -6,9 +6,12 @@ from .. import observatory
 from .. import model_router
 from .. import llamacpp_engine
 from .. import engines
+from .. import gate
+from .. import locality
 from .. import offline
 from .. import auxiliary_models
 from .. import provider_retry
+from .. import providers
 from ..i18n import t as _t
 import os
 import re
@@ -57,6 +60,9 @@ def side_choices(r, function, offline_active=None):
         if not provider_retry.allowed(engine, offline_active):
             main.skipped.append((entry, auxiliary_models.OFFLINE))
             return [main]
+        if gate.refused(engine, r.get("_project")) is not None:
+            main.skipped.append((entry, auxiliary_models.POLICY))
+            return [main]
         installed = _installed(engine.models)
     else:
         engine_id, engine = main_id, main.engine
@@ -92,17 +98,41 @@ def side_model(r, function=None):
 def side_chat(r, function, body, timeout):
     """One non-streaming request for a small task, answered by the auxiliary model of its function, and by the main model
     when that one cannot answer (an engine that is down, a model that fails). Raises what the last candidate raised."""
+    return _first_answer(side_choices(r, function), r, function, body, timeout)
+
+
+def near_chat(r, function, body, timeout):
+    """`side_chat` for a text the person was told does not leave: an auxiliary model that is on the Internet, or farther than the engine
+    in use (which already has the conversation), is not asked. ValueError when no model is near enough."""
     choices = side_choices(r, function)
+    here = gate.place_of(choices[-1].engine)
+    near = [
+        choice
+        for choice in choices
+        if is_near(choice.engine) and not locality.farther(gate.place_of(choice.engine), here)
+    ]
+    if not near:
+        raise ValueError(_t("Aucun modèle proche ne peut lire ce texte : il ne part pas."))
+    return _first_answer(near, r, function, body, timeout)
+
+
+def is_near(engine):
+    """Whether what this engine is given stays with the person: this machine, a paired one, or one of the local network."""
+    return gate.place_of(engine) != locality.INTERNET
+
+
+def _first_answer(choices, r, function, body, timeout):
+    origin = gate.of_settings(r, function)
     for choice in choices[:-1]:
         try:
-            return choice.engine.chat(dict(body, model=choice.model), timeout)
+            return gate.chat(choice.engine, dict(body, model=choice.model), timeout, origin)
         except (urllib.error.URLError, OSError, ValueError) as error:
             _m.log_event(
                 f"Modèle annexe « {choice.model} » ({choice.engine_id}) hors d'atteinte pour {function} : {error!r}. "
                 "Le modèle principal répond."
             )
     last = choices[-1]
-    return last.engine.chat(dict(body, model=last.model), timeout)
+    return gate.chat(last.engine, dict(body, model=last.model), timeout, origin)
 
 
 # Model -> time of the last "it does not fit on the graphics card" warning.
@@ -163,9 +193,18 @@ def _warn_once(model, now=time.time):
     return True
 
 
+def answers_online(r):
+    """Does an online provider answer this request? The person chose that model: the router, the vision model and the
+    recoveries, which pick among the models of this machine, leave it alone (its engine would be sent a name it does not
+    have)."""
+    return getattr(agent.current_engine(r), "online", False) is True
+
+
 def vision_model(current, settings=None):
     """An already installed model that understands images, or None: the one the person set for the vision function
     first (when it is on the main engine), then the catalogue's "vision" role."""
+    if settings is not None and answers_online(settings):
+        return None
     if settings is not None:
         chosen = side_choices(settings, auxiliary_models.VISION)[0]
         if chosen.source != auxiliary_models.FROM_MAIN and chosen.engine_id == (
@@ -213,6 +252,8 @@ for _engine_class in (
 ):
     engines.save(_engine_class())
 engines.save(llamacpp_engine.ExternalEngine())
+for _online_class in providers.ONLINE:
+    engines.save(_online_class())
 
 
 def capabilities(model):
@@ -291,11 +332,11 @@ def engine_name(r):
 
 
 def routing_context():
-    """(models installed for chatting, those too big for the machine, models of the paired machines).
+    """(models installed for chatting, those too big or measured too slow here, models of the paired machines).
 
     What the router needs. Never waits for the network (the machines are read from the cache).
     """
-    from .. import embeddings, machines
+    from .. import embeddings, machines, measured_speed
 
     installed = [n for n in agent.engine_state().get("installes", []) if not embeddings.is_search_model(n)]
     try:
@@ -304,6 +345,10 @@ def routing_context():
     except Exception:  # noqa: BLE001  (a failing measure must not prevent answering)
         budget = 0
     too_big = {n for n in installed if budget and (model_router.size_gb(n, _m.MODELS) or 0) > budget * 0.95}
+    try:
+        too_big |= measured_speed.too_slow(_m.current_engine().id) & set(installed)  # measured here: no need to guess
+    except Exception:  # noqa: BLE001
+        pass
     try:
         remote = machines.remote_models()
     except Exception:  # noqa: BLE001
@@ -333,12 +378,19 @@ def apply_choice(r, choice, emit, conv_id, short_reason):
 
 
 def route_request(r, request, images, emit, conv_id):
-    """Automatic model choice (the "routage" setting), once per request, never during a mission.
+    """Automatic model choice (the "routage" setting), once per request, never during a mission, and never in the place of a
+    model picked by hand (for the turn, or in the preset of the project).
 
     Never raises: at worst, the chosen model stays the same.
     """
     try:
-        if not r.get("routage") or r.get("_mission") or r.get("essai_a_blanc"):
+        if (
+            not r.get("routage")
+            or r.get("_modele_choisi")
+            or r.get("_mission")
+            or r.get("essai_a_blanc")
+            or answers_online(r)
+        ):
             return False
         installed, too_big, remote = agent.routing_context()
         choice = model_router.choose(request, installed, r["modele"], _m.MODELS, images, too_big, remote)
@@ -356,7 +408,7 @@ def step_up(r, body, emit, conv_id, reason):
     With the router active, ONE try with a bigger model. True if the model was changed.
     """
     try:
-        if not r.get("routage") or r.get("_mission") or r.get("_monte"):
+        if not r.get("routage") or r.get("_mission") or r.get("_monte") or answers_online(r):
             return False
         installed, too_big, remote = agent.routing_context()
         choice = model_router.biggest(r["modele"], installed, _m.MODELS, too_big, remote, exiger_reflexion=False)

@@ -7,8 +7,10 @@ The character has a transparent background wherever a background would show:
   (16, 32, 48, 256 px);
 - installateur/windows/assistant-grand.bmp (164 × 314) and assistant-petit.bmp (55 × 58): images of the setup
   wizard (the character on the page background);
-- src/lutin/web/icones/icone-180.png, icone-192.png, icone-512.png: application icons (phone home screen).
-  They keep their dark tile: iOS fills transparency with black.
+- src/lutin/web/icones/icone-180.png, icone-192.png, icone-512.png: application icons (phone home screen), drawn from
+  assets/logo-plein.svg. They keep their dark tile, which fills the square: iOS fills transparency with black and rounds
+  the corners itself;
+- assets/logo-512.png: the same tile, for the pages that need an image.
 
 The transparency comes from Chrome, already installed: the SVG is rendered on a black background, then on a white
 one; the difference gives the transparency.
@@ -31,8 +33,7 @@ from PIL import Image, ImageChops
 RACINE = Path(__file__).resolve().parent.parent
 WEB = RACINE / "src" / "lutin" / "web"
 SVG = WEB / "logo.svg"
-MASTER_TUILE = RACINE / "assets" / "logo-512.png"  # the logo with its dark tile (application icons only)
-CADRAGE_TUILE = (56, 54, 476, 474)  # 420 px square on the 512 source (measured: 80-452 × 58-470)
+TUILE = RACINE / "assets" / "logo-plein.svg"  # the logo with its dark tile (application icons only)
 WINDOWS = RACINE / "installateur" / "windows"
 FOND = (11, 15, 20)  # #0b0f14, the page background
 TAILLES_ICO = [(16, 16), (32, 32), (48, 48), (256, 256)]
@@ -40,12 +41,12 @@ CHROME = os.environ.get("LUTIN_CHROME") or r"C:\Program Files\Google\Chrome\Appl
 TAILLE_RENDU = 1024
 
 
-def chrome_rend(couleur_fond):
+def chrome_rend(couleur_fond, svg=SVG):
     """The SVG shown on a plain background, as a square image of TAILLE_RENDU px."""
     with tempfile.TemporaryDirectory() as tmp:
         page = Path(tmp) / "page.html"
         page.write_text(
-            f'<html><body style="margin:0;background:#{couleur_fond}"><img src="{SVG.resolve().as_uri()}" style="width:{TAILLE_RENDU}px;height:{TAILLE_RENDU}px;display:block"></body></html>',
+            f'<html><body style="margin:0;background:#{couleur_fond}"><img src="{svg.resolve().as_uri()}" style="width:{TAILLE_RENDU}px;height:{TAILLE_RENDU}px;display:block"></body></html>',
             encoding="utf-8",
         )
         capture = Path(tmp) / "capture.png"
@@ -99,9 +100,10 @@ def main():
     character.save(WINDOWS / "lutin.ico", sizes=TAILLES_ICO)
     sur_fond(character, (164, 314), 12).save(WINDOWS / "assistant-grand.bmp")
     sur_fond(character, (55, 58), 1).save(WINDOWS / "assistant-petit.bmp")
-    tile = Image.open(MASTER_TUILE).convert("RGBA").crop(CADRAGE_TUILE)
+    tile = chrome_rend("0b0f14", TUILE)
+    tile.resize((512, 512), Image.LANCZOS).save(RACINE / "assets" / "logo-512.png", optimize=True)
     for n in (180, 192, 512):
-        tile.resize((n, n), Image.LANCZOS).save(WEB / "icones" / f"icone-{n}.png")
+        tile.resize((n, n), Image.LANCZOS).save(WEB / "icones" / f"icone-{n}.png", optimize=True)
     print("Images écrites dans", WEB, "et", WINDOWS)
 
 

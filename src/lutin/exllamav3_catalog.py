@@ -44,7 +44,7 @@ def _json(url, http):
     try:
         status, _, body = http(url, {"Accept": "application/json"})
     except OSError as e:
-        raise ValueError(t("Hugging Face ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80])) from e
+        raise ValueError(t("Hugging Face ne répond pas ({}). Vérifie ta connexion.").format(e)) from e
     if status == 404:
         raise ValueError(t("Ce dépôt n'existe pas sur Hugging Face."))
     if status != 200:

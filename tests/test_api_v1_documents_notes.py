@@ -50,7 +50,13 @@ class Documents(unittest.TestCase):
             "max": 200,
         }
         found = [
-            {"source": "documents/contrat.pdf", "titre": "contrat.pdf", "extrait": "… la TVA …", "conversation": False}
+            {
+                "source": "documents/contrat.pdf",
+                "titre": "contrat.pdf",
+                "extrait": "… la TVA …",
+                "conversation": False,
+                "tier": "file",
+            }
         ]
         with (
             mock.patch.object(recall, "documents_state", lambda: seen),
@@ -59,7 +65,8 @@ class Documents(unittest.TestCase):
             _status, answer = V.call("GET", "/api/v1/documents", V.DEVICE)
             self.assertEqual((answer["files"], answer["max"]), ([{"name": "contrat.pdf", "passages": 12}], 200))
             _status, answer = V.call("GET", "/api/v1/documents/search?q=" + urllib.parse.quote("taux de TVA"), V.DEVICE)
-            self.assertEqual(answer["passages"][0]["title"], "contrat.pdf")
+            passage = answer["passages"][0]
+            self.assertEqual((passage["title"], passage["tier"]), ("contrat.pdf", "file"), "and who wrote it")
             self.assertEqual(V.call("GET", "/api/v1/documents/search?q=a", V.DEVICE)[0], 400)
 
 

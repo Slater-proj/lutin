@@ -45,7 +45,18 @@ def make_symlink(target, link, directory=False):
 def make_junction(target, link):
     import _winapi
 
-    _winapi.CreateJunction(str(target), str(link))
+    for attempt in range(20):
+        try:
+            _winapi.CreateJunction(str(target), str(link))
+            return
+        except (
+            PermissionError
+        ) as error:  # 32: another program of this machine (antivirus, indexing) is reading the new folder
+            if error.winerror != 32 or attempt == 19:
+                raise
+        time.sleep(0.1)
+        if os.path.lexists(link):  # the empty folder the failed call left
+            os.rmdir(link)
 
 
 class Project(unittest.TestCase):

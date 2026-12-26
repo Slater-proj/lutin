@@ -17,9 +17,20 @@ import urllib.request
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .. import app_context as _context
+from .. import message_order
+from . import prompts
+from .. import model_info
 
 # Model -> capabilities announced by Ollama ("tools", "thinking"...), kept in memory.
 CAPABILITIES = {}
+# Model -> True when it thinks whatever it is asked (`model_info.always_thinks`), read in the same answer.
+ALWAYS_THINKS = {}
+# Model -> True when its template reads how long to think (gpt-oss: low, medium, high), read in the same answer.
+THINK_LEVELS = {}
+# What only llama.cpp knows: Ollama would warn about it at each request.
+NOT_OLLAMA = ("dry_multiplier", "xtc_probability")
+# The models Ollama only relays: they run on its cloud, not on this machine (same answer).
+RELAYED = set()
 
 
 def ollama_capabilities(model):
@@ -30,11 +41,16 @@ def ollama_capabilities(model):
     if model in CAPABILITIES:
         return CAPABILITIES[model]
     try:
-        caps = agent.ollama_json("/api/show", {"model": model}, 5).get("capabilities")
+        show = agent.ollama_json("/api/show", {"model": model}, 5)
+        caps = show.get("capabilities")
     except (urllib.error.URLError, OSError, ValueError):
         return None
     if isinstance(caps, list):
         CAPABILITIES[model] = set(caps)
+        ALWAYS_THINKS[model] = model_info.always_thinks(show)
+        THINK_LEVELS[model] = "ThinkLevel" in str(show.get("template") or "")
+        if show.get("remote_host") or show.get("remote_model"):
+            RELAYED.add(model)
         return CAPABILITIES[model]
     return None
 
@@ -58,6 +74,24 @@ def with_keep_alive(body):
     with every request)."""
     keep_alive = keep_alive_duration() if isinstance(body, dict) and "keep_alive" not in body else None
     return dict(body, keep_alive=keep_alive) if keep_alive else body
+
+
+def as_it_thinks(body):
+    """The request the model can hold: asked not to think, one that always does would write its reflection as the answer.
+    How long to think (`effort`) goes to a model that has levels; another would refuse it, or think as usual."""
+    model = body.get("model")
+    if body.get("messages") and prompts.needs_order(model):
+        body = dict(body, messages=message_order.in_order(body["messages"]))
+    options = body.get("options") or {}
+    if any(name in options for name in NOT_OLLAMA):
+        body = dict(body, options={name: value for name, value in options.items() if name not in NOT_OLLAMA})
+    if "effort" in body:
+        effort = body["effort"]
+        body = {name: value for name, value in body.items() if name != "effort"}
+        if body.get("think") and ollama_capabilities(model) and THINK_LEVELS.get(model):
+            return dict(body, think=effort)
+    asked = body.get("think") is False and not body.get("format") and "thinking" in (ollama_capabilities(model) or ())
+    return model_info.with_room_to_think(body) if asked and ALWAYS_THINKS.get(model) else body
 
 
 def ollama_json(path, body=None, timeout=8):
@@ -104,6 +138,9 @@ class _OllamaStream:
         return False
 
     def __iter__(self):
+        return engines.until_done(self._events())
+
+    def _events(self):
         for raw in self.reponse:
             try:
                 yield json.loads(raw.decode("utf-8"))
@@ -472,13 +509,42 @@ class OllamaEngine(engines.Engine):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
         return vectors
 
+    def hears(self, model):
+        """Ollama announces "audio" for a model that hears. One that runs on its cloud is left out: a recording stays here."""
+        if str(model).rpartition(":")[2].endswith("cloud"):
+            return False
+        return "audio" in (ollama_capabilities(model) or ()) and model not in RELAYED
+
+    def transcribe(self, data, kind, model, context=0, timeout=600):
+        """`/v1/audio/transcriptions` of Ollama: WAV only (docs.ollama.com/api/audio-transcriptions). Its documentation has no
+        recording in a chat: `audio_in_chat` stays false, and an attached recording is written down instead."""
+        from ..openai_engine import form
+
+        body, content_type = form({"model": model, "response_format": "json"}, data, kind)
+        req = urllib.request.Request(
+            _m.OLLAMA + "/v1/audio/transcriptions", data=body, headers={"Content-Type": content_type}
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            said = json.loads(r.read().decode("utf-8"))
+        return str(said.get("text") or "") if isinstance(said, dict) else ""
+
+    def destination(self):
+        return _m.OLLAMA
+
+    def goes_on(self, model):
+        """A last message of the assistant is one being written: the model goes on from its last word."""
+        return True
+
+    def wire(self, method, body):
+        return body if method == "embeddings" else with_keep_alive(body)
+
     def chat(self, body, timeout=60):
-        return agent.ollama_json("/api/chat", body, timeout)
+        return agent.ollama_json("/api/chat", as_it_thinks(body), timeout)
 
     def chat_stream(self, body, timeout=900):
         req = urllib.request.Request(
             _m.OLLAMA + "/api/chat",
-            data=json.dumps(with_keep_alive(body)).encode("utf-8"),
+            data=json.dumps(with_keep_alive(as_it_thinks(body))).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
         # The connection or HTTP error is raised here, in the caller.
@@ -521,4 +587,4 @@ def ollama_path():
 
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
-_context.register(__name__, CAPABILITIES)
+_context.register(__name__, CAPABILITIES, ALWAYS_THINKS, THINK_LEVELS, RELAYED)

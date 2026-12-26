@@ -1,30 +1,24 @@
 <script lang="ts">
-  // « Documents and notes » in Settings › Knowledge (docs/modernization/PARITY.md, item 14): the documents Lutin reads in the work folder and a search
-  // in them (with the notes, skills and conversations); the notes one by one, added or deleted; and the small model of the search by meaning,
-  // installed with one click from this machine.
+  // The documents of Memory (docs/modernization/PARITY.md, item 14): those Lutin reads in the work folder and a search in them (with the notes, skills
+  // and conversations); and the small model of the search by meaning, installed with one click from this machine.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { loadRights, may } from "../lib/rights.svelte";
   import { formatBytes, percent } from "../lib/format";
-  import { language, t } from "../lib/messages";
-  import MemoryCentre from "./MemoryCentre.svelte";
+  import { language, t, type MessageKey } from "../lib/messages";
 
   type DocumentsView = { folders: string[]; formats: string[]; files: { name: string; passages: number }[]; errors: string[]; max: number };
-  type Passage = { source: string; title: string; extract: string; conversation: boolean };
-  type Note = { line: string; date: string | null; text: string };
+  type Passage = { source: string; title: string; extract: string; conversation: boolean; tier: string };
   type Meaning = { active: boolean; model: string; installed: boolean; installation: { state: string; done_bytes: number; total_bytes: number; error: string } };
 
   const lang = language();
   let docs = $state<DocumentsView | null>(null);
   let words = $state("");
   let passages = $state<Passage[] | null>(null);
-  let notes = $state<Note[] | null>(null);
-  let memoryCentre = $state<boolean | null>(null); // the memory centre once M-4 is done; until then the notes of MEMOIRE.md
-  let note = $state("");
   let meaning = $state<Meaning | null>(null);
   const canConfigure = $derived(may());
   let busy = $state(false);
-  let removing = $state(""); // a note removed from the file is gone: asked once more
   let problem = $state("");
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -48,19 +42,11 @@
     event.preventDefault();
     return act(async () => void (passages = (await api<{ passages: Passage[] }>("GET", "/documents/search?q=" + encodeURIComponent(words.trim()))).passages));
   };
-  const addNote = (event: SubmitEvent): Promise<void> => {
-    event.preventDefault();
-    return act(async () => {
-      notes = (await api<{ notes: Note[] }>("POST", "/notes", { text: note })).notes;
-      note = "";
-    });
-  };
-  const removeNote = (entry: Note): Promise<void> => act(async () => void (notes = (await api<{ notes: Note[] }>("DELETE", "/notes?line=" + encodeURIComponent(entry.line))).notes));
   /** The installation followed while it runs; three reads in a row that fail stop the following and say why (it never polls forever). */
   function follow(): void {
     clearInterval(timer);
     let misses = 0;
-    timer = setInterval(async () => {
+    timer = seenInterval(async () => {
       try {
         meaning = await api<Meaning>("GET", "/search-by-meaning");
         misses = 0;
@@ -84,18 +70,6 @@
 
   onMount(() => {
     api<DocumentsView>("GET", "/documents").then((answer) => (docs = answer), (cause) => (problem = explain(cause)));
-    api("GET", "/memories").then(
-      () => (memoryCentre = true),
-      (cause) => {
-        // only a memory not yet moved to the store has the notes of MEMOIRE.md instead; any other failure is said
-        if (!(cause instanceof ApiError && cause.code === "memory_not_migrated")) {
-          problem = explain(cause);
-          return;
-        }
-        memoryCentre = false;
-        api<{ notes: Note[] }>("GET", "/notes").then((answer) => (notes = answer.notes), (failure) => (problem = explain(failure)));
-      },
-    );
     api<Meaning>("GET", "/search-by-meaning").then((answer) => {
       meaning = answer;
       if (answer.installation.state === "running") follow(); // started earlier, maybe from another screen
@@ -128,34 +102,8 @@
   {#if passages}
     {#if passages.length === 0}<p class="muted">{t("olib.none")}</p>{/if}
     <ul class="passages">
-      {#each passages as passage, index (index)}<li><strong>{passage.title}</strong> <span class="muted">{passage.source}</span><p>{passage.extract}</p></li>{/each}
+      {#each passages as passage, index (index)}<li><strong>{passage.title}</strong> <span class="muted">{passage.source}{passage.tier ? " · " + t(("docs.tier." + passage.tier) as MessageKey) : ""}</span><p>{passage.extract}</p></li>{/each}
     </ul>
-  {/if}
-
-  {#if memoryCentre}
-    <MemoryCentre />
-  {:else if memoryCentre === false}
-  <h3>{t("notes.title")}</h3>
-  <p class="muted">{t("notes.help")}</p>
-  {#if notes}
-    {#if notes.length === 0}<p class="muted">{t("notes.none")}</p>{/if}
-    <ul class="notes">
-      {#each notes as entry (entry.line)}
-        <li><span>{entry.date ? entry.date + " · " : ""}{entry.text}</span>
-          {#if removing === entry.line}
-            <button type="button" class="button danger" disabled={busy} onclick={() => ((removing = ""), removeNote(entry))}>{t("confirm.do_it")}<span class="visually-hidden"> {entry.text}</span></button>
-            <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
-          {:else}
-            <button type="button" class="button quiet danger" disabled={busy} onclick={() => (removing = entry.line)}>{t("devices.remove")}<span class="visually-hidden"> {entry.text}</span></button>
-          {/if}</li>
-      {/each}
-    </ul>
-  {/if}
-  <form class="row" onsubmit={addNote}>
-    <label class="field" for="note-text">{t("notes.add")}</label>
-    <input id="note-text" type="text" maxlength="600" bind:value={note} />
-    <button type="submit" class="button" disabled={busy || !note.trim()}>{t("notes.keep")}</button>
-  </form>
   {/if}
 
   {#if meaning}
@@ -232,15 +180,6 @@
   ul {
     margin: 0;
     padding-left: var(--space-4);
-  }
-
-  .notes li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    overflow-wrap: anywhere;
   }
 
   .passages li {

@@ -51,9 +51,11 @@ class LogoVectoriel(unittest.TestCase):
     def test_tight_frame_around_character(self):
         svg = (WEB / "logo.svg").read_text(encoding="utf-8")
         x, _y, largeur, hauteur = (float(n) for n in re.search(r'viewBox="([^"]+)"', svg).group(1).split())
-        self.assertLessEqual(largeur, 105, "le cadre est serré : le logo occupe toute la place de l'onglet")
-        self.assertLessEqual(abs(largeur - hauteur), 5, "à peu près carré")
-        self.assertGreater(x, 10)
+        self.assertLessEqual(
+            largeur, 58, "le cadre est serré : sur la grille de 64, le logo occupe toute la place de l'onglet"
+        )
+        self.assertLessEqual(abs(largeur - hauteur), 3, "à peu près carré")
+        self.assertGreater(x, 5)
 
     def test_both_copies_are_identical(self):
         self.assertEqual(

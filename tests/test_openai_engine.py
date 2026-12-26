@@ -4,8 +4,10 @@ import json
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import ClassVar
 
 import context  # noqa: F401
+from redirecting_servers import redirecting
 from lutin import openai_engine as openai_engine
 
 RECEIVED = []
@@ -89,6 +91,29 @@ class FakeServer(BaseHTTPRequestHandler):
         self.wfile.write(b"data: [DONE]\n\n")
 
 
+class Chunked(BaseHTTPRequestHandler):
+    """A server that sends `events` in chunks, then the last chunk when `ends`, and closes."""
+
+    protocol_version = "HTTP/1.1"
+    events: ClassVar[list] = []
+    ends = True
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.send_response(200)
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        for event in self.events:
+            data = b"data: " + (event if isinstance(event, bytes) else json.dumps(event).encode()) + b"\n\n"
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(data), data))
+        if self.ends:
+            self.wfile.write(b"0\r\n\r\n")
+        self.close_connection = True
+
+
 SERVER = ThreadingHTTPServer(("127.0.0.1", 0), FakeServer)
 threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 ADDRESS = "http://127.0.0.1:%d/v1" % SERVER.server_address[1]
@@ -170,6 +195,18 @@ class WithAServer(unittest.TestCase):
             self.engine.in_memory("qwen-test"), {"taille": 0, "vram": 0}, "prêt : pas de « chargement » annoncé"
         )
 
+    def test_a_redirect_does_not_carry_the_key_away(self):
+        with redirecting(b'{"data": []}') as (address, first, second):
+
+            class Moved(Trial):
+                def address(self):
+                    return address + "/v1"
+
+            Moved()._request("/models").close()
+            Moved()._get_json(address + "/props")
+        self.assertEqual([seen.get("authorization") for seen in first], ["Bearer secret"] * 2)
+        self.assertEqual([seen.get("authorization") for seen in second], [None, None])
+
     def test_an_absent_server_is_inactive_without_error(self):
         class Missing(Trial):
             def address(self):
@@ -245,6 +282,63 @@ class WithAServer(unittest.TestCase):
         self.assertEqual((end["prompt_eval_count"], end["eval_count"], end["eval_duration"]), (20, 9, 900_000_000))
         self.assertEqual(end["done_reason"], "stop")
         self.assertTrue(RECEIVED[0][1]["stream"])
+
+
+class TheEndOfAStream(unittest.TestCase):
+    TEXT: ClassVar[dict] = {"choices": [{"delta": {"content": "Je supprime"}}]}
+    HALF: ClassVar[dict] = {
+        "choices": [
+            {"delta": {"tool_calls": [{"index": 0, "function": {"name": "run", "arguments": '{"c": "rm -r build"'}}]}}
+        ]
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Chunked)
+        threading.Thread(target=cls.server.serve_forever, args=(0.02,), daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def read(self, *events, ends=True):
+        """(the text, the calls, the last event) of a stream made of these events."""
+        Chunked.events, Chunked.ends = list(events), ends
+        engine = Trial()
+        engine.address = lambda: "http://127.0.0.1:%d/v1" % self.server.server_address[1]
+        with engine.chat_stream({"model": "m", "messages": []}, 10) as stream:
+            got = list(stream)
+        messages = [event.get("message") or {} for event in got]
+        text = "".join(message.get("content") or "" for message in messages)
+        return text, [call for message in messages for call in message.get("tool_calls") or []], got[-1]
+
+    def test_a_stream_cut_in_the_middle_is_an_error_and_its_half_call_is_dropped(self):
+        text, calls, last = self.read(self.TEXT, self.HALF, ends=False)
+        self.assertEqual((text, calls), ("Je supprime", []))
+        self.assertTrue(last.get("cut") and last.get("error"), last)
+        self.assertNotIn("done", last)
+
+    def test_a_server_that_forgets_one_of_the_marks_of_the_end_has_ended_all_the_same(self):
+        reason = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+        figures = {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 2}}
+        for name, events, ends in (
+            ("no reason", (self.TEXT, b"[DONE]"), True),
+            ("no [DONE]", (self.TEXT, reason), False),
+            ("the figures only", (self.TEXT, figures), False),
+            ("no mark, but the last chunk came", (self.TEXT,), True),
+        ):
+            with self.subTest(name):
+                text, _calls, last = self.read(*events, ends=ends)
+                self.assertEqual((text, last.get("done"), last.get("done_reason")), ("Je supprime", True, "stop"))
+
+    def test_figures_sent_with_every_piece_are_not_the_end(self):
+        piece = dict(self.TEXT, usage={"prompt_tokens": 3, "completion_tokens": 1})
+        self.assertTrue(self.read(piece, ends=False)[2].get("cut"))
+
+    def test_a_call_cut_by_the_longest_answer_is_not_run(self):
+        _text, calls, last = self.read(self.HALF, {"choices": [{"delta": {}, "finish_reason": "length"}]}, b"[DONE]")
+        self.assertEqual((calls, last["done_reason"], last.get("cut_calls")), ([], "length", True))
 
 
 if __name__ == "__main__":

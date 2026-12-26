@@ -15,8 +15,8 @@ import re
 
 _PAST = r"\b(?:j'ai|ai|viens de|je l'ai)\s+"
 _PASSIVE = r"\s+(?:a|ont)\s+[ée]t[ée]\s+"
-_WRITTEN = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|ajout[ée]|sauvegard[ée])\b"
-_WRITTEN_PASSIVE = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|sauvegard[ée])s?\b"
+_WRITTEN = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|corrig[ée]|ajout[ée]|sauvegard[ée])\b"
+_WRITTEN_PASSIVE = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|corrig[ée]|sauvegard[ée])e?s?\b"
 _FILE_NAMES = r"(?:fichiers?|dossiers?|scripts?|documents?|pdf|word|rapports?|compose|configs?|configuration|pages?|\.[a-z]{2,5})\b"
 # "j'ai créé le fichier ...": a file-like object in the sentence, otherwise "j'ai ajouté une précision" would trigger.
 _OBJECT = r"[^.\n]{0,80}\b" + _FILE_NAMES
@@ -27,8 +27,17 @@ CATEGORIES = (
     (
         "ecriture",
         re.compile(_PAST + _WRITTEN + _OBJECT + "|" + _OBJECT_BEFORE + _PASSIVE + _WRITTEN_PASSIVE, re.I),
-        {"ecrire", "modifier", "modifier_plusieurs", "creer_document", "executer", "comfy_generer", "installer_module"},
-        "Tu viens de dire que tu as créé ou modifié un fichier, mais tu n'as appelé AUCUN outil d'écriture : rien n'existe sur le disque. Fais-le maintenant en appelant l'outil « ecrire » (chemin et contenu complet), puis seulement dis ce que tu as fait.",
+        {
+            "ecrire",
+            "modifier",
+            "modifier_plusieurs",
+            "creer_document",
+            "creation",
+            "executer",
+            "comfy_generer",
+            "installer_module",
+        },
+        "Tu viens de dire que tu as créé ou modifié un fichier, mais tu n'as appelé AUCUN outil d'écriture : rien n'existe sur le disque. Fais-le maintenant en appelant l'outil « ecrire » (chemin et contenu complet), ou « modifier » pour une correction, puis seulement dis ce que tu as fait.",
     ),
     (
         "commande",
@@ -70,7 +79,7 @@ WRITE_REQUEST = re.compile(
     re.I,
 )
 BUILD_REQUEST = re.compile(
-    r"\b(?:fais(?:-moi)?|faire|cr[ée]{1,2}r?|code|coder|programme|programmer|d[ée]veloppe|d[ée]velopper|r[ée]alise|r[ée]aliser|construis|construire|[ée]cris|[ée]crire|g[ée]n[èe]re|g[ée]n[ée]rer)\b[^.\n]{0,60}\b(?:jeu|d[ée]mineur|morpion|snake|tetris|page|site|application|appli|programme|outil|calculatrice|interface|formulaire|html|css|javascript|python|bash|batch|powershell|api|serveur|bot|extension)\b",
+    r"\b(?:fais(?:-moi)?|faire|cr[ée]{1,2}r?|code|coder|programme|programmer|d[ée]veloppe|d[ée]velopper|r[ée]alise|r[ée]aliser|construis|construire|[ée]cris|[ée]crire|g[ée]n[èe]re|g[ée]n[ée]rer)\b[^.\n]{0,60}\b(?:jeux?|d[ée]mineur|morpion|snake|tetris|page|site|application|appli|programme|outil|calculatrice|interface|formulaire|html|css|javascript|python|bash|batch|powershell|api|serveur|bot|extension)\b",
     re.I,
 )
 REFUSAL = re.compile(
@@ -78,7 +87,7 @@ REFUSAL = re.compile(
     re.I,
 )
 REFUSAL_REMINDER = "Tu viens de dire que tu ne peux pas créer de fichier : c'est FAUX, tu as l'outil « ecrire » (et « executer »). Ne t'excuse pas, ne décris pas le contenu et ne demande pas la permission : appelle maintenant l'outil « ecrire » avec le chemin du fichier et son contenu complet, puis dis en une phrase ce qui a été créé."
-WRITE_TOOLS = {"ecrire", "modifier", "modifier_plusieurs", "creer_document", "executer"}
+WRITE_TOOLS = {"ecrire", "modifier", "modifier_plusieurs", "creer_document", "creation", "executer"}
 FORGOT_REMINDER = "L'utilisateur t'a demandé de CRÉER un fichier et tu ne l'as pas fait : rien n'existe sur le disque. Ne décris pas le contenu et ne demande pas la permission : appelle maintenant l'outil « ecrire » avec le chemin et le contenu complet (mets des valeurs d'exemple claires si une information manque), puis dis où se trouve le fichier."
 CODE_BLOCKS = re.compile(r"```.*?(?:```|$)", re.S)
 
@@ -87,6 +96,13 @@ CODE_BLOCKS = re.compile(r"```.*?(?:```|$)", re.S)
 # without answering the question.
 ANNOUNCEMENT = re.compile(
     r"\b(?:je\s+vais|je\s+m'en\s+occupe|laisse-moi|laissez-moi|un\s+instant|je\s+regarde|je\s+v[ée]rifie\s+(?:cela|ça|tout de suite))\b[^.!?\n]{0,80}",
+    re.I,
+)
+# The same at the end of a longer answer: a plan, a list of files to come, then « Je commence par écrire flipper.html. »
+LAST_WORDS = re.compile(
+    r"^(?:(?:ok|bien|d'accord|parfait|maintenant)[\s,:!.]*)?(?:je\s+(?:commence|m'y\s+mets|vais\s+(?:maintenant\s+)?(?:commencer|[ée]crire|cr[ée]er"
+    r"|coder|g[ée]n[ée]rer|lancer|lire|modifier|faire|ex[ée]cuter|chercher|v[ée]rifier)|(?:cr[ée]e|[ée]cris|lis|lance|g[ée]n[èe]re)\s+(?:maintenant|tout de suite)))\b"
+    r"[^?]*$",
     re.I,
 )
 ANNOUNCEMENT_REMINDER = (
@@ -99,10 +115,13 @@ def announces_without_acting(contenu, appels, autorises):
     """The reminder to give if the answer is only an announcement ("Je vais vérifier si le profil est disponible.")
     with no tool call although tools exist.
 
-    A long answer, or one that holds more than an announcement, is left alone."""
+    A longer answer is one too when its last sentence starts the work (`LAST_WORDS`); any other is left alone."""
     if appels or not autorises:
         return ""
     text = CODE_BLOCKS.sub(" ", contenu or "").strip()
+    last = re.split(r"(?<=[.!?…:])\s+|\n+", text)[-1].strip(" *_`#-") if text else ""
+    if len(last) <= 200 and LAST_WORDS.match(last):
+        return ANNOUNCEMENT_REMINDER
     if not 8 <= len(text) <= 260 or not ANNOUNCEMENT.search(text):
         return ""
     rest = ANNOUNCEMENT.sub(" ", text)

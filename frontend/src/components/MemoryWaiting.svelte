@@ -24,7 +24,7 @@
 </script>
 
 {#if waiting > 0}
-  <p class="memory-waiting" role="status">{t("memory.waiting", waiting)} <a href="#/settings/knowledge">{t("memory.waiting_see")}</a></p>
+  <p class="memory-waiting" role="status">{t("memory.waiting", waiting)} <a href="#/memory/waiting">{t("memory.waiting_see")}</a></p>
 {/if}
 
 <style>

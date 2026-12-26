@@ -9,6 +9,7 @@ import sqlite3
 from pathlib import Path
 
 from .. import app_context as _context
+from .. import gate
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import i18n
 from .. import machines as machine_registry
@@ -79,8 +80,15 @@ def status(request):
             "here": bool(request.handler._strict_configurator()),
         },
         "offline": bool(offline.is_active()),
-        "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},
+        # `place`: this_machine, local_network or internet, so that every screen says where the answers come from
+        "engine": {
+            "id": engine.id,
+            "name": engine.name,
+            "running": bool(state["actif"]),
+            "place": gate.place_shown(engine),
+        },
         "model": str(settings.get("modele") or ""),
+        "automatic": bool(settings.get("routage")),  # a model is chosen for each question
         "installed_models": list(state["installes"]),
         "workspace": {"path": str(_context.root())},
         "can_open_files": bool(
@@ -133,6 +141,12 @@ SETTINGS = {
     "disk_threshold_gb": ("seuil_disque_go", "number"),
     "data_cap_gb": ("plafond_donnees_go", "number"),
     "memory_budget_gb": ("budget_go", "number"),
+    # what the person does on the PC while a model runs ("" until they say) and what they want left free (null: decided
+    # by that use)
+    "pc_use": ("usage_pc", "string"),
+    "reserve_vram_gb": ("reserve_vram_go", "number?"),
+    "reserve_ram_gb": ("reserve_ram_go", "number?"),
+    "reserve_disk_gb": ("reserve_disque_go", "number?"),
     "command_ram_limit_gb": ("limite_ram_commande_go", "number"),
     "command_process_limit": ("limite_processus_commande", "integer"),
     "trash_max_gb": ("corbeille_go", "number"),
@@ -143,6 +157,10 @@ SETTINGS = {
     "free_for_comfyui": ("liberer_si_comfy", "boolean"),
     "machine_advice": ("conseil_machine", "boolean"),
     "routing": ("routage", "boolean"),
+    "answer_place": ("lieu_reponses", "string"),  # local_only, prefer_local, prefer_online or online_only
+    "online_model": ("modele_en_ligne", "string"),  # "engine|model" of the online model that answers first, "" for any
+    "online_advice": ("conseil_en_ligne", "string"),  # off, economy, balanced or quality
+    "self_check": ("relecture_reponse", "boolean"),  # rereads a hard answer before saying nothing (agent/self_check.py)
     "cluster": ("cluster", "boolean?"),
     "conversation_backup": ("copie_conversations", "boolean"),
     "long_memory": ("memoire_longue", "string"),
@@ -235,6 +253,7 @@ def set_language(request):
 
 @route("GET", "/settings", SESSION)
 def settings(request):
+    """The current settings, as PATCH /settings takes them."""
     return _settings(_m.settings())
 
 
@@ -291,6 +310,8 @@ TOOL_SAFETY = (
     "ram_threshold_gb",
     "disk_threshold_gb",
     "data_cap_gb",
+    # « Only this machine » is a promise about what leaves it: a paired device must not lift it for everybody
+    "answer_place",
 )
 
 
@@ -298,8 +319,8 @@ TOOL_SAFETY = (
 def update_settings(request):
     """Changes some settings: {"temperature": 0.4, "web": false}. All or nothing: one unknown name or one value of the
     wrong kind and nothing is written. The values are then checked and bounded by the function the French route calls;
-    the answer is every setting as it now stands. The settings of TOOL_SAFETY are refused here: they go through PATCH
-    /settings/tool-safety."""
+    the answer is every setting as it now stands. A `model` without `routing` turns `routing` off: a model picked by hand is
+    never replaced. The settings of TOOL_SAFETY are refused here: they go through PATCH /settings/tool-safety."""
     reserved = sorted(set(request.body) & set(TOOL_SAFETY))
     if reserved:
         raise ApiError(
@@ -339,6 +360,8 @@ def _patch_settings(body):
                 400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format(name, expected)
             )
         changed[key] = words[value] if words else value
+    if "modele" in changed and "routage" not in changed:
+        changed["routage"] = False  # a model picked by hand is the one that answers: the automatic choice stops
     stored = _m.save_settings(changed)
     if "mode_equipe" in changed:  # a running team is paused, or goes on, now rather than at the next start
         from .. import team
@@ -391,14 +414,32 @@ def backup_download(request):
 @route("POST", "/backup/restore", CONFIGURATOR, raw=True, limit=1024**3)
 def backup_restore(request):
     """The bytes of a .zip made by Lutin as the body: checked whole before anything is written, the state before it kept
-    in donnees/import/, then put back. Answers {files, kept_before, version, date, restart_needed}."""
+    in donnees/import/, then put back. Answers {files, files_blocked, memories, memories_problem, work, work_problem,
+    kept_before, access_kept, version, date, restart_needed}: `files_blocked` names those another program held,
+    `memories` counts those that came back, `memories_problem` says why they could not.
+    `work` counts the scheduled tasks, missions, goals, heartbeats and recipes that came back, all paused, and the
+    creations. The access level and the remote administration stay those of this machine; `access_kept` is true when the
+    backup had others."""
     import io
     from .. import access
 
     done = access.restore_stream(io.BytesIO(request.raw), len(request.raw))
     return {
         "files": done["fichiers"],
+        "files_blocked": done["fichiers_bloques"],
+        "memories": done["memoires"],
+        "memories_problem": done["memoires_probleme"],
+        "work": {
+            "scheduled_tasks": done["travail"].get("scheduled", 0),
+            "missions": done["travail"].get("mission", 0),
+            "goals": done["travail"].get("goal", 0),
+            "heartbeats": done["travail"].get("heartbeat", 0),
+            "recipes": done["travail"].get("recipe", 0),
+            "creations": done["travail"].get("creation", 0),
+        },
+        "work_problem": done["travail_probleme"],
         "kept_before": done["secours"],
+        "access_kept": bool(done["acces_garde"]),
         "version": done["version"],
         "date": done["date"],
         "restart_needed": bool(done.get("redemarrage_necessaire")),

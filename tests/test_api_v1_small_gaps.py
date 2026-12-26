@@ -37,7 +37,7 @@ class SmallGaps(unittest.TestCase):
         done = []
         with (
             mock.patch.object(external_programs, "state", lambda *args, **kwargs: state),
-            mock.patch.object(external_programs, "install", lambda name: done.append(("install", name))),
+            mock.patch.object(external_programs, "install", lambda name, follow=None: done.append(("install", name))),
             mock.patch.object(external_programs, "uninstall", lambda name: done.append(("uninstall", name))),
         ):
             self.assertEqual(V.call("GET", "/api/v1/helper-programs", V.DEVICE)[1]["programs"][0]["name"], "uv")

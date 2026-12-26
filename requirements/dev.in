@@ -1,0 +1,7 @@
+# Tools of the CI and of whoever works on Lutin. Nothing here is shipped (ADR 0005, ADR 0053).
+# ruff and coverage are pinned: another version may lay the code out, or count, differently.
+ruff==0.17.6
+coverage==7.17.3
+build
+pip-audit
+uv

@@ -21,8 +21,8 @@ class TemporaryChat(unittest.TestCase):
 
     def setUp(self):
         self.page.aller(T.BASE + "/app/#/chat")
-        self.page.evaluer("location.reload()")
-        self.page.attendre("!!document.querySelector('#message')", 10)
+        self.page.evaluer("window.__old = true; location.reload()")
+        self.page.attendre("!window.__old && (!!document.querySelector('#message'))", 10)
 
     def tearDown(self):
         for ident in list(storage.TEMPORARY):

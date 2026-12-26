@@ -3,27 +3,12 @@
 It also fixes the language of the tests: the expected messages are in French (the English-language test changes LUTIN_LANGUE
 itself, for the length of one test)."""
 
-import atexit
 import os
-import shutil
 import sys
-import tempfile
+import tempfile  # noqa: F401  (test_api_contract.py uses it from here)
 from pathlib import Path
 
-# The tests create temporary folders (mkdtemp) and never removed them: hundreds of folders, gigabytes on the disk.
-# The ones a test creates are removed at the end of its process.
-_CREATED = []
-_mkdtemp = tempfile.mkdtemp
-
-
-def _mkdtemp_tracked(*args, **kwargs):
-    folder = _mkdtemp(*args, **kwargs)
-    _CREATED.append(folder)
-    return folder
-
-
-tempfile.mkdtemp = _mkdtemp_tracked
-atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in _CREATED])
+import temp_folders  # noqa: F401
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 if str(SRC) not in sys.path:

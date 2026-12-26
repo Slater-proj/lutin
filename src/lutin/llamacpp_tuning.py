@@ -45,6 +45,7 @@ class TuningError(Exception):
 def _blank():
     return {
         "etat": "",
+        "genre": "experts",  # "options": the search of `llamacpp_sweep`, which shares this state
         "modele": "",
         "couches": 0,
         "actuel": 0,
@@ -134,9 +135,15 @@ def start(engine, model, busy):
 
     The engine is claimed here, before the thread runs (`essai_moe`, under the server's lock, only when no answer uses
     it): from then on an answer is refused with a message, and none can start a server the first trial would kill."""
+    layers, current = check(engine, model)
+    claim(model, current, busy, couches=layers)
+    launch(_run, engine, model, plan(layers, current), current)
+
+
+def claim(model, current, busy, **more):
+    """The engine belongs to a search from here on, or `TuningError` says why it cannot."""
     from .llamacpp_engine import llamacpp
 
-    layers, current = check(engine, model)
     with _lock:
         if STATE["etat"] == "en cours":
             raise TuningError(_t("Une recherche est déjà en cours."))
@@ -146,9 +153,15 @@ def start(engine, model, busy):
             if llamacpp.SERVER["actifs"]:
                 raise TuningError(_t("Une réponse ou une mesure est en cours : attends sa fin."))
             llamacpp.SERVER["essai_moe"] = current
-        STATE.update(_blank(), etat="en cours", modele=model, couches=layers, actuel=current, debut=time.time())
+        STATE.update(_blank(), etat="en cours", modele=model, actuel=current, debut=time.time(), **more)
+
+
+def launch(work, *given):
+    """Runs a search that has claimed the engine; the claim is given back when its thread cannot start."""
+    from .llamacpp_engine import llamacpp
+
     try:
-        threading.Thread(target=_run, args=(engine, model, plan(layers, current), current), daemon=True).start()
+        threading.Thread(target=work, args=given, daemon=True).start()
     except Exception:
         # never started: nothing is claimed, the next search may run
         with _lock:
@@ -193,6 +206,7 @@ def _speed(engine, model, count):
     }
     speeds = []
     for _ in range(REPEATS):
+        # not through the gate: the server Lutin has just started here, and `LlamaCppEngine.chat` refuses while a search runs
         answer = OpenAIEngine.chat(engine, body, 300)
         written, seconds = int(answer.get("eval_count") or 0), (answer.get("eval_duration") or 0) / 1e9
         if written and seconds > 0:

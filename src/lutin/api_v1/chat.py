@@ -6,6 +6,9 @@ from __future__ import annotations
 import copy
 import urllib.error
 
+from ..agent import brief, long_reading, second_answer
+from .. import answer_style
+from .. import answer_versions
 from .. import claude_project
 from .. import conversation_import
 from .. import derived_files
@@ -16,8 +19,10 @@ from .. import mission
 from .. import operations
 from .. import plan_step as _plan_step
 from .. import prompt_library
+from .. import rewind as _rewind
 from .. import produced_files
 from .. import storage
+from .. import turn_runner
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 from .configuration import KINDS, SETTING_WORDS
@@ -32,6 +37,7 @@ def _summary(entry):
         "message_count": int(entry.get("messages") or 0),
         "pinned": bool(entry.get("epingle")),
         "origin_machine": entry.get("origine", ""),
+        "project": entry.get("project", ""),  # its id, "" when it has none yet (or before the data update M-4)
     }
 
 
@@ -200,6 +206,8 @@ def fork_conversation(request):
     created = _m.conv_new()
     created["titre"] = _t("{} (copie)").format(source.get("titre") or _t("Conversation sans titre"))
     created["messages"] = copy.deepcopy(messages[:end])
+    for message in created["messages"]:
+        message.pop(answer_versions.KEY, None)  # the copy starts with what is on screen, not with the other versions
     if end == len(messages) and source.get("resume"):
         created["resume"] = source["resume"]
     if source.get("travail"):
@@ -210,19 +218,30 @@ def fork_conversation(request):
 
 @route("GET", "/conversations/{id}", SESSION)
 def conversation(request):
+    """One conversation with its messages. 404 when it does not exist."""
     return _conversation(_read(request.params["id"]))
 
 
 @route("PATCH", "/conversations/{id}", SESSION)
 def update_conversation(request):
-    """Changes the title and/or the pin: {"title": "...", "pinned": true}. Refused while the conversation is answering
-    (the end of the turn would write over it)."""
+    """Changes the title, the pin and/or the project: {"title": "...", "pinned": true, "project": "<id>"}. Refused while the
+    conversation is answering (the end of the turn would write over it). In another project, its next answers work in that
+    folder, and its automatic approvals are off again: they were given for the folder it leaves. 404 for an unknown project."""
     identifier, body = request.params["id"], request.body
-    unknown = sorted(set(body) - {"title", "pinned"})
+    unknown = sorted(set(body) - {"title", "pinned", "project"})
     if unknown or not body:
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("title, pinned"))
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("title, pinned, project"))
     _read(identifier)
     _not_running(identifier)
+    if "project" in body:
+        if not isinstance(body["project"], str) or not body["project"]:
+            raise ApiError(400, "invalid_request", _t("Projet inconnu."))
+        try:
+            storage.conv_move(identifier, body["project"])
+        except LookupError as missing:
+            raise ApiError(404, "not_found", str(missing)) from missing
+        except ValueError as refused:
+            raise ApiError(400, "invalid_request", str(refused)) from refused
     if "title" in body:
         if not isinstance(body["title"], str) or not body["title"].strip():
             raise ApiError(400, "invalid_request", _t("Le titre doit être un texte non vide."))
@@ -247,6 +266,7 @@ OPTIONS = {
     "num_predict": ("num_predict", "integer"),
     "mission_hours": ("mission_duree_h", "integer"),
     "plan_first": ("plan_dabord", "boolean"),
+    "style": ("style", "object"),
 }
 OPTION_MODES = dict(
     SETTING_WORDS["mode"], mission="mission"
@@ -261,11 +281,13 @@ def _options_view(identifier):
     shown = {name: effective[key] for name, (key, _) in OPTIONS.items() if key in effective}
     shown["mode"] = OPTION_MODES.get(effective["mode"], effective["mode"])
     shown["mission_hours"] = stored.get("mission_duree_h", MISSION_HOURS_DEFAULT)
+    shown["style"] = stored.get("style") or {}
     return shown
 
 
 @route("GET", "/conversations/{id}/options", SESSION)
 def conversation_options(request):
+    """The options of one conversation: its mode, its automatic approvals."""
     identifier = request.params["id"]
     _read(identifier)
     return _options_view(identifier)
@@ -275,7 +297,8 @@ def conversation_options(request):
 def update_conversation_options(request):
     """Changes some options of the conversation: {"auto_approve_commands": true, "mode": "technical"}. All or nothing;
     answers every option as it now stands. Allowed while a turn runs, as for the French route: a box ticked during an
-    answer counts from the next tool."""
+    answer counts from the next tool. `style` ({} for none): how this conversation answers, `{name, instruction, model,
+    effort, sampling}`, each optional (`lutin.answer_style`); it replaces the one it had."""
     identifier, body, changed = request.params["id"], request.body, {}
     _read(identifier)
     unknown = sorted(set(body) - set(OPTIONS))
@@ -284,6 +307,12 @@ def update_conversation_options(request):
     words = {v1: stored for stored, v1 in OPTION_MODES.items()}
     for name, value in body.items():
         key, kind = OPTIONS[name]
+        if name == "style":
+            try:
+                changed[key] = answer_style.checked(value)
+            except ValueError as refused:
+                raise ApiError(400, "invalid_request", str(refused)) from refused
+            continue
         if name == "mode":
             valid, expected = value in words, ", ".join(words)
         elif name in OPTION_CHOICES:
@@ -447,6 +476,34 @@ def undo_conversation_changes(request):
         "not_undone": done["non_annulees"],
         **_changes(identifier),
     }
+
+
+@route("GET", "/conversations/{id}/rewind", SESSION)
+def rewind_plan(request):
+    """What going back to before the request `?index=` would do: `{messages, files: [{path, changed_since}], commands,
+    lost}` (the messages that leave, the files put back, the commands that stay done, the requests too old to put their
+    files back). Changes nothing."""
+    index = request.query.get("index", "")
+    try:
+        return _rewind.plan(_read(request.params["id"]), int(index) if index.isdigit() else None)
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
+
+
+@route("POST", "/conversations/{id}/rewind", SESSION)
+def rewind_conversation(request):
+    """`{"index": n, "files": true}`: the conversation goes back to before the request `n`, and the files with it (`files`
+    false: the messages only). The conversation as it was is kept (`copy`, its id). Answers `{copy, restored, skipped,
+    not_undone}`. 409 `turn_running` during an answer."""
+    identifier, body = request.params["id"], request.body
+    if set(body) - {"index", "files"} or not isinstance(body.get("files", True), bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("index, files"))
+    _read(identifier)
+    _not_running(identifier)
+    try:
+        return _rewind.rewind(identifier, body.get("index"), body.get("files", True))
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
 
 
 # ----------------------------------------------------------------------------------------------------------- the plan
@@ -785,6 +842,109 @@ def conversation_handover(request):
         raise ApiError(503, "engine_unreachable", str(failed)) from None
 
 
+@route("POST", "/conversations/{id}/brief", SESSION)
+def conversation_brief(request):
+    """The last request turned into a text that stands alone, for an online model that will see nothing else: `{brief,
+    model}`, written by the model of this machine (`model` "": none could, the parts hold what was said). Nothing leaves;
+    a turn sends it (`brief`). It may take a minute. A file of the request too long to be read at once is read whole, part
+    after part: 202 `{reading: {done, total}}`, then `GET` on this path until the brief comes, with `document: {read, total,
+    passages}`. 409 `turn_running` during an answer of this conversation."""
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    _not_running(identifier)
+    settings = _m.apply_options(_m.settings(), identifier)
+    long = long_reading.documents(conversation)
+    if long:
+        return 202, long_reading.start(identifier, conversation, settings, long)
+    try:
+        return brief.write(conversation, settings)
+    except ValueError as empty:
+        raise ApiError(400, "invalid_request", str(empty)) from None
+
+
+@route("GET", "/conversations/{id}/brief", SESSION)
+def conversation_brief_state(request):
+    """How far the reading of a long document is (`{reading: {done, total}}`), then the brief, once. 404 when nothing is
+    being read for this conversation; 502 `engine_failed` when the reading failed."""
+    _read(request.params["id"])
+    try:
+        state = long_reading.state(request.params["id"])
+    except ValueError as failed:
+        raise ApiError(502, "engine_failed", str(failed)) from None
+    if state is None:
+        raise ApiError(404, "not_found", _t("Aucun document n'est en cours de lecture."))
+    return state
+
+
+@route("DELETE", "/conversations/{id}/brief", SESSION)
+def conversation_brief_cancel(request):
+    """Stops the reading of a long document. Nothing had left."""
+    _read(request.params["id"])
+    long_reading.cancel(request.params["id"])
+    return {"cancelled": True}
+
+
+@route("POST", "/conversations/{id}/second-answer", SESSION)
+def second_answer_start(request):
+    """The last request answered by another model of this machine, beside the first answer: `{"model"}`, one of the models the
+    engine has. It reads what was said, without tools or memory, and nothing is saved. 202 with the same object as `GET`.
+    409 `turn_running` during an answer of this conversation; 404 `not_found` for a model the engine does not have."""
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    _not_running(identifier)
+    model = str(request.body.get("model") or "").strip()
+    if not model:
+        raise ApiError(400, "invalid_request", _t("Choisis le modèle qui répondra."))
+    settings = dict(_m.apply_options(_m.settings(), identifier), machine="")
+    if model not in _m.engine_state()["installes"]:
+        raise ApiError(404, "not_found", _t("Ce modèle n'est pas installé."))
+    try:
+        return 202, second_answer.start(identifier, conversation, settings, model)
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
+
+
+@route("GET", "/conversations/{id}/second-answer", SESSION)
+def second_answer_state(request):
+    """`{state, model, text, first, error, kept, seconds, tokens, tokens_per_s}`: `state` is `running`, `done`, `failed` (`error`)
+    or `stopped`, `first` the answer of the conversation when it was asked, `kept` whether the second one took its place.
+    404 when this conversation compares nothing."""
+    _read(request.params["id"])
+    state = second_answer.state(request.params["id"])
+    if state is None:
+        raise ApiError(404, "not_found", _t("Aucune réponse n'est comparée dans cette conversation."))
+    return state
+
+
+@route("POST", "/conversations/{id}/second-answer/keep", SESSION)
+def second_answer_keep(request):
+    """`{"second": true}` puts the second answer in the place of the first one in the conversation, `false` puts the first one
+    back. 409 `turn_running` during an answer, 409 `conflict` when the conversation went on since."""
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    second = request.body.get("second", True)
+    if not isinstance(second, bool):
+        raise ApiError(400, "invalid_request", _t("« second » vaut true ou false."))
+    try:
+        # the seat of the conversation: no answer begins between the reading and the writing
+        with turn_runner.reserve(conversation):
+            return second_answer.keep(identifier, _read(identifier), second)
+    except turn_runner.TurnRefused:
+        raise ApiError(
+            409, "turn_running", _t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la.")
+        ) from None
+    except ValueError as refused:
+        raise ApiError(409, "conflict", str(refused)) from None
+
+
+@route("DELETE", "/conversations/{id}/second-answer", SESSION)
+def second_answer_cancel(request):
+    """Stops the second answer and forgets it. The conversation does not change."""
+    _read(request.params["id"])
+    second_answer.cancel(request.params["id"])
+    return {"cancelled": True}
+
+
 @route("GET", "/conversations/{id}/folders", CONFIGURATOR)
 def conversation_folders(request):
     """The folders of this conversation (its own, its work folder, where it wrote files): `{folders: [{path, role}],
@@ -912,11 +1072,43 @@ def actions_log(request):
 
 
 # One message pinned: one of the last gaps of PARITY.md (item 18).
+def _in_its_seat(identifier, change):
+    """`change(conversation)` then the writing, with the seat of the conversation: no answer begins between the two."""
+    conversation = _read(identifier)
+    try:
+        with turn_runner.reserve(conversation):
+            conversation = _read(identifier)
+            change(conversation)
+            _m.conv_write(conversation)
+    except turn_runner.TurnRefused as refusal:
+        raise ApiError(409, refusal.code, _t("Une réponse est en cours dans cette conversation.")) from None
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
+    return _conversation(conversation)
+
+
+@route("PUT", "/conversations/{id}/messages/{index}/version", SESSION)
+def show_version(request):
+    """`{"at": n}` (from 0): puts another version of this request, and of what followed it, on screen. A request asked again or
+    rewritten says where it is with `versions: {at, count}`. Files do not change. Answers the conversation; 400 for a version
+    that does not exist, 409 `turn_running` during an answer."""
+    if set(request.body) != {"at"} or not request.params["index"].isdigit():
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("at"))
+    index, at = int(request.params["index"]), request.body["at"]
+    return _in_its_seat(request.params["id"], lambda conversation: answer_versions.show(conversation, index, at))
+
+
 @route("PATCH", "/conversations/{id}/messages/{index}", SESSION)
 def pin_one_message(request):
     """`{"pinned": true | false}`: a pinned message stays in front of the model (never dropped when the window is
-    trimmed, kept by the summary); eight at most per conversation. 400 with why (an unknown message, too many, an answer
-    running)."""
+    trimmed, kept by the summary); eight at most per conversation. `{"content": "..."}` corrects an answer of the model, which
+    goes on from the corrected words (`edited` on the message); answers the conversation. 400 with why (an unknown message, too
+    many, an answer running)."""
+    if set(request.body) == {"content"} and request.params["index"].isdigit():
+        index, text = int(request.params["index"]), request.body["content"]
+        return _in_its_seat(
+            request.params["id"], lambda conversation: answer_versions.rewrite(conversation, index, text)
+        )
     identifier = request.params["id"]
     _read(identifier)
     try:
@@ -924,6 +1116,6 @@ def pin_one_message(request):
     except ValueError:
         raise ApiError(400, "invalid_request", _t("Message inconnu.")) from None
     if set(request.body) != {"pinned"} or not isinstance(request.body["pinned"], bool):
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("pinned"))
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("pinned, content"))
     done = _m.pin_message(identifier, index, request.body["pinned"])
     return {"pinned": bool(request.body["pinned"]), "count": int(done.get("epingles", 0))}

@@ -12,7 +12,17 @@ export function readTheme(): Theme {
   }
 }
 
+// The bar an installed Lutin (or a phone's browser) draws around the page: the page's own background, whatever the system's theme when one is chosen here.
+const BAR = { light: "#f5f6f3", dark: "#101214" } as const; // --color-bg, compared with the tokens by tests/test_standalone_pages.py
+
+function paintBar(theme: Theme): void {
+  for (const own of ["light", "dark"] as const) {
+    document.querySelector(`meta[name="theme-color"][media*="${own}"]`)?.setAttribute("content", BAR[theme === "system" ? own : theme]);
+  }
+}
+
 export function applyTheme(theme: Theme): void {
+  paintBar(theme);
   if (theme === "system") {
     document.documentElement.removeAttribute("data-theme");
   } else {

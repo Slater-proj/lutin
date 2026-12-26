@@ -2,9 +2,15 @@ import contextlib
 import io
 import json
 import os
+import signal
+import socket
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -91,6 +97,78 @@ class Parcours(unittest.TestCase):
             mock.patch.object(setup_wizard.shutil, "disk_usage", return_value=disque),
         ):
             return setup_wizard.run(self.cfg, self.d, e, options, profil=GROS)
+
+    def test_a_first_start_asks_one_question_and_goes_on_in_the_browser(self):
+        e, asked = es(["1"])
+        self.assertTrue(setup_wizard.in_the_browser(e, {"niveau": None, "sans_modeles": False}, True))
+        self.assertEqual(sum("1" in line and "[" in line for line in asked), 1, "one question, with its answer ready")
+        self.assertFalse(setup_wizard.in_the_browser(es(["2"])[0], {}, True), "everything here, in the terminal")
+        never = es([])[0]  # a question would find no answer and raise
+        self.assertFalse(setup_wizard.in_the_browser(es(oui=True)[0], {}, True), "--yes")
+        self.assertFalse(setup_wizard.in_the_browser(never, {}, False), "no screen, or nobody to answer")
+        self.assertFalse(setup_wizard.in_the_browser(never, {"niveau": "reseau"}, True), "the command line answers")
+
+    def test_where_a_browser_can_open(self):
+        for system, env, expected in (
+            ("win32", {}, True),
+            ("darwin", {}, True),
+            ("linux", {}, False),
+            ("linux", {"DISPLAY": ":0"}, True),
+            ("linux", {"WAYLAND_DISPLAY": "wayland-0"}, True),
+            ("linux", {"DISPLAY": ":0", "SSH_CONNECTION": "a b"}, False),
+        ):
+            self.assertIs(setup_wizard.has_a_screen(env, system), expected, (system, env))
+
+    def test_the_browser_finds_careful_defaults_and_nothing_downloaded(self):
+        with mock.patch.object(setup_wizard.shutil, "disk_usage", return_value=DISQUE_LARGE):
+            cfg = setup_wizard.keep_defaults(self.cfg, self.d, GROS)
+        self.assertEqual((cfg["installe"], cfg["securite"]["niveau"], PULLS), (True, "local", []))
+        self.assertTrue(config.load(self.d)["installe"])
+
+    def test_a_port_and_a_folder_already_chosen_are_kept(self):
+        cfg = config.load(self.d)
+        cfg["securite"]["port"] = 8899
+        cfg["emplacements"]["travail"] = self.travail
+        config.save(self.d, cfg)
+        with mock.patch.object(setup_wizard.shutil, "disk_usage", return_value=DISQUE_LARGE):
+            setup_wizard.keep_defaults(config.load(self.d), self.d, GROS)
+        kept = config.load(self.d)
+        self.assertEqual(
+            (kept["installe"], kept["securite"]["port"], kept["emplacements"]["travail"], PULLS),
+            (True, 8899, self.travail, []),
+        )
+
+    def test_lutin_starts_when_the_browser_was_chosen(self):
+        from lutin.cli import serve
+
+        args = mock.Mock(
+            roles=None, oui=False, spec_set=["roles", "oui", *(["niveau", "port", "url", "proxy_ips", "travail"])]
+        )
+        for chosen, started in ((True, 1), (False, 0)):
+            with (
+                mock.patch.object(serve, "_set_up", return_value=(0, chosen)),
+                mock.patch.object(serve, "command_serve", return_value=0) as server,
+            ):
+                self.assertEqual(serve.command_setup(args), 0)
+            self.assertEqual(server.call_count, started)
+
+    def test_a_first_start_without_a_terminal_asks_nothing_and_downloads_nothing(self):
+        """A service or a script: the questions were written where nobody looks, and an input left open waited for ever."""
+        from lutin.cli import serve
+
+        written = []
+        with (
+            mock.patch.object(serve, "context", lambda: (self.d, config.load(self.d))),
+            mock.patch.object(serve.sys, "stdin", mock.Mock(isatty=lambda: False)),
+            mock.patch.object(serve, "_set_up", side_effect=AssertionError("a question nobody sees")),
+            mock.patch.object(setup_wizard.shutil, "disk_usage", return_value=DISQUE_LARGE),
+            mock.patch("lutin.startup.start_server") as started,
+            mock.patch("builtins.print", lambda *text, **_kw: written.append(" ".join(map(str, text)))),
+        ):
+            code = serve.command_serve(mock.Mock(spec_set=["sans_navigateur", "sans_superviseur"]))
+        self.assertEqual((code, started.call_count, PULLS), (0, 1, []))
+        self.assertTrue(config.load(self.d)["installe"])
+        self.assertIn("navigateur", "\n".join(written))
 
     def test_automatic_mode_installs_only_the_general_model(self):
         e, sortie = es(oui=True)
@@ -658,6 +736,9 @@ class CommandesDuQuotidien(unittest.TestCase):
         config.prepare(self.d)
 
     def tearDown(self):
+        from lutin import store
+
+        store.close()  # a backup reads the conversations of this folder: the database is open
         self.env.stop()
         self.t.cleanup()
 
@@ -737,6 +818,7 @@ class CommandesDuQuotidien(unittest.TestCase):
         )
 
     def test_backup_and_restore(self):
+        config.save(self.d, config.load(self.d))
         (self.d["memoire"] / "MEMOIRE.md").write_text("version sauvegardée", encoding="utf-8")
         archive = str(Path(self.t.name) / "s.zip")
         code, sortie = self.lancer("sauvegarde", archive)
@@ -750,6 +832,31 @@ class CommandesDuQuotidien(unittest.TestCase):
         self.assertEqual(code, 0, sortie)
         self.assertEqual((self.d["memoire"] / "MEMOIRE.md").read_text(encoding="utf-8"), "version sauvegardée")
         self.assertTrue(list(self.d["cache"].glob("avant-restauration-*.zip")))
+        self.assertNotIn("niveau d'accès", sortie)
+        cfg = config.load(self.d)
+        cfg["admin_a_distance"] = not cfg["admin_a_distance"]
+        config.save(self.d, cfg)
+        code, sortie = self.lancer("restaurer", archive, "--oui")
+        self.assertIn("niveau d'accès", sortie, "the backup had another one: said, and left out")
+        self.assertEqual(config.load(self.d)["admin_a_distance"], cfg["admin_a_distance"])
+
+    def test_backup_holds_the_conversations_of_the_folder_asked_for(self):
+        """The commands and the core look at the same folder: with LUTIN_HOME the core kept the default one, and the backup had no conversation."""
+        script = (
+            "import sys; from lutin import cli, store\n"
+            "store.write({'id': 'abcdef01', 'titre': 'Kept', 'messages': [{'role': 'user', 'content': 'hello'}]})\n"
+            "sys.exit(cli.main(['backup', sys.argv[1]]))"
+        )
+        with tempfile.TemporaryDirectory() as home:
+            archive = Path(home) / "s.zip"
+            env = {k: v for k, v in os.environ.items() if not k.startswith("LUTIN_")}
+            env.update(LUTIN_HOME=home, PYTHONPATH=str(Path(cli.__file__).parents[2]))
+            done = subprocess.run(
+                [sys.executable, "-c", script, str(archive)], env=env, capture_output=True, timeout=120
+            )
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+            with zipfile.ZipFile(archive) as saved:
+                self.assertIn("donnees/conversations/abcdef01.json", saved.namelist())
 
     def test_restore_a_file_that_is_not_a_backup(self):
         faux = Path(self.t.name) / "faux.zip"
@@ -847,6 +954,19 @@ class ScriptsDInstallation(unittest.TestCase):
             self.assertEqual([b for b in brut if b > 127], [], "caractère non ASCII dans " + script.name)
         self.assertIn(b"param(", (dossier / "install.ps1").read_bytes())
 
+    def test_the_windows_script_makes_the_environment_of_an_old_python_again(self):
+        script = (Path(__file__).resolve().parent.parent / "installateur" / "install.ps1").read_text(encoding="ascii")
+        self.assertIn("if (-not (Convient-Venv)) {", script)
+        checked = script[script.index("function Convient-Venv") : script.index("function Remettre-Ancien")]
+        self.assertIn("sys.version_info >= (3, 12)", checked)
+        self.assertLess(
+            script.index("Trouver-Python)"), script.index("Move-Item $venv $ancien"), "a Python is found before"
+        )
+        self.assertLess(
+            script.index("$apres = Version-Installee"), script.rindex("Remove-Item -Recurse -Force $ancien")
+        )
+        self.assertIn("Remettre-Ancien }", script[script.index("function Echec") :].splitlines()[0])
+
     def test_installer_script_is_complete(self):
         iss = (Path(__file__).resolve().parent.parent / "installateur" / "windows" / "lutin.iss").read_text(
             encoding="utf-8-sig"
@@ -862,6 +982,93 @@ class ScriptsDInstallation(unittest.TestCase):
             "UninstallDelete",
         ):
             self.assertIn(attendu, iss)
+
+
+# A stand-in for Python: the file `python-version` beside it says which one it is. `-m venv` makes a folder with itself,
+# `-m pip` installs nothing and fails when the source is named « broken ».
+FAKE_PYTHON = """#!/bin/sh
+here="$(dirname "$0")"
+minor="$(cat "$here/python-version")"
+case "$1 $2" in
+  "-c "*) [ "$minor" -ge 12 ] ;;
+  "--version "*) echo "Python 3.$minor" ;;
+  "-m venv") mkdir -p "$3/bin" && cp "$0" "$3/bin/python" && cp "$0" "$3/bin/lutin" && cp "$here/python-version" "$3/bin/" ;;
+  "-m lutin") echo "Lutin 3.$minor" ;;
+  "-m pip") case "$*" in *broken*) exit 1 ;; *" wheel "*) : > "$7/lutin.whl" ;; esac ;;
+esac
+"""
+
+
+@unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
+class InstallShInAFolder(unittest.TestCase):
+    """install.sh run for real, in a temporary folder, with stand-ins for Python and `uname`: nothing is downloaded."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.data = self.root / "data"
+        (self.data / "conversations").mkdir(parents=True)
+        (self.data / "conversations" / "one.json").write_text("{}", encoding="utf-8")
+
+    def python(self, place, minor):
+        place.mkdir(parents=True, exist_ok=True)
+        (place / "python-version").write_text(str(minor), encoding="ascii")
+        for name in ("python3", "python", "lutin"):
+            (place / name).write_text(FAKE_PYTHON, encoding="ascii", newline="\n")
+            (place / name).chmod(0o755)
+
+    def install(self, source="lutin.whl"):
+        script = Path(__file__).resolve().parent.parent / "installateur" / "install.sh"
+        env = {**os.environ, "LUTIN_DOSSIER": self.data.as_posix(), "LUTIN_BIN": (self.root / "bin").as_posix()}
+        env |= {"LUTIN_LANGUE": "en", "LUTIN_SOURCE": source, "PATH": f"{self.root / 'path'}:{env['PATH']}"}
+        return subprocess.run(
+            ["bash", script.as_posix(), "--sans-setup", "--sans-path"],
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+        )
+
+    def environment(self):
+        return (self.data / "venv" / "bin" / "python-version").read_text(encoding="ascii")
+
+    def test_the_environment_of_an_old_python_is_made_again_and_the_data_stays(self):
+        self.python(self.data / "venv" / "bin", 10)
+        (self.data / "venv" / "of-the-old-one").write_text("", encoding="ascii")
+        self.python(self.root / "path", 13)
+        done = self.install()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.environment(), "13")
+        self.assertFalse((self.data / "venv" / "of-the-old-one").exists())
+        self.assertFalse((self.data / "venv.ancien").exists())
+        self.assertTrue((self.data / "conversations" / "one.json").is_file())
+
+    def test_a_failed_installation_puts_the_old_environment_back(self):
+        self.python(self.data / "venv" / "bin", 10)
+        self.python(self.root / "path", 13)
+        self.assertNotEqual(self.install("broken.whl").returncode, 0)
+        self.assertEqual(self.environment(), "10")
+
+    def test_an_environment_that_is_recent_enough_is_kept(self):
+        self.python(self.data / "venv" / "bin", 12)
+        self.python(self.root / "path", 13)
+        self.assertEqual(self.install().returncode, 0)
+        self.assertEqual(self.environment(), "12")
+
+    def test_a_mac_with_an_intel_processor_is_told_why_before_anything(self):
+        self.python(self.root / "path", 13)
+        uname = self.root / "path" / "uname"
+        uname.write_text('#!/bin/sh\n[ "$1" = -s ] && echo Darwin || echo x86_64\n', encoding="ascii", newline="\n")
+        uname.chmod(0o755)
+        sysctl = self.root / "path" / "sysctl"
+        sysctl.write_text("#!/bin/sh\nexit 1\n", encoding="ascii", newline="\n")
+        sysctl.chmod(0o755)
+        done = self.install("")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("Mac with an Intel processor", done.stderr)
+        self.assertFalse((self.data / "venv").exists())
 
 
 def travaux_liste():
@@ -921,12 +1128,75 @@ class ScriptDeLInstallateur(unittest.TestCase):
         self.assertIn(base + 'lutin-*"', self.iss)
         self.assertIn(base + 'lutin"', self.iss)
 
+    def test_the_private_environment_is_never_kept_from_an_older_python(self):
+        """`python -m venv` over the folder of an older Python keeps its libraries: the folder goes first, always."""
+        lines = [line for line in self.iss.splitlines() if 'Name: "{app}\\venv"' in line]
+        self.assertEqual(lines, ['Type: filesandordirs; Name: "{app}\\venv"'])
+
     def test_verification_script_covers_update_over_install(self):
         verifier = (Path(__file__).resolve().parent.parent / "installateur" / "windows" / "verifier.ps1").read_text(
             encoding="ascii"
         )
         self.assertIn("lutin-9.9.9.dist-info", verifier)
         self.assertIn("lutin.ico", verifier)
+
+
+@unittest.skipIf(os.name == "nt", "Windows has no such signal: what Lutin started ends with it through a job object")
+class Stopped(unittest.TestCase):
+    """`kill`, systemd and `docker stop` send SIGTERM: Lutin ends as with Ctrl+C, so that what it does at its end is done."""
+
+    def test_it_ends_by_itself_and_its_server_with_it(self):
+        for alone in (["--no-supervisor"], []):
+            with self.subTest(alone), tempfile.TemporaryDirectory() as folder:
+                home = Path(folder)
+                with socket.socket() as probe:
+                    probe.bind(("127.0.0.1", 0))
+                    port = probe.getsockname()[1]
+                (home / "config").mkdir()
+                (home / "config" / "config.json").write_text(
+                    json.dumps(
+                        {
+                            "schema": 1,
+                            "installe": True,
+                            "verifier_maj": False,
+                            "securite": {"niveau": "local", "port": port},
+                            "emplacements": {"travail": str(home)},
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                source = str(Path(__file__).resolve().parent.parent / "src")
+                env = dict(os.environ, LUTIN_HOME=str(home), PYTHONPATH=source, OLLAMA_URL="http://127.0.0.1:9")
+                for name in ("LUTIN_DONNEES", "LUTIN_MEMOIRE", "LUTIN_CONFIG"):
+                    env.pop(name, None)
+                lutin = subprocess.Popen(
+                    [sys.executable, "-B", "-m", "lutin", "serve", "--no-browser", *alone],
+                    env=env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                self.addCleanup(lambda one=lutin: one.poll() is None and one.kill())
+                self.wait(lambda port=port: self.answers(port), "it answers")
+                time.sleep(0.5)
+                lutin.send_signal(signal.SIGTERM)
+                self.assertIn(lutin.wait(30), (0, 130), "not -15: Python did not end at once")
+                self.wait(lambda port=port: not self.answers(port), "the server ended too")
+
+    @staticmethod
+    def answers(port):
+        try:
+            socket.create_connection(("127.0.0.1", port), 1).close()
+        except OSError:
+            return False
+        return True
+
+    def wait(self, done, what):
+        end = time.monotonic() + 60
+        while time.monotonic() < end:
+            if done():
+                return
+            time.sleep(0.1)
+        self.fail("never: " + what)
 
 
 if __name__ == "__main__":

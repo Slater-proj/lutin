@@ -21,11 +21,11 @@ describe("a suggestion in a tool call", () => {
 
 describe("the address of a connector in the store", () => {
   it("is built and read back", () => {
-    expect(setupLink("github")).toBe("#/agents/store/connectors/github");
-    expect(connectorOf("#/agents/store/connectors/github")).toBe("github");
-    expect(connectorOf("#/agents/store/connectors")).toBe("");
-    expect(connectorOf("#/agents/store/github")).toBe("");
-    expect(connectorOf("#/agents/store/connectors/..%2Fx")).toBe("");
+    expect(setupLink("github")).toBe("#/extensions/store/connectors/github");
+    expect(connectorOf("#/extensions/store/connectors/github")).toBe("github");
+    expect(connectorOf("#/extensions/store/connectors")).toBe("");
+    expect(connectorOf("#/extensions/store/github")).toBe("");
+    expect(connectorOf("#/extensions/store/connectors/..%2Fx")).toBe("");
     expect(connectorOf("")).toBe("");
   });
 });

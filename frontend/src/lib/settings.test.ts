@@ -1,22 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { FIELDS, GROUPS, SECTIONS, SECTION_IDS, fieldsOf, parseTyped, sectionOf, settingsPath, shown } from "./settings";
+import { pageOf } from "./address";
+import { MACHINES_GROUPS, MEMORY_GROUPS, SETTINGS_GROUPS, flatten } from "./menu_groups";
+import { FIELDS, GROUPS, GROUP_PLACES, SECTIONS, SECTION_IDS, fieldsOf, parseTyped, settingsPath, shown } from "./settings";
 
 const field = (name: string) => FIELDS.find((item) => item.name === name)!;
 
 describe("settings sections", () => {
-  it("shows every group of fields in exactly one section", () => {
+  it("shows every part once, and every group of fields where its address says", () => {
     const parts: string[] = Object.values(SECTIONS).flat();
     expect(new Set(parts).size).toBe(parts.length);
-    for (const group of GROUPS) expect(parts).toContain(group);
+    const menus: Record<string, string[]> = { settings: flatten(SETTINGS_GROUPS), memory: flatten(MEMORY_GROUPS), machines: flatten(MACHINES_GROUPS) };
+    for (const group of GROUPS) {
+      const [, area, id] = GROUP_PLACES[group].split("/");
+      expect(menus[area], group).toContain(id);
+      const drawn = (Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]).filter((section) => (SECTIONS[section] as readonly string[]).includes(group));
+      expect(drawn, group).toEqual(area === "settings" ? [id] : []);
+    }
   });
 
   it("reads the section from the address, and nothing else", () => {
-    expect(sectionOf("#/settings/safety")).toBe("safety");
-    expect(sectionOf("#settings/tools")).toBe("tools");
-    expect(sectionOf("#/settings")).toBeNull();
-    expect(sectionOf("#/settings/")).toBeNull();
-    expect(sectionOf("#/settings/nowhere")).toBeNull();
-    expect(sectionOf("#/settings/constructor")).toBeNull();
+    expect(pageOf("#/settings/safety", SECTION_IDS)).toBe("safety");
+    expect(pageOf("#settings/tools", SECTION_IDS)).toBe("tools");
+    expect(pageOf("#/settings", SECTION_IDS)).toBeNull();
+    expect(pageOf("#/settings/", SECTION_IDS)).toBeNull();
+    expect(pageOf("#/settings/nowhere", SECTION_IDS)).toBeNull();
+    expect(pageOf("#/settings/constructor", SECTION_IDS)).toBeNull();
     expect(SECTION_IDS[0]).toBe("general");
   });
 });
@@ -54,7 +62,7 @@ describe("where a setting is saved", () => {
     expect(settingsPath("temperature")).toBe("/settings");
     // what widens power or destroys data, shown by the Settings screen, is saved by the route that asks the right
     const protectedFields = FIELDS.filter((field) => settingsPath(field.name) !== "/settings").map((field) => field.name);
-    for (const name of ["auto_approve_writes", "auto_approve_commands", "docker_network", "docker_image", "traces", "trash_max_gb", "trash_max_days", "snapshot_max_gb", "snapshots_per_folder", "snapshots_total_gb", "learning_auto", "curator", "locked_skills", "fallback_chain", "resource_guard", "loop_guard", "conversation_backup", "ram_threshold_gb", "disk_threshold_gb", "data_cap_gb"]) {
+    for (const name of ["auto_approve_writes", "auto_approve_commands", "docker_network", "docker_image", "traces", "trash_max_gb", "trash_max_days", "snapshot_max_gb", "snapshots_per_folder", "snapshots_total_gb", "learning_auto", "curator", "locked_skills", "fallback_chain", "resource_guard", "loop_guard", "conversation_backup", "ram_threshold_gb", "disk_threshold_gb", "data_cap_gb", "answer_place"]) {
       if (FIELDS.some((field) => field.name === name)) expect(protectedFields).toContain(name);
       expect(settingsPath(name)).toBe("/settings/tool-safety");
     }

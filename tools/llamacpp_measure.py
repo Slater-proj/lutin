@@ -276,18 +276,18 @@ def ngram_measure(exe, base, ordinary=None):
 
 def slot_measure(exe, base):
     """Cold read of a long prompt, then the same prompt after a restart and a slot restore: (cold ms, restored ms)."""
-    folder = Path(tempfile.mkdtemp(prefix="lutin-slots-"))
-    args = [*base, "--slot-save-path", str(folder) + "/"]
-    with Server(exe, args) as server:
-        if not server.started:
-            return None
-        cold = server.ask(LONG_PROMPT, max_tokens=16, slot=0)["prompt_ms"]
-        _post(server.port, "/slots/0?action=save", {"filename": SLOT_FILE})
-    with Server(exe, args) as server:
-        if not server.started:
-            return None
-        _post(server.port, "/slots/0?action=restore", {"filename": SLOT_FILE})
-        restored = server.ask(LONG_PROMPT, max_tokens=16, slot=0)["prompt_ms"]
+    with tempfile.TemporaryDirectory(prefix="lutin-slots-", ignore_cleanup_errors=True) as folder:
+        args = [*base, "--slot-save-path", folder + "/"]
+        with Server(exe, args) as server:
+            if not server.started:
+                return None
+            cold = server.ask(LONG_PROMPT, max_tokens=16, slot=0)["prompt_ms"]
+            _post(server.port, "/slots/0?action=save", {"filename": SLOT_FILE})
+        with Server(exe, args) as server:
+            if not server.started:
+                return None
+            _post(server.port, "/slots/0?action=restore", {"filename": SLOT_FILE})
+            restored = server.ask(LONG_PROMPT, max_tokens=16, slot=0)["prompt_ms"]
     return cold, restored
 
 

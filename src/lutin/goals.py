@@ -44,7 +44,7 @@ import urllib.error
 from datetime import datetime
 
 from . import app_context as _context
-from . import budgets, progress_sheet, storage, task_tree, tasks, turn_runner, workspaces
+from . import budgets, gate, progress_sheet, scheduler, storage, task_tree, tasks, turn_runner, workspaces
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -166,6 +166,7 @@ def _criteria(value):
                 "invalid", _t("Chaque critère est un texte de {} caractères au plus.").format(MAX_CRITERION)
             )
         out.append(text)
+    task_tree.refuse_secrets(*out)
     return out
 
 
@@ -187,6 +188,7 @@ def _decided_checks(checks, root, approve):
     return recipes.decide_checks(recipes.normalize_checks(checks), root, approve is True)
 
 
+@scheduler.wakes("goals")
 def create(
     title,
     goal,
@@ -388,9 +390,9 @@ def judge_request(goal, evidence, final_text):
     )
 
 
-def _ask_model(system, user):
+def _ask_model(system, user, conversation=""):
     """The one call to a model: the judge's answer as text. Raises JudgeError when there is none."""
-    from . import agent, engine_capabilities
+    from . import agent, auxiliary_models, engine_capabilities
     from .agent.engine import side_model
 
     try:
@@ -405,12 +407,15 @@ def _ask_model(system, user):
             "options": _m.model_options(r, 0.0),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }
+        origin = gate.of_settings(storage.apply_options({}, conversation), auxiliary_models.JUDGE)
         try:
-            reply = engine.chat(body, JUDGE_TIMEOUT_S)
+            reply = gate.chat(engine, body, JUDGE_TIMEOUT_S, origin)
         except urllib.error.HTTPError:
             if not schema:
                 raise
-            reply = engine.chat(dict(body, format="json"), JUDGE_TIMEOUT_S)  # an engine that refuses the schema
+            reply = gate.chat(
+                engine, dict(body, format="json"), JUDGE_TIMEOUT_S, origin
+            )  # an engine that refuses the schema
         return str((reply.get("message") or {}).get("content") or "")
     except Exception as error:  # noqa: BLE001 (whatever happened, the judge gave nothing usable)
         raise JudgeError(str(error)[:200] or type(error).__name__) from error
@@ -465,7 +470,7 @@ def decide(text, criteria, known):
             out,
             verdict="CONTINUE",
             downgraded=True,
-            next=_t("Preuve manquante pour le(s) critère(s) : {}. Produis un résultat d'outil qui le montre.").format(
+            next=_t("Preuve manquante, critère par critère : {}. Produis un résultat d'outil qui le montre.").format(
                 ", ".join(str(n) for n in missing)
             ),
             reason=reason or _t("Le juge a dit « fini » sans preuve de chaque critère."),
@@ -533,7 +538,9 @@ def run_checks(ident, goal, decision):
 def judge(goal, evidence, final_text):
     """Asks the judge and applies the rules: the decision (`decide`). A judge that fails is NEEDS_REVIEW."""
     try:
-        answer = _ask_model(JUDGE_INSTRUCTION, judge_request(goal, evidence, final_text))
+        answer = _ask_model(
+            JUDGE_INSTRUCTION, judge_request(goal, evidence, final_text), goal.get("conversation") or ""
+        )
     except JudgeError as error:
         return _needs_review(_t("Le juge n'a pas pu répondre : {}").format(error))
     return decide(answer, goal.get("criteria") or [], {item["id"] for item in evidence})
@@ -800,6 +807,7 @@ def one_step():
 
 
 # --- The person's actions
+@scheduler.wakes("goals")
 def action(ident, name, data=None):
     """pause, resume, continue (a `note` and more `add_hours` or `add_cycles` may come with it), accept (the person says it
     is done: the way out of a review or a budget), cancel, message (a `text` for the next cycle). Returns the view."""
@@ -853,17 +861,6 @@ def remove(ident):
 
 
 # --- The thread
-def loop():
-    """The goal loop. A failure is logged and the loop goes on."""
-    while not ALIVE["stop"].is_set():
-        try:
-            if not one_step():
-                ALIVE["stop"].wait(PERIOD)
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Objectifs : {error!r}")
-            ALIVE["stop"].wait(PERIOD)
-
-
 def recover():
     """At the start of the thread, after Lutin stopped: a goal that was running did not finish its cycle. Its last turn may
     have left a tool call without its result: nobody knows whether that action happened, so it asks the person (`blocked`,
@@ -902,8 +899,13 @@ def start():
         return
     recover()
     ALIVE["stop"].clear()
-    ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="goals")
-    ALIVE["fil"].start()
+    ALIVE["fil"] = scheduler.join(
+        "goals",
+        lambda: one_step(),
+        PERIOD,
+        ALIVE["stop"],
+        lambda error: _m.log_event(f"Objectifs : {error!r}"),
+    )
 
 
 def stop_goals():

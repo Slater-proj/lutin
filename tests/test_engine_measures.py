@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import context  # noqa: F401
@@ -19,6 +20,7 @@ for key, value in {
 
 from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import engine_metrics as MM  # noqa: E402
+from lutin import measured_speed  # noqa: E402
 
 
 class Flux:
@@ -102,6 +104,55 @@ class Measures(unittest.TestCase):
         )
         self.assertGreater(c[0]["tok_s"], c[1]["tok_s"])
         self.assertEqual(MM.STATE["erreur"], "")
+
+    def read_at(self, speed, cached=0, says=True):
+        """An engine that reads `speed` tokens a second, and what was sent to it."""
+        sent = []
+
+        class Reads(FauxMoteur):
+            def chat_stream(self, body, timeout=300):
+                text = body["messages"][0]["content"]
+                read = round(len(text.split()) * 1.25)
+                sent.append((text, body["options"]["num_predict"]))
+                stream = Flux(1, 100, 50)
+                end = {"done": True, "eval_count": 100, "eval_duration": 2_000_000_000}
+                if says:
+                    end |= {"prompt_eval_count": read, "prompt_eval_duration": int((read - cached) / speed * 1e9)}
+                    end |= {"prompt_cached_count": cached}
+                stream.__class__ = type(
+                    "Said", (Flux,), {"__enter__": lambda _: iter([{"message": {"content": "a"}}, end])}
+                )
+                return stream
+
+        MM.launch(self.dossier, Reads(), "petit", synchrone=True)
+        return MM.load(self.dossier)[-1], [text for text, asked in sent if asked == 4]
+
+    def test_the_reading_of_a_long_text_is_timed(self):
+        kept, texts = self.read_at(100)
+        self.assertEqual(kept["lectures"], [{"jetons": 500, "tok_s": 100.0}, {"jetons": 3000, "tok_s": 100.0}])
+        self.assertEqual(measured_speed.long_reading(kept), {"tokens": 3000, "seconds": 30.0})
+        self.assertNotEqual(texts[0][:200], texts[1][:200], "a text read before would come from the engine's cache")
+
+    def test_two_texts_differ_from_their_first_words_even_at_the_same_instant(self):
+        with (
+            mock.patch.object(MM.engine_bench.time, "time_ns", return_value=1),
+            mock.patch.object(MM.engine_bench.time, "time", return_value=1.0),
+        ):
+            starts = {MM.engine_bench.random_words(400)[:200] for _ in range(20)}
+        self.assertEqual(len(starts), 20)
+
+    def test_what_comes_from_the_cache_is_not_counted_as_read(self):
+        self.assertEqual(self.read_at(100, cached=40)[0]["lectures"][0], {"jetons": 460, "tok_s": 100.0})
+
+    def test_a_long_text_is_not_tried_on_a_machine_that_would_take_minutes(self):
+        kept, texts = self.read_at(20)
+        self.assertEqual((len(texts), kept["lectures"]), (1, [{"jetons": 500, "tok_s": 20.0}]))
+
+    def test_an_engine_that_says_nothing_of_what_it_read_has_no_reading(self):
+        kept, _ = self.read_at(100, says=False)
+        self.assertEqual((kept["ok"], kept["lectures"], measured_speed.long_reading(kept)), (True, [], None))
+        for damaged in (None, "x", [None], [{"jetons": "a", "tok_s": 1}], [{"jetons": 5, "tok_s": 0}]):
+            self.assertIsNone(measured_speed.long_reading({"lectures": damaged}))
 
     def test_ranking_keeps_last_successful_measure_of_each_pair(self):
         mo = FauxMoteur(ident="ollama", nom="Ollama")

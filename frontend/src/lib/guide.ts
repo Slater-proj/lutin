@@ -1,6 +1,8 @@
 // The guided choice of a model: what the page decides from the answers of the server. Pure functions (tested in guide.test.ts).
 // The verdicts themselves come from the server (model_fit, model_compat); the page only says them, and refuses what they refuse.
 
+import type { MachinePlacement } from "./placement";
+
 export type Fit = "comfortable" | "good" | "tight" | "too_big";
 export type Use = "chat" | "code" | "documents" | "unsure";
 export const USES: readonly Use[] = ["chat", "code", "documents", "unsure"];
@@ -12,6 +14,7 @@ export interface Machine {
   budget_gb?: number;
   budget_set_gb?: number | null;
   class?: "no_gpu" | "small" | "medium" | "large" | "very_large";
+  placement?: MachinePlacement;
   gpus?: { name: string; vendor: string; memory_gb: number; integrated: boolean }[];
 }
 

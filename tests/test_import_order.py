@@ -15,6 +15,8 @@ SRC = Path(__file__).resolve().parent.parent / "src"
 
 # The modules that import `core` (which imports them back): they failed with a circular ImportError when imported first.
 FIRST_IMPORTS = ("storage", "health", "web_search", "observatory", "notifications", "core", "tools", "change_review")
+# The gate, its policy and the engines need one another.
+FIRST_IMPORTS += ("gate", "outbound", "outbound_policy", "providers", "llamacpp_engine", "speech")
 
 
 class ImportedFirst(unittest.TestCase):

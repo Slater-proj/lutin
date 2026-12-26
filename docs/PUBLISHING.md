@@ -13,7 +13,7 @@ Everything is automatic; nobody sets a version number by hand.
 | **The button** (Actions > release > Run workflow, on a branch) | **A pre-release of that branch**: tag `vX.Y.ZaN`, GitHub Release marked *pre-release*, Docker image `:next`. See « The button » below. |
 | **Pull request** | Tests only (`ci.yml`). |
 
-The tests (Windows and Linux, Python 3.10 to 3.13), the package check, the build of the Docker images and the secret scan run **before** any publication. If a test fails, nothing is published.
+The tests (Windows and Linux, Python 3.12 and 3.14, ADR 0055), the package check, the build of the Docker images and the secret scan run **before** any publication. If a test fails, nothing is published.
 
 **Built once, tested, published as it is.** The version is computed first; `ci.yml` builds the interface, the wheel, the source archive and the Windows installer once, with that version, and tests them. What is published are those very files: nothing is built a second time after the tests. The page of every run says at its top which version it makes and where to take it.
 
@@ -43,7 +43,7 @@ The file `tools/release_channel.json`, when the repository has one, decides what
 | `{"channel": "alpha", "target": "1.0.0"}` | **pre-releases** `1.0.0a1`, `1.0.0a2`… (`beta`: `b1`…, `rc`: `rc1`…): tag `v1.0.0a1`, GitHub Release marked *pre-release*, Docker images `:1.0.0a1` and `:next` — **never** `:latest` |
 | `{"channel": "stable", "target": "1.0.0"}` | the stable `1.0.0`, then the usual computation |
 
-A pre-release is never « the latest release » for GitHub: the install scripts, `lutin update` and the update notice in the page all ask for the latest release, so none of them offers it. To try one, name it: `docker pull ghcr.io/slater-proj/lutin:next`, or the wheel of that Release.
+A pre-release is never « the latest release » for GitHub: the install scripts, `lutin update` and the update notice in the page all ask for the latest release, so none of them offers it; the release of the same number is then offered to whoever runs one. To try one, name it: `docker pull ghcr.io/slater-proj/lutin:next`, or the wheel of that Release.
 
 On a branch that carries a target, the candidate is called `1.0.0.devN+branch` (always lower than `1.0.0a1`). An unreadable or inconsistent file stops the computation: nothing is published rather than a stable version by accident.
 

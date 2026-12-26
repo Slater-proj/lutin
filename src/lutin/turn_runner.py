@@ -4,7 +4,7 @@ A seat is the entry of a conversation in `core.ACTIVE_TURNS` (its stop event) an
 folder of the turn). The rules are the same for every launcher (the page, the missions, the scheduled tasks, Telegram,
 the automatic replies):
 
-- one turn per conversation, and at most `core.CONCURRENT_TURNS` turns at once;
+- one turn per conversation, and at most `core.CONCURRENT_TURNS` turns at once (more while a team works, `EXTRA`);
 - each turn has its own work folder (F-3a): the seat holds it, and the thread that runs the turn reads it with
   `app_context.root()` (set by `app_context.turn_root`); two turns in two folders run at the same time;
 - a seat is freed only by the turn that holds it: a turn abandoned after "Stop" (`core._rendre_la_main`) has lost its
@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 from . import app_context as _context
+from . import turn_state
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 TURN_RUNNING = "turn_running"
@@ -38,6 +39,9 @@ CANCELLED = "cancelled"
 QUEUE_LIMIT = 4
 # Woken when a seat is freed or a ticket leaves; a waiter also looks again every `poll_s` (a seat freed elsewhere).
 _WAKE = threading.Condition()
+# Seats beside the usual ones, by who asked for them: a team whose agents work together (`team._hold`).
+EXTRA = {"team": 0}
+_context.register(__name__, EXTRA, initial=True)
 
 
 class TurnRefused(Exception):
@@ -57,12 +61,31 @@ def active():
         return dict(_m.ACTIVE_TURNS)
 
 
+def seats():
+    """How many turns may run at once now."""
+    return _m.CONCURRENT_TURNS + sum(EXTRA.values())
+
+
+# Turns that wait for a person and compute nothing: how many may be kept beside those that answer.
+MAX_WAITING = 8
+
+
+def crowded():
+    """True when no seat is free. To be called with TURNS_LOCK held.
+
+    A turn that waits for an agreement holds no seat: two requests left unanswered used to refuse every other message."""
+    waiting = sum(
+        1 for ident in _m.ACTIVE_TURNS if (turn_state.of(ident) or {}).get("state") == turn_state.WAITING_APPROVAL
+    )
+    return len(_m.ACTIVE_TURNS) - min(waiting, MAX_WAITING) >= seats()
+
+
 def full():
     """True when no seat is free.
 
     A cheap check before doing any work; the seat itself is taken by `reserve`."""
     with _m.TURNS_LOCK:
-        return len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS
+        return crowded()
 
 
 class Seat:
@@ -78,6 +101,10 @@ class Seat:
         _m.TURN_LOCAL.stop = self.stop
         # Every event of the turn is recorded with its seq (V2 F-6), whoever launched it.
         emit = _m.EVENT_LOG.wrap(self.conv["id"], emit, workspace=str(self.root or ""))
+        from .providers import budget  # imported here: the providers import the engines, which import this module
+
+        if options.get("identity") not in budget.GOES_ON:
+            budget.new_task(self.conv["id"])
         try:
             with _context.turn_root(self.root):
                 return _m.turn(self.conv, text, emit, settings, self.stop, replace_from, **options)
@@ -124,7 +151,7 @@ def reserve(conv, *, work=None, wait_s=0, give_up=None, poll_s=2, also=None, eph
             if ident in _m.ACTIVE_TURNS or _m.TURN_QUEUES.get(ident):
                 # a message waiting in the queue goes first (F-9)
                 refused = TurnRefused(TURN_RUNNING)
-            elif len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
+            elif crowded():
                 refused = TurnRefused(TOO_MANY_TURNS)
             else:
                 return _take(conv, work, also, ephemeral)
@@ -259,7 +286,7 @@ def take_turn(ticket, conv, *, work=None, give_up=None, poll_s=0.25, on_move=Non
                 ticket.cancelled.set()
                 continue
             place = line.index(ticket) + 1
-            if place == 1 and ticket.conversation not in _m.ACTIVE_TURNS and len(_m.ACTIVE_TURNS) < _m.CONCURRENT_TURNS:
+            if place == 1 and ticket.conversation not in _m.ACTIVE_TURNS and not crowded():
                 _leave(ticket)
                 try:
                     return _take(conv, work, None)

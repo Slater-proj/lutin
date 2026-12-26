@@ -10,7 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 
-from .. import power
+from .. import power, secret_files
 from ..i18n import t as _t
 from . import client
 from .node import node_view
@@ -61,7 +61,7 @@ def read():
     """Return the paired machines (copies), read from `machines.json` at most every 2 s."""
     if REGISTRY["d"] == str(folder()) and time.monotonic() - REGISTRY["t"] < 2:
         return [dict(m) for m in REGISTRY["v"]]
-    entries = _read("machines.json", [])
+    entries = secret_files.opened(secret_files.MACHINES, _read("machines.json", []), folder())
     entries = (
         [m for m in entries if isinstance(m, dict) and RE_ID.match(str(m.get("id", "")))]
         if isinstance(entries, list)
@@ -72,7 +72,7 @@ def read():
 
 
 def _write_registry(entries):
-    _write("machines.json", entries)
+    _write("machines.json", secret_files.sealed(secret_files.MACHINES, entries, folder()))
     REGISTRY.update(t=0.0)
 
 

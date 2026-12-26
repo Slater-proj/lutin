@@ -86,6 +86,26 @@ class Backup(unittest.TestCase):
         with zipfile.ZipFile(r["secours"]) as z:
             self.assertEqual(z.read("memoire/MEMOIRE.md").decode("utf-8"), "modifié après la sauvegarde")
 
+    def test_the_access_level_of_another_pc_does_not_travel(self):
+        file = self.d["config"] / "config.json"
+        cfg = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
+        cfg.update(securite={"niveau": "reseau", "port": 9000}, admin_a_distance=True, verifier_maj=False)
+        file.write_text(json.dumps(cfg), encoding="utf-8")
+        archive = Path(self.t.name) / "s.zip"
+        backup.export(self.d, archive)
+        other = config.folders({"LUTIN_HOME": str(Path(self.t.name) / "b")})
+        config.prepare(other)  # no config.json there: the defaults, this machine only
+        self.assertTrue(backup.restore(other, archive)["acces_garde"])
+        now = config.load(other)
+        self.assertEqual((now["securite"]["niveau"], now["securite"]["port"]), ("local", 8777))
+        self.assertEqual((now["admin_a_distance"], now["verifier_maj"]), (False, False))
+
+    def test_an_unreadable_configuration_is_refused_before_anything_is_written(self):
+        archive = self.build({"memoire/MEMOIRE.md": "x", "config/config.json": "not json"})
+        with self.assertRaises(backup.BackupError):
+            backup.restore(self.d, archive, self.d["cache"])
+        self.assertIn("thé", (self.d["memoire"] / "MEMOIRE.md").read_text(encoding="utf-8"))
+
     def build(self, members):
         path = Path(self.t.name) / "piege.zip"
         with zipfile.ZipFile(path, "w") as z:

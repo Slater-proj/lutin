@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from ..i18n import counted
 from ..i18n import t as _t
 from .paths import rel
 from .. import app_context as _context
@@ -101,7 +102,11 @@ def purge_backups():
     for d in old_folders:
         shutil.rmtree(d, ignore_errors=True)
     if old_folders:
-        _m.log_event(f"{len(old_folders)} ancienne(s) sauvegarde(s) supprimée(s) (plus de {BACKUP_DAYS} jours).")
+        _m.log_event(
+            counted("{} ancienne(s) sauvegarde(s) supprimée(s) (plus de {} jours).").format(
+                len(old_folders), BACKUP_DAYS
+            )
+        )
     return len(old_folders)
 
 
@@ -194,8 +199,9 @@ def purge_data():
             break
     _m.SIZE_CACHE.pop(str(_m.DATA), None)
     _m.log_event(
-        f"Dossier de données au-dessus du plafond ({round(cap / _m.GB, 1)} Go) : "
-        f"{deleted} ancienne(s) sauvegarde(s) supprimée(s)."
+        counted("Dossier de données au-dessus du plafond ({} Go) : {} ancienne(s) sauvegarde(s) supprimée(s).").format(
+            round(cap / _m.GB, 1), deleted
+        )
     )
     return deleted
 

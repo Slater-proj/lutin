@@ -26,8 +26,6 @@ DEFAULT_CTX = 8192
 STARTUP_MAX_S = 180
 RE_REPO = re.compile(r"^[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*$")
 RE_FILE = re.compile(r"^[\w][\w./+-]*\.gguf$", re.I)
-# A model split into several files: not handled.
-RE_SHARD = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.I)
 # "actifs": answers in progress (the server is never restarted under them).
 SERVER = {
     "proc": None,
@@ -36,9 +34,19 @@ SERVER = {
     "noms": (),
     "verrou": threading.RLock(),
     "actifs": 0,
+    # Of those requests, the ones that wait to restart the server: they are not answering, so they hold nobody back.
+    "attentes": 0,
+    # Conversations the running server holds at the same time, and how many were asked for (a team at work: `team_room`).
+    "places": 1,
+    "places_voulues": 1,
     # During the automatic tuning (lutin.llamacpp_tuning): the experts setting being tried instead of the person's
     # (0: Lutin's default placement), and the answers are refused with a message until its end. None otherwise.
     "essai_moe": None,
+    "mesures_refuse": frozenset(),  # the models whose measured options the server refused to start with, this session
+    # The models a start of this session failed with, for lack of memory or for a reason unknown: how careful the next one is
+    # (`command_line.cautious`), the memory there was then, and why: {name: {"etape", "memoire", "cause"}}.
+    "prudence": {},
+    "essai_options": None,  # the options of the trial under way (`llamacpp_sweep`)
     "essai_fil": None,  # the thread of that search (its own stops of the server are not an interruption)
 }
 API_VERSION = "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/"
@@ -78,7 +86,7 @@ def library_help(text):
         return _t(
             " Le fichier du modèle n'a pas pu être chargé : il est incomplet, trop grand pour la mémoire, d'un format que"
             " cette version de llama.cpp ne lit pas, ou ce n'est pas un modèle complet. Choisis un autre modèle (Modèles"
-            " › Installés), ou mets llama.cpp à jour (Réglages › Moteur)."
+            " › Installés), ou mets llama.cpp à jour (Modèles › Moteurs)."
         )
     match = re.search(r"error while loading shared libraries: (\S+?):", str(text))
     if not match:
@@ -116,15 +124,16 @@ def _http_json(url, timeout=20, pauses=(2, 5)):
 
     A passing failure (502, 503, 504, 429, a dropped connection) is waited out: three attempts before giving up.
     """
-    headers = {"Accept": "application/json", "User-Agent": "Lutin"}
     from .. import github
 
-    # The GitHub account (GITHUB_TOKEN variable or settings): only for the GitHub API, where it raises the request limit.
-    headers.update(github.headers_for(url))
     # Strict offline mode: Hugging Face and GitHub are refused here, before any connection (the old library route
     # checked it, the new family did not).
     offline.guard(url)
-    req = urllib.request.Request(url, headers=headers)
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "Lutin"})
+    # The GitHub account (GITHUB_TOKEN variable or settings): only for the GitHub API, where it raises the request limit,
+    # and never for the address a redirect gives.
+    for name, value in github.headers_for(url).items():
+        req.add_unredirected_header(name, value)
     for pause in (*pauses, None):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as response:

@@ -60,4 +60,10 @@ describe("the sources an answer cites", () => {
     expect(sourcePath({ id: "file:a b.md", from: 3, to: 9 }, "c1")).toBe("/sources?id=file%3Aa+b.md&conversation=c1&from=3&to=9");
     expect(sourcePath({ id: "conv:x" }, "")).toBe("/sources?id=conv%3Ax");
   });
+
+  it("opens a file on the lines it is cited with, each file once", () => {
+    const text = "La pompe tourne [file:src/a.py:12-40], comme dit [file:src/a.py:60-70] et file:b.md.";
+    expect(sourcesOfAnswer([{ kind: "text", text }] as never)).toEqual([{ id: "file:src/a.py", from: 12, to: 40 }, { id: "file:b.md" }]);
+    expect(sourcesOfTool("rappeler", {}, "1. src/a.py — lignes 12-40 [file:src/a.py:12-40]")).toEqual([{ id: "file:src/a.py", from: 12, to: 40 }]);
+  });
 });

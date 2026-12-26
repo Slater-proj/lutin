@@ -12,6 +12,8 @@ from lutin import (
     agent,
     api_v1,
     engines,
+    fit_assistant,
+    hardware,
     managed_models,
     model_compat,
     model_discovery,
@@ -30,6 +32,7 @@ ENTRY_KEYS = [
     "in_use",
     "incomplete",
     "installed",
+    "licence",
     "name",
     "removable",
     "revision",
@@ -247,8 +250,8 @@ class Ollama(InUse):
             "polyvalent": mock.Mock(id="qwen3:14b", modele=large),
         }
         with (
-            mock.patch.object(model_fit, "ready_profile", lambda *a: mock.Mock()),
-            mock.patch.object(model_fit, "judge", lambda *a, **k: GOOD),
+            mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()),
+            mock.patch.object(fit_assistant, "verdict", lambda *a, **k: GOOD),
             mock.patch.object(model_compat, "roles_for", lambda *a: roles),
         ):
             _status, answer = get("/engines/ollama/models/recommended")
@@ -268,8 +271,8 @@ class Ollama(InUse):
         }
         roles = {"polyvalent": mock.Mock(id="qwen3.6:35b", modele=french)}
         with (
-            mock.patch.object(model_fit, "ready_profile", lambda *a: mock.Mock()),
-            mock.patch.object(model_fit, "judge", lambda *a, **k: GOOD),
+            mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()),
+            mock.patch.object(fit_assistant, "verdict", lambda *a, **k: GOOD),
             mock.patch.object(model_compat, "roles_for", lambda *a: roles),
             mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}),
         ):
@@ -322,7 +325,7 @@ class LlamaCpp(InUse):
                 V.OWNER,
                 {"ref": "owner/Model-GGUF", "revision": "Model-Q4_K_M.gguf", "confirm": True},
             )
-            self.assertEqual((status, tasks), (202, [("llamacpp", "telecharger")]))
+            self.assertEqual((status, tasks), (202, [("llamacpp", "telecharger:owner/Model-GGUF@Model-Q4_K_M.gguf")]))
             status, answer = V.call(
                 "POST",
                 "/api/v1/engines/llamacpp/models/downloads",

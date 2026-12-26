@@ -3,6 +3,7 @@
   // person turns it on. It shows the state, the period and the idle delay, the checklist, the last check and the history with the ticks that were
   // missed and folded into each line. A session with the configurator right creates it (always off), turns it on or off, changes it and deletes it
   // (after a second step); another reads only. Read again every 15 s while the panel is open.
+  import { seenInterval } from "../lib/seen_interval";
   import { onDestroy, onMount } from "svelte";
   import { api } from "../lib/api";
   import { changeBody, creationBody, EVERY_RANGE, formOf, IDLE_RANGE, missedOf, needsAttention, ofConversation, valid, CHECKLIST_MAX, type Form, type Heartbeat } from "../lib/heartbeats";
@@ -89,7 +90,7 @@
 
   onMount(() => {
     void load();
-    timer = setInterval(() => {
+    timer = seenInterval(() => {
       if (!busy && !editing) void load();
     }, 15000);
   });

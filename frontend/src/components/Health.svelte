@@ -2,12 +2,13 @@
   // The health of this machine for the models (docs/modernization/PARITY.md, item 2), in the section « Health » of Settings: memory, graphics card
   // and disk with their advice, what is loaded and what occupies the machine, unloading, the self-test, what the models and tools did, and what
   // left this machine. Read again every 10 s while it is shown.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { checkTone, decimal, itemTally, selfTestVerdict, outcomeSegments, summary, TONE_ORDER, type Tone } from "../lib/charts";
   import { sinceIso, textOr, type Metrics } from "../lib/diagnostics";
-  import { formatBytes } from "../lib/format";
-  import { language, t, type MessageKey } from "../lib/messages";
+  import { formatBytes, formatMemory } from "../lib/format";
+  import { colon, language, t, type MessageKey } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import BarList from "./BarList.svelte";
   import Gauge from "./Gauge.svelte";
@@ -17,7 +18,7 @@
   import StatusStrip from "./StatusStrip.svelte";
 
   type Item = { id: string; name: string; level: "ok" | "warning" | "critical"; value: string; advice: string; numbers: { used: number; total: number } | null };
-  type Loaded = { id: string; kind: string; engine: string; name: string; vram: number | null; ram: number | null; size: number | null; detail: string; unloadable: boolean };
+  type Loaded = { id: string; kind: string; engine: string; name: string; vram: number | null; ram: number | null; size: number | null; detail: string; warning?: string; unloadable: boolean };
   type Resources = { ram: { total: number | null; free: number | null }; vram: { name: string; total: number | null; used: number | null; free: number | null } | null; loaded: Loaded[];
     programs: { name: string; label: string; count: number; bytes: number; ai: boolean }[] };
   type Health = { level: Item["level"]; items: Item[]; resources: Resources };
@@ -25,13 +26,11 @@
     git?: { state: "no_git" | "not_repo"; folder: string; refusal: string; platform: "windows" | "mac" | "linux" } };
   type Activity = { models: { model: string; machine: string; turns: number; tokens: number; tokens_per_s: number | null }[]; tools: { tool: string; calls: number; failures: number; duration_ms: number }[];
     recent?: { at: string; model: string; tokens: number; tokens_per_s: number | null; seconds: number | null }[] };
-  type Outbound = { entries: { at: string; service: string; request: string; removed: string[]; ok: boolean }[] };
 
   const lang = language();
   let health = $state<Health | null>(null);
   let checks = $state<{ ok: boolean; deep: boolean; checks: Check[] } | null>(null);
   let activity = $state<Activity | null>(null);
-  let outbound = $state<Outbound | null>(null);
   let metrics = $state<Metrics | null>(null);
   let problem = $state("");
   let notice = $state("");
@@ -39,6 +38,7 @@
   let alive = true;
 
   const bytes = (value: number | null | undefined): string => (value ? formatBytes(value, lang) : "—");
+  const memory = (value: number | null | undefined): string => (value ? formatMemory(value, lang) : "—");
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) return cause.code === "configurator" ? t("health.not_here") : cause.message || t("error.generic", cause.code);
@@ -48,15 +48,13 @@
   async function load(): Promise<void> {
     // The turns of the week come from the stored events: a screen without them still shows everything else.
     const week = api<Metrics>("GET", "/metrics?since=" + encodeURIComponent(sinceIso(7, new Date()))).catch(() => null);
-    // the measures are the page; the activity and what left the machine are parts of it: one of them failing keeps what was shown of it
-    const [state, done, sent] = await Promise.all([
+    // the measures are the page; the activity is a part of it: when it cannot be read, what was shown of it stays
+    const [state, done] = await Promise.all([
       api<Health>("GET", "/health"),
       api<Activity>("GET", "/health/activity").catch(() => null),
-      api<Outbound>("GET", "/health/outbound").catch(() => null),
     ]);
     health = state;
     activity = done ?? activity;
-    outbound = sent ?? outbound;
     metrics = await week;
   }
 
@@ -84,7 +82,8 @@
   const outcomes = $derived(metrics?.stored && metrics.turns.count > 0 ? outcomeSegments(metrics.turns.by_outcome) : []);
   const gaugeText = (item: Item): string => {
     const share = item.numbers ? Math.round((item.numbers.used / item.numbers.total) * 100) : 0;
-    return t(item.id === "donnees" ? "health.gauge_ceiling" : "health.gauge", item.name, share, bytes(item.numbers?.used), bytes(item.numbers?.total));
+    const size = ["ram", "vram", "engagement"].includes(item.id) ? memory : bytes;
+    return t(item.id === "donnees" ? "health.gauge_ceiling" : "health.gauge", item.name, share, size(item.numbers?.used), size(item.numbers?.total));
   };
 
   async function act(action: () => Promise<string>): Promise<void> {
@@ -126,12 +125,12 @@
       busy = false;
     }
   }
-  let clearing = $state<"" | "activity" | "outbound">(""); // a log cleared is gone (the outbound one is an audit trail): asked once more
-  const clearLog = (which: "activity" | "outbound"): Promise<void> => ((clearing = ""), act(async () => (await api("DELETE", "/health/" + which), t("health.cleared"))));
+  let clearing = $state<"" | "activity">(""); // a log cleared is gone: asked once more
+  const clearLog = (which: "activity"): Promise<void> => ((clearing = ""), act(async () => (await api("DELETE", "/health/" + which), t("health.cleared"))));
 
   onMount(() => {
     void load().catch((cause) => (problem = explain(cause)));
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (alive && !busy) void load().catch(() => undefined);
     }, 10000);
     return () => {
@@ -163,14 +162,14 @@
 
     <div class="part">
       <h3>{t("health.loaded")}</h3>
-      <p class="muted">{t("health.memory", bytes(health.resources.ram.free), bytes(health.resources.ram.total))}{#if health.resources.vram}{" · " + t("health.vram", health.resources.vram.name, bytes(health.resources.vram.free), bytes(health.resources.vram.total))}{/if}</p>
+      <p class="muted">{t("health.memory", memory(health.resources.ram.free), memory(health.resources.ram.total))}{#if health.resources.vram}{" · " + t("health.vram", health.resources.vram.name, memory(health.resources.vram.free), memory(health.resources.vram.total))}{/if}</p>
       {#if health.resources.loaded.length === 0}
         <p class="muted">{t("health.nothing_loaded")}</p>
       {:else}
         <ul class="loaded">
           {#each health.resources.loaded as entry (entry.id)}
             <li>
-              <span><strong>{entry.name}</strong> <span class="muted">{entry.engine}{entry.size ? " · " + bytes(entry.size) : ""}{entry.detail ? " · " + entry.detail : ""}</span></span>
+              <span><strong>{entry.name}</strong> <span class="muted">{entry.engine}{entry.size ? " · " + memory(entry.size) : ""}{entry.detail ? " · " + entry.detail : ""}</span>{#if entry.warning}<span class="overflow" role="status">{entry.warning}</span>{/if}</span>
               {#if entry.unloadable}<button type="button" class="button quiet" disabled={busy} onclick={() => unload(entry)}>{t("health.unload")}<span class="visually-hidden"> {entry.name}</span></button>{/if}
             </li>
           {/each}
@@ -180,7 +179,7 @@
       {#if health.resources.programs.length}
         <details>
           <summary>{t("health.programs")}</summary>
-          <ul class="programs">{#each health.resources.programs as program (program.name)}<li>{program.label} <span class="muted">{bytes(program.bytes)}{program.count > 1 ? " · ×" + program.count : ""}</span></li>{/each}</ul>
+          <ul class="programs">{#each health.resources.programs as program (program.name)}<li>{program.label} <span class="muted">{memory(program.bytes)}{program.count > 1 ? " · ×" + program.count : ""}</span></li>{/each}</ul>
         </details>
       {/if}
     </div>
@@ -202,7 +201,7 @@
             <li class={tone}>
               <span class="mark" aria-hidden="true">{tone === "ok" ? "✓" : tone === "info" ? "i" : tone === "warning" ? "!" : "✕"}</span>
               <div class="what">
-                <span><span class="visually-hidden">{t(("health.check." + tone) as MessageKey)} : </span><strong>{check.name}</strong> <span class="muted">{check.detail} · {check.seconds} s</span></span>
+                <span><span class="visually-hidden">{colon(t(("health.check." + tone) as MessageKey), "")}</span><strong>{check.name}</strong> <span class="muted">{check.detail} · {check.seconds} s</span></span>
                 {#if check.git}<HealthGit git={check.git} {busy} enable={enableGit} />{/if}
               </div>
             </li>
@@ -252,18 +251,10 @@
       </div>
     {/if}
 
-    {#if outbound}
-      <div class="part">
-        <h3>{t("health.outbound")}</h3>
-        <p class="muted">{t("health.outbound_help")}</p>
-        {#if outbound.entries.length === 0}
-          <p class="muted">{t("health.nothing_sent")}</p>
-        {:else}
-          <ul class="sent">{#each outbound.entries as entry, index (index)}<li><span class="muted">{entry.at} · {entry.service}</span> {entry.request}</li>{/each}</ul>
-          <div class="actions">{#if clearing === "outbound"}<span>{t("health.clear_confirm")}</span><button type="button" class="button danger" disabled={busy} onclick={() => clearLog("outbound")}>{t("confirm.do_it")}</button><button type="button" class="button" onclick={() => (clearing = "")}>{t("chat.cancel")}</button>{:else}<button type="button" class="button quiet" disabled={busy || !may()} onclick={() => (clearing = "outbound")}>{t("health.clear")}</button>{/if}</div>
-        {/if}
-      </div>
-    {/if}
+    <div class="part">
+      <h3>{t("health.outbound")}</h3>
+      <p class="muted">{t("health.outbound_help")} <a href="#/journal/sends">{t("journal.see_log")}</a></p>
+    </div>
   {/if}
 </section>
 
@@ -327,6 +318,16 @@
     border-radius: var(--radius-md);
   }
 
+  .overflow {
+    display: block;
+    margin-top: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-warning-soft);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
   .item.warning {
     background: var(--color-warning-soft);
   }
@@ -372,7 +373,6 @@
 
   .loaded,
   .checks,
-  .sent,
   .programs {
     display: flex;
     flex-direction: column;
@@ -442,10 +442,6 @@
     padding: var(--space-3);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-  }
-
-  .sent li {
-    overflow-wrap: anywhere;
   }
 
   .actions {

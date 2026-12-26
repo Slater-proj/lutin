@@ -1,0 +1,21 @@
+{
+ "id": "three_modules",
+ "title": "One feature over three independent modules",
+ "why": "splitting should help: nothing is shared",
+ "request": "Prepare the shop for the sales. Three changes, each in its own module:\n1. prices.py: add discounted(price, percent), the price in cents once `percent` is taken off, rounded down to a whole cent. A percent under 0 or over 100 raises ValueError.\n2. stock.py: add reserve(stock, name, count), which returns a new dictionary with `count` fewer of `name` and leaves the one it was given unchanged. ValueError when there are not enough, or when count is under 1.\n3. labels.py: add short(name, width), the title of the name cut to `width` characters, with \"…\" as the last one when it was cut.\nKeep the functions that exist. The tests run with: python -B -m unittest discover -s tests -t .",
+ "files": {
+  "prices.py": "\"\"\"Prices of the shop, in cents.\"\"\"\n\n\ndef total(prices):\n    return sum(prices)\n",
+  "stock.py": "\"\"\"What is on the shelves: a dictionary, name -> count.\"\"\"\n\n\ndef available(stock, name):\n    return stock.get(name, 0)\n",
+  "labels.py": "\"\"\"What is printed on the labels.\"\"\"\n\n\ndef title(name):\n    return name.strip().capitalize()\n",
+  "tests/test_shop.py": "import unittest\n\nimport labels\nimport prices\nimport stock\n\n\nclass Shop(unittest.TestCase):\n    def test_the_shop_as_it_is(self):\n        self.assertEqual(prices.total([100, 250]), 350)\n        self.assertEqual(stock.available({\"tea\": 3}, \"tea\"), 3)\n        self.assertEqual(labels.title(\" green tea \"), \"Green tea\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+  "tests/__init__.py": ""
+ },
+ "held_out": {
+  "held_out/test_sales.py": "import unittest\n\nimport labels\nimport prices\nimport stock\n\n\nclass Sales(unittest.TestCase):\n    def test_discounted(self):\n        self.assertEqual([prices.discounted(999, p) for p in (0, 10, 100)], [999, 899, 0])\n        for wrong in (-1, 101):\n            with self.assertRaises(ValueError):\n                prices.discounted(100, wrong)\n\n    def test_reserve(self):\n        shelf = {\"tea\": 3, \"salt\": 1}\n        self.assertEqual(stock.reserve(shelf, \"tea\", 2), {\"tea\": 1, \"salt\": 1})\n        self.assertEqual(shelf, {\"tea\": 3, \"salt\": 1})\n        for name, count in ((\"tea\", 4), (\"milk\", 1), (\"tea\", 0)):\n            with self.assertRaises(ValueError):\n                stock.reserve(shelf, name, count)\n\n    def test_short(self):\n        self.assertEqual(labels.short(\"green tea\", 20), \"Green tea\")\n        self.assertEqual(labels.short(\"green tea\", 9), \"Green tea\")\n        self.assertEqual(labels.short(\"green tea\", 6), \"Green…\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+ },
+ "reference": {
+  "prices.py": "\"\"\"Prices of the shop, in cents.\"\"\"\n\n\ndef total(prices):\n    return sum(prices)\n\n\ndef discounted(price, percent):\n    if not 0 <= percent <= 100:\n        raise ValueError(\"percent\")\n    return price * (100 - percent) // 100\n",
+  "stock.py": "\"\"\"What is on the shelves: a dictionary, name -> count.\"\"\"\n\n\ndef available(stock, name):\n    return stock.get(name, 0)\n\n\ndef reserve(stock, name, count):\n    if count < 1 or available(stock, name) < count:\n        raise ValueError(name)\n    return dict(stock, **{name: stock[name] - count})\n",
+  "labels.py": "\"\"\"What is printed on the labels.\"\"\"\n\n\ndef title(name):\n    return name.strip().capitalize()\n\n\ndef short(name, width):\n    text = title(name)\n    return text if len(text) <= width else text[: width - 1] + \"…\"\n"
+ }
+}

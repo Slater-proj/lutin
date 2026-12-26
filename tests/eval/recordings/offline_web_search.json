@@ -24,7 +24,7 @@
   {
    "nom": "web_chercher",
    "seq": 4,
-   "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
+   "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creation, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
    "type": "resultat"
   },
   {
@@ -66,7 +66,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "74a57e243c43"
+   "tools": "a602e0d001e5"
   },
   {
    "messages": [
@@ -93,7 +93,7 @@
      ]
     },
     {
-     "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
+     "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creation, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
      "role": "tool",
      "tool_name": "web_chercher"
     }
@@ -105,7 +105,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "74a57e243c43"
+   "tools": "a602e0d001e5"
   }
  ],
  "saved": [
@@ -130,7 +130,7 @@
    "ts": "<TIME>"
   },
   {
-   "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
+   "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creation, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
    "role": "tool",
    "tool_name": "web_chercher"
   },
@@ -142,7 +142,7 @@
  ],
  "task": "offline_web_search",
  "tools": {
-  "74a57e243c43": [
+  "a602e0d001e5": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -501,7 +501,7 @@
    },
    {
     "function": {
-     "description": "Crée un document : PDF (.pdf), Word (.docx), Markdown (.md), texte, HTML ou CSV, selon l'extension du chemin. Le contenu est du Markdown simple : titres (#, ##, ###), paragraphes, listes à puces (-) ou numérotées (1.), blocs de code (```), séparateurs (---), tableaux (|). Dans Word, **gras**, *italique* et `code` sont rendus. Pour un PDF ou un Word, c'est CET outil qu'il faut utiliser (pas « ecrire »). Le fichier est relu après l'écriture.",
+     "description": "Crée un fichier dans le dossier de travail : PDF (.pdf), Word (.docx), Markdown (.md), texte ou CSV, selon l'extension du chemin. Pour une page web ou un jeu : « creation ». Le contenu est du Markdown simple : titres (#, ##, ###), paragraphes, listes à puces (-) ou numérotées (1.), blocs de code (```), séparateurs (---), tableaux (|). Dans Word, **gras**, *italique* et `code` sont rendus. Pour un PDF ou un Word, c'est CET outil qu'il faut utiliser (pas « ecrire »). Le fichier est relu après l'écriture.",
      "name": "creer_document",
      "parameters": {
       "properties": {
@@ -522,6 +522,57 @@
        "chemin",
        "contenu"
       ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Écrit une page web, un jeu, un document, un schéma ou du code à côté de la conversation, où la personne le voit et le modifie. Pour une page, ou un texte long ou à retravailler (rapport, lettre), pas pour une réponse courte ni un fichier du dossier de travail (« ecrire »). Nouvelle création : titre, type, contenu. Retouche : id, ancien, nouveau. Relire : id seul (avant de tout réécrire : la personne a pu la modifier).",
+     "name": "creation",
+     "parameters": {
+      "properties": {
+       "ancien": {
+        "description": "Le passage exact à remplacer.",
+        "type": "string"
+       },
+       "contenu": {
+        "description": "Le contenu complet.",
+        "type": "string"
+       },
+       "debut": {
+        "description": "Pour relire la suite d'un long texte.",
+        "type": "integer"
+       },
+       "id": {
+        "description": "La création à relire ou à modifier.",
+        "type": "string"
+       },
+       "langage": {
+        "description": "Pour du code : python, css…",
+        "type": "string"
+       },
+       "nouveau": {
+        "description": "Ce qui le remplace.",
+        "type": "string"
+       },
+       "titre": {
+        "description": "Titre court.",
+        "type": "string"
+       },
+       "type": {
+        "description": "document : Markdown ; page : UN fichier HTML complet, sans rien charger d'internet ; schema : Mermaid ; code : un fichier.",
+        "enum": [
+         "document",
+         "page",
+         "schema",
+         "code"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [],
       "type": "object"
      }
     },

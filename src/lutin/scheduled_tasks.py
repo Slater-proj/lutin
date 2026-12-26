@@ -37,7 +37,7 @@ import secrets
 import threading
 from datetime import datetime, timedelta
 
-from . import cron, storage
+from . import cron, scheduler, secret_detector, storage
 from . import tasks as _tasks
 from .i18n import t as _t
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -48,6 +48,7 @@ MAX_TASKS = 20
 MAX_HISTORY = 10
 TRIGGERS = ("semaine", "cron", "intervalle")
 POLICIES = ("ignorer", "une_fois")
+CATCH_UP = timedelta(days=8)  # a weekly task has its last planned day in it
 INTERVAL_MIN, INTERVAL_MAX = 5, 44640  # minutes: five minutes to thirty-one days
 RETRIES_MAX = 5
 BACKOFF_FIRST, BACKOFF_MAX = 60, 1800  # seconds
@@ -142,6 +143,7 @@ def _validate(
         raise ValueError(_t("Donne un nom et la demande à traiter."))
     if len(prompt) > 4000:
         raise ValueError(_t("La demande est trop longue (4 000 caractères au plus)."))
+    secret_detector.refuse(name, prompt)
     if trigger not in TRIGGERS:
         raise ValueError(_t("Déclencheur inconnu : {}.").format(", ".join(TRIGGERS)))
     now = now or _now()
@@ -377,6 +379,18 @@ def modify(ident, **champs):
     raise ValueError(_t("Cette tâche planifiée n'existe plus."))
 
 
+def switch(ident, on):
+    """Pauses a task or lets it go on. One that goes on starts again from now, as when its moment changes: what was
+    planned while it was paused is not caught up."""
+    task = next((t for t in read() if t["id"] == ident), None)
+    fields = {"actif": on}
+    if on and task is not None and not task.get("actif"):
+        fields.update(repere=_now().isoformat(timespec="seconds"), essai_a="", essais_faits=0)
+        if task.get("derniere_etat") == "nouvel_essai":
+            fields["derniere_etat"] = "erreur"  # the retry it waited for is given up
+    return modify(ident, **fields)
+
+
 def remove(ident, conversation=False):
     """Deletes the task for good (it will not run again). A task at work is stopped.
 
@@ -444,9 +458,19 @@ def _rule(task):
 def due(task, now):
     """The date of the last planned run if it has passed and is not handled yet, else None.
 
-    Weekly: today at the set hour; a task created after that hour of the day waits for the next day. Cron: the last
-    moment of the rule at or before `now`. Interval: the last start (or the creation) plus the interval.
+    Weekly: today at the set hour; a task created after that hour of the day waits for the next day. One that catches up
+    (`une_fois`, chosen) also has the last planned day, a former one, for a week: a reminder of last spring does not run
+    out of the blue, it is reported. Cron: the last moment of the rule at or before
+    `now`. Interval: the last start (or the creation) plus the interval.
     """
+    planned = _last_planned(task, now)
+    if planned is None or planned.date() == now.date() or trigger_of(task) != "semaine":
+        return planned
+    return planned if task.get("manquee") == "une_fois" and now - planned < CATCH_UP else None
+
+
+def _last_planned(task, now):
+    """The last planned moment at or before `now` that is not handled yet, today or on a former day, else None."""
     if not task.get("actif"):
         return None
     kind = trigger_of(task)
@@ -458,15 +482,14 @@ def due(task, now):
         if planned > now or not task.get("intervalle"):
             return None
     else:
-        if task.get("date"):
-            if now.date().isoformat() != task["date"]:
-                return None
-        elif now.weekday() not in task.get("jours", []):
-            return None
         h, m = (int(x) for x in task["heure"].split(":"))
-        planned = now.replace(hour=h, minute=m, second=0, microsecond=0)
-        if now < planned:
-            return None
+        if task.get("date"):
+            days = [datetime.strptime(task["date"], "%Y-%m-%d")]
+        else:
+            days = [now - timedelta(days=back) for back in range(8)]
+            days = [day for day in days if day.weekday() in task.get("jours", [])]
+        moments = [day.replace(hour=h, minute=m, second=0, microsecond=0) for day in days]
+        planned = next((moment for moment in moments if moment <= now), None)
     if planned is None:
         return None
     if any(date >= planned for date in _moments(task, ("cree", "derniere_exec", "repere"))):
@@ -489,7 +512,13 @@ def missed_count(task, now):
         return len(rule.between(_anchor(task), now, MISSED_COUNT_LIMIT)) if rule else 0
     if kind == "intervalle" and task.get("intervalle"):
         return min(MISSED_COUNT_LIMIT, int((now - _anchor(task)) / timedelta(minutes=task["intervalle"])))
-    return 1
+    count, moment = 1, _last_planned(task, now)
+    while moment and not task.get("date") and count < MISSED_COUNT_LIMIT:  # weekly: the planned days before that one
+        moment -= timedelta(days=1)
+        if moment <= _anchor(task):
+            break
+        count += moment.weekday() in task.get("jours", [])
+    return count
 
 
 def next_one(task, now):
@@ -511,9 +540,11 @@ def next_one(task, now):
     if task.get("date"):
         day = datetime.strptime(task["date"], "%Y-%m-%d").replace(hour=h, minute=m)
         return day.isoformat(timespec="minutes") if day > now or planned else ""
+    if planned:
+        return planned.isoformat(timespec="minutes")
     for ahead in range(8):
         day = (now + timedelta(days=ahead)).replace(hour=h, minute=m, second=0, microsecond=0)
-        if day.weekday() in task["jours"] and (day > now or (ahead == 0 and planned)):
+        if day.weekday() in task["jours"] and day > now:
             return day.isoformat(timespec="minutes")
     return ""
 
@@ -843,7 +874,7 @@ def _count_text(count):
 def _skip(task, count, now):
     """Reports ONE missed entry for the runs of `task` that fell while Lutin was off, and does not run them: in the
     history, on the task, in the log and in its channel. The next moment is the normal one."""
-    text = _t("Lutin était éteint : {} exécution(s) planifiée(s) n'ont pas eu lieu et ne sont pas rattrapées.").format(
+    text = _t("Lutin était éteint : {} exécution(s) planifiée(s) manquée(s), sans rattrapage.").format(
         _count_text(count)
     )
     _m.log_event("Tâche planifiée « {} » : {}".format(task["nom"], text))
@@ -853,6 +884,7 @@ def _skip(task, count, now):
         derniere_etat="manquee",
         derniere_erreur=text,
         essai_a="",
+        **({"actif": False} if task.get("date") else {}),  # its only moment is gone: paused, as after its run
     ):
         _record(task["id"], "manquee", now, text, seconds=0)
         _tasks.note("scheduled", task["id"], "missed", {"count": count, "policy": "ignorer"})
@@ -864,16 +896,17 @@ def reconcile_missed(now=None):
     start-up, before the loop runs anything. Returns the ids of the tasks whose missed runs were skipped.
 
     A task that works, is paused, or has nothing due is left alone; a task that catches up (`une_fois`) is not touched:
-    the loop runs it once, and its request says how many runs it stands for."""
+    the loop runs it once, and its request says how many runs it stands for. A task stored before the policy existed
+    catches up the same day only: what it missed on a former day is reported."""
     now = now or _now()
     skipped = []
     for task in read():
         if task["id"] in RUNNING:
             continue
-        if due(task, now) is None:
+        if _last_planned(task, now) is None:
             continue
         count = missed_count(task, now)
-        if policy_of(task) == "ignorer":
+        if policy_of(task) == "ignorer" or due(task, now) is None:
             _skip(task, count, now)
             skipped.append(task["id"])
         elif count > 1:
@@ -922,20 +955,20 @@ def run_first_due(now=None):
     return None
 
 
-def loop():
-    """The scheduler's loop: checks for a due task every PERIOD seconds. Runs in a daemon thread."""
-    while not LOOP["stop"].is_set():
-        try:
-            run_first_due()
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Planification : {error!r}")
-        try:
-            from . import curator
+def _look():
+    """One look at the clock, every PERIOD seconds: the first task that is due, then the curator once a day. False: a task
+    that follows another one waits for the next look, so that the person's own turns pass first."""
+    try:
+        run_first_due()
+    except Exception as error:  # noqa: BLE001 — the curator has its turn whatever a task did
+        _m.log_event(f"Planification : {error!r}")
+    try:
+        from . import curator
 
-            curator.daily()  # once a day when the person turned it on (A-3)
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Curateur : {error!r}")
-        LOOP["stop"].wait(PERIOD)
+        curator.daily()  # once a day when the person turned it on (A-3)
+    except Exception as error:  # noqa: BLE001
+        _m.log_event(f"Curateur : {error!r}")
+    return False
 
 
 def start():
@@ -953,8 +986,9 @@ def start():
     if LOOP["fil"] is not None and LOOP["fil"].is_alive():
         return
     LOOP["stop"].clear()
-    LOOP["fil"] = threading.Thread(target=loop, daemon=True, name="planification")
-    LOOP["fil"].start()
+    LOOP["fil"] = scheduler.join(
+        "scheduled", _look, PERIOD, LOOP["stop"], lambda error: _m.log_event(f"Planification : {error!r}")
+    )
 
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).

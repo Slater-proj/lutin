@@ -4,7 +4,7 @@
 export const AUX_FUNCTIONS = ["compression", "summaries", "search", "vision", "memory", "curation", "judge", "ranking", "extraction"] as const;
 export type AuxFunction = (typeof AUX_FUNCTIONS)[number];
 /** The functions Lutin calls a model for today (src/lutin/auxiliary_models.py): the others are kept by the server, not offered on screen. */
-export const AUX_IN_USE: readonly AuxFunction[] = ["compression", "summaries", "search", "vision"];
+export const AUX_IN_USE: readonly AuxFunction[] = ["compression", "summaries", "search", "vision", "extraction", "judge"];
 export type AuxModels = Partial<Record<AuxFunction, string>>;
 
 /** The rule the server applies to a model name (src/lutin/auxiliary_models.py VALID_ENTRY): a name it would drop is refused on screen. */

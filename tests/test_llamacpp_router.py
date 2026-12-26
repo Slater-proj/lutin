@@ -5,6 +5,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -535,6 +537,108 @@ class ClesEtReglages(Base):
         )
         self.assertNotIn("-ngl", c)
 
+    # -- the launch follows the plan (ADR 0056)
+    HELP_FIT = AIDE_COMPLETE + " --fit-target --fit-ctx --lazy-mode --load-mode --moe-cache-fit"
+
+    @staticmethod
+    def plan(whole=False, level="good", experts_ram=0, experts_disk=0, lazy=0, cache=False):
+        return {
+            "whole_on_card": whole,
+            "level": level,
+            "context": 16384,
+            "vram": {"overhead": 600 << 20},
+            "ram": {"experts": experts_ram},
+            "disk": {"experts": experts_disk, "lazy": lazy},
+            "expert_cache": cache,
+            "margin": 900 << 20,
+        }
+
+    def test_the_options_of_a_plan(self):
+        def options(**plan):
+            return ml.command_line.planned(self.HELP_FIT, self.plan(**plan), 900 << 20)
+
+        fit = [("--fit", "on"), ("--fit-target", "900"), ("--fit-ctx", "16384")]
+        self.assertEqual(options(), [*fit, ("--load-mode", "none")], "nothing on the disk: the file is not mapped")
+        self.assertEqual(options(experts_ram=5), [*fit, ("--load-mode", "none")])
+        self.assertEqual(options(experts_ram=5, cache=True), [*fit, ("--moe-cache-fit", None)])
+        self.assertEqual(options(experts_ram=5, experts_disk=5), fit, "read from the file: it stays mapped")
+        self.assertEqual(options(lazy=5), [*fit, ("--lazy-mode", "on")])
+        self.assertEqual(options(whole=True, level="great"), [], "at ease on the card: the usual start")
+        self.assertEqual(
+            ml.command_line.planned(AIDE_COMPLETE, self.plan(), 0), [], "a llama-server without the option"
+        )
+        self.assertEqual(ml.command_line.planned(self.HELP_FIT, None, 0), [], "no plan")
+
+    def planned_launch(self, plan):
+        from lutin import fit_assistant
+
+        self.aide = self.HELP_FIT
+        ml.configure("llamacpp", variante_installee="cuda")
+        patch = mock.patch.object(fit_assistant, "launch_plan", return_value=plan)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(ml.SERVER.pop, "plan_refuse", None)
+
+    def test_a_model_starts_where_the_plan_said(self):
+        self.planned_launch(self.plan(experts_ram=5))
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        c = self.lancements()[0]
+        self.assertEqual((c[c.index("--fit") + 1], c[c.index("--fit-target") + 1]), ("on", "900"))
+        self.assertNotIn("-ngl", c, "--fit gives up when the layers are already placed")
+        self.assertEqual(c.count("--fit"), 1)
+        self.assertEqual(c.count("--load-mode"), 1)
+
+    def test_the_plan_can_be_turned_off_and_gives_way_to_forced_experts(self):
+        self.planned_launch(self.plan(experts_ram=5))
+        ml.configure_advanced("llamacpp", {"placement_planifie": False})
+        self.assertFalse(ml.settings_view("llamacpp")["avance"]["placement_planifie"])
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertNotIn("--fit-target", self.lancements()[0])
+        self.assertIn("-ngl", self.lancements()[0])
+        ml.configure_advanced("llamacpp", {"placement_planifie": True, "n_cpu_moe": 20})
+        self.assertNotIn("placement_planifie", ml.read_config()["llamacpp"], "on is the default: nothing stored")
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertNotIn("--fit-target", self.lancements()[1])
+        with self.assertRaises(ValueError):
+            ml.configure_advanced("llamacpp", {"placement_planifie": "oui"})
+
+    def test_a_plan_that_cannot_be_made_never_prevents_a_start(self):
+        from lutin import fit_assistant
+
+        self.planned_launch(None)
+        with mock.patch.object(fit_assistant, "launch_plan", side_effect=RuntimeError("no figures")):
+            self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertNotIn("--fit-target", self.lancements()[0])
+
+    def test_options_the_server_refuses_are_left_out_at_the_second_try(self):
+        self.planned_launch(self.plan(experts_ram=5))
+        launch, refused = self.lancer_faux, []
+
+        def picky(command, **kw):
+            if "--fit-target" in command:
+                refused.append(command)
+                return VRAI_POPEN([sys.executable, "-c", "raise SystemExit(1)"], **kw)
+            return launch(command, **kw)
+
+        with mock.patch.object(ml.subprocess, "Popen", picky):
+            self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertEqual((len(refused), len(self.lancements())), (1, 1))
+        self.assertIn("-ngl", self.lancements()[0], "the usual start")
+
+    def test_each_model_of_the_router_has_its_own_placement(self):
+        from lutin import fit_assistant
+
+        self.planned_launch(None)
+        plans = {"un.gguf": self.plan(experts_ram=5, cache=True)}
+        with mock.patch.object(fit_assistant, "launch_plan", lambda engine, path, *a: plans.get(Path(path).name)):
+            _names, text = self.m._preset(8192, "cuda", False, [], 0)
+        parts = {part.split("]")[0]: part for part in text.split("[")[1:]}
+        self.assertIn("fit-target = 900", parts["un"])
+        self.assertIn("moe-cache-fit = true", parts["un"])
+        self.assertNotIn("n-gpu-layers", parts["un"] + parts["*"])
+        self.assertIn("n-gpu-layers = 99", parts["deux"], "without a plan: the usual options, in its own section")
+        self.assertIn("load-mode = none", parts["deux"])
+
     def test_values_are_checked(self):
         for donnees in (
             {"modeles_max": -1},
@@ -606,10 +710,6 @@ class VersionEpinglee(Base):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SansCouperUneReponse(Base):
     """The server is NEVER restarted under a running answer (the update of the tracking sheet, with another context, cut the conversation)."""
 
@@ -626,9 +726,6 @@ class SansCouperUneReponse(Base):
         )
 
     def test_larger_context_waits_for_end_of_current_answer(self):
-        import threading
-        import time
-
         self.m._ensure_server(self.corps(4096))  # an answer is in progress (never finished here)
         fini = []
 
@@ -645,3 +742,76 @@ class SansCouperUneReponse(Base):
         self.m._answer_finished()  # the first answer ends
         t.join(30)
         self.assertEqual(len(self.lancements()), 2, "puis il redémarre avec le grand contexte")
+
+
+class SeveralConversations(Base):
+    """A team of agents (`team_room`): one copy of the weights, several conversations at the same time."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(self.m.hold, 1)
+        self.aide = AIDE_COMPLETE.replace("--models-preset", "--no-preset")  # one model at a time: no router
+
+    def ask(self, model="un", ctx=4096):
+        self.m._ensure_server({"model": model, "messages": MESSAGE, "options": {"num_ctx": ctx}})
+        self.m._answer_finished()
+
+    def option(self, name):
+        last = self.lancements()[-1]
+        return last[last.index(name) + 1] if name in last else None
+
+    def test_options_follow_what_the_program_knows(self):
+        self.assertEqual(ml.command_line.places("--parallel", 3, 8192), ["--parallel", "3"])
+        self.assertEqual(
+            ml.command_line.places("--kv-unified  --parallel", 3, 8192), ["--parallel", "4", "--kv-unified"]
+        )
+        self.assertEqual(
+            ml.command_line.places("--kv-unified --kv-unified-per-slot N", 2, 8192),
+            ["--parallel", "3", "--kv-unified", "--kv-unified-per-slot", "8192"],
+        )
+
+    def test_held_conversations_restart_the_server_once_and_fewer_never_do(self):
+        self.ask()
+        self.assertIsNone(self.option("--parallel"), "a person alone: the engine keeps its own setting")
+        length = int(self.option("-c"))
+        self.m.hold(3)
+        self.ask()
+        self.ask()
+        self.assertEqual(len(self.lancements()), 2)
+        self.assertEqual(self.option("--parallel"), "3")
+        self.assertEqual(int(self.option("-c")), 3 * length, "each conversation keeps its length")
+        self.m.hold(1)
+        self.ask()
+        self.assertEqual(len(self.lancements()), 2, "a server that holds more is kept: a restart costs a load")
+
+    def test_two_requests_that_need_a_restart_do_not_wait_for_each_other(self):
+        self.ask()
+        self.m.hold(2)
+        threads = [threading.Thread(target=self.ask, daemon=True) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(20)
+        self.assertFalse(any(t.is_alive() for t in threads), "each waited for the end of the other")
+        self.assertEqual(len(self.lancements()), 2)
+
+    def test_the_second_request_waits_for_the_model_to_be_loaded(self):
+        ready = threading.Event()
+        with mock.patch.object(self.m, "_is_ready", ready.is_set):
+            threads = [threading.Thread(target=self.ask, daemon=True) for _ in range(2)]
+            for t in threads:
+                t.start()
+            limit = time.monotonic() + 30
+            while not self.lancements() and time.monotonic() < limit:
+                time.sleep(0.05)  # the server says it was started once its own process runs: late on a busy machine
+            time.sleep(1.5)
+            self.assertTrue(all(t.is_alive() for t in threads), "a request went on before the model was in memory")
+            ready.set()
+            for t in threads:
+                t.join(20)
+        self.assertFalse(any(t.is_alive() for t in threads))
+        self.assertEqual(len(self.lancements()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -19,6 +19,18 @@
   "test_agent_turn": [
    "execution"
   ],
+  "test_answer_going_on": [
+   "integration",
+   "API"
+  ],
+  "test_answer_place": [
+   "execution",
+   "API"
+  ],
+  "test_answer_style": [
+   "integration",
+   "API"
+  ],
   "test_api_access": [
    "integration",
    "security",
@@ -222,6 +234,14 @@
    "API",
    "offline"
   ],
+  "test_api_v1_outbound": [
+   "security"
+  ],
+  "test_api_v1_prepare": [
+   "execution",
+   "API",
+   "recovery"
+  ],
   "test_api_v1_produced": [
    "integration",
    "API"
@@ -341,6 +361,11 @@
   "test_arguments": [
    "unit"
   ],
+  "test_asgi_server": [
+   "integration",
+   "security",
+   "API"
+  ],
   "test_auxiliary_models": [
    "integration",
    "offline"
@@ -357,6 +382,10 @@
   ],
   "test_blank_install": [
    "end to end"
+  ],
+  "test_brief": [
+   "security",
+   "API"
   ],
   "test_calibration": [
    "integration"
@@ -399,6 +428,10 @@
    "unit",
    "security"
   ],
+  "test_console": [
+   "integration",
+   "security"
+  ],
   "test_context_snapshot": [
    "memory"
   ],
@@ -422,11 +455,19 @@
    "API",
    "security"
   ],
+  "test_creations": [
+   "execution",
+   "API",
+   "recovery"
+  ],
   "test_cron": [
    "unit"
   ],
   "test_curator": [
    "learning"
+  ],
+  "test_dependency_policy": [
+   "security"
   ],
   "test_derived_files": [
    "end to end",
@@ -499,6 +540,14 @@
   "test_engine_window": [
    "integration"
   ],
+  "test_longevity": [
+   "unit",
+   "integration"
+  ],
+  "test_engine_start_recovery": [
+   "unit",
+   "integration"
+  ],
   "test_engine_updates": [
    "offline"
   ],
@@ -541,6 +590,13 @@
   "test_experimental_engines": [
    "integration"
   ],
+  "test_expert_share": [
+   "execution"
+  ],
+  "test_external_agents": [
+   "execution",
+   "security"
+  ],
   "test_external_tools": [
    "security"
   ],
@@ -568,6 +624,12 @@
   "test_followed_jobs": [
    "execution",
    "recovery"
+  ],
+  "test_gate": [
+   "security"
+  ],
+  "test_gate_call_sites": [
+   "security"
   ],
   "test_git_safe": [
    "security",
@@ -631,6 +693,10 @@
   "test_llamacpp_router": [
    "integration"
   ],
+  "test_llamacpp_sweep": [
+   "execution",
+   "recovery"
+  ],
   "test_llamacpp_tuning": [
    "unit",
    "integration"
@@ -650,11 +716,19 @@
   "test_local_ports": [
    "integration"
   ],
+  "test_locality": [
+   "security"
+  ],
   "test_logos": [
    "unit"
   ],
   "test_loops": [
    "execution"
+  ],
+  "test_long_reading": [
+   "security",
+   "execution",
+   "recovery"
   ],
   "test_machine": [
    "integration"
@@ -665,6 +739,9 @@
   "test_machine_no_fallback": [
    "integration",
    "recovery"
+  ],
+  "test_machine_probe": [
+   "integration"
   ],
   "test_machine_sharing": [
    "integration"
@@ -698,6 +775,9 @@
   ],
   "test_mcp_catalogue_entries": [
    "security"
+  ],
+  "test_measured_speed": [
+   "integration"
   ],
   "test_memory_bench": [
    "memory",
@@ -745,14 +825,26 @@
   "test_model_compat": [
    "integration"
   ],
+  "test_model_files": [
+   "security",
+   "execution",
+   "API"
+  ],
   "test_model_fit": [
    "integration"
   ],
   "test_model_info": [
    "unit"
   ],
+  "test_model_limits": [
+   "execution"
+  ],
   "test_model_selection": [
    "unit"
+  ],
+  "test_model_trust": [
+   "security",
+   "API"
   ],
   "test_model_variants": [
    "unit"
@@ -794,12 +886,25 @@
   "test_ollama_sharing": [
    "integration"
   ],
+  "test_online_advice": [
+   "unit"
+  ],
+  "test_online_providers": [
+   "security",
+   "integration"
+  ],
   "test_openai_endpoint": [
    "integration",
    "security",
    "API"
   ],
   "test_openai_engine": [
+   "integration"
+  ],
+  "test_openapi": [
+   "API"
+  ],
+  "test_optional_engines": [
    "integration"
   ],
   "test_otlp_export": [
@@ -809,8 +914,20 @@
   "test_outbound": [
    "security"
   ],
+  "test_page_layout": [
+   "API"
+  ],
   "test_page_preview": [
    "end to end"
+  ],
+  "test_fit_assistant": [
+   "integration"
+  ],
+  "test_passages": [
+   "unit"
+  ],
+  "test_placement": [
+   "integration"
   ],
   "test_plan_step": [
    "end to end",
@@ -844,6 +961,17 @@
   "test_projects": [
    "integration",
    "memory"
+  ],
+  "test_project_meaning": [
+   "memory"
+  ],
+  "test_recall_cache": [
+   "memory",
+   "security"
+  ],
+  "test_recall_meaning": [
+   "memory",
+   "security"
   ],
   "test_project_index": [
    "memory",
@@ -903,6 +1031,15 @@
    "integration",
    "recovery"
   ],
+  "test_research": [
+   "execution",
+   "API",
+   "recovery"
+  ],
+  "test_rewind": [
+   "execution",
+   "recovery"
+  ],
   "test_robustness": [
    "security",
    "stress"
@@ -912,6 +1049,10 @@
    "stress"
   ],
   "test_robustness_forms": [
+   "security",
+   "stress"
+  ],
+  "test_gguf_model": [
    "security",
    "stress"
   ],
@@ -946,9 +1087,17 @@
    "execution",
    "recovery"
   ],
+  "test_self_check": [
+   "execution"
+  ],
   "test_schema_migrations": [
    "migration",
    "recovery"
+  ],
+  "test_second_answer": [
+   "execution",
+   "end to end",
+   "API"
   ],
   "test_secret_detector": [
    "security"
@@ -1019,6 +1168,10 @@
   "test_stages": [
    "unit"
   ],
+  "test_standalone_pages": [
+   "security",
+   "integration"
+  ],
   "test_stop_levels": [
    "execution",
    "concurrency"
@@ -1052,12 +1205,32 @@
    "integration",
    "recovery"
   ],
+  "test_strict_templates": [
+   "execution"
+  ],
   "test_tasks": [
    "execution",
    "migration",
    "recovery"
   ],
   "test_team": [
+   "execution",
+   "concurrency",
+   "recovery",
+   "security"
+  ],
+  "test_scheduler": [
+   "execution",
+   "concurrency",
+   "recovery"
+  ],
+  "test_team_agents": [
+   "execution",
+   "concurrency",
+   "recovery",
+   "security"
+  ],
+  "test_team_gate": [
    "execution",
    "concurrency",
    "recovery",
@@ -1158,6 +1331,13 @@
   "test_version": [
    "unit"
   ],
+  "test_speech": [
+   "integration",
+   "security"
+  ],
+  "test_web_app_voice": [
+   "end to end"
+  ],
   "test_voicestudio": [
    "integration"
   ],
@@ -1167,10 +1347,17 @@
   "test_wake": [
    "integration"
   ],
+  "test_try_migration": [
+   "migration",
+   "recovery"
+  ],
   "test_web_app": [
    "integration",
    "end to end",
    "API"
+  ],
+  "test_web_app_answers": [
+   "end to end"
   ],
   "test_web_app_chat": [
    "end to end"
@@ -1178,17 +1365,45 @@
   "test_web_app_chat_motion": [
    "end to end"
   ],
+  "test_web_app_creations": [
+   "end to end"
+  ],
   "test_web_app_first_launch": [
+   "end to end"
+  ],
+  "test_web_app_engine_failure": [
    "end to end"
   ],
   "test_web_app_forms": [
    "end to end",
    "security"
   ],
+  "test_timeline": [
+   "integration",
+   "API"
+  ],
+  "test_web_app_look": [
+   "end to end"
+  ],
+  "test_web_app_long_thread": [
+   "end to end",
+   "stress"
+  ],
+  "test_web_app_layout": [
+   "end to end",
+   "API"
+  ],
   "test_web_app_health": [
    "end to end"
   ],
+  "test_web_app_journal": [
+   "end to end",
+   "security"
+  ],
   "test_web_app_map": [
+   "end to end"
+  ],
+  "test_web_app_model_files": [
    "end to end"
   ],
   "test_web_app_moe_tuning": [
@@ -1197,16 +1412,46 @@
   "test_web_app_motion": [
    "end to end"
   ],
+  "test_web_app_online": [
+   "end to end",
+   "security"
+  ],
   "test_web_app_options": [
+   "end to end"
+  ],
+  "test_web_app_optional_engines": [
    "end to end"
   ],
   "test_web_app_pages2": [
    "end to end"
   ],
+  "test_web_app_placement": [
+   "end to end"
+  ],
+  "test_web_app_races": [
+   "end to end",
+   "concurrency"
+  ],
+  "test_web_app_research": [
+   "end to end"
+  ],
+  "test_web_app_secrets": [
+   "end to end",
+   "security"
+  ],
   "test_web_app_scenarios": [
    "end to end"
   ],
+  "test_web_app_shell": [
+   "end to end"
+  ],
+  "test_web_app_sources": [
+   "end to end"
+  ],
   "test_web_app_store": [
+   "end to end"
+  ],
+  "test_web_app_style": [
    "end to end"
   ],
   "test_web_app_team": [
@@ -1233,6 +1478,9 @@
   ],
   "test_wheel_verification": [
    "security"
+  ],
+  "test_windows_processes": [
+   "integration"
   ],
   "test_workflows": [
    "integration",
@@ -1281,6 +1529,18 @@
    "security"
   ],
   "test_secret_vault": [
+   "integration",
+   "security"
+  ],
+  "test_sealed_store": [
+   "unit",
+   "security"
+  ],
+  "test_secret_migration": [
+   "integration",
+   "security"
+  ],
+  "test_cli_secrets": [
    "integration",
    "security"
   ],

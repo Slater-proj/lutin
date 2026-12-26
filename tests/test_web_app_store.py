@@ -19,7 +19,7 @@ from fake_github import SKILL, FauxGithub, depot_type
 
 import cdp  # noqa: E402
 from lutin import core as _m  # noqa: E402
-from lutin import mcp  # noqa: E402
+from lutin import mcp, storage  # noqa: E402
 from lutin import third_party_skills as skills  # noqa: E402
 from lutin import web_app  # noqa: E402
 from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
@@ -62,7 +62,7 @@ class StorePage(unittest.TestCase):
         cls.page = cdp.Page(CHROME, profile, "1280,1200")
         cls.addClassCleanup(cls.page.fermer)
         cls.page.commande("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
-        cls.page.aller(T.BASE + "/app/#/agents/store")
+        cls.page.aller(T.BASE + "/app/#/extensions/store")
         cls.page.attendre("!!document.querySelector('.skills')")
 
     def eventually(self, check, what, seconds=8):
@@ -111,7 +111,7 @@ class StorePage(unittest.TestCase):
     def test_1_the_picks_are_listed_without_the_network_and_a_theme_is_a_search_made_on_the_click(self):
         p = self.page
         self.assertEqual(
-            p.evaluer("document.querySelector('nav a[aria-current=page]').getAttribute('href')"), "#/agents"
+            p.evaluer("document.querySelector('nav a[aria-current=page]').getAttribute('href')"), "#/extensions"
         )
         p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
         self.assertIn("pdf", p.evaluer("document.querySelector('.skills .cards .card').innerText"))
@@ -142,7 +142,7 @@ class StorePage(unittest.TestCase):
     def test_2_looking_at_a_skill_opens_the_review_and_installing_goes_through_it(self):
         p = self.page
         pdf = Path(self.folder, ".claude", "skills", "pdf")
-        p.aller(T.BASE + "/app/?again=2#/agents/store")
+        p.aller(T.BASE + "/app/?again=2#/extensions/store")
         p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
         self.use_sources()
         p.evaluer(
@@ -171,7 +171,7 @@ class StorePage(unittest.TestCase):
 
     def test_3_the_connectors_are_filtered_by_category_and_by_words_and_the_popular_ones_come_first(self):
         p = self.page
-        p.aller(T.BASE + "/app/?again=3#/agents/store/connectors")
+        p.aller(T.BASE + "/app/?again=3#/extensions/store/connectors")
         p.attendre("document.querySelectorAll('.catalog .cards .entry-card').length >= 8")
         names = p.evaluer("[...document.querySelectorAll('.catalog .entry-card strong')].map(e => e.innerText)")
         popular = p.evaluer(
@@ -208,24 +208,26 @@ class StorePage(unittest.TestCase):
 
     def test_4_the_pages_that_manage_what_is_installed_point_to_the_store(self):
         p = self.page
-        p.aller(T.BASE + "/app/?again=4#/agents/connectors")
+        p.aller(T.BASE + "/app/?again=4#/extensions/connectors")
         p.attendre("!!document.querySelector('.connectors .banner a')")
         self.assertEqual(
             p.evaluer("document.querySelector('.connectors .banner a').getAttribute('href')"),
-            "#/agents/store/connectors",
+            "#/extensions/store/connectors",
         )
         self.assertFalse(
             p.evaluer("!!document.querySelector('.connectors .catalog')"), "the catalogue lives in the store only"
         )
-        p.aller(T.BASE + "/app/?again=5#/settings/tools")
+        p.aller(T.BASE + "/app/?again=5#/extensions/skills")
         p.attendre("!!document.querySelector('.tps .banner a')")
-        self.assertEqual(p.evaluer("document.querySelector('.tps .banner a').getAttribute('href')"), "#/agents/store")
+        self.assertEqual(
+            p.evaluer("document.querySelector('.tps .banner a').getAttribute('href')"), "#/extensions/store"
+        )
 
     def test_5_nothing_sticks_out_of_a_phone_screen(self):
         p = self.page
         p.commande("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
         try:
-            for address in ("#/agents/store", "#/agents/store/connectors"):
+            for address in ("#/extensions/store", "#/extensions/store/connectors"):
                 p.aller(T.BASE + "/app/?phone=" + address[-1] + address)
                 p.attendre("!!document.querySelector('.store .modes')")
                 p.attendre("document.querySelectorAll('.skills .card, .catalog .entry-card').length > 0")
@@ -240,7 +242,7 @@ class StorePage(unittest.TestCase):
 
     def search_pdf(self, again):
         p = self.page
-        p.aller(T.BASE + "/app/?again=%s#/agents/store" % again)
+        p.aller(T.BASE + "/app/?again=%s#/extensions/store" % again)
         p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
         self.use_sources()
         p.evaluer(
@@ -256,6 +258,85 @@ class StorePage(unittest.TestCase):
             check()
         finally:
             p.commande("Page.removeScriptToEvaluateOnNewDocument", identifier=added)
+
+    def test_5b_a_search_asked_before_the_store_was_read_is_carried_out(self):
+        """The first reading of the store held the screen: on a slow machine, a search asked meanwhile did nothing and said nothing."""
+        slow = (
+            "const real = window.fetch; window.fetch = async (url, init) => {"
+            " if (String(url).endsWith('/third-party-skills')) await new Promise((resolve) => setTimeout(resolve, 2500));"
+            " return real(url, init); };"
+        )
+        self.with_browser_translator(slow, lambda: self.search_pdf("slow"))
+        self.assertEqual(self.page.erreurs, [])
+
+    def test_5c_an_action_asked_during_the_first_reading_of_a_screen_is_carried_out(self):
+        """The same defect on three other screens, whose controls are drawn before their first reading is over: that reading disabled them, so
+        an Enter or a click did nothing and said nothing. The answer is held back until the action is done, then let through: read before the
+        action, it must not put the old list back either."""
+        p = self.page
+        archive = Path(T.A.ROOT) / "skills" / "archive"
+        archive.mkdir(parents=True, exist_ok=True)
+        (archive / "held.md").write_text("# Held sheet\nText\n", encoding="utf-8")
+        self.addCleanup(lambda: [f.unlink() for f in archive.parent.rglob("held.md")])
+        old_notes = mock.patch.object(storage, "_memory_in_store", lambda: False)  # the notes of before the update M-4
+        old_notes.start()
+        self.addCleanup(old_notes.stop)
+
+        def type_and_enter(field, text):
+            p.evaluer(
+                "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); box.focus(); })()"
+                % (js(field), js(text))
+            )
+            enter = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+            p.commande("Input.dispatchKeyEvent", type="keyDown", text="\r", **enter)
+            p.commande("Input.dispatchKeyEvent", type="keyUp", **enter)
+
+        put_back = "[...document.querySelectorAll('.learning .archive li')].find(l => l.innerText.includes('Held sheet'))?.querySelector('button')"
+        # screen, the reading held back, its control, the action, what the page shows once it is carried out
+        cases = (
+            (
+                "#/memory/memories",
+                "/notes",
+                "document.querySelector('#note-text')",
+                lambda: type_and_enter("#note-text", "Asked during the reading"),
+                "!!document.querySelector('.notes')?.innerText.includes('Asked during the reading')",
+            ),
+            (
+                "#/extensions/skills",
+                "/third-party-skills/installed",
+                "document.querySelector('#tps-query')",
+                lambda: type_and_enter("#tps-query", "pdf"),
+                "!!document.querySelector('.tps .hit')?.innerText.includes('pdf')",
+            ),
+            (
+                "#/extensions/skills",
+                "/learning/timeline?limit=50",
+                put_back,
+                lambda: p.evaluer("(%s).click()" % put_back),
+                "!!document.querySelector('.learning') && !document.querySelector('.learning').innerText.includes('Held sheet')",
+            ),
+        )
+        for number, (screen, reading, control, action, carried_out) in enumerate(cases):
+            with self.subTest(reading=reading):
+                hold = (
+                    "const real = window.fetch; const gate = new Promise((open) => { window.__let_through = open; }); window.fetch = async (url, init) => {"
+                    " const answer = await real(url, init);"
+                    " if (String(url).endsWith(%s) && (init?.method ?? 'GET') === 'GET') { window.__held = true; await gate; window.__late = true; }"
+                    " return answer; };" % js(reading)
+                )
+
+                def check(number=number, screen=screen, control=control, action=action, carried_out=carried_out):
+                    p.aller(T.BASE + "/app/?held=%s%s" % (number, screen))
+                    p.attendre("window.__held === true && !!(%s)" % control)
+                    action()
+                    p.attendre(carried_out, 10)
+                    p.evaluer("window.__let_through()")
+                    p.attendre("window.__late === true")
+                    p.evaluer("new Promise((done) => setTimeout(done, 300))")  # the page has drawn the late answer
+                    self.assertTrue(p.evaluer(carried_out), "the late answer put the old list back")
+
+                self.with_browser_translator(hold, check)
+        self.assertEqual(p.erreurs, [])
 
     def test_6_a_description_is_translated_on_the_device_when_the_browser_can_and_nothing_is_sent(self):
         p = self.page
@@ -343,7 +424,7 @@ class StorePage(unittest.TestCase):
 
     def test_9_the_text_of_the_interface_is_not_offered_a_translation(self):
         p = self.page
-        p.aller(T.BASE + "/app/?again=t4#/agents/store")
+        p.aller(T.BASE + "/app/?again=t4#/extensions/store")
         p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
         self.assertFalse(
             p.evaluer(
@@ -372,7 +453,7 @@ class StorePage(unittest.TestCase):
 
     def search_directory(self, again, words):
         p = self.page
-        p.aller(T.BASE + "/app/?again=%s#/agents/store" % again)
+        p.aller(T.BASE + "/app/?again=%s#/extensions/store" % again)
         p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
         p.evaluer(
             "(() => { const box = document.querySelector('#store-sk-query'); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.skills form.search').requestSubmit(); })()"
@@ -397,7 +478,7 @@ class StorePage(unittest.TestCase):
         )
         before = len(self.github.appels)
         sources_before = [entry["depot"] for entry in skills.sources()]
-        p.aller(T.BASE + "/app/?again=91#/agents/store")
+        p.aller(T.BASE + "/app/?again=91#/extensions/store")
         p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
         text = p.evaluer("document.querySelector('.skills').innerText")
         self.assertIn("skills.sh", text, "the page says where the words go before anything is typed")
@@ -465,7 +546,7 @@ class StorePage(unittest.TestCase):
         )
         # a hit that is no longer in its repository: the source added for it does not stay behind
         skills.remove_source(stranger)
-        p.aller(T.BASE + "/app/?again=91c#/agents/store")
+        p.aller(T.BASE + "/app/?again=91c#/extensions/store")
         self.search_directory("91d", "gone")
         p.attendre("document.querySelectorAll('.skills .cards').length === 2")
         self.press(".skills .cards .card:nth-child(3)", "Ajouter la source et examiner")
@@ -526,7 +607,7 @@ class StorePage(unittest.TestCase):
         self.assertFalse(p.evaluer("!!document.querySelector('.thread-area .suggestion b')"))
         self.assertEqual(
             p.evaluer("document.querySelector('.thread-area .suggestion a.button').getAttribute('href')"),
-            "#/agents/store/connectors/github",
+            "#/extensions/store/connectors/github",
         )
         self.assertEqual(dict(mcp.read()["serveurs"]), before, "a suggestion plugs nothing in")
         self.axe("on the suggestion of a connector")

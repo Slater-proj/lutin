@@ -16,14 +16,16 @@ from ..i18n import t as _t
 from .arguments import COMMAND_ALIASES, HELP_COMMANDS, HELP_GENERAL, parser, values  # noqa: F401
 from .batch import command_batch, command_batch_status
 from .data import command_backup, command_export, command_import, command_log, command_restore, command_takeover
-from .doctor import command_doctor, diagnostic, diagnostic_base, diagnostic_workspaces  # noqa: F401
+from .doctor import command_doctor, diagnostic, diagnostic_base, diagnostic_secrets, diagnostic_workspaces  # noqa: F401
 from .installation import context, ready_client  # noqa: F401
 from .observability import command_metrics, command_replay
 from .models import command_bench, command_bench_engines, command_colibri, command_models, command_trial_engine
+from .secret_store import command_secrets
 from .serve import (  # noqa: F401
     NORMAL_EXITS,
     RESTART_CODE,
     command_autostart,
+    command_open,
     command_serve,
     command_setup,
     command_tray,
@@ -93,6 +95,7 @@ def main(argv=None):
         "bench": command_bench,
         "sauvegarde": command_backup,
         "restaurer": command_restore,
+        "secrets": command_secrets,
         "doctor": command_doctor,
         "replay": command_replay,
         "metrics": command_metrics,
@@ -106,7 +109,7 @@ def main(argv=None):
     }
     try:
         if args.commande is None:
-            return command_serve(argparse.Namespace(sans_navigateur=False))
+            return command_open(argparse.Namespace(sans_navigateur=False))
         # The English name or the old French name: the same command.
         return commands[COMMAND_ALIASES.get(args.commande, args.commande)](args) or 0
     except KeyboardInterrupt:

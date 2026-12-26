@@ -1,6 +1,7 @@
 """Texts and templates sent to the model: the reminders added after a failed answer, the chat templates that refuse
 tools (and the text form of the tools for them), and the system instructions of a conversation."""
 
+from .. import answer_style
 from .. import forms
 from .. import mission
 from .. import images
@@ -26,14 +27,19 @@ CALL_REMINDER = "Ton dernier appel d'outil était mal formé et a été rejeté.
 # The model's chat template (jinja, inside the model itself) refuses the tools or the "tool" role: Ollama answers 400
 # "Unable to generate parser for this template" (some Mistral: "Only user, system and assistant roles are
 # supported", or "roles must alternate"). It is neither a crash nor a badly written call: this model cannot be used
-# with tools.
+# with tools the usual way: they are described to it in words (`text_tools_block`).
 RE_TEMPLATE = re.compile(
     r"Unable to generate parser|raise_exception|roles? (are|must)|only user, system and assistant|(chat|prompt|go) template|jinja"
-    r"|\btemplate:|template (error|invalid|parse|parsing|rendering|execut)",
+    r"|unexpected role|tool call ids?|\btemplate:|template (error|invalid|parse|parsing|rendering|execut)",
     re.I,
 )
 # Models whose template refuses the tools (also kept in gabarits.json, so the test is not redone at every start).
+# Up to 3.0.0rc3 the file was a plain list, and held models refused for the order of the messages alone (Mistral): it is
+# not read any more, those models are tried again.
 TEMPLATE_WITHOUT_TOOLS = set()
+# Models whose template only wants the messages in another order (`message_order`): they keep their tools.
+TEMPLATE_IN_ORDER = set()
+RE_ORDER = re.compile(r"alternate|after role|unexpected role|must be at the beginning|non-empty|must start with", re.I)
 
 
 def _templates_file():
@@ -42,15 +48,29 @@ def _templates_file():
 
 def known_templates():
     """The models whose template refuses tools (read from gabarits.json and kept in memory)."""
-    TEMPLATE_WITHOUT_TOOLS.update(str(x) for x in (_m.read_json(_templates_file(), []) or []) if isinstance(x, str))
+    kept = _m.read_json(_templates_file(), {})
+    for name, models in (("text_tools", TEMPLATE_WITHOUT_TOOLS), ("in_order", TEMPLATE_IN_ORDER)):
+        listed = kept.get(name) if isinstance(kept, dict) else None
+        models.update(str(x) for x in listed or () if isinstance(x, str))
     return TEMPLATE_WITHOUT_TOOLS
 
 
-def record_template(model):
-    """Remember that the model's template refuses tools, in memory and in gabarits.json."""
-    TEMPLATE_WITHOUT_TOOLS.add(model)
+def needs_order(model):
+    """Does the template of this model refuse messages that are not in turn? Learnt from its first refusal."""
+    known_templates()
+    return model in TEMPLATE_IN_ORDER
+
+
+def record_template(model, order=False):
+    """Remember that the model's template refuses tools (`order`: only the order of the messages), in memory and in
+    gabarits.json."""
+    known_templates()
+    (TEMPLATE_IN_ORDER if order else TEMPLATE_WITHOUT_TOOLS).add(model)
     try:
-        _m.write_atomic(_templates_file(), json.dumps(sorted(TEMPLATE_WITHOUT_TOOLS)))
+        _m.write_atomic(
+            _templates_file(),
+            json.dumps({"text_tools": sorted(TEMPLATE_WITHOUT_TOOLS), "in_order": sorted(TEMPLATE_IN_ORDER)}),
+        )
     except OSError:
         pass
 
@@ -82,6 +102,14 @@ def text_tools_block(tools):
         first = (f.get("description") or "").split(". ")[0].split("\n")[0][:110]
         lines.append("- {}({}) : {}".format(f.get("name", ""), arguments, first))
     return "Tu as ces outils :\n" + "\n".join(lines) + "\n\n" + TEXT_TOOLS_FORMAT
+
+
+def with_text_tools(messages, tools):
+    """The same messages, with the tools described in the instruction (`text_tools_block`)."""
+    block = text_tools_block(tools)
+    if messages and messages[0].get("role") == "system":
+        return [dict(messages[0], content=(messages[0].get("content") or "") + "\n\n" + block), *messages[1:]]
+    return [{"role": "system", "content": block}, *messages]
 
 
 def flatten_without_tools(body):
@@ -177,7 +205,8 @@ def _skill_lines(skills, room):
 
 def _skills_block(r):
     """The skill list of the system message: the titles only, within a share of the window."""
-    skills = _m.list_skills()
+    aside = set(r.get("_skills_off") or ())  # by the project (projects.PRESET)
+    skills = [skill for skill in _m.list_skills() if skill[0] not in aside]
     if not skills:
         return ""
     from .. import invisible_text
@@ -243,6 +272,7 @@ def system_instructions(r):
         + _flagged(r, map_index_line(r), "memory")
         + projects.claude_block(_context.root(), r.get("num_ctx"))
         + plan_block(r)
+        + answer_style.instruction_block(r)
         + _t("\n\nDate : ")
         + datetime.now().strftime("%Y-%m-%d")
         + _t(". Dossier du projet : ")
@@ -273,8 +303,9 @@ def questions_block(r):
         return _t(
             "\n\n# QUESTIONS À L'UTILISATEUR\nQuand tu as des questions à poser à l'utilisateur (préciser sa demande, choisir, valider, tester son niveau ou ses connaissances, quiz), appelle « demander » au lieu de les écrire : il y répond dans un formulaire (choix, cases à cocher, texte, oui/non). Pour un quiz, une question par entrée avec ses options, sans « defaut »."
         )
+    # Short and without a sample of the form: a small model copied « ? a) b) c) » under answers that needed no question.
     return _t(
-        "\n\n# QUESTIONS À L'UTILISATEUR\nQuand tu as des questions à poser à l'utilisateur, mets-les à la fin de ta réponse, une par ligne, numérotées et terminées par « ? », avec les choix possibles en dessous (a), b), c)) : Lutin les lui montre dans un formulaire."
+        "\n\n# QUESTIONS À L'UTILISATEUR\nQuand il te manque une information, demande-la à la fin de ta réponse, une question par ligne, numérotée."
     )
 
 
@@ -325,4 +356,4 @@ def plan_block(r):
 
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
-_context.register(__name__, TEMPLATE_WITHOUT_TOOLS)
+_context.register(__name__, TEMPLATE_WITHOUT_TOOLS, TEMPLATE_IN_ORDER)

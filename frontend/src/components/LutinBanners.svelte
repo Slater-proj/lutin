@@ -49,7 +49,7 @@
       return;
     }
     restarting = true;
-    const back = await untilRestarted(() => api("GET", "/status").then(() => true, () => false));
+    const back = await untilRestarted(() => api("GET", "/status").then(() => true, (cause) => cause instanceof ApiError && cause.code === "page_token")); // the new one knows nothing of this page: it answers
     if (back) location.reload();
     else problem = t("lutin.restart_failed");
     restarting = busy = false;

@@ -27,6 +27,8 @@ from .local_models import *  # noqa: F403
 from .machines import *  # noqa: F403
 from .remote import *  # noqa: F403
 from .engine_tuning import *  # noqa: F403
+from .model_files import *  # noqa: F403
+from .optional_engines import *  # noqa: F403
 from .engine_control import *  # noqa: F403
 from .first_run import *  # noqa: F403
 from .access_control import *  # noqa: F403
@@ -34,14 +36,19 @@ from .project_folders import *  # noqa: F403
 from .project_maps import *  # noqa: F403
 from .project_permissions import *  # noqa: F403
 from .sources import *  # noqa: F403
+from .creations import *  # noqa: F403
+from .research import *  # noqa: F403
 from .automation import *  # noqa: F403
 from .extensions import *  # noqa: F403
 from .skill_library import *  # noqa: F403
 from .chat import *  # noqa: F403
 from .prompts import *  # noqa: F403
+from .styles import *  # noqa: F403
+from .page_layout import *  # noqa: F403
 from .lutin_version import *  # noqa: F403
 from .system_health import *  # noqa: F403
 from .files import *  # noqa: F403
+from .dictation import *  # noqa: F403
 from .turns import *  # noqa: F403
 from .data_migrations import *  # noqa: F403
 from .observability import *  # noqa: F403
@@ -50,6 +57,7 @@ from .memory_health import *  # noqa: F403
 from .proposals import *  # noqa: F403
 from .learning import *  # noqa: F403
 from .recipes import *  # noqa: F403
+from .timeline import *  # noqa: F403
 from .ephemeral import *  # noqa: F403
 from .docker_workspaces import *  # noqa: F403
 from .followed_jobs import *  # noqa: F403
@@ -60,9 +68,12 @@ from .trash import *  # noqa: F403
 from .snapshots import *  # noqa: F403
 from .secret_vault import *  # noqa: F403
 from .openai_endpoint import *  # noqa: F403
+from .outbound import *  # noqa: F403
+from .online import *  # noqa: F403
 from .team import *  # noqa: F403
 from .board import *  # noqa: F403
 from .workflows import *  # noqa: F403
+from .openapi import *  # noqa: F403
 
 # The private names other modules and tests read through the package (a star import leaves them out).
 from .engine_control import _engine_updates as _engine_updates

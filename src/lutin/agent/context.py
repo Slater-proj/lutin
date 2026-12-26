@@ -127,16 +127,26 @@ def trained_window(r):
     return found if isinstance(found, int) and not isinstance(found, bool) and found > 0 else None
 
 
-def effective_window(r):
-    """(window, source): the smallest of the setting, what the engine says it gives and what the model was trained for.
+def measured_window(r):
+    """How far this model was measured to follow on this machine (`lutin.model_limits`), or None. A model of a paired
+    machine may have the same name on the same engine: its measures are its own."""
+    from .. import model_limits
 
-    source is "" when the setting stands, "moteur" or "modele" when one of the others is smaller. Never raises: what
-    cannot be asked does not bound the window.
+    return None if r.get("machine") else model_limits.window_of(agent.current_engine(r).id, r["modele"])
+
+
+def effective_window(r, measured=True):
+    """(window, source): the smallest of the setting, what the engine says it gives, what the model was trained for and
+    how far it was measured to follow.
+
+    source is "" when the setting stands, "moteur", "modele" or "mesure" when one of the others is smaller. Never raises: what
+    cannot be asked does not bound the window. `measured=False`: without what was measured, to measure it again.
     """
     window, source = int(r["num_ctx"]), ""
     for name, ask in (
         ("moteur", lambda: getattr(agent.current_engine(r), "window_limit", lambda model: None)(r["modele"])),
         ("modele", lambda: trained_window(r)),
+        ("mesure", lambda: measured_window(r) if measured else None),
     ):
         try:
             limit = ask()
@@ -168,6 +178,10 @@ def fit_window(r, emit, conv_id):
         if source == "modele":
             text = _t(
                 "Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille."
+            )
+        elif source == "mesure":
+            text = _t(
+                "Mesuré ici : ce modèle suit bien une conversation de {} jetons (le réglage en demande {}), au-delà il oublie : j'ajuste la conversation à cette taille."
             )
         else:
             text = _t(
@@ -386,6 +400,15 @@ def adjust_context(msgs, num_ctx, factor=1.0, tools=None, report=None):
         m.pop("fichiers_joints", None)
         # The line shown to the person about a secret: the model gets its own instruction (ADR 0037).
         m.pop("alerte_secret", None)
+        # Where an answer was produced: for the person.
+        m.pop("sent_to", None)
+        # And whether it was stopped before its end: the page says it, the text shows it.
+        m.pop("unfinished", None)
+        # The other versions of a request (lutin.answer_versions).
+        m.pop("versions", None)
+        m.pop("edited", None)
+        # The turn that changed files after this request (lutin.rewind).
+        m.pop("tour", None)
         m.pop(ADDED, None)
         # What is written at the end of a message (the task list) is written here, once the room is settled: a cut
         # result does not take it away.

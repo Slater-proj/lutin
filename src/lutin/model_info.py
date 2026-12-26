@@ -9,6 +9,7 @@ happens in the background and the list improves at the next refresh.
 """
 
 import json
+import re
 import threading
 import urllib.error
 
@@ -32,6 +33,54 @@ def _number(value):
     if isinstance(value, (int, float)):
         return value
     return 0
+
+
+# What a model that cannot stop thinking needs on top of the room asked for its answer, in tokens.
+THINKING_ROOM = 1500
+
+
+def always_thinks(show):
+    """Does the model think whatever it is asked (its template opens the reflection without looking at the setting)?
+
+    Asked not to think, such a model (qwen3:4b since its 2507 edition) writes its reflection as the answer. A template
+    that is not given, or that only passes the text on, says nothing: False."""
+    show = show if isinstance(show, dict) else {}
+    template = str(show.get("template") or "")
+    opened = re.search(r"<think>(?!\s*</think>)\s*(?:\{\{-?\s*end\s*-?\}\}\s*)*$", template)
+    if not opened or "thinking" not in (show.get("capabilities") or []):
+        return False
+    before = template[: opened.start()]
+    return "Think" not in before[before.rfind("{{") :]  # the last condition before it is not the setting
+
+
+def with_room_to_think(body):
+    """The same request for a model that always thinks: its reflection comes apart from the answer, and has its own room.
+    A form imposed on the answer (`format`) already keeps the reflection out."""
+    if body.get("format"):
+        return body
+    options = dict(body.get("options") or {})
+    if isinstance(options.get("num_predict"), int) and options["num_predict"] > 0:
+        options["num_predict"] += THINKING_ROOM
+    return dict(body, think=True, options=options)
+
+
+def ignores_no_thinking(template):
+    """Does a model think even when asked not to, from the template llama-server uses (`/props`, Jinja)?
+
+    It handles a reflection (`</think>`, or the analysis channel of gpt-oss) and reads no setting that turns it off:
+    DeepSeek-R1, QwQ, Qwen3-Thinking... The server puts the reflection apart; the answer still needs its own room."""
+    template = str(template or "")
+    if "</think>" not in template and "<|channel|>analysis" not in template:
+        return False
+    tags = " ".join(re.findall(r"\{%.*?%\}|\{\{.*?\}\}", template, re.S))
+    return not re.search(r"enable_thinking|(?<![.\w'\"])thinking\b(?!['\"])", tags)
+
+
+def accepted_efforts(template):
+    """The efforts of reflection a template accepts, when it refuses any other (Mistral Small 4: « none » or « high »);
+    empty when it does not say."""
+    listed = re.search(r"reasoning_effort\s+not\s+in\s*[\[(]([^\])]*)[\])]", str(template or ""))
+    return tuple(re.findall(r"['\"]([a-z_]+)['\"]", listed.group(1))) if listed else ()
 
 
 def extract(show):
@@ -94,7 +143,7 @@ def sentence(infos):
         return ""
     if infos.get("embedding"):
         return _t(
-            "Modèle de recherche par le sens (Réglages › Web et mémoire) : il retrouve des passages, il ne discute pas."
+            "Modèle de recherche par le sens (Mémoire › Documents et recherche) : il retrouve des passages, il ne discute pas."
         )
     pieces = []
     if infos.get("params_b"):

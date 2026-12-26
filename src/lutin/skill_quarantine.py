@@ -125,7 +125,7 @@ def read_refusal(path) -> str:
     if folder is None or usable(folder):
         return ""
     return _t(
-        "La skill {} est en quarantaine : elle a été installée ou modifiée depuis sa dernière validation. La personne la lit et la valide dans Réglages › Outils et skills › Skills tiers avant que l'assistant s'en serve."
+        "La skill {} est en quarantaine : elle a été installée ou modifiée depuis sa dernière validation. La personne la lit et la valide dans Extensions › Skills avant que l'assistant s'en serve."
     ).format(folder.name)
 
 
@@ -181,11 +181,11 @@ def validate(folder) -> dict:
     folder = Path(folder)
     sig = signature(folder)
     if sig is None:
-        raise ValueError(_t("Ce skill n'a pas été installé par Lutin."))
+        raise ValueError(_t("Cette skill n'a pas été installée par Lutin."))
     if sig.get("hash") and fingerprint(folder) != sig["hash"]:
         raise ValueError(
             _t(
-                "Les fichiers de ce skill ont changé depuis son analyse : il reste en quarantaine. Mets-le à jour depuis son dépôt pour qu'il soit analysé à nouveau."
+                "Les fichiers de cette skill ont changé depuis son analyse : elle reste en quarantaine. Mets-la à jour depuis son dépôt pour qu'elle soit analysée à nouveau."
             )
         )
     sig.update(quarantaine=False, valide=datetime.now().isoformat(timespec="seconds"))

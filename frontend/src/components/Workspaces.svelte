@@ -7,7 +7,7 @@
   import { api, ApiError } from "../lib/api";
   import { loadRights, may } from "../lib/rights.svelte";
   import { countOf, textOr, type Diagnostics } from "../lib/diagnostics";
-  import { formatBytes } from "../lib/format";
+  import { formatBytes, formatMoment } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
 
   type Ephemeral = { id: string; kind: string; original: string; work: string; branch: string; label: string; opened: string };
@@ -159,7 +159,7 @@
       {#each ephemeral as item (item.id)}
         <li class="card">
           <p class="line"><strong>{item.label || item.id}</strong><span class="tag">{t(item.kind === "worktree" ? "diag.kind_worktree" : "diag.kind_copy")}</span></p>
-          <p class="muted path">{t("diag.from", item.original)}{#if item.branch}{" "}· {t("diag.branch", item.branch)}{/if} · {t("diag.opened", item.opened.replace("T", " ").slice(0, 16))}</p>
+          <p class="muted path">{t("diag.from", item.original)}{#if item.branch}{" "}· {t("diag.branch", item.branch)}{/if} · {t("diag.opened", formatMoment(item.opened, language()))}</p>
           <div class="line">
             <button type="button" class="button" aria-expanded={changes?.id === item.id} disabled={busy} onclick={() => showChanges(item)}>{changes?.id === item.id ? t("diag.changes_hide") : t("diag.changes_show")}<span class="visually-hidden"> {item.label || item.id}</span></button>
             {#if canConfigure && confirming !== "merge:" + item.id && confirming !== "delete:" + item.id}
@@ -192,7 +192,7 @@
   <h3>{t("diag.docker_title")}</h3>
   {#if docker}
     {#if docker.docker.available}
-      <p class="muted">{t("diag.docker_on", docker.docker.version || "?", docker.image)} · {docker.network ? t("diag.docker_network_on") : t("diag.docker_network_off")}</p>
+      <p class="muted">{docker.docker.version ? t("diag.docker_on", docker.docker.version, docker.image) : t("diag.docker_on_unversioned", docker.image)} · {docker.network ? t("diag.docker_network_on") : t("diag.docker_network_off")}</p>
     {:else}
       <p class="muted">{t("diag.docker_off")}{#if docker.docker.message}{" "}{docker.docker.message}{/if}</p>
     {/if}
@@ -203,7 +203,7 @@
         {#each docker.workspaces as item (item.id)}
           <li class="card">
             <p class="line"><strong>{item.label || item.id}</strong><span class="tag">{t(item.source === "ephemeral" ? "diag.source_ephemeral" : "diag.source_project")}</span></p>
-            <p class="muted path">{item.folder} · {t("diag.opened", item.opened.replace("T", " ").slice(0, 16))}</p>
+            <p class="muted path">{item.folder} · {t("diag.opened", formatMoment(item.opened, language()))}</p>
             {#if canConfigure}
               <div class="line">
                 {#if confirming !== "docker:" + item.id}

@@ -16,8 +16,8 @@ export function pageOf<T extends string>(hash: string, pages: readonly T[]): T |
 // The tabs of the old page (`/#modeles`, `/#memoire`…) and its direct link to a conversation (`/#conv=<id>`): a bookmark made before 1.0 still leads
 // to the same place in the new interface.
 const LEGACY_TABS: Record<string, string> = {
-  chat: "#/chat", modeles: "#/models", machines: "#/models/machines", reglages: "#/settings", memoire: "#/settings/knowledge", sante: "#/settings/health",
-  acces: "#/settings/devices", auto: "#/agents",
+  chat: "#/chat", modeles: "#/models", machines: "#/machines/paired", reglages: "#/settings", memoire: "#/memory", sante: "#/machines/health",
+  acces: "#/machines/devices", auto: "#/automations",
 };
 
 /** The address of the new interface for a hash of the old page, or null when it is not one (it is then left as it is). */

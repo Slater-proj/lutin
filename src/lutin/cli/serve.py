@@ -2,8 +2,10 @@
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 
 from .. import setup_wizard
@@ -47,8 +49,23 @@ def supervise(spawn, attendre=time.sleep, clock=time.time, maximum=5, fenetre=60
         attendre(timeout)
 
 
-def command_setup(args, es=None):
-    """`lutin setup`: the guided installation, with the options given on the command line."""
+# what `lutin setup` can be told on the command line, all unsaid here
+SETUP_OPTIONS = (
+    "niveau",
+    "port",
+    "url",
+    "proxy_ips",
+    "travail",
+    "dossier_modeles",
+    "roles",
+    "sans_modeles",
+    "sans_ollama",
+    "reconfigurer",
+)
+
+
+def _set_up(args, es=None):
+    """The guided installation. Returns (exit code, True when the person goes on in the browser)."""
     folders, cfg = context()
     options = {
         "niveau": args.niveau,
@@ -64,13 +81,36 @@ def command_setup(args, es=None):
         "ecoute": getattr(args, "ecoute", None),
         "langue": getattr(args, "langue", None),
     }
+    screen = es is not None or (sys.stdin is not None and sys.stdin.isatty())
     es = es or setup_wizard.Es(oui=args.oui)
     try:
+        if not cfg["installe"] and setup_wizard.in_the_browser(es, options, screen and setup_wizard.has_a_screen()):
+            setup_wizard.keep_defaults(cfg, folders)
+            return 0, True
         setup_wizard.run(cfg, folders, es, options)
     except ValueError as error:
         print("✘ " + str(error), file=sys.stderr)
-        return 2
-    return 0
+        return 2, False
+    return 0, False
+
+
+def command_setup(args, es=None):
+    """`lutin setup`: the guided installation, with the options given on the command line. Lutin starts at once when the person
+    chose to go on in the browser."""
+    code, browser = _set_up(args, es)
+    return command_serve(argparse.Namespace()) if browser else code
+
+
+def _end_as_with_ctrl_c():
+    """`kill`, systemd and `docker stop` send SIGTERM: Python then ends at once, and what is done at the end (the engines
+    stopped, the database closed) is not. It becomes Ctrl+C."""
+
+    def end(_number, _frame):
+        raise KeyboardInterrupt
+
+    if threading.current_thread() is threading.main_thread():
+        # On Windows the console stops the server it started with Ctrl+Break, the one signal a program apart can receive.
+        signal.signal(signal.SIGBREAK if os.name == "nt" else signal.SIGTERM, end)
 
 
 def start_child(sans_navigateur):
@@ -109,25 +149,18 @@ def command_serve(args):
     from .. import startup
 
     folders, cfg = context()
-    if not cfg["installe"]:
-        print(_t("Première utilisation : installation guidée.\n"))
-        if command_setup(
-            argparse.Namespace(
-                oui=False,
-                niveau=None,
-                port=None,
-                url=None,
-                proxy_ips=None,
-                travail=None,
-                dossier_modeles=None,
-                roles=None,
-                sans_modeles=False,
-                sans_ollama=False,
-                reconfigurer=False,
-            )
-        ):
-            return 2
+    if not cfg["installe"] and not (sys.stdin is not None and sys.stdin.isatty()):
+        # A service, a script, a shortcut without a window: nobody would see the questions, and an input left open would wait
+        # for ever. The usual folders, this machine only, nothing downloaded: the page asks the rest.
+        setup_wizard.keep_defaults(cfg, folders)
+        print(_t("Première fois, sans terminal : la suite de l'installation se fait dans le navigateur."))
         folders, cfg = context()
+    if not cfg["installe"]:
+        code, _browser = _set_up(argparse.Namespace(**dict.fromkeys(SETUP_OPTIONS), oui=False))
+        if code:
+            return code
+        folders, cfg = context()
+    _end_as_with_ctrl_c()
     no_browser = getattr(args, "sans_navigateur", False)
     if getattr(args, "migrer", False):
         os.environ["LUTIN_MIGRER"] = "1"  # read once by the server's start (startup.start_server), child included
@@ -136,6 +169,34 @@ def command_serve(args):
         return 0
     # The browser opens at the first start only, not at every restart.
     return supervise(lambda first_time: start_child(no_browser or not first_time))
+
+
+def command_open(args):
+    """Bare `lutin`: in a terminal, the console (a screen to talk to Lutin, with its server behind and the page in the
+    browser when there is one); a Lutin that already runs is joined, not started twice. Anywhere else (a service, a script,
+    a pipe) `lutin serve`, as before."""
+    from ..console import keys
+
+    if not keys.is_terminal() or os.environ.get("TERM") == "dumb":
+        return command_serve(args)
+    return open_console(browser=setup_wizard.has_a_screen())
+
+
+def open_console(browser):
+    """The console, on the Lutin that runs or on one started for it (`browser`: the page opens too)."""
+    from .. import client
+    from ..console import app
+
+    folders, cfg = context()
+    if not cfg["installe"]:
+        app.headline()
+        code, chosen = _set_up(argparse.Namespace(**dict.fromkeys(SETUP_OPTIONS), oui=False))
+        if code:
+            return code
+        browser = browser or chosen
+        folders, cfg = context()
+    local = client.LocalClient(folders["donnees"])
+    return app.start(local, folders, own_server=not local.is_available(), browser=browser)
 
 
 def command_autostart(args):

@@ -1,10 +1,10 @@
 <script lang="ts">
-  // The header of the open conversation: its title (renamed in place), pin, tools, and on this machine the model in memory and the model to use.
+  // The header of the open conversation: its title (renamed in place), pin, tools, and on this machine whether the model is in memory (it is chosen under the field).
   import Icon from "./Icon.svelte";
-  import { choiceValue, type Selector } from "../lib/machines";
-  import { byUse } from "../lib/model_card";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t } from "../lib/messages";
+  import { giveFocusBack } from "../lib/focus_trap";
   import { share } from "../lib/first_launch";
+  import { memoryText } from "../lib/placement";
   import type { Conversation, InMemory } from "../lib/types";
 
   let {
@@ -16,17 +16,15 @@
     titleBox = $bindable(),
     toolsOpen = $bindable(),
     hostName,
-    engineStopped,
     readOnly,
     inMemory,
-    choices,
-    localByUse,
+    model,
+    online = "",
     onopenlist,
     onstartrename,
     onsaverename,
     ontitlekey,
     ontogglepin,
-    onchoose,
     modelSize = null,
   }: {
     conversation: Conversation | null;
@@ -37,21 +35,27 @@
     titleBox: HTMLInputElement | null;
     toolsOpen: boolean;
     hostName: string; // the name of that machine, when it is another one
-    engineStopped: boolean; // the engine of this machine does not run: its list of models is empty for that reason, not because none is installed
     readOnly: boolean; // a device that only reads: nothing here changes the conversation
     inMemory: InMemory | null;
+    online?: string; // the provider that answers this conversation, "" for this machine
     modelSize?: number | null; // the size of the model in use, on disk: what a loading model fills, about
-    choices: Selector | null;
-    localByUse: { use: string; names: string[] }[];
+    model: string; // the name of the model in use: a device that only reads has no field, so no list of models
     onopenlist: () => void;
     onstartrename: () => void;
     onsaverename: () => Promise<void>;
     ontitlekey: (event: KeyboardEvent) => void;
     ontogglepin: () => Promise<void>;
-    onchoose: (event: Event) => Promise<void>;
   } = $props();
+
+  // the field of the title is gone with the focus in it: the keyboard goes back to the button that opened it
+  let wasRenaming = false;
+  $effect(() => {
+    if (wasRenaming && !renaming) giveFocusBack(null, ".rename-button");
+    wasRenaming = renaming;
+  });
 </script>
 
+<div class="head">
 <header>
   <button type="button" class="icon open-list" onclick={onopenlist}><Icon name="menu" /><span class="visually-hidden">{t("chat.show_list")}</span></button>
   {#if renaming}
@@ -76,53 +80,22 @@
   {#if where}
     <p class="model on-host" title={t("chat.on_machine_help")}>{t("chat.on_machine", hostName)}</p>
   {:else}
-  {#if inMemory?.known}
+  {#if online}
+    <span class="memory loaded online" role="status" title={t("online.answering_help", online)}><Icon name="cloud" size={16} /><span class="memory-text">{t("online.answering", online)}</span></span>
+  {:else if inMemory?.known}
     {@const loading = inMemory.state === "loading"}
-    {@const loadedGb = (inMemory.loading_bytes ?? 0) / 1e9}
+    {@const loadedBytes = inMemory.loading_bytes ?? 0}
     {@const filled = loading ? share(inMemory.loading_bytes, modelSize) : null}
     <span class="memory" class:loaded={inMemory.loaded} class:loading class:measured={filled !== null} role="status"
       title={loading ? t("chat.memory_loading_help") : inMemory.loaded ? t("chat.memory_in_help") : t("chat.memory_out_help")}
       >{#if filled !== null}<span class="gauge" aria-hidden="true"><span class="fill" style={`transform: scaleX(${filled})`}></span></span
       >{:else}<span class="dot" aria-hidden="true"></span>{/if
-      }<span class="memory-text">{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(undefined, { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
+      }<span class="memory-text">{loading ? (loadedBytes >= 1e8 ? t("chat.memory_loading_gb", memoryText(loadedBytes, language())) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
   {/if}
-  <label class="model">
-    <span>{t("chat.model")}</span>
-    <select onchange={onchoose} disabled={busy || readOnly || !choices || (choices.local.length === 0 && choices.groups.length === 0)} title={choices?.missing?.off ? t("chat.machine_off_help", choices.missing.name) : undefined}>
-      {#if !choices || (choices.local.length === 0 && choices.groups.length === 0)}
-        <option>{engineStopped ? t("chat.engine_off_model") : t("chat.no_model")}</option>
-      {:else}
-        {#if choices.missing}
-          <option value={choices.current} selected>{choices.missing.off ? t("chat.machine_off", choices.missing.model, choices.missing.name) : t("chat.model_missing", choices.missing.model)}</option>
-        {/if}
-        {#snippet option(machine: string, name: string)}
-          <option value={choiceValue(machine, name)} selected={choiceValue(machine, name) === choices!.current}>{name}</option>
-        {/snippet}
-        {#snippet here()}
-          {#each localByUse.flatMap((group) => group.names) as name (name)}{@render option("", name)}{/each}
-        {/snippet}
-        {#if choices.groups.length}
-          {#if choices.local.length}<optgroup label={t("chat.this_machine")}>{@render here()}</optgroup>{/if}
-          {#each choices.groups as group (group.machine)}
-            <optgroup label={group.name}>
-              {#each byUse(group.models).flatMap((part) => part.names) as name (name)}{@render option(group.machine, name)}{/each}
-            </optgroup>
-          {/each}
-        {:else if localByUse.length > 1}
-          <!-- One machine: the models grouped by what they are for (maintainer, 2026-11-22), conversation first. -->
-          {#each localByUse as group (group.use)}
-            <optgroup label={t(("card.use." + group.use) as MessageKey)}>
-              {#each group.names as name (name)}{@render option("", name)}{/each}
-            </optgroup>
-          {/each}
-        {:else}
-          {@render here()}
-        {/if}
-      {/if}
-    </select>
-  </label>
+  {#if readOnly && model}<p class="model">{t("chat.model")} <strong>{model}</strong></p>{/if}
   {/if}
 </header>
+</div>
 
 <style>
   .icon {
@@ -151,6 +124,12 @@
 
   .open-list {
     display: none;
+  }
+
+  /* What decides of its form is the room it has, not the window: a panel beside takes half of it. */
+  .head {
+    flex: none;
+    container: chat-head / inline-size;
   }
 
   header {
@@ -194,10 +173,13 @@
     color: var(--color-accent-text);
   }
 
+  .tools-button {
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
   .model {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
+    margin: 0;
     font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
@@ -280,22 +262,13 @@
     font-weight: 600;
   }
 
-  select {
-    min-height: 2.5rem;
-    max-width: 14rem;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-pill);
-    background: var(--color-surface);
-    color: var(--color-text);
-    cursor: pointer;
-  }
-
   @media (max-width: 900px) {
     .open-list {
       display: inline-flex;
     }
+  }
 
+  @container chat-head (max-width: 560px) {
     /* Two rows: the title with its buttons, then the tools, the state of the model and the model (before, everything was on one row and the title
        was squeezed to nothing). The title's basis leaves room for the three buttons beside it only, so what follows wraps. */
     header {
@@ -325,29 +298,20 @@
       min-width: 0;
     }
 
-    /* The label of the model list is hidden from the eyes but kept for screen readers (display: none would remove the name of the list). */
-    .model span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-
-    select {
-      flex: 1;
-      min-width: 0;
-      max-width: none;
-    }
   }
 
-  @media (max-width: 520px) {
+  @container chat-head (max-width: 520px) {
     header {
       padding: var(--space-2);
     }
+  }
 
-    /* The words of the state stay for a screen reader and in the tooltip; the dot says it to the eyes. */
+  @container chat-head (max-width: 700px) {
+    header {
+      gap: var(--space-2);
+    }
+
+    /* The title first. The words of the state stay for a screen reader and in the tooltip; the dot says it to the eyes. */
     .memory-text {
       position: absolute;
       width: 1px;

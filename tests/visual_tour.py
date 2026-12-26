@@ -32,11 +32,21 @@ SETTINGS = [
     "diagnostics",
     "advanced",
 ]
-AGENTS = ["overview", "automation", "tasks", "goals", "missions", "team", "jobs", "store", "addons", "connectors"]
-MODELS = ["installed", "recommended", "search", "measures", "engines", "machines"]
+AGENTS = ["overview", "goals", "missions", "team", "jobs"]
+AUTOMATIONS = ["automation", "tasks"]
+EXTENSIONS = ["store", "addons", "connectors"]
+MODELS = ["installed", "recommended", "search", "measures", "engines"]
 SCREENS = (
-    [("chat", "#/chat"), ("projects", "#/projects"), ("projects-map", "#/projects/map")]
+    [
+        ("chat", "#/chat"),
+        ("projects", "#/projects"),
+        ("map", "#/map"),
+        ("memory", "#/memory"),
+        ("machines", "#/machines"),
+    ]
     + [("agents-" + name, "#/agents/" + name) for name in AGENTS]
+    + [("automations-" + name, "#/automations/" + name) for name in AUTOMATIONS]
+    + [("extensions-" + name, "#/extensions/" + name) for name in EXTENSIONS]
     + [("models-" + name, "#/models/" + name) for name in MODELS]
     + [("settings-" + name, "#/settings/" + name) for name in SETTINGS]
 )
@@ -60,8 +70,8 @@ class Tour(unittest.TestCase):
         )
         p.evaluer("localStorage.setItem('lutin.theme', %s)" % W.js(theme))
         p.aller(T.BASE + "/app/" + address)
-        p.evaluer("location.reload()")
-        p.attendre("!!document.querySelector('main')", 15)
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && (!!document.querySelector('main'))", 15)
         # the screen reads its data and settles (no animation is waited for: the shot shows what a person sees)
         time.sleep(1.2)
         found = p.evaluer(

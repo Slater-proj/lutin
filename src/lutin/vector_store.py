@@ -88,6 +88,42 @@ def load(source: str, model: str) -> dict:
     return cache
 
 
+def _family(prefixes) -> tuple[str, list]:
+    """The condition that keeps the sources that start with one of `prefixes`, and its values."""
+    return " OR ".join("substr(source, 1, ?) = ?" for _ in prefixes), [v for p in prefixes for v in (len(p), p)]
+
+
+def stamp(prefixes, model: str) -> tuple[int, int]:
+    """What tells that the vectors of these families of sources changed."""
+    from . import store
+
+    condition, values = _family(prefixes)
+    with store.LOCK:
+        return tuple(
+            store.connection()
+            .execute(
+                f"SELECT count(*), coalesce(max(rowid), 0) FROM vectors WHERE model = ? AND ({condition})",
+                (model, *values),
+            )
+            .fetchone()
+        )
+
+
+def load_families(prefixes, model: str) -> dict:
+    """{key: array of float32} of every source that starts with one of `prefixes`: the same text has the same vector,
+    whatever its source."""
+    from . import store
+
+    condition, values = _family(prefixes)
+    with store.LOCK:
+        rows = (
+            store.connection()
+            .execute(f"SELECT key, vector FROM vectors WHERE model = ? AND ({condition})", (model, *values))
+            .fetchall()
+        )
+    return {key: array.array("f", blob) for key, blob in rows}
+
+
 def save(source: str, model: str, cache: dict, kept: set) -> None:
     """The vectors of these passages only: the rows of passages gone from the source are removed."""
     from . import store
@@ -110,6 +146,45 @@ def save(source: str, model: str, cache: dict, kept: set) -> None:
                 "INSERT OR REPLACE INTO vectors (source, key, model, vector) VALUES (?, ?, ?, ?)",
                 [(source, key, model, cache[key].tobytes()) for key in kept - present if key in cache],
             )
+            connection.execute("COMMIT")
+        except BaseException:
+            connection.execute("ROLLBACK")
+            raise
+
+
+def keys(source: str, model: str) -> set[str]:
+    """The passages of a source that have a vector of this model."""
+    from . import store
+
+    with store.LOCK:
+        rows = store.connection().execute("SELECT key FROM vectors WHERE source = ? AND model = ?", (source, model))
+        return {key for (key,) in rows.fetchall()}
+
+
+def add(source: str, model: str, vectors: dict) -> None:
+    """Add these vectors ({key: array of float32}) and leave the others of the source as they are."""
+    _each(
+        "INSERT OR REPLACE INTO vectors (source, key, model, vector) VALUES (?, ?, ?, ?)",
+        [(source, key, model, vector.tobytes()) for key, vector in vectors.items()],
+    )
+
+
+def drop(source: str, model: str, gone: set) -> None:
+    """Remove the vectors of these passages."""
+    _each(
+        "DELETE FROM vectors WHERE source = ? AND model = ? AND key = ?", [(source, model, key) for key in sorted(gone)]
+    )
+
+
+def _each(statement: str, rows: list) -> None:
+    """One statement for each row, all or none."""
+    from . import store
+
+    with store.LOCK:
+        connection = store.connection()
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            connection.executemany(statement, rows)
             connection.execute("COMMIT")
         except BaseException:
             connection.execute("ROLLBACK")

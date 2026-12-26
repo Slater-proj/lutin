@@ -2,6 +2,7 @@
 /compact), the handover document, the proposed title and the rephrased web search."""
 
 from .. import archive
+from .. import gate
 from .. import progress_sheet
 from ..i18n import t as _t
 import re
@@ -90,7 +91,8 @@ def handover_document(conv, r):
         )
         + text
     )
-    reply = agent.current_engine(r).chat(
+    reply = gate.chat(
+        agent.current_engine(r),
         {
             "model": r["modele"],
             "stream": False,
@@ -98,6 +100,7 @@ def handover_document(conv, r):
             "options": _m.model_options(r, 0.3, num_predict=HANDOVER_TOKENS),
         },
         300,
+        gate.of_conversation(conv, auxiliary_models.SUMMARIES),
     )
     output = (reply.get("message", {}).get("content") or "").strip()
     if not output:
@@ -105,14 +108,35 @@ def handover_document(conv, r):
     return output
 
 
+TITLE_LENGTH = 60
+# A title is 3 to 6 words: beyond this, the model answered the request instead of naming it.
+MAX_TITLE_WORDS = 10
+
+
+def short_title(text):
+    """`text` on one line, cut at a word when it is too long for a title."""
+    line = " ".join(str(text or "").split())
+    if len(line) <= TITLE_LENGTH:
+        return line
+    cut = line[: TITLE_LENGTH - 1]
+    if " " in cut[TITLE_LENGTH // 2 :]:
+        cut = cut[: cut.rindex(" ")]
+    return cut.rstrip(" ,;:.-–—'’") + "…"
+
+
 def _clean_title(output):
     """The title in what the model wrote: its reflection removed, even one cut by the token limit (2.0.0rc1 named a
-    conversation « <think> Okay, the user wants a title… »), and the tags, quotes and « Titre : » around it."""
+    conversation « <think> Okay, the user wants a title… »), and the tags, quotes and « Titre : » around it. Empty when it is no title: a sentence of the model
+    (« Bien sûr, je suis prêt à vous aider. Veuillez fournir la conversation »)."""
     output = re.sub(r"(?s)<think>.*?</think>", "", output)
     output = re.sub(r"(?s)<think>.*", "", output)  # a reflection never closed: nothing after it is a title
     output = re.sub(r"<[^>]{0,40}>", "", output)
     output = re.sub(r"^\s*(?:titre|title)\s*:\s*", "", output, flags=re.IGNORECASE)
-    return " ".join(output.strip().strip('"«»*').strip().split())[:60]
+    line = next((line for line in output.splitlines() if line.strip(' "«»*#')), "")
+    title = " ".join(line.strip(' "«»*#').split())
+    if len(title.split()) > MAX_TITLE_WORDS or re.search(r"[.!?…]\s+\S", title):
+        return ""
+    return short_title(title)
 
 
 # Characters of a text the page may ask to translate, and tokens the translation may take (a description is a few lines).
@@ -159,9 +183,11 @@ def proposed_title(conv, r):
     """A short title (3 to 6 words) written by the side model, through the current engine.
 
     (The old page, `server._titre_ia`, only went through Ollama.) '' for a mission conversation, which keeps its
-    mission's name. ValueError if the model answers nothing.
+    mission's name, nor for one that says nothing yet. ValueError if the model answers nothing, or no title.
     """
     if str(conv.get("titre", "")).startswith("🎯"):
+        return ""
+    if not any(m.get("role") == "user" and str(m.get("content") or "").strip() for m in conv.get("messages", [])):
         return ""
     pieces = []
     for m in conv.get("messages", [])[:20]:
@@ -177,7 +203,7 @@ def proposed_title(conv, r):
         + "\n".join(pieces)[:6000]
     )
     reply = side_chat(
-        r,
+        dict(r, _project=str(conv.get("travail") or ""), _conversation=str(conv.get("id") or "")),
         auxiliary_models.SUMMARIES,
         {
             "stream": False,

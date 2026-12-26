@@ -24,7 +24,7 @@ def _free_other_engines(all_engines, except_engine=None):
     """
     freed = []
     try:
-        from . import engines, llamacpp_engine
+        from . import engines, llamacpp_engine, optional_engines
 
         llama, proc = engines.ENGINES.get("llamacpp"), llamacpp_engine.SERVER.get("proc")
         if llama is not None and proc is not None and proc.poll() is None:
@@ -36,6 +36,8 @@ def _free_other_engines(all_engines, except_engine=None):
             # A loop, not a comprehension: what was already stopped stays reported if a later stop raises.
             if managed is not None and managed.stop_managed():
                 freed.append(managed.name)  # noqa: PERF401
+        if all_engines and (stopped := optional_engines.stop()):  # Basalt, when Lutin started it (ADR 0060)
+            freed.append(stopped)
     # Freeing is a convenience: never one more error.
     except Exception as e:  # noqa: BLE001
         _m.log_event(f"Libération des autres moteurs impossible : {e!r}")
@@ -73,7 +75,7 @@ def kept_models(sauf=None):
         except (urllib.error.URLError, OSError, ValueError):
             pass
     try:
-        from . import engines, llamacpp_engine
+        from . import engines, llamacpp_engine, optional_engines
 
         proc = llamacpp_engine.SERVER.get("proc")
         if proc is not None and proc.poll() is None:
@@ -82,6 +84,8 @@ def kept_models(sauf=None):
             managed = engines.ENGINES.get(i)
             if i != sauf and managed is not None and llamacpp_engine.OpenAIEngine.is_active(managed):
                 names.append(managed.name)
+        if here := optional_engines.running_here():  # Basalt, when Lutin started it (ADR 0060)
+            names.append(optional_engines.KNOWN[here]["name"])
     # A convenience list: never one more error.
     except Exception as e:  # noqa: BLE001
         _m.log_event(f"Liste des modèles retenus impossible : {e!r}")
@@ -102,7 +106,7 @@ def free_vram(tout=False, sauf=None):
         loaded, ollama_ok = [], False
     if not loaded:
         if others:
-            return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(others))}
+            return {"ok": True, "message": _t("Mémoire libérée : {}").format(", ".join(others))}
         return {
             "ok": True,
             "message": _t("Aucun modèle en mémoire, VRAM déjà libre.")
@@ -122,4 +126,4 @@ def free_vram(tout=False, sauf=None):
             unloaded.append(name)
         except (urllib.error.URLError, OSError) as e:
             unloaded.append(_t("{} (échec : {})").format(name, str(e)[:60]))
-    return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(unloaded))}
+    return {"ok": True, "message": _t("Mémoire libérée : {}").format(", ".join(unloaded))}

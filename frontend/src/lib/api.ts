@@ -1,9 +1,11 @@
 // The only door to the server: /api/v1, never the French routes (ADR 0002). An error always has a code for the program and a message for the person.
 import { readResuming } from "./resume";
 import { refusalText } from "./read_only";
+import { pageRefused } from "./stale_page.svelte";
 import type { TurnEvent } from "./types";
 
 const PREFIX = "/api/v1";
+const AGAIN_MS = 300;
 
 function pageToken(): string {
   return document.querySelector<HTMLMetaElement>('meta[name="lutin-token"]')?.content ?? "";
@@ -24,16 +26,30 @@ export class ApiError extends Error {
   }
 }
 
+/** Something may have started (a download, an installation): the bar at the top reads again now instead of at its next turn (lib/activity_watch.svelte.ts). */
+function acted(method: string, path: string): void {
+  if (method !== "GET" && !path.startsWith("/conversations") && !path.startsWith("/approvals") && typeof window !== "undefined") window.dispatchEvent(new Event("lutin-acted"));
+}
+
 async function send(method: string, path: string, body: unknown, signal?: AbortSignal, raw = false): Promise<Response> {
   const headers: Record<string, string> = { "X-Token": pageToken() };
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  const ask = (): Promise<Response> => fetch(PREFIX + path, { method, headers, body: body === undefined ? undefined : raw ? String(body) : JSON.stringify(body), credentials: "same-origin", signal });
   let response: Response;
+  acted(method, path);
   try {
-    response = await fetch(PREFIX + path, { method, headers, body: body === undefined ? undefined : raw ? String(body) : JSON.stringify(body), credentials: "same-origin", signal });
+    // A read whose connection is cut is asked once more: a screen asks its parts once, and one of them would stay empty. A change never is: the
+    // server may have made it before the cut.
+    response = await ask().catch(async (cause: unknown) => {
+      if (method !== "GET" || signal?.aborted) throw cause;
+      await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
+      return ask();
+    });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
     throw new ApiError(0, "unreachable", "");
   }
+  acted(method, path);
   if (!response.ok) throw await failure(response);
   return response;
 }
@@ -42,6 +58,7 @@ async function failure(response: Response): Promise<ApiError> {
   const answer: unknown = await response.json().catch(() => null);
   const error = (answer as { error?: { code?: unknown; message?: unknown } & Record<string, unknown> } | null)?.error;
   const code = typeof error?.code === "string" ? error.code : "unknown";
+  if (code === "page_token") pageRefused(); // Lutin restarted since this page was loaded
   // A change refused to a device that only reads says why in the language of the page: every screen shows an error's message as it is.
   return new ApiError(response.status, code, refusalText(code, typeof error?.message === "string" ? error.message : ""), error && typeof error === "object" ? error : {});
 }
@@ -51,7 +68,12 @@ export async function download(path: string, fallbackName: string): Promise<void
   const response = await send("GET", path, undefined);
   const disposition = response.headers.get("Content-Disposition") ?? "";
   const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
-  const url = URL.createObjectURL(await response.blob());
+  saveFile(await response.blob(), name);
+}
+
+/** Hands a file made here to the browser, to save under this name. */
+export function saveFile(content: Blob, name: string): void {
+  const url = URL.createObjectURL(content);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -62,13 +84,14 @@ export async function download(path: string, fallbackName: string): Promise<void
 }
 
 /** Sends a file as the raw body of a POST (the bytes, not JSON). The name goes in `X-Name`, URL-encoded, for a document. */
-export async function upload<T>(path: string, file: File, name?: string): Promise<T> {
+export async function upload<T>(path: string, file: Blob, name?: string, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { "X-Token": pageToken(), "Content-Type": file.type || "application/octet-stream" };
   if (name !== undefined) headers["X-Name"] = encodeURIComponent(name);
   let response: Response;
   try {
-    response = await fetch(PREFIX + path, { method: "POST", headers, body: file, credentials: "same-origin" });
-  } catch {
+    response = await fetch(PREFIX + path, { method: "POST", headers, body: file, credentials: "same-origin", signal });
+  } catch (cause) {
+    if (signal?.aborted) throw cause;
     throw new ApiError(0, "unreachable", "");
   }
   if (!response.ok) throw await failure(response);
@@ -93,7 +116,7 @@ export async function apiRaw(method: "GET" | "POST", path: string, bodyText?: st
 /** Sends a message and calls `onEvent` for each event of the answer, until the stream ends. A refusal before the stream throws an ApiError.
  *  `conversation` is the path of the conversation (lib/place.ts): here, or on the paired machine that holds it. A stream of this machine cut
  *  before its end is taken up from its last seq (lib/resume.ts, V2 F-6): nothing missing, nothing twice. */
-export async function streamTurn(conversation: string, body: { message: string; model?: string; replace_from?: number; queue?: boolean; images?: string[]; attachments?: { id: string; name: string }[] }, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function streamTurn(conversation: string, body: { message?: string; continue?: boolean; model?: string; replace_from?: number; queue?: boolean; images?: string[]; attachments?: { id: string; name: string }[] }, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
   await readResuming({ open: () => send("POST", `${conversation}/turns`, body, signal), again: takeUp(conversation, signal), onEvent, signal });
 }
 

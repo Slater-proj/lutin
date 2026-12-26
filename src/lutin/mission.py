@@ -13,7 +13,7 @@ Rules that keep it solid:
 - you choose the autonomy at creation: "autonome" (writes and commands accepted without asking, in the chosen working
   folder and with the usual safeguards: backup of the files changed, bounded commands) or "à blanc" (dry run: nothing is
   written or run, the model shows what it would do);
-- limits: maximum duration (8 h by default), number of turns, stop after errors in a row or three replies in a row with
+- limits: maximum duration (8 h by default, the time it waits for you left out), number of turns, stop after errors in a row or three replies in a row with
   no action at all;
 - the model can stop itself: `mission_terminer` (wrap-up) or `mission_bloquee` (a question for you: the mission waits
   for your answer);
@@ -28,13 +28,17 @@ import re
 import secrets
 import threading
 import time
+from datetime import datetime
 
 from . import budgets
 from . import progress_sheet
+from . import scheduler
+from . import secret_detector
 from . import storage
 from . import tasks
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import turn_runner
+from . import turn_secrets
 from . import workspaces
 from .i18n import t as _t
 from . import app_context as _context
@@ -87,17 +91,44 @@ def find(ident):
 
 
 def modify(ident, **fields):
-    """Sets some stored fields of a mission (keyword arguments are the stored keys). Returns the mission."""
+    """Sets some stored fields of a mission (keyword arguments are the stored keys). Returns the mission. What a model
+    wrote (report, question, note) is masked."""
+    fields = turn_secrets.mask(fields)
     with LOCK:
         missions = read()
         for m in missions:
             if m["id"] == ident:
+                before = m["etat"]
                 m.update(fields)
+                _count_the_wait(m, before)
                 _write(missions)
                 return m
     raise ValueError(_t("Cette mission n'existe plus."))
 
 
+WAITING = ("pause", "bloquee")
+
+
+def _count_the_wait(m, before):
+    """The time a mission waits for its owner is not taken from its hours: a question asked at night and answered in the
+    morning would end it. `arret` is when the wait began, `attente` the seconds waited so far."""
+    if before == "en_cours" and m["etat"] in WAITING:
+        m["arret"] = int(time.time())
+    elif before in WAITING and m["etat"] == "en_cours":
+        since = m.pop("arret", 0) or _last_turn(m)
+        m["attente"] = int(m.get("attente") or 0) + max(0, int(time.time()) - max(since, m["debut"]))
+
+
+def _last_turn(m):
+    """When the last turn of a mission wrote its conversation: the wait of one paused by an older version, or brought
+    back by a backup made while it ran, began there. Now when it is not known."""
+    try:
+        return int(datetime.fromisoformat(_m.conv_read(m["conv"])["maj"]).timestamp())
+    except (OSError, ValueError, KeyError, TypeError):
+        return int(time.time())
+
+
+@scheduler.wakes("missions")
 def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv_id="", extra=None):
     """Creates a mission, in the working folder `travail` (an id), and returns it.
 
@@ -114,6 +145,7 @@ def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv
                 "Le cahier des charges est trop long ({} caractères au plus) : mets-le dans un fichier du dossier de travail et écris « lis ce fichier et réalise-le »."
             ).format(MAX_NOTEBOOK)
         )
+    secret_detector.refuse(nom, cahier)
     try:
         duree_h = max(1, min(DURATION_MAX_H, int(duree_h)))
     except (TypeError, ValueError):
@@ -344,6 +376,7 @@ def follow_turn(ident, now=time.time):
     on "turn 1 in progress..." for minutes without anyone knowing whether something happens.
     """
     counts = {"pensee": 0, "texte": 0, "dernier": 0.0}
+    figures = {"written": 0, "context": 0, "tools": {}}
 
     def note(line):
         try:
@@ -365,7 +398,15 @@ def follow_turn(ident, now=time.time):
             counts["pensee"] += len(e.get("texte") or "")
         elif kind == "texte":
             counts["texte"] += len(e.get("texte") or "")
+        elif kind == "vitesse":
+            figures["written"] += int(e.get("jetons") or 0)
+            return
+        elif kind == "jetons":
+            figures["context"] = int(e.get("utilise") or 0) or figures["context"]
+            return
         elif kind == "outil":
+            tool = str(e.get("nom") or "")
+            figures["tools"][tool] = figures["tools"].get(tool, 0) + 1
             args = ", ".join(f"{k}={str(v)[:60]}" for k, v in list((e.get("args") or {}).items())[:2])
             note("⚙ {} {}".format(e.get("nom", ""), args).strip())
             counts["pensee"] = counts["texte"] = 0
@@ -393,8 +434,32 @@ def follow_turn(ident, now=time.time):
             except ValueError:
                 pass
 
-    emit.refused = []
+    emit.refused, emit.figures = [], figures
     return emit
+
+
+def figures(m):
+    """What the mission used so far: `{seconds, tokens_written, context_tokens, tools}` (`m`: a mission or None)."""
+    m = m or {}
+    return {
+        "seconds": round(float(m.get("secondes") or 0)),
+        "tokens_written": int(m.get("jetons_ecrits") or 0),
+        "context_tokens": int(m.get("contexte") or 0),
+        "tools": dict(m.get("outils_appeles") or {}),
+    }
+
+
+def _used(current, figures, seconds):
+    """The stored fields of `figures` once a turn more is counted."""
+    tools = dict(current.get("outils_appeles") or {})
+    for name, times in figures["tools"].items():
+        tools[name] = tools.get(name, 0) + times
+    return {
+        "secondes": round(float(current.get("secondes") or 0) + seconds, 1),
+        "jetons_ecrits": int(current.get("jetons_ecrits") or 0) + figures["written"],
+        "contexte": figures["context"] or int(current.get("contexte") or 0),
+        "outils_appeles": tools,
+    }
 
 
 def _seed_sheet(m, conversation):
@@ -473,6 +538,8 @@ def _turn(m):
     )
     if worker:
         r.update(web=False, _sans_mcp=True, _equipe=True, machine=m.get("machine") or "")
+        if m.get("modele"):
+            r["modele"] = m["modele"]  # the one of its profile (`team_room`)
     if m.get("outils"):
         # a recipe's tools (E-3): the others are switched off for this turn, the mission's own tools always stay
         from . import recipes
@@ -483,7 +550,7 @@ def _turn(m):
         )
     before = sum(1 for x in conv["messages"] if x.get("role") == "tool")
     modify(m["id"], conv=conv["id"], message=_t("tour {} en cours…").format(m["tours"] + 1))
-    failure = None
+    failure, began = None, time.monotonic()
     follower = follow_turn(m["id"])
     try:
         seat.run(turn_prompt(m), follower, r, identity="mission", read_only=not (autonome or worker))
@@ -502,6 +569,7 @@ def _turn(m):
     except (ValueError, OSError):
         done = 0
     fields = {"tours": current["tours"] + 1, "actions": current.get("actions", 0) + max(0, done), "message": ""}
+    fields.update(_used(current, follower.figures, time.monotonic() - began))
     if current.get("note") == m.get("note"):
         # The instruction was given at this turn; one that arrived during the turn waits for the next.
         fields["note"] = ""
@@ -631,8 +699,8 @@ def advance(m):
             return False  # deleted while its folder was copied
     spent = budgets.exceeded(
         "mission",
-        {"hours": (time.time() - m["debut"]) / 3600, "turns": m["tours"]},
-        {"hours": m["duree_h"], "turns": MAX_TURNS},
+        {"hours": (time.time() - m["debut"] - int(m.get("attente") or 0)) / 3600, "turns": m["tours"]},
+        {"hours": m["duree_h"], "turns": min(MAX_TURNS, m.get("tours_max") or MAX_TURNS)},
     )
     if spent is not None:
         budgets.report("mission", m["id"], spent)
@@ -650,6 +718,10 @@ def advance(m):
         # the model said it is done: the checks run before anything else (after a restart too)
         _verify(m)
         return True
+    if m.get("programme"):  # an agent whose profile names a program of another maker (F.3)
+        from . import external_agents
+
+        return external_agents.turn(m)
     return _turn(m)
 
 
@@ -661,20 +733,9 @@ def one_step():
         moved = advance(m)
         if moved is True:
             return True
-        if moved is False and len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
+        if moved is False and turn_runner.full():
             return False  # nobody has a seat: the loop waits instead of spinning
     return False  # (a busy folder does not stop it from trying the next mission)
-
-
-def loop():
-    """The mission loop. A failure is logged and the loop goes on."""
-    while not ALIVE["stop"].is_set():
-        try:
-            if not one_step():
-                ALIVE["stop"].wait(PERIOD)
-        except Exception as error:  # noqa: BLE001
-            _m.log_event(f"Missions : {error!r}")
-            ALIVE["stop"].wait(PERIOD)
 
 
 def recover():
@@ -683,8 +744,25 @@ def recover():
     going on (`bloquee`, with the action named); the call is never run again (its next turn reads it as interrupted,
     `storage.repair_conversation`). A running mission with no such call resumes from where it is: what it did is in its
     conversation and its progress sheet. Both are written in the task's history (`recovered`)."""
+    from . import external_agents
+
+    external_agents.recover(read())
     for m in read():
         if m["etat"] != "en_cours":
+            continue
+        if m.get("lance"):  # another maker's program was at work: what it did, and spent, is not known
+            name = external_agents.PROGRAMS.get((m.get("programme") or {}).get("id"), {}).get("name", "?")
+            blocked = modify(
+                m["id"],
+                etat="bloquee",
+                message="",
+                lance=False,
+                question=_t(
+                    "Lutin s'est arrêté pendant que {} travaillait, et l'argent de ce passage a pu être dépensé. Relis sa copie, puis réponds pour qu'il recommence."
+                ).format(name),
+            )
+            tasks.note("mission", m["id"], "recovered", {"resumed": False, "uncertain": [name]})
+            notify(blocked, _t("attend ta vérification après un arrêt de Lutin."))
             continue
         conv = _m.conv_read(m["conv"]) if m.get("conv") and storage.conv_exists(m["conv"]) else None
         uncertain = storage.unanswered_calls(conv) if conv else []
@@ -710,8 +788,13 @@ def start():
         return
     recover()
     ALIVE["stop"].clear()
-    ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="missions")
-    ALIVE["fil"].start()
+    ALIVE["fil"] = scheduler.join(
+        "missions",
+        lambda: one_step(),
+        PERIOD,
+        ALIVE["stop"],
+        lambda error: _m.log_event(f"Missions : {error!r}"),
+    )
 
 
 def stop_mission():
@@ -722,6 +805,7 @@ def stop_mission():
 
 
 # --- The panel's actions
+@scheduler.wakes("missions")
 def action(nom, data):
     """Applies an action of the panel: creer, pause, reprendre, repondre, arreter, supprimer. Returns the state."""
     ident = str(data.get("id", ""))

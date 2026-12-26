@@ -289,20 +289,29 @@ def speak_tool(args, ctx):
     ).format(chemin, max(1, len(audio) // 1024), voix, format_)
 
 
-def transcribe_tool(args, ctx):
-    fichier = _file_audio(args.get("chemin"), TRANSCRIPTION_MAX_BYTES)
+def ready():
+    """VoiceStudio est-il activé, et répond-il sur son port ? Rien ne lui est envoyé (lutin.speech le demande avant une dictée)."""
+    try:
+        return addons.actif(IDENT) and addons._port_open("127.0.0.1", _port())
+    except (_m.ToolError, addons.AddonError, OSError, ValueError):
+        return False
+
+
+def words_of(nom, octets, langue=""):
+    """Les mots dits dans un enregistrement, "" si VoiceStudio n'a rien entendu. Une panne lève une ErreurOutil."""
     champs = {"response_format": "json"}
-    if args.get("langue"):
-        champs["language"] = str(args["langue"])[:10]
+    if langue:
+        champs["language"] = langue[:10]
     _, _, brut = _request(
-        "POST",
-        "/v1/audio/transcriptions",
-        champs=champs,
-        fichier=("file", fichier.name, fichier.read_bytes()),
-        max_octets=5_000_000,
+        "POST", "/v1/audio/transcriptions", champs=champs, fichier=("file", nom, octets), max_octets=5_000_000
     )
     d = _json(brut)
-    texte = str(d.get("text") or "").strip() if isinstance(d, dict) else ""
+    return str(d.get("text") or "").strip() if isinstance(d, dict) else ""
+
+
+def transcribe_tool(args, ctx):
+    fichier = _file_audio(args.get("chemin"), TRANSCRIPTION_MAX_BYTES)
+    texte = words_of(fichier.name, fichier.read_bytes(), str(args.get("langue") or ""))
     if not texte:
         return _t(
             "VoiceStudio n'a rien entendu dans cet enregistrement (silence, ou langue mal reconnue : précise « langue »)."

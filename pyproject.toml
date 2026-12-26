@@ -5,13 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lutin"
 dynamic = ["version"]                  # calculée par setuptools-scm d'après les étiquettes git (v1.2.3) ; la CI la fixe avec SETUPTOOLS_SCM_PRETEND_VERSION
-description = "A local AI assistant with no dependency: it picks the models that fit your machine, runs them on your computer, and asks before it changes a file or runs a command."
+description = "A local AI assistant that stays on your computer: it picks the models that fit your machine, runs them on your computer, and asks before it changes a file or runs a command."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 keywords = ["llm", "local-ai", "ai-assistant", "ollama", "llama.cpp", "mcp", "agent", "offline", "privacy", "self-hosted"]
-dependencies = []                      # volontairement vide : bibliothèque standard seulement
+dependencies = [                        # each one admitted in requirements/policy.json, pinned in src/lutin/data/requirements.txt (ADR 0053)
+    "cryptography>=51,<52",
+    "numpy>=2.3,<3",
+    "starlette>=1.10,<2",
+    "uvicorn>=0.56,<1",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Web Environment",
@@ -22,8 +27,6 @@ classifiers = [
     "Natural Language :: French",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
@@ -50,12 +53,12 @@ fallback_version = "0.0.0+inconnue"    # source sans historique git (archive, co
 where = ["src"]
 
 [tool.setuptools.package-data]
-lutin = ["data/*", "data/en/*", "langues/*", "web/diagram_frame.js", "web/logo.svg", "web/lutin.ico", "web/lib/mermaid.min.js", "web/icones/*", "web/app/*", "web/app/assets/*", "addons_livres/*/*.json"]          # web/ by name: a file left there from the old page is never shipped
+lutin = ["data/*", "data/en/*", "langues/*", "web/diagram_frame.js", "web/creation_frame.js", "web/logo.svg", "web/lutin.ico", "web/lib/mermaid.min.js", "web/icones/*", "web/app/*", "web/app/assets/*", "addons_livres/*/*.json"]          # web/ by name: a file left there from the old page is never shipped
 
 [tool.ruff]
 # Coding style: docs/CODING_STYLE.md. `ruff format` lays the code out; `ruff check` must pass before every commit.
 line-length = 120
-target-version = "py310"
+target-version = "py312"
 
 [tool.ruff.format]
 quote-style = "double"

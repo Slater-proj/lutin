@@ -10,7 +10,6 @@ import os
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -34,6 +33,7 @@ for folder in ("project", "donnees", "memoire"):
 from lutin import api_v1  # noqa: E402
 from lutin import core as A  # noqa: E402
 from lutin import security as S  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "api_v1_routes.json"
 ELSEWHERE = {"X-Forwarded-For": "203.0.113.7"}  # relayed from another device: never « this machine's browser »
@@ -67,7 +67,7 @@ def setUpModule():
     ):
         patch.start()
         unittest.addModuleCleanup(patch.stop)
-    SERVER = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+    SERVER = LutinServer(("127.0.0.1", 0), A.Handler)
     threading.Thread(target=SERVER.serve_forever, daemon=True).start()
     # the cleanups run last first: the server stops, then its socket closes
     unittest.addModuleCleanup(SERVER.server_close)
@@ -306,6 +306,7 @@ class Status(unittest.TestCase):
             [
                 "access",
                 "active_turns",
+                "automatic",
                 "can_open_files",
                 "engine",
                 "installed_models",
@@ -324,7 +325,7 @@ class Status(unittest.TestCase):
         self.assertEqual(
             answer["access"], {"level": "network", "can_configure": True, "read_only": False, "here": True}
         )
-        self.assertEqual(sorted(answer["engine"]), ["id", "name", "running"])
+        self.assertEqual(sorted(answer["engine"]), ["id", "name", "place", "running"])
         self.assertEqual(
             (answer["engine"]["id"], answer["engine"]["running"]), ("ollama", False), "no engine answers in this test"
         )
@@ -451,7 +452,9 @@ class Conversations(unittest.TestCase):
         status, listed = call("GET", "/api/v1/conversations", OWNER)
         self.assertEqual(status, 200)
         entry = next(c for c in listed["conversations"] if c["id"] == identifier)
-        self.assertEqual(sorted(entry), ["id", "message_count", "origin_machine", "pinned", "title", "updated_at"])
+        self.assertEqual(
+            sorted(entry), ["id", "message_count", "origin_machine", "pinned", "project", "title", "updated_at"]
+        )
         self.assertEqual((entry["message_count"], entry["pinned"]), (0, False))
 
         status, updated = call(
@@ -502,10 +505,12 @@ class Conversations(unittest.TestCase):
         ]
         A.conv_write(stored)
         asked = []
+        here = {"destination": lambda: "http://127.0.0.1:9"}  # the outbound gate asks every engine where it is
         engine = mock.Mock(
+            **here,
             chat=lambda body, timeout: (
                 asked.append(body) or {"message": {"content": "<think>hmm</think> « Budget   2027 » "}}
-            )
+            ),
         )
         with mock.patch.object(agent, "current_engine", return_value=engine):
             status, answer = call("POST", "/api/v1/conversations/" + identifier + "/ai-title", OWNER, body={})
@@ -518,7 +523,9 @@ class Conversations(unittest.TestCase):
         self.assertIn("[U] How much should we spend in 2027?", asked[0]["messages"][0]["content"])
         self.assertIs(asked[0]["think"], False)
         with mock.patch.object(
-            agent, "current_engine", return_value=mock.Mock(chat=lambda body, timeout: {"message": {"content": "  "}})
+            agent,
+            "current_engine",
+            return_value=mock.Mock(**here, chat=lambda body, timeout: {"message": {"content": "  "}}),
         ):
             self.assertEqual(
                 call("POST", "/api/v1/conversations/" + identifier + "/ai-title", OWNER, body={})[0],

@@ -1,9 +1,13 @@
 <script lang="ts">
-  // The shell: five areas, one navigation, the theme. Each area is a screen under screens/.
+  // The shell (Atelier, 3.0): the rail of the areas (lib/areas.ts), the bar at the top, and the screen of the area, each under screens/.
+  import { seenInterval } from "./lib/seen_interval";
   import { onMount } from "svelte";
   import ActivityBar from "./components/ActivityBar.svelte";
-  import Icon, { type IconName } from "./components/Icon.svelte";
-  import LutinFace, { type Mood } from "./components/LutinFace.svelte";
+  import ReloadNotice from "./components/ReloadNotice.svelte";
+  import Rail from "./components/Rail.svelte";
+  import TopBar from "./components/TopBar.svelte";
+  import type { Mood } from "./components/LutinFace.svelte";
+  import { areaOf, type AreaId } from "./lib/areas";
   import { moodOf } from "./lib/lutin_mood";
   import { tabTitle } from "./lib/marks";
   import { tabMark } from "./lib/tab_mark.svelte";
@@ -13,11 +17,11 @@
   import Palette from "./components/Palette.svelte";
   import { api, ApiError } from "./lib/api";
   import { setRights } from "./lib/rights.svelte";
-  import { t, type MessageKey } from "./lib/messages";
+  import { t } from "./lib/messages";
   import { waiting, type NodeView } from "./lib/node";
   import { nextTheme, readTheme, type Theme } from "./lib/theme";
+  import { stalePage, watchTyping } from "./lib/stale_page.svelte";
   import { sweepTheme } from "./lib/theme_sweep";
-  import { fromLegacy } from "./lib/address";
   import type { Status } from "./lib/types";
   import Chat from "./screens/Chat.svelte";
 
@@ -27,21 +31,20 @@
   const SCREENS = {
     models: () => import("./screens/Models.svelte"),
     agents: () => import("./screens/Agents.svelte"),
+    creations: () => import("./screens/Creations.svelte"),
     projects: () => import("./screens/Projects.svelte"),
     settings: () => import("./screens/Settings.svelte"),
+    map: () => import("./screens/Map.svelte"),
+    memory: () => import("./screens/Memory.svelte"),
+    automations: () => import("./screens/Automations.svelte"),
+    machines: () => import("./screens/Machines.svelte"),
+    extensions: () => import("./screens/Extensions.svelte"),
+    journal: () => import("./screens/Journal.svelte"),
   };
 
-  const AREAS = ["chat", "agents", "projects", "models", "settings"] as const;
-  type Area = (typeof AREAS)[number];
-
-  function areaOf(hash: string): Area {
-    const name = hash.replace(/^#\/?/, "").split("/")[0]; // `#/settings/safety` is the area Settings; what follows is for the screen
-    return (AREAS as readonly string[]).includes(name) ? (name as Area) : "chat";
-  }
-
-  const legacy = fromLegacy(location.hash); // a bookmark of the old page (`/#conv=…`, `/#modeles`) leads to the same place here
-  if (legacy) history.replaceState(null, "", legacy);
-  let area = $state<Area>(areaOf(location.hash));
+  const inGallery = (): boolean => location.hash === "#/gallery"; // the design system, for whoever draws a screen: no menu leads to it
+  let area = $state<AreaId>(areaOf(location.hash));
+  let gallery = $state(inGallery());
   let theme = $state<Theme>(readTheme());
   let status = $state<Status | null>(null);
   // The eyes of the logo follow the application: asleep when the engine is stopped, thinking while an answer is written, worried or sad when the
@@ -61,7 +64,7 @@
     }
   };
   let lastChat = $state<string | null>(keptChat()); // the conversation open in the Chat the last time: the « Chat » link comes back to it after a visit to another area
-  let nodeWaiting = $state(0); // rights requests and a shutdown asked by another machine: a badge on Settings, as on the old page (ADR 0016, stage 5)
+  let nodeWaiting = $state(0); // rights requests and a shutdown asked by another machine: a badge on Machines, where they are answered (ADR 0016, stage 5)
 
   async function refreshNode(): Promise<void> {
     nodeWaiting = waiting(await api<NodeView>("GET", "/node").catch(() => null));
@@ -96,6 +99,7 @@
   onMount(() => {
     const onHash = (): void => {
       area = areaOf(location.hash);
+      gallery = inGallery();
     };
     const onStatus = (): void => void refreshStatus(); // what a screen changed and the shell shows: a banner of Lutin's version
     const onMood = (event: Event): void => {
@@ -108,10 +112,11 @@
       void api<{ level: "ok" | "warning" | "critical" }>("GET", "/health").then((answer) => (healthLevel = answer.level), () => undefined);
     };
     addEventListener("lutin-mood", onMood);
+    const stopWatching = watchTyping();
     const onTheme = (event: Event): void => void (theme = (event as CustomEvent<Theme>).detail); // chosen in Settings > Display
     addEventListener("lutin-theme", onTheme);
     readHealth();
-    const lively = setInterval(() => readHealth(), 15000);
+    const lively = seenInterval(() => readHealth(), 15000);
     const running = setInterval(() => void refreshStatus(), 5000); // what runs: the tab, the marks of the conversations (the same reading every screen uses)
     const onVisible = (): void => {
       if (!document.hidden) tabMark.doneUnseen = false;
@@ -135,9 +140,14 @@
     addEventListener("lutin-status", onStatus);
     void refreshStatus();
     void refreshNode();
-    const timer = setInterval(() => void refreshNode(), 15000);
-    api<{ needed: boolean }>("GET", "/setup").then((answer) => (setupNeeded = answer.needed), () => (setupNeeded = false)); // a server that does not answer must not trap the person in a guide
+    const timer = seenInterval(() => void refreshNode(), 15000);
+    api<{ needed: boolean; adopt: string }>("GET", "/setup").then(async (answer) => {
+      // models were there before Lutin: one of them answers, before the first screen says that the default one is missing
+      if (answer.adopt) await api("POST", "/setup/adopt", {}).then(() => refreshStatus(), () => undefined);
+      setupNeeded = answer.needed;
+    }, () => (setupNeeded = false)); // a server that does not answer must not trap the person in a guide
     return () => {
+      stopWatching();
       removeEventListener("hashchange", onHash);
       removeEventListener("lutin-chat-open", onChatOpen);
       removeEventListener("lutin-node", onNode);
@@ -156,33 +166,15 @@
 {#if setupNeeded === null}
   <p class="loading" role="status">{t("setup.engine_looking")}</p>
 {:else if setupNeeded}
-  {#await loadSetup() then screen}<screen.default {status} onfinished={() => ((setupNeeded = false), void refreshStatus())} />{/await}
+  {#await loadSetup() then screen}<screen.default {status} onfinished={() => ((setupNeeded = false), void refreshStatus())} />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
 {:else}
 <a class="skip" href="#main">{t("a11y.skip")}</a>
 <Palette />
 <div class="shell">
-  <nav class="rail" aria-label={t("nav.label")}>
-    <p class="brand"><LutinFace {mood} size={30} /><span>Lutin</span></p>
-    <ul>
-      {#each AREAS as name (name)}
-        <li>
-          <a href={"#/" + name + (name === "chat" && lastChat ? "/" + lastChat : "")} aria-current={area === name ? "page" : undefined}>
-            <Icon name={name as IconName} /><span>{t(("nav." + name) as MessageKey)}</span>
-            {#if name === "settings" && nodeWaiting > 0}<span class="count" aria-hidden="true">{nodeWaiting}</span><span class="visually-hidden">{t("nav.waiting", nodeWaiting)}</span>{/if}
-            <!-- The health light of the old page: the machine needs attention (memory, disk, graphics card), the details in Settings › Health. -->
-            {#if name === "settings" && (healthLevel === "warning" || healthLevel === "critical")}<span class={"health-dot " + healthLevel} title={t("nav.health_" + healthLevel as MessageKey)} aria-hidden="true"></span><span class="visually-hidden">{t(("nav.health_" + healthLevel) as MessageKey)}</span>{/if}
-          </a>
-        </li>
-      {/each}
-    </ul>
-    <div class="foot">
-      <button type="button" class="theme" onclick={changeTheme}><Icon name={theme as IconName} size={18} /><span>{t(("theme." + theme) as MessageKey)}</span></button>
-      {#if status?.offline}<a class="offline-mark" href="#/settings/safety" title={t("offline.mark_title")}>{t("offline.mark")}</a>{/if}
-      {#if status}<p class="version">Lutin {status.version}</p>{/if}
-    </div>
-  </nav>
+  <Rail {area} {lastChat} {mood} version={status?.version ?? ""} {nodeWaiting} {healthLevel} />
+  <TopBar {status} {theme} {nodeWaiting} onproblem={(message) => (problem = message)} ontheme={changeTheme} />
   <main id="main" tabindex="-1">
-    {#if problem}<p class="banner" role="alert">{problem}</p>{/if}
+    {#if stalePage.refused}<ReloadNotice message={t("page.stale")} />{:else if problem}<p class="banner" role="alert">{problem}</p>{/if}
     <ActivityBar />
     <LutinBanners {status} onchanged={refreshStatus} />
     <DataMigrationBanner {status} />
@@ -190,16 +182,16 @@
       <!-- a device paired without the write right (SECURITY-017): said once, up front, on every screen; the Chat says it where its composer would be -->
       <p class="read-only-note" role="note">{t("readonly.note")}</p>
     {/if}
-    {#if area === "chat"}
+    {#if gallery}
+      {#await import("./screens/Gallery.svelte") then screen}<screen.default />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
+    {:else if area === "chat"}
       <Chat {status} onchanged={refreshStatus} />
     {:else if area === "models"}
-      {#await SCREENS.models() then screen}<screen.default {status} onchanged={refreshStatus} />{/await}
-    {:else if area === "agents"}
-      {#await SCREENS.agents() then screen}<screen.default />{/await}
-    {:else if area === "projects"}
-      {#await SCREENS.projects() then screen}<screen.default />{/await}
+      {#await SCREENS.models() then screen}<screen.default {status} onchanged={refreshStatus} />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
+    {:else if area === "machines"}
+      {#await SCREENS.machines() then screen}<screen.default onchanged={refreshStatus} />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
     {:else}
-      {#await SCREENS.settings() then screen}<screen.default />{/await}
+      {#await SCREENS[area]() then screen}<screen.default />{:catch}<ReloadNotice message={t("page.not_loaded")} />{/await}
     {/if}
   </main>
 </div>
@@ -228,139 +220,8 @@
   .shell {
     display: grid;
     grid-template-columns: var(--rail-width) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr); /* one row the height of the window: a long screen scrolls inside <main>, never the whole page under the navigation */
+    grid-template-rows: auto minmax(0, 1fr); /* the bar, then the rest of the window: a long screen scrolls inside <main>, never the whole page under the navigation */
     height: 100%;
-  }
-
-  .rail {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-5);
-    padding: var(--space-4) var(--space-3);
-    border-right: 1px solid var(--color-border);
-    background: var(--color-surface);
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    font-size: var(--text-lg);
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
-
-  ul {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li a {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: var(--target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-md);
-    color: var(--color-text-muted);
-    font-weight: 500;
-    text-decoration: none;
-  }
-
-  /* only where a pointer hovers: on a touch screen the last link touched kept this colour, one label darker than the others (QA V13) */
-  @media (hover: hover) {
-    li a:hover {
-      background: var(--color-surface-raised);
-      color: var(--color-text);
-    }
-  }
-
-  li a[aria-current="page"] {
-    background: var(--color-accent-soft);
-    color: var(--color-accent-text);
-    font-weight: 650;
-  }
-
-  /* What waits for an answer (Settings): a count at the end of the line, at the corner of the icon on a phone. */
-  li a {
-    position: relative;
-  }
-
-  .health-dot {
-    width: 0.6rem;
-    height: 0.6rem;
-    margin-left: auto;
-    border-radius: 50%;
-    background: var(--color-warning-soft);
-    box-shadow: inset 0 0 0 2px var(--color-danger); /* a ring: attention; a full dot: critical (the title says which, the colour is not alone) */
-    flex: none;
-  }
-
-  .health-dot.critical {
-    background: var(--color-danger);
-  }
-
-  .count {
-    min-width: 1.4rem;
-    margin-left: auto;
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-pill);
-    background: var(--color-warning-soft);
-    color: var(--color-text);
-    font-size: var(--text-xs);
-    font-weight: 700;
-    text-align: center;
-  }
-
-  .foot {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-2);
-    margin-top: auto;
-    font-size: var(--text-sm);
-  }
-
-  .theme {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--target);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--color-text-muted);
-    cursor: pointer;
-  }
-
-  .theme:hover {
-    background: var(--color-surface-raised);
-    color: var(--color-text);
-  }
-
-  .version {
-    padding: 0 var(--space-3);
-    color: var(--color-text-muted);
-  }
-
-  .version {
-    font-size: var(--text-xs);
-  }
-
-  .offline-mark {
-    align-self: flex-start;
-    margin: 0 var(--space-3);
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-md);
-    background: var(--color-warning-soft);
-    color: var(--color-text);
-    font-size: var(--text-sm);
   }
 
   main {
@@ -389,58 +250,11 @@
     background: var(--color-danger-soft);
   }
 
-  /* Narrow screens (a phone held upright, down to 360 px): the navigation becomes a bar at the bottom, an icon above each name. */
+  /* Narrow screens (a phone held upright, down to 360 px): the navigation becomes a bar at the bottom. */
   @media (max-width: 720px) {
     .shell {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr) auto;
-    }
-
-    .rail {
-      grid-row: 2;
-      flex-direction: row;
-      padding: var(--space-1) var(--space-1) max(var(--space-1), env(safe-area-inset-bottom));
-      border-top: 1px solid var(--color-border);
-      border-right: 0;
-    }
-
-    .brand,
-    .foot {
-      display: none;
-    }
-
-    ul {
-      flex: 1;
-      flex-direction: row;
-    }
-
-    li {
-      flex: 1;
-      min-width: 0;
-    }
-
-    li a {
-      flex-direction: column;
-      justify-content: center;
-      gap: 2px;
-      min-height: 3.25rem;
-      padding: var(--space-1);
-      font-size: var(--text-xs);
-    }
-
-    .count {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      margin: 0;
-    }
-
-    /* at the corner of the icon, like the count: in the column of a phone it fell below the name, outside the button */
-    .health-dot {
-      position: absolute;
-      top: 6px;
-      left: calc(50% + 8px);
-      margin: 0;
+      grid-template-rows: auto minmax(0, 1fr) auto;
     }
   }
 </style>

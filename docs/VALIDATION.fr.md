@@ -33,7 +33,7 @@ Réussi le 6 novembre 2026 (0.16.5, Windows, NVIDIA, version CUDA) : environ 247
 
 | Étape | Fais | Vois |
 |---|---|---|
-| Appairer | Sur B : Réglages › Cette machine, activer le prêt, copier le code ; sur A : « Ajouter une machine » | B apparaît, statut vert en moins de 10 s |
+| Appairer | Sur B : Machines › Prêter cette machine, activer le prêt, copier le code ; sur A : « Ajouter une machine » | B apparaît, statut vert en moins de 10 s |
 | Réveil | Éteindre B, bouton « Réveiller » sur A | B s'allume ; le statut passe au vert sans second clic (la machine est sondée toutes les 2 s) |
 | Icône | Sur B, après le démarrage de Windows | L'icône de Lutin est près de l'horloge (au besoin sous la flèche « ^ ») |
 | Répondre ici | Choisir « Cette machine » ou « B » dans « Qui répond à tes messages ? » | La réponse vient bien du moteur choisi (nom du moteur visible dans la conversation) |
@@ -45,7 +45,7 @@ Réussi le 6 novembre 2026 (0.16.5, Windows, NVIDIA, version CUDA) : environ 247
 
 | Étape | Fais | Vois |
 |---|---|---|
-| Canal | Réglages › Général › Notifications : ajouter Gotify / ntfy / Telegram / webhook, « Envoyer un test » | Le message arrive sur ton téléphone ou ton salon Discord/Slack |
+| Canal | Automatisations › Notifications : ajouter Gotify / ntfy / Telegram / webhook, « Envoyer un test » | Le message arrive sur ton téléphone ou ton salon Discord/Slack |
 | Tâche | Créer une tâche « donne-moi l'heure », la lancer deux fois | Une seule conversation, deux échanges datés |
 | Résultat | Associer le canal à la tâche, la lancer | La réponse de la tâche arrive sur ton canal |
 | Échec | Éteindre le moteur, relancer la tâche | La conversation affiche la raison (pas un silence) et la notification le dit |
@@ -68,6 +68,7 @@ Réussi le 6 novembre 2026 (0.16.5, Windows, NVIDIA, version CUDA) : environ 247
 | Rappel | Dire un fait précis, bavarder longtemps, le redemander avec d'autres mots | Le fait est retrouvé (pluriel, accents, reformulation) |
 | Par le sens | Activer la recherche par le sens (modèle d'embeddings), redemander avec un synonyme | Le fait est retrouvé ; sans le modèle, la recherche par mots continue sans erreur |
 | Mesure | `python tools/measure_recall.py` | Rappel@1 d'au moins 92 % sur le corpus de référence |
+| Mesure | `python tools/measure_recall.py --meaning` (Ollama lancé, modèle d'embeddings installé) | Les deux recherches réunies au moins aussi bonnes que les mots seuls sur les questions reformulées, et meilleures sans mot commun ; peu de questions sans réponse au-dessus du seuil |
 
 ## 6. Sécurité
 
@@ -112,6 +113,50 @@ Avant de commencer : fais une sauvegarde (Réglages › « Tes données », ou `
 | Cache du moteur | Deux messages de suite dans la même conversation (llama.cpp) | Sous la zone de message, le nombre de jetons repris du cache au second message |
 | Mesure à envoyer | `python tools/llamacpp_measure.py --server <llama-server> --model <fichier.gguf>` | Colle la sortie dans un rapport : elle décide de ce que Lutin activera ensuite (épinglage de slot, spéculation n-gram) |
 
+## 10. Nouveautés 3.0 (pré-versions `3.0.0rcN`)
+
+Les tests automatiques utilisent de faux moteurs, de fausses cartes et de faux programmes : ces lignes demandent du vrai. Ce qui a déjà été essayé pour de vrai est [plus bas](#essayé-avec-de-vrais-modèles). Commence par les deux premières lignes, sur une copie.
+
+| Étape | Fais | Vois |
+|---|---|---|
+| Tes données, sur une copie | Lutin fermé : `python tools/try_migration.py` dans une copie du dépôt | Le nombre de conversations, de mémoires et de secrets, le même avant, après et une fois revenu ; il est dit que l'original n'a pas bougé |
+| Coffre chiffré | Après une sauvegarde : Réglages › Sécurité, ou `lutin secrets migrate` | Tes clés marchent toujours ; les fichiers de la 2.2 n'en contiennent plus ; `lutin secrets undo` les remet |
+| Un modèle réparti entre carte et mémoire | Modèles › Recommandés : un modèle à experts plus gros que ta carte (un Qwen 4 35B par exemple), installé avec llama.cpp | Les trois réservoirs sont proches de ce que montre le système une fois le modèle chargé ; il démarre sans erreur |
+| Vitesse mesurée | Sur son placement : « Mesurer sa vitesse ici » | La vitesse et l'attente avant le premier mot ; les prévisions des autres modèles suivent |
+| Optimiser | Sur son placement : « Optimiser (5 min) » | Chaque réglage essayé avec sa vitesse ; rien ne change avant que tu l'appliques ; « Arrêter » rend le moteur |
+| Jusqu'où il suit | Sur son placement : « Jusqu'où il suit », « Mesurer » | Les longueurs où les codes sont retrouvés, puis perdus ; la conversation n'est gardée sous cette longueur que si tu le demandes |
+| Deux modèles comparés | « Comparer » sous une réponse, un autre modèle installé | Les deux réponses côte à côte ; « Garder celle-ci » remplace la réponse ; la première peut être reprise |
+| En ligne, avec ta clé | Modèles › En ligne : une clé, un petit budget du mois ; puis « Refaire en ligne » sous une réponse | Une carte montre le texte exact et le coût maximal ; rien ne part avant ton clic ; le Journal garde l'envoi et son coût |
+| Arrêté au budget | Un budget du mois plus bas que le coût maximal d'une demande | La demande est refusée avant tout envoi, et le message dit pourquoi |
+| Plusieurs agents | Agents › Équipe, deux agents en même temps, une tâche qui se découpe en deux | Le second ne démarre que si la page dit qu'il y a la place ; les changements t'attendent avant d'arriver dans le projet |
+| Un programme extérieur | Un profil d'agent avec Aider, Claude Code (clé d'API) ou Codex, celui que tu as installé | Il travaille dans sa copie ; ses changements se relisent comme les autres ; son coût est dans le budget |
+| Moteurs pour très gros modèles | Modèles › Moteurs : Strata, Basalt ou Basalt-Ada, si ta carte est une des leurs | La page trouve le dossier, démarre le modèle et répond avec lui ; « Arrêter » libère la carte |
+| Sur un téléphone | La page d'un appareil appairé, installée comme application | Quatre espaces en bas, les autres sous « Plus » ; quand Lutin est arrêté, elle le dit et revient toute seule |
+
+À joindre à ton rapport : `python tools/measure_self_check.py --model <modèle>`, `python tools/measure_recall.py --meaning` et le banc du
+[mode équipe](v2/TEAM_GATE.md). Ils décident de ce qui sera activé d'origine ensuite.
+
+### Essayé avec de vrais modèles
+
+Ce qui ne dépend pas de la machine : la justesse des modèles. Les vitesses ne sont pas données ici, Lutin les mesure sur la tienne.
+
+| Question | Réponse |
+|---|---|
+| Le modèle sait-il se servir de ses outils ? (`tests/eval/runner.py --real`, 17 essais) | `qwen3:8b` 14 sur 17, `granite4:tiny-h` 8 sur 17 : le petit suit une demande simple, et rate souvent celle qui a plusieurs étapes ou un accord |
+| La recherche par le sens aide-t-elle ? (`measure_recall.py --meaning`) | Sur des questions reformulées : les mots 96 % en premier, le sens 92 %, les deux 96 %. Sans aucun mot commun : les mots 0 %, le sens 50 %, les deux 33 %. Elle vaut la peine d'être activée ; le seuil de 0,55 est gardé |
+| Un petit modèle peut-il relire une réponse ? (`measure_self_check.py`, 24 réponses) | `granite4:tiny-h` : 75 % des erreurs trouvées, 82 % de ses alertes justes. `qwen3:8b` : 100 % et 92 %. `qwen3:4b` : rien, il réfléchit toujours. La relecture reste éteinte d'origine |
+| Jusqu'où un modèle suit-il ? | `granite4:tiny-h` retrouve les trois codes à 3 992, 7 883 et 15 666 jetons, le plus long que sa fenêtre permettait |
+| Une recherche approfondie avec un petit modèle | `granite4:tiny-h` : un plan de 5 parties, 25 sources, 40 affirmations contrôlées, 17 phrases restées sans source et comptées |
+| Une page créée dans la conversation | `granite4:tiny-h` : une erreur dans son script ; `qwen3:8b` : juste |
+
+Ce qu'un petit modèle a fait de travers, et ce que Lutin en fait depuis : il a dit « corrigé » sans rien modifier (Lutin le lui renvoie), il a oublié le numéro de
+ses pages web (Lutin les remet), il a cherché un fichier dans la recherche de contenu (la recherche le dit), il a inventé une date (Lutin nomme les chiffres
+qu'aucune page ne contient, sans les corriger). Pas rattrapé : une source qui disait le contraire, une faute d'orthographe qu'il n'a pas vue. Prends un
+modèle plus grand quand la réponse compte.
+
+**Encore à essayer sur du vrai matériel** : llama.cpp avec un modèle plus gros que la carte, « Optimiser », des cartes plus grosses, les cartes AMD et Intel,
+plusieurs agents à la fois, les programmes extérieurs, un fournisseur en ligne avec une vraie clé, les moteurs pour très gros modèles, un téléphone.
+
 ## Quand tout est coché
 
-Reporte la date, la version (`lutin --version`), le système et la carte graphique dans ton rapport, avec les lignes qui ont échoué. Une version est prête pour une 1.0 quand chaque ligne passe sur au moins un Windows et un Linux.
+Reporte la date, la version (`lutin --version`), le système et la carte graphique dans ton rapport, avec les lignes qui ont échoué. Une version est prête à devenir stable quand chaque ligne passe sur au moins un Windows et un Linux.

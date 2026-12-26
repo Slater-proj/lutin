@@ -65,7 +65,7 @@ class Preview(unittest.TestCase):
         self.assertIn("Titre visible Un élément", res, "le texte affiché, sans script ni style")
         self.assertNotIn("var x", res)
         self.assertIn("demarrer is not defined", res)
-        self.assertIn("1 erreur(s)", res)
+        self.assertIn("1 erreur", res)
         self.assertIn("bonjour de la page", res)
         raw, mime = images.read_image(ctx["medias"][0])
         self.assertEqual(mime, "image/png")

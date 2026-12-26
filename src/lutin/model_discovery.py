@@ -11,6 +11,7 @@ import platform
 import re
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 from . import updates
 from .i18n import t as _t
@@ -27,6 +28,8 @@ LIGHT_B = 4
 CACHE_DURATION = 15 * 60
 CAPABILITIES = ("tools", "vision", "thinking", "embedding", "audio", "cloud")
 RE_BLOCK = re.compile(r'<li\s[^>]*>\s*<a href="/library/([A-Za-z0-9._-]+)"(.*?)</a>\s*</li>', re.S)
+# The next page is given to the page's own script only, by its number; the first one is what a browser gets.
+NEXT_PAGE = {"HX-Request": "true"}
 RE_SIZE = re.compile(r"^(\d+(?:\.\d+)?[bm]|e\d+b|\d+x\d+(?:\.\d+)?b)$", re.I)
 # "1m" is not a one-million-parameter model (it is a context length): in millions, the real small models are 22m, 135m,
 # 270m...
@@ -116,11 +119,28 @@ def evaluate_sizes(modeles, juger):
     for m in modeles:
         evaluations = {}
         for size in m["tailles"]:
-            gb = estimated_gb(size)
+            gb = (m.get("go") or {}).get(size) or estimated_gb(size)
             if gb:
                 evaluations[size] = dict(juger(gb), go=gb)
         result.append(dict(m, evaluations=evaluations))
     return result
+
+
+def _find_sizes(modeles, http):
+    """Complete the models whose sizes are not in the list (« qwen4 »): the page of each one gives them, with the exact
+    weight. Without that they could not be offered at all. A page that cannot be read leaves its model as it is."""
+    from . import model_variants
+
+    def complete(model):
+        try:
+            sizes = model_variants.sizes_of(model["nom"], http)
+        except (OSError, ValueError):
+            return
+        model.update(tailles=list(sizes), go=sizes)
+
+    if modeles:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(complete, modeles))
 
 
 def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.time, categorie="", leger=False):
@@ -133,6 +153,9 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.tim
     if categorie not in CATEGORIES:
         raise ValueError(_t("Catégorie inconnue."))
     terme = re.sub(r"[^\w.:/ -]", "", str(terme or ""))[:60].strip()
+    if terme:
+        # By date, a word brings the copies of everyone first and none of the library: the first page would be empty.
+        ordre = "popular"
     page = max(1, min(int(page or 1), 20))
     key = (terme, ordre, page, categorie, bool(leger))
     cached = CACHE.get(key)
@@ -141,9 +164,11 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.tim
     address = (
         URL
         + "?"
-        + urllib.parse.urlencode(dict({"q": terme, "o": ordre, "p": page}, **({"c": categorie} if categorie else {})))
+        + urllib.parse.urlencode(
+            dict({"q": terme, "o": ordre, "page": page}, **({"c": categorie} if categorie else {}))
+        )
     )
-    status, _, body = http(address)
+    status, _, body = http(address, NEXT_PAGE) if page > 1 else http(address)
     if status != 200:
         raise OSError(_t("ollama.com a répondu {}.").format(status))
     page_html = body.decode("utf-8", "replace")
@@ -159,6 +184,7 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.tim
         and (categorie == "embedding" or "embedding" not in m["capacites"])
         and not ("cloud" in m["capacites"] and not m["tailles"])
     ]
+    _find_sizes([m for m in kept if not m["tailles"]], http)
     if leger:
         # At least one size that fits a modest machine.
         kept = [m for m in kept if any(0 < billions(t) <= LIGHT_B for t in m["tailles"])]
@@ -166,9 +192,13 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.tim
         m["lien"] = "https://ollama.com/library/" + m["nom"]
     result = {
         "modeles": kept,
-        "suite": 'data-has-more="true"' in page_html,
+        "suite": 'data-has-more="true"' in page_html or f"page={page + 1}" in page_html,
     }
-    if not found:
+    earlier = CACHE.get((terme, ordre, page - 1, categorie, bool(leger)))
+    if earlier and [m["nom"] for m in earlier[1]["modeles"]] == [m["nom"] for m in kept]:
+        # The site no longer turns its pages the way Lutin asks: better an end than the same models for ever.
+        result = {"modeles": [], "suite": False}
+    if not found and page == 1:
         raise OSError(
             _t(
                 "La liste d'ollama.com n'a pas pu être lue (le site a peut-être changé). Tu peux toujours installer un modèle par son nom."

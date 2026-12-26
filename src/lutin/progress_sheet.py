@@ -298,9 +298,13 @@ def delete(ident):
     except ValueError:
         return False
     _cache.pop(str(f), None)
-    existed = f.is_file()
-    f.unlink(missing_ok=True)
-    return existed
+    from . import storage
+
+    try:
+        storage.delete_file(f)
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def clean_orphans(existing_ids):

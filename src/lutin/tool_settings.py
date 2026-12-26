@@ -43,6 +43,7 @@ DISABLEABLE = (
     "modifier",
     "modifier_plusieurs",
     "creer_document",
+    "creation",
     "apercu_page",
     "web_chercher",
     "web_lire",

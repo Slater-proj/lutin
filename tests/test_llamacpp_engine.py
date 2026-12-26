@@ -393,17 +393,28 @@ class Modeles(Base):
             {"type": "file", "path": "Q4_K_M.gguf", "lfs": {"size": 2_500_000_000}},
             {"type": "file", "path": "Q8_0.gguf", "size": 4_000_000_000},
             {"type": "file", "path": "mmproj-F16.gguf", "size": 5},
-            {"type": "file", "path": "gros-00001-of-00002.gguf", "size": 9},
+            {"type": "file", "path": "gros-00001-of-00002.gguf", "size": 9},  # its second file is missing
+            {"type": "file", "path": "UD-Q6_K/m-UD-Q6_K-00002-of-00002.gguf", "size": 2_000_000_000},
+            {"type": "file", "path": "UD-Q6_K/m-UD-Q6_K-00001-of-00002.gguf", "size": 1_100_000_000},
+            {"type": "file", "path": "MTP/dflash-m-Q4_K_M.gguf", "size": 200_000_000},
             {"type": "file", "path": "Qwen3-4B.imatrix.gguf", "size": 4},
             # the head of multi-token prediction: 2 GB beside a 35B model, it cannot run alone (llama-server refused it in 2.0.0rc1)
             {"type": "file", "path": "mtp-Qwen3-4B-Q8_0.gguf", "size": 3_000_000_000},
             {"type": "file", "path": "README.md", "size": 1},
             {"type": "directory", "path": "x"},
         ]
+        asked = []
+        found = self.m.repo_files("unsloth/Qwen3-4B-GGUF", http_json=lambda url: asked.append(url) or arbre)
         self.assertEqual(
-            [f["fichier"] for f in self.m.repo_files("unsloth/Qwen3-4B-GGUF", http_json=lambda url: arbre)],
-            ["Q4_K_M.gguf", "Q8_0.gguf"],
+            [(f["fichier"], f["taille"]) for f in found],
+            [
+                ("Q4_K_M.gguf", 2_500_000_000),
+                ("UD-Q6_K/m-UD-Q6_K-00001-of-00002.gguf", 3_100_000_000),
+                ("Q8_0.gguf", 4_000_000_000),
+            ],
+            "a model in several files is one model, of the size of them all",
         )
+        self.assertTrue(asked[0].endswith("/tree/main?recursive=true"), "the folders of the repository are read too")
         with self.assertRaises(ml.EngineError):
             self.m.repo_files("../x")
 
@@ -416,13 +427,59 @@ class Modeles(Base):
             Path(destination).write_bytes(b"GGUF")
             return destination
 
-        nom = self.m.download_model("unsloth/Qwen3-4B-GGUF", "Q4_K_M.gguf", lambda *a: None, download=fake)
+        tree = [{"type": "file", "path": "Q4_K_M.gguf", "size": 4}]
+        nom = self.m.download_model(
+            "unsloth/Qwen3-4B-GGUF", "Q4_K_M.gguf", lambda *a: None, download=fake, http_json=lambda url: tree
+        )
         self.assertEqual(nom, "Q4_K_M")
         self.assertEqual(received, ["https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Q4_K_M.gguf"])
         self.assertEqual(self.m.models()["installes"], ["Q4_K_M"])
         for repo, fichier in (("../x/y", "a.gguf"), ("a/b", "../a.gguf"), ("a/b", "a.exe")):
             with self.assertRaises(ml.EngineError):
                 self.m.download_model(repo, fichier, lambda *a: None, download=fake)
+
+    def test_a_model_in_several_files_is_one_model(self):
+        """Qwen4 and the large models are published in several files: before 3.0 none of them could be installed."""
+        first, second = (f"UD-Q4/Big-UD-Q4-0000{number}-of-00002.gguf" for number in (1, 2))
+        content = {first: b"GGUF1", second: b"GGUF-two", "mmproj-F32.gguf": b"twice", "mmproj-F16.gguf": b"eye"}
+        tree = [{"type": "file", "path": path, "size": len(data)} for path, data in content.items()]
+        received, followed, cut = [], [], [True]
+
+        def fake(url, destination, progression=None, taille_min=0):
+            path = url.partition("/resolve/main/")[2]
+            received.append(path)
+            if path == first and cut:
+                raise RuntimeError("cut")
+            Path(destination).parent.mkdir(parents=True, exist_ok=True)
+            Path(destination).write_bytes(content[path])
+            progression("", len(content[path]), len(content[path]))
+
+        def download():
+            return self.m.download_model(
+                "a/b", first, lambda *seen: followed.append(seen[1:]), download=fake, http_json=lambda url: tree
+            )
+
+        with self.assertRaises(ml.EngineError):
+            download()
+        self.assertEqual(self.m.models()["installes"], [], "a download that was cut is not a model")
+        cut.clear()
+        self.assertEqual(download(), "Big-UD-Q4")
+        self.assertEqual(received, ["mmproj-F16.gguf", second, first, first], "what is here is not taken again")
+        self.assertEqual(followed[-1], (16, 16), "the progress is the one of the whole")
+        state = self.m.models()
+        self.assertEqual((state["installes"], state["tailles"]), (["Big-UD-Q4"], {"Big-UD-Q4": 13}))
+        path = self.m._model_file("Big-UD-Q4")
+        self.assertEqual(path.name, "Big-UD-Q4-00001-of-00002.gguf", "llama.cpp opens the first and finds the others")
+        self.assertEqual(ml.llamacpp.projector_beside(path, None).name, "mmproj-Big-UD-Q4.gguf")
+        self.m.delete_model("Big-UD-Q4")
+        self.assertEqual(list(self.m.models_folder().glob("*.gguf")), [], "every file of it is deleted")
+
+    def test_a_model_with_a_file_missing_is_not_downloaded(self):
+        tree = [{"type": "file", "path": "x-00001-of-00002.gguf", "size": 4}]
+        with self.assertRaises(ml.EngineError):
+            self.m.download_model(
+                "a/b", "x-00001-of-00002.gguf", lambda *a: None, download=self.fail, http_json=lambda url: tree
+            )
 
 
 class Serveur(Base):

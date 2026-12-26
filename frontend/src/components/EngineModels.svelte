@@ -11,10 +11,16 @@
   import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, libraryQuery, recommendedPath, removePath, searchPath, sizesShown, variantsPath, type Entry } from "../lib/library";
   import { language, t, type MessageKey } from "../lib/messages";
   import { byUse } from "../lib/model_card";
+  import AddModelFile from "./AddModelFile.svelte";
+  import Icon from "./Icon.svelte";
+  import Menu, { type MenuLine } from "./Menu.svelte";
   import MachineSummary from "./MachineSummary.svelte";
   import ModelCard from "./ModelCard.svelte";
+  import { activity } from "../lib/activity_watch.svelte";
+  import ModelExtras from "./ModelExtras.svelte";
   import ModelHelp from "./ModelHelp.svelte";
   import ModelVariants from "./ModelVariants.svelte";
+  import PlacementPanel from "./PlacementPanel.svelte";
 
   type Part = "recommended" | "search" | "installed";
   let {
@@ -45,11 +51,13 @@
 
   let installed = $state<Entry[] | null>(null);
   const installedByUse = $derived(installed ? byUse(installed, (entry) => entry.name) : []);
+  let trust = $state<Record<string, boolean>>({}); // what the person chose, model by model (ADR 0059)
   let loaded = $state(""); // the model in the memory of this machine now, when the engine can say it
   let recommended = $state<Entry[] | null>(null); // null while it is looked for
   let recommendedProblem = $state("");
   let detecting = $state(false); // the machine is being measured: the recommendations come a few seconds later
   let detectTries = 0;
+  let recommendedSeq = 0; // the answer to an earlier question is dropped: it would replace the right one
   let alive = true; // a retry planned when the screen leaves must not read again
   onDestroy(() => (alive = false));
   let found = $state<Entry[] | null>(null); // null until a search is asked
@@ -64,12 +72,36 @@
   let variants = $state<Record<string, Entry[]>>({});
   let proposals = $state<Entry[] | null>(null);
   let updates = $state<Entry[] | null>(null);
+  let completing = $state(""); // llama.cpp: the installed model whose adapters and helper model are open
   let precisions = $state(""); // Ollama: the installed model whose other precisions are open
   let other = $state({ repo: "", revision: "" });
   let asking = $state(""); // the download or the deletion waiting for its second click
   let busy = $state(false);
   let notice = $state("");
   let problem = $state("");
+  // The model whose placement is open: the first of the recommended ones on a wide screen, then the one the person asks for.
+  let opened = $state<string | null>(null);
+  // The precision its open placement advises, by card: the card shows and downloads that one, not the default precision of the model.
+  let advisedHere = $state.raw<Record<string, Entry>>({});
+  let reserveOpen = $state(false);
+  let revised = $state(0); // bumped when what the PC keeps changes: the open plan is asked again
+  const beside = matchMedia("(min-width: 1100px)").matches;
+  const openedKey = $derived(opened ?? (part === "recommended" && beside && recommended?.length ? "recommended:" + entryKey(recommended[0]) : ""));
+
+  function takeAdvised(key: string, variant: Entry): void {
+    if (asking === key || variant.installed || !canDownload(variant)) return; // the size being confirmed does not change under the pointer
+    advisedHere = { ...advisedHere, [key]: variant };
+  }
+
+  /** The figures kept for the rest of the PC are with the machine, at the top of the recommended models. */
+  function showReserve(): void {
+    if (part !== "recommended") {
+      location.hash = "#/models/recommended";
+      return;
+    }
+    reserveOpen = true;
+    requestAnimationFrame(() => document.querySelector(".pc-reserve")?.scrollIntoView({ block: "nearest" }));
+  }
 
   const shown = $derived(found ? sizesShown(found, fitsHere) : []);
   const hidden = $derived((found?.length ?? 0) - shown.length);
@@ -101,16 +133,41 @@
       problem = explain(cause);
       return;
     }
+    api<{ models: Record<string, boolean> }>("GET", "/models/trust")
+      .then((answer) => (trust = answer.models))
+      .catch(() => {}); // the rule itself is the server's: only the button would say the default
     api<{ model: string; known: boolean; loaded: boolean }>("GET", "/models/loaded")
       .then((answer) => (loaded = answer.known && answer.loaded ? answer.model : ""))
       .catch(() => (loaded = "")); // an engine that cannot say: nothing is shown rather than a « not loaded » that may be wrong
   }
 
+  const trusted = (name: string): boolean => trust[name] ?? !readName(name).uncensored;
+
+  /** What is done once in a while with an installed model, behind one button: the card keeps « Use » and where it goes. */
+  function othersOf(entry: Entry): MenuLine[] {
+    const lines: MenuLine[] = [];
+    if (engine === "ollama" && /^[\w.\-/]+:[\w.]+$/.test(entry.name)) lines.push({ label: t("variants.open"), icon: "models", checked: precisions === entry.name, onselect: () => (precisions = precisions === entry.name ? "" : entry.name) });
+    if (!canConfigure) return lines;
+    if (entry.adapters && !entry.missing) lines.push({ label: t("extras.open"), icon: "plus", checked: completing === entry.name, onselect: () => (completing = completing === entry.name ? "" : entry.name) });
+    lines.push({ label: t(trusted(entry.name) ? "trust.take" : "trust.give"), icon: "check", hint: t("trust.short"), disabled: busy, onselect: () => void setTrust(entry.name, !trusted(entry.name)) });
+    if (entry.removable && asking !== "delete:" + entry.name) lines.push({ separator: true }, { label: t(entry.in_place ? "mfile.forget" : "models.delete"), icon: "trash", danger: true, disabled: busy, onselect: () => (asking = "delete:" + entry.name) });
+    return lines;
+  }
+
+  function setTrust(name: string, value: boolean): Promise<void> {
+    return act(async () => {
+      trust = (await api<{ models: Record<string, boolean> }>("PUT", "/models/trust", { model: name, trusted: value })).models;
+      notice = t(value ? "trust.given" : "trust.taken", name);
+    });
+  }
+
   /** The models this machine runs well: read apart, it can take a few seconds (the exact sizes are asked to the catalogue). */
   async function loadRecommended(): Promise<void> {
+    const seq = ++recommendedSeq;
     recommendedProblem = "";
     try {
       const answer = await api<{ models: Entry[]; detecting?: boolean }>("GET", recommendedPath(engine));
+      if (seq !== recommendedSeq) return;
       detecting = !!answer.detecting && detectTries < 20; // about a minute at most: a machine that cannot be measured then says « nothing fits »
       recommended = detecting ? null : answer.models;
       if (detecting) {
@@ -120,6 +177,7 @@
         }, 3000);
       }
     } catch (cause) {
+      if (seq !== recommendedSeq) return;
       recommended = [];
       recommendedProblem = explain(cause);
     }
@@ -127,10 +185,12 @@
 
   $effect(() => {
     void installedKey; // read again when the Models screen sees another list of models
+    void activity.ended; // or when a download ended, whatever the engine
     if (part === "installed") void loadInstalled();
   });
 
   $effect(() => {
+    void activity.ended; // a model that has just come is no longer to be downloaded
     if (part === "recommended" && !external) void loadRecommended();
   });
 
@@ -138,6 +198,13 @@
   // the server), instead of an empty page until words are typed.
   $effect(() => {
     if (part === "search" && !external && found === null) untrack(() => void search()); // what is typed meanwhile does not start it again
+  });
+
+  let endedSeen = activity.ended;
+  $effect(() => {
+    if (activity.ended === endedSeen) return;
+    endedSeen = activity.ended;
+    if (part === "search" && page === 1) untrack(() => void search());
   });
 
   // A search is not one of the actions that wait for each other: the one the page starts when it opens must not swallow the one the person asks for.
@@ -211,6 +278,16 @@
       onchanged();
     });
 
+  /** What the card of a model of llama.cpp says is loaded with it. */
+  const extrasOf = (entry: Entry): { text: string; missing?: boolean }[] => [
+    ...(entry.adapters ?? []).map((one) => ({ text: t(one.missing ? "extras.adapter_missing" : "extras.adapter", one.name, one.strength), missing: one.missing })),
+    ...(entry.draft ? [{ text: t("extras.draft", entry.draft) }] : []),
+  ];
+  const changedHere = (): void => {
+    void loadInstalled();
+    onchanged();
+  };
+
   const variantsLabel = (): string => t(engine === "ollama" ? "variants.open" : engine === "llamacpp" ? "emodels.files" : "emodels.quants");
   // An Ollama tag can be taken as it is, with its default precision; a repository of Hugging Face needs one of its files or quantisations first.
   const direct = (entry: Entry): boolean => !entry.has_variants || engine === "ollama";
@@ -255,15 +332,30 @@
   {/if}
 {/snippet}
 
+{#snippet placementButton(entry: Entry, key: string)}
+  {#if entry.fit?.placement || (engine !== "exllamav3" && !entry.installed && !direct(entry))}<!-- a repository: its precisions, then their plans -->
+    <button type="button" class="button quiet" aria-expanded={openedKey === key} onclick={() => (opened = openedKey === key ? "" : key)}>{t("placement.open")}<span class="visually-hidden"> {entry.name}</span></button>
+  {/if}
+{/snippet}
+
+{#snippet placementRow(entry: Entry, key: string)}
+  {#if openedKey === key}
+    <li class="placement-row"><PlacementPanel {engine} {entry} {canConfigure} {busy} {revised} ondownload={(ref, revision) => void download(ref, revision)} onadvised={(variant) => takeAdvised(key, variant)} onreserve={showReserve} onmeasured={() => (void loadInstalled(), void loadRecommended())} onclose={() => (opened = "")} /></li>
+  {/if}
+{/snippet}
+
 {#snippet offered(entry: Entry, prefix: string)}
-  <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} approximate={entry.approximate} fit={entry.fit} installed={entry.installed}
-    inUse={entry.in_use} {engine} summary={entry.summary} strengths={entry.strengths ?? []}>
+  {@const taken = (!entry.installed && advisedHere[prefix + entryKey(entry)]) || entry}
+  <ModelCard name={entry.name} model={entry.id} reference={taken.id} revision={taken.revision} sizeGb={taken.size_gb} approximate={taken.approximate} fit={taken.fit} installed={entry.installed}
+    inUse={entry.in_use} {engine} summary={entry.summary} strengths={entry.strengths ?? []} licence={entry.licence}>
     {#snippet actions()}
-      {#if !entry.installed && direct(entry)}{@render offer(prefix + entryKey(entry), entry)}{/if}
+      {#if !entry.installed && direct(entry)}{@render offer(prefix + entryKey(entry), taken)}{/if}
       {#if entry.has_variants && !entry.installed && !direct(entry) && !canDownload(entry)}<span class="reason">{entry.download.reason}</span>
       {:else if entry.has_variants}{@render precisionsOf(entry, prefix + entryKey(entry) + ">", !direct(entry) && !entry.installed)}{/if}
+      {@render placementButton(entry, prefix + entryKey(entry))}
     {/snippet}
   </ModelCard>
+  {@render placementRow(entry, prefix + entryKey(entry))}
 {/snippet}
 
 <section class="engine-models" data-part={part} data-engine={engine} aria-labelledby="engine-models-title">
@@ -273,7 +365,7 @@
       <p class="muted">{t("models.cat.unmanaged")}</p>
     {:else}
       <p class="muted">{t("emodels.recommended_help")}</p>
-      <MachineSummary onchanged={() => void loadRecommended()} />
+      <MachineSummary compact bind:reserveOpen onchanged={() => ((revised += 1), void loadRecommended())} />
       {#if detecting}
         <p class="muted" role="status">{t("emodels.detecting")}</p>
       {:else if recommended === null}
@@ -283,7 +375,7 @@
       {:else if recommended.length === 0}
         <p class="muted">{t("emodels.recommended_none")}</p>
       {:else}
-        <ul class="cards">
+        <ul class="cards" class:beside={openedKey.startsWith("recommended:")} style:--count={recommended.length}>
           {#each recommended as entry (entryKey(entry))}{@render offered(entry, "recommended:")}{/each}
         </ul>
       {/if}
@@ -369,29 +461,30 @@
     <h2 id="engine-models-title">{t("emodels.installed_title", engineName)}</h2>
     {#if part === "installed" && problem}<p class="problem" role="alert">{problem}</p>{/if}
     <p class="notice" role="status">{notice}</p>
+    {#if engine === "llamacpp" && canConfigure}<AddModelFile onchanged={changedHere} {onstarted} />
+    {:else if engine === "ollama" && canConfigure}<p class="muted">{t("mfile.ollama")} <a href="#/models/engines">{t("models.tab_engines")}</a></p>{/if}
     {#if installed && installed.length === 0}<p class="muted">{t("models.none")} {t("emodels.find_more")}</p>{/if}
     {#if installed?.length}
       <!-- By use (maintainer, 2026-11-22: « tri des modèles par usage »), conversation first; one heading per use when there is more than one. -->
       {#snippet installedCard(entry: Entry)}
-          <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} fit={entry.fit} installed inUse={entry.in_use} incomplete={entry.incomplete} {engine}>
+          <ModelCard name={entry.name} reference={entry.id} revision={entry.revision} sizeGb={entry.size_gb} fit={entry.fit} installed inUse={entry.in_use} incomplete={entry.incomplete} loaded={!!loaded && loaded === entry.name} asks={!trusted(entry.name)} inPlace={entry.in_place} extras={extrasOf(entry)} {engine}>
             {#snippet actions()}
-              {#if !entry.in_use && engine !== "colibri"}<button type="button" class="button primary" disabled={busy} onclick={() => use(entry)}>{t("models.use")}</button>{/if}
-              {#if loaded && loaded === entry.name}<span class="tag">{t("emodels.loaded")}</span>{/if}
-              {#if engine === "ollama" && /^[\w.\-/]+:[\w.]+$/.test(entry.name)}
-                <button type="button" class="button quiet" aria-expanded={precisions === entry.name} onclick={() => (precisions = precisions === entry.name ? "" : entry.name)}>{t("variants.open")}<span class="visually-hidden"> {entry.name}</span></button>
+              {#if entry.missing}<p class="problem">{t("mfile.missing")}</p>
+              {:else if !entry.in_use && engine !== "colibri"}<button type="button" class="button primary" disabled={busy} onclick={() => use(entry)}>{t("models.use")}</button>{/if}
+              {#if asking === "delete:" + entry.name}
+                <span>{t(entry.in_place ? "mfile.forget_confirm" : "upkeep.delete_confirm", entry.name)}</span>
+                <button type="button" class="button danger" disabled={busy} onclick={() => remove(entry)}>{t(entry.in_place ? "mfile.forget_yes" : "upkeep.delete_yes")}</button>
+                <button type="button" class="button" onclick={() => (asking = "")}>{t("chat.cancel")}</button>
               {/if}
-              {#if entry.removable && canConfigure}
-                {#if asking === "delete:" + entry.name}
-                  <span>{t("upkeep.delete_confirm", entry.name)}</span>
-                  <button type="button" class="button danger" disabled={busy} onclick={() => remove(entry)}>{t("upkeep.delete_yes")}</button>
-                  <button type="button" class="button" onclick={() => (asking = "")}>{t("chat.cancel")}</button>
-                {:else}
-                  <button type="button" class="button quiet danger" disabled={busy} onclick={() => (asking = "delete:" + entry.name)}>{t("models.delete")}<span class="visually-hidden"> {entry.name}</span></button>
-                {/if}
-              {/if}
+              {@render placementButton(entry, "installed:" + entryKey(entry))}
+            {/snippet}
+            {#snippet more()}
+              {#if othersOf(entry).length}<Menu lines={othersOf(entry)} label={t("emodels.others", entry.name)} title={t("emodels.others", entry.name)} triggerClass="others">{#snippet trigger()}<Icon name="more" size={18} />{/snippet}</Menu>{/if}
               {#if precisions === entry.name}<div class="variants"><ModelVariants model={entry.name} {onstarted} /></div>{/if}
             {/snippet}
           </ModelCard>
+          {#if completing === entry.name}<li class="placement-row"><ModelExtras model={entry.name} onchanged={changedHere} onclose={() => (completing = "")} /></li>{/if}
+          {@render placementRow(entry, "installed:" + entryKey(entry))}
       {/snippet}
       {#each installedByUse as group (group.use)}
         {#if installedByUse.length > 1}<h3 class="use-title">{t(("card.use." + group.use) as MessageKey)}</h3>{/if}
@@ -490,6 +583,40 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  /* the plan of a model under its card, on the whole row; the cards after it fill the hole it leaves */
+  .cards {
+    grid-auto-flow: dense;
+  }
+
+  .placement-row {
+    grid-column: 1 / -1;
+    min-width: 0;
+    list-style: none;
+  }
+
+  /* recommended, on a wide screen: the list on the left, the plan of the chosen model beside it, always in view */
+  @media (min-width: 1100px) {
+    .cards.beside {
+      grid-template-columns: minmax(20rem, 5fr) minmax(0, 8fr);
+      grid-template-rows: repeat(var(--count), auto) 1fr;
+    }
+
+    .cards.beside > :global(.model-card) {
+      grid-column: 1;
+    }
+
+    .cards.beside > .placement-row {
+      position: sticky;
+      top: var(--space-3);
+      grid-row: 1 / span calc(var(--count) + 1);
+      grid-column: 2;
+      max-height: calc(100dvh - 6rem); /* the bar at the top, and a margin: its download stays in view (sticky in the panel) */
+      overflow-y: auto;
+      scrollbar-width: thin;
+      border-radius: var(--radius-lg);
+    }
   }
 
   .precisions {

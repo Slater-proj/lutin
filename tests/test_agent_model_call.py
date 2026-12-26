@@ -30,7 +30,7 @@ for folder in ("project", "donnees", "memoire"):
 from lutin import core as _m  # noqa: E402  (core first: agent is one of its parts)
 from lutin import agent, engine_capabilities, engines  # noqa: E402
 from lutin.agent import engine as agent_engine  # noqa: E402
-from lutin.agent import prompts  # noqa: E402
+from lutin.agent import model_call, prompts  # noqa: E402
 from lutin.engine_capabilities import EngineCapabilities  # noqa: E402
 
 TOOL = {"type": "function", "function": {"name": "read", "description": "d", "parameters": {"type": "object"}}}
@@ -85,6 +85,21 @@ class Scripted(engines.Engine):
         if isinstance(script, BaseException):
             raise script
         return Stream(script, self.on_event)
+
+
+class Silence(unittest.TestCase):
+    """How long an engine may stay silent: a very large model reads a long conversation before its first word."""
+
+    def test_it_follows_the_weight_of_the_model(self):
+        engine = Scripted([])
+        with mock.patch.object(agent, "current_engine", lambda r=None: engine):
+            for gb, seconds in ((0, 900), (5, 900), (43, 2580), (400, 7200)):
+                engine.models = lambda gb=gb: {"tailles": {"m": gb * 10**9}}
+                self.assertEqual(model_call._silence_allowed({"modele": "m"}), seconds)
+            engine.models = mock.Mock(side_effect=OSError("off"))
+            self.assertEqual(model_call._silence_allowed({"modele": "m"}), 900)
+            engine.online = True
+            self.assertEqual(model_call._silence_allowed({"modele": "m"}), 900, "an online model answers at once")
 
 
 class InstantStop(threading.Event):
@@ -153,6 +168,59 @@ class Base(unittest.TestCase):
     @staticmethod
     def kinds(events, kind):
         return [e.get("texte") for e in events if e.get("type") == kind]
+
+
+class CutAnswers(Base):
+    """The engine or the network stops in the middle, or the longest answer is reached."""
+
+    CUT = staticmethod(engines.cut_answer)
+
+    def test_the_text_is_kept_the_person_is_told_and_no_call_is_run(self):
+        engine = Scripted([[chunk("Je lis le "), chunk("", tool_calls=[CALL]), self.CUT()]])
+        result, events, _conv, _r, _ctx = self.call(engine)
+        self.assertEqual(result[:3], (False, False, "Je lis le "), "not finished: the loop keeps the text and stops")
+        self.assertEqual(len(engine.bodies), 1, "the page already shows this text: no second answer after it")
+        (said,) = [e for e in events if e["type"] == "erreur"]
+        self.assertIn("coupée avant la fin", said["texte"])
+        self.assertEqual(said["category"], "transport")
+
+    def test_with_nothing_written_it_is_asked_again(self):
+        engine = Scripted([[chunk("", thinking="hmm"), self.CUT()], [chunk("Voilà."), done()]])
+        result, events, *_ = self.call(engine)
+        self.assertEqual(result[:3], (True, False, "Voilà."))
+        self.assertIn("je relance", self.kinds(events, "info")[0])
+        engine = Scripted([[self.CUT()], [self.CUT()], [self.CUT()]])
+        result, events, *_ = self.call(engine)
+        self.assertEqual((result[0], len(engine.bodies), len(self.kinds(events, "erreur"))), (False, 3, 1))
+
+    def test_a_stream_of_ollama_or_of_a_machine_without_its_end_is_cut(self):
+        from lutin.agent.ollama import _OllamaStream
+        from lutin.machines import NodeStream
+
+        piece = b'{"message": {"content": "a"}, "done": false}\n'
+        for stream in (_OllamaStream, NodeStream):
+            for last, cut in ((b"", True), (b'{"done": true}\n', False), (b'{"error": "x"}\n', False)):
+                with self.subTest(stream=stream.__name__, last=last):
+                    events = list(stream(BytesIO(piece + last)))
+                    self.assertEqual(events[0]["message"]["content"], "a")
+                    self.assertEqual(bool(events[-1].get("cut")), cut)
+
+    def test_an_answer_that_reaches_its_longest_length_says_so(self):
+        for settings, words in (({"num_predict": 512}, "réponse la plus longue"), ({}, "fenêtre de contexte")):
+            r = {"modele": "small", "num_ctx": 4096, **settings}
+            result, events, *_ = self.call(Scripted([[chunk("Il était"), done(done_reason="length")]]), r=r)
+            self.assertEqual(result[:3], (True, False, "Il était"))
+            (said,) = self.kinds(events, "info")
+            self.assertIn("« continue »", said)
+            self.assertIn(words, said)
+        _result, events, *_ = self.call(Scripted([[chunk("Fini."), done()]]))
+        self.assertEqual(self.kinds(events, "info"), [])
+
+    def test_a_call_cut_by_the_length_is_said_and_not_asked_again(self):
+        engine = Scripted([[done(done_reason="length", cut_calls=True)]])
+        result, events, *_ = self.call(engine)
+        self.assertEqual((result[0], result[4], len(engine.bodies)), (False, [], 1))
+        self.assertIn("n'a pas été lancée", self.kinds(events, "erreur")[0])
 
 
 class Answers(Base):
@@ -238,6 +306,27 @@ class Answers(Base):
         self.assertIn("seulement 40 % du modèle tient sur la carte graphique", warnings[0])
         self.assertFalse([e for e in again if e.get("type") == "info"], "once per half hour and per model")
 
+    def test_the_guard_and_the_answer_do_not_warn_twice(self):
+        """Seen in a real conversation: two notices in a row, both saying that half of the model is on the card."""
+        from lutin import health
+
+        item = {"id": "vram", "nom": "Carte", "niveau": "attention", "valeur": "40 %", "conseil": ""}
+        settings = {"modele": "small", "num_ctx": 4096, "moteur": "ollama", "seuil_ram_go": 1}
+        engine = Scripted([[chunk("ok"), done()]], loaded={"taille": 100, "vram": 40})
+        told = []
+        with (
+            mock.patch.object(_m, "model_ps", lambda model: {"taille": 100, "vram": 40}),
+            mock.patch.object(_m, "system_measures", dict),
+            mock.patch.object(health, "assess_health", lambda *_a: {"items": [item]}),
+            mock.patch.object(health, "_cache_reserve", lambda *_a: 0),
+            mock.patch.dict(health.ALERTS_SEEN, clear=True),
+            mock.patch("lutin.model_fit.ready_profile", lambda: mock.Mock(sans_gpu=lambda: False)),
+        ):
+            self.assertEqual(health._blockers(settings, told.append, "c"), [])
+            _result, events, *_ = self.call(engine)
+        self.assertEqual(len(told), 1)
+        self.assertEqual(self.kinds(events, "info"), [])
+
     def test_a_model_fully_on_the_card_gets_no_warning(self):
         engine = Scripted([[chunk("ok"), done()]], loaded={"taille": 100, "vram": 100})
         _result, events, *_ = self.call(engine)
@@ -255,6 +344,7 @@ class Stopped(Base):
             self.call(engine, stop=stop, conv=conv)
         self.assertEqual([(m["role"], m["content"]) for m in conv["messages"]], [("assistant", "Par")])
         self.assertIn("ts", conv["messages"][0])
+        self.assertEqual(conv["messages"][0]["unfinished"], "stopped", "read again later, it says that it has no end")
 
     def test_a_stop_before_any_text_raises_and_stores_nothing(self):
         stop = InstantStop()
@@ -588,6 +678,50 @@ class Fallback(Base):
             result, events, *_ = self.call(engine, ctx={"repli_fait": True})
         self.assertEqual(result[:2], (False, False))
         self.assertTrue([e for e in self.kinds(events, "erreur") if e.startswith("Le modèle écrit mal ses appels")])
+
+    def online(self, scripts):
+        engine = Scripted(scripts, installed=["small", "quick:1b", "light:1b"])
+        engine.online = True
+        return engine
+
+    def test_an_online_provider_never_gets_the_name_of_a_model_of_this_machine(self):
+        for text in ("llama-server terminated", "XML syntax error", "context length exceeded"):
+            engine = self.online([RuntimeError(text)])
+            with self.models():
+                result, events, _conv, r, _ctx = self.call(engine)
+            self.assertEqual((result[:2], r["modele"], len(engine.bodies)), ((False, False), "small", 1), text)
+            (said,) = self.kinds(events, "erreur")
+            self.assertIn("Fake a répondu une erreur : " + text, said)
+            self.assertIn("un modèle de cette machine", said)
+            self.assertNotIn("Ollama", said)
+
+    def test_what_an_online_provider_says_is_put_in_words(self):
+        for code, body, expected in (
+            (401, "{}", "Fake refuse ta clé"),
+            (529, '{"error": {"message": "Overloaded"}}', "trop de demandes"),
+            (400, '{"error": {"message": "max_tokens is too large"}}', "une erreur : max_tokens is too large"),
+            (500, "oops", "une erreur : oops. Ta demande"),
+        ):
+            _result, events, *_ = self.call(self.online([http_error(code, body)]))
+            self.assertIn(expected, self.kinds(events, "erreur")[0], code)
+
+    def test_an_empty_online_answer_is_asked_once_more_only(self):
+        engine = self.online([[done()], [done()]])
+        _result, events, *_ = self.call(engine)
+        self.assertEqual(len(engine.bodies), 2, "each request is billed")
+        self.assertIn("même après une relance", self.kinds(events, "erreur")[0])
+
+    def test_the_router_and_the_vision_model_leave_an_online_model_alone(self):
+        engine = self.online([])
+        r = {"modele": "far", "routage": True}
+        with (
+            mock.patch.object(agent, "current_engine", lambda *a: engine),
+            mock.patch.object(agent, "routing_context", side_effect=AssertionError("not asked")),
+        ):
+            self.assertFalse(agent_engine.route_request(r, "write code", [], None, "c"))
+            self.assertFalse(agent_engine.step_up(r, {}, None, "c", "empty"))
+            self.assertIsNone(agent_engine.vision_model("far", r))
+        self.assertEqual(r["modele"], "far")
 
     def test_no_installed_replacement_means_no_fallback(self):
         engine = Scripted([[{"error": "XML syntax error"}]] * 3, installed=["small"])

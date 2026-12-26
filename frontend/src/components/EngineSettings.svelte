@@ -17,7 +17,7 @@
     variant: string;
     folder: Folder;
     server: string | null;
-    advanced: { router: boolean; router_possible: boolean; models_kept: number; cpu_moe_layers: number; cpu_moe_possible: boolean; pinned_version: string; ngram_speculation: boolean; ngram_speculation_possible: boolean } | null;
+    advanced: { router: boolean; router_possible: boolean; models_kept: number; cpu_moe_layers: number; cpu_moe_possible: boolean; pinned_version: string; ngram_speculation: boolean; ngram_speculation_possible: boolean; planned_placement: boolean; planned_placement_possible: boolean; cache_type: string; cache_type_possible: boolean; flash_attention: string; flash_attention_possible: boolean; cache_refused: boolean } | null;
     colibri?: { port: number; installed: boolean; model: string; model_ok: boolean };
     lmstudio?: { port: number; installed: boolean };
     exllamav3?: { port: number; installed: boolean };
@@ -25,6 +25,8 @@
 
   let { engine, canConfigure }: { engine: string; canConfigure: boolean } = $props();
 
+  const CACHES = ["auto", "f16", "q8_0", "q4_0"] as const;
+  const FLASH = ["auto", "on", "off"] as const;
   const VARIANTS = ["auto", "cuda", "vulkan", "cpu", "metal"];
   let view = $state<View | null>(null);
   let form = $state<Record<string, string | number | boolean>>({});
@@ -46,7 +48,7 @@
       install_folder: answer.folder?.custom ? answer.folder.current : "",
       // the box starts with the folder kept, like the install folder: « Save » on an untouched box must not put the default back
       models_folder: answer.folder?.models?.custom ? answer.folder.models.current : "",
-      ...(answer.advanced ? { router: answer.advanced.router, models_kept: answer.advanced.models_kept, cpu_moe_layers: answer.advanced.cpu_moe_layers, pinned_version: answer.advanced.pinned_version, ngram_speculation: answer.advanced.ngram_speculation } : {}),
+      ...(answer.advanced ? { router: answer.advanced.router, models_kept: answer.advanced.models_kept, cpu_moe_layers: answer.advanced.cpu_moe_layers, pinned_version: answer.advanced.pinned_version, ngram_speculation: answer.advanced.ngram_speculation, planned_placement: answer.advanced.planned_placement, cache_type: answer.advanced.cache_type, flash_attention: answer.advanced.flash_attention } : {}),
       ...(answer.colibri ? { colibri_model: answer.colibri.model, colibri_port: answer.colibri.port } : {}),
       ...(answer.lmstudio ? { lmstudio_port: answer.lmstudio.port } : {}),
       ...(answer.exllamav3 ? { exllamav3_port: answer.exllamav3.port } : {}),
@@ -94,10 +96,20 @@
         <p class="help">{view.advanced.router_possible ? t("eset.router_help") : t("eset.router_impossible")}</p>
         <label>{t("eset.models_kept")}<input type="number" min="1" max="8" bind:value={form.models_kept} /></label>
         {#if view.advanced.cpu_moe_possible}<label>{t("eset.cpu_moe")}<input type="number" min="0" max="512" bind:value={form.cpu_moe_layers} /></label><p class="help">{t("eset.cpu_moe_help")}</p>{/if}
+        {#if view.advanced.planned_placement_possible}<label class="check"><input type="checkbox" bind:checked={form.planned_placement as boolean} /> {t("eset.placement")}</label><p class="help">{t("eset.placement_help")}</p>{/if}
         {#if view.advanced.ngram_speculation_possible}<label class="check"><input type="checkbox" bind:checked={form.ngram_speculation as boolean} /> {t("eset.ngram")}</label><p class="help">{t("eset.ngram_help")}</p>{/if}
+        {#if view.advanced.cache_type_possible}
+          <label>{t("eset.cache")}<select bind:value={form.cache_type} aria-describedby="eset-cache-help">{#each CACHES as kind (kind)}<option value={kind}>{t(`eset.cache.${kind}`)}</option>{/each}</select></label>
+          <p class="help" id="eset-cache-help">{t("eset.cache_help")}</p>
+        {/if}
+        {#if view.advanced.flash_attention_possible}
+          <label>{t("eset.flash")}<select bind:value={form.flash_attention} aria-describedby="eset-flash-help">{#each FLASH as choice (choice)}<option value={choice}>{t(`eset.flash.${choice}`)}</option>{/each}</select></label>
+          <p class="help" id="eset-flash-help">{t("eset.flash_help")}</p>
+        {/if}
+        {#if view.advanced.cache_refused}<p class="problem">{t("eset.cache_refused")}</p>{/if}
         <label>{t("eset.pinned")}<input type="text" placeholder="b6500" bind:value={form.pinned_version} /></label>
         <p class="help">{t("eset.pinned_help")}</p>
-        <div class="actions"><button type="button" class="button" onclick={() => save(["router", "models_kept", "pinned_version", ...(view?.advanced?.cpu_moe_possible ? ["cpu_moe_layers"] : []), ...(view?.advanced?.ngram_speculation_possible ? ["ngram_speculation"] : [])])}>{t("web.save")}</button></div>
+        <div class="actions"><button type="button" class="button" onclick={() => save(["router", "models_kept", "pinned_version", ...(view?.advanced?.cpu_moe_possible ? ["cpu_moe_layers"] : []), ...(view?.advanced?.planned_placement_possible ? ["planned_placement"] : []), ...(view?.advanced?.ngram_speculation_possible ? ["ngram_speculation"] : []), ...(view?.advanced?.cache_type_possible ? ["cache_type"] : []), ...(view?.advanced?.flash_attention_possible ? ["flash_attention"] : [])])}>{t("web.save")}</button></div>
         {#if engine === "llamacpp" && view.advanced.cpu_moe_possible}<MoeTuning {canConfigure} onapply={(layers) => { form.cpu_moe_layers = layers; void save(["cpu_moe_layers"]); }} />{/if}
       {/if}
 

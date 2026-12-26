@@ -26,6 +26,7 @@ import urllib.error
 import urllib.request
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from . import gate, outbound_policy, projects
 from . import vector_store
 from . import app_context as _context
 
@@ -88,11 +89,14 @@ def _normalize(v):
     return array.array("f", (x / n for x in v))
 
 
-def vectors(texts, model=None, timeout=60):
+def vectors(texts, model=None, timeout=60, project=outbound_policy.NO_PROJECT):
     """The (normalised) vectors of a list of texts, computed by Ollama. Raises ValueError/URLError when Ollama does not
-    answer or when the model is missing."""
+    answer or when the model is missing. `project`: the one these texts come from (the outbound gate asks what it lets leave)."""
     # Ollama, or the chosen engine (llama.cpp in router mode, external server)
-    items = _m.current_engine().embeddings(model or model_name(), [str(t)[:1500] or " " for t in texts], timeout)
+    origin = gate.Origin(project, gate.MEANING)
+    items = gate.embeddings(
+        _m.current_engine(), model or model_name(), [str(t)[:1500] or " " for t in texts], timeout, origin
+    )
     return [_normalize(v) for v in items]
 
 
@@ -137,10 +141,12 @@ def _save(ident, model, cache, kept):
 
 def remove(ident):
     """Deletes the vector file of a conversation, without an error when it is already gone."""
+    from . import storage
+
     if vector_store.ready():
         vector_store.remove("conversation:" + str(ident))
     try:
-        _path(ident).unlink(missing_ok=True)
+        storage.delete_file(_path(ident))
     except OSError:
         pass
 
@@ -162,11 +168,12 @@ def clean_orphans(existing_ids):
     return n
 
 
-def similarities(ident, pieces, question, budget=8.0, source=None):
+def similarities(ident, pieces, question, budget=8.0, source=None, project=None):
     """{index of the piece: similarity with the question} for the pieces already turned into vectors. The missing pieces are
     turned into vectors while `budget` seconds have not passed (the rest at the following answers).
     {} when the search by meaning is off, when the model is missing or when Ollama does not answer.
-    `source`: another owner than a conversation (`memory`), kept in the store only (after M-5)."""
+    `source`: another owner than a conversation (`memory`), kept in the store only (after M-5). `project`: the one the pieces come from,
+    by default the one of the conversation."""
     if not active() or time.time() < FAILURE["jusqua"] or not pieces:
         return {}
     if source is not None and not vector_store.ready():
@@ -174,7 +181,9 @@ def similarities(ident, pieces, question, budget=8.0, source=None):
     model = model_name()
     start = time.time()
     try:
-        q = vectors([question], model)[0]
+        if project is None and ident:
+            project = projects.of_conversation_id(ident)
+        q = vectors([question], model, project=project)[0]
         cache = _load(ident, model) if source is None else vector_store.load(source, model)
         missing = [(i, _key(m["texte"])) for i, m in enumerate(pieces) if _key(m["texte"]) not in cache]
         new = False
@@ -182,7 +191,9 @@ def similarities(ident, pieces, question, budget=8.0, source=None):
             if time.time() - start > budget:
                 break
             batch = missing[a : a + BATCH]
-            for (_, h), v in zip(batch, vectors([pieces[i]["texte"] for i, _ in batch], model), strict=False):
+            for (_, h), v in zip(
+                batch, vectors([pieces[i]["texte"] for i, _ in batch], model, project=project), strict=False
+            ):
                 cache[h] = v
             new = True
         if new:

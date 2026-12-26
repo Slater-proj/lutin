@@ -8,13 +8,13 @@
 python tests/run_tests.py            # one process per file (the engine keeps global settings)
 python tools/captures.py                # regenerates the README screenshots (English and French) after an interface change
 python tests/run_tests.py security   # only the files whose name contains « security »
-python -m pip install ruff==0.17.6 && python -m ruff format src tests tools && python -m ruff check src tests tools
+python -m pip install --require-hashes -r requirements/dev.txt && python -m ruff format src tests tools && python -m ruff check src tests tools
 cd frontend && npm ci --ignore-scripts && npm run check && npm test && npm run build   # the interface
 ```
 
 How code is written (English, layout, size of modules, comments, errors, tests): [docs/CODING_STYLE.md](docs/CODING_STYLE.md).
 
-Nothing to install to run Lutin or its tests: standard library only. Keep it that way. The interface tests use a real browser (Chrome, Chromium or Edge) and are skipped if there is none.
+A new dependency follows a written policy ([ADR 0053](docs/adr/0053-a-dependency-policy.md)): an entry in `requirements/policy.json`, a version locked with its hashes, its own commit. `python tools/dependency_policy.py check` says what is missing; `lock` writes the locks again. The interface tests use a real browser (Chrome, Chromium or Edge) and are skipped if there is none.
 
 ## Code layout
 

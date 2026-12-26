@@ -2,7 +2,7 @@
 
 A "thinking" model writes its reflection before its answer. Ollama and some servers return it apart (`thinking`
 field); others (llama.cpp without the setting, LM Studio, ExLlamaV3, a model whose template is not recognised...)
-leave it IN the text, between `<think>` and `</think>`. Without processing, the page showed one huge message that
+leave it IN the text, between `<think>` and `</think>` (Mistral: `[THINK]` and `[/THINK]`). Without processing, the page showed one huge message that
 starts with the tag. This module reads the stream as it comes (a tag cut between two chunks is recognised) and returns
 the reflection apart: the page shows it, as for the others, in a collapsible block above the answer.
 
@@ -11,8 +11,13 @@ Only a tag placed AT THE START of the answer opens a reflection: a model that wr
 
 import re
 
-TAGS = (("<think>", "</think>"), ("<thinking>", "</thinking>"), ("<reasoning>", "</reasoning>"))
-RE_BLOCK = re.compile(r"^\s*<(think|thinking|reasoning)>(.*?)</\1>\s*", re.S | re.I)
+TAGS = (
+    ("<think>", "</think>"),
+    ("<thinking>", "</thinking>"),
+    ("<reasoning>", "</reasoning>"),
+    ("[think]", "[/think]"),
+)
+RE_BLOCK = re.compile(r"^\s*(?:<(think|thinking|reasoning)>(.*?)</\1>|\[think\](.*?)\[/think\])\s*", re.S | re.I)
 
 
 def split(text):
@@ -23,7 +28,7 @@ def split(text):
     match = RE_BLOCK.match(str(text or ""))
     if not match:
         return "", str(text or "")
-    return match.group(2).strip(), str(text)[match.end() :]
+    return (match.group(2) or match.group(3) or "").strip(), str(text)[match.end() :]
 
 
 class Splitter:

@@ -3,9 +3,11 @@ approvals waiting for an answer."""
 
 from __future__ import annotations
 
+from .. import answer_place, gate, locality
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .routing import ApiError, SESSION, Streamed, route
+from ..agent import brief
 from .chat import _read
 from .events import event
 
@@ -20,7 +22,10 @@ TURN_FIELDS = {
     "attachments": "pieces",
     "workspace": "travail",
     "machine": "machine",
+    "engine": "moteur",
+    "brief": "brief",
     "queue": "file",
+    "continue": "continuer",
 }
 
 
@@ -28,17 +33,46 @@ TURN_FIELDS = {
 def create_turn(request):
     """Sends a message in a conversation and streams the answer: {"message": "..."} and, optionally, `model`,
     `thinking`, `replace_from` (the index of the user message to rewrite from), `images` and `attachments` (identifiers
-    of uploaded files), `workspace`. A refusal comes before the stream, as an ordinary error: 400 `invalid_request`, 409
-    `turn_running` or `workspace_conflict`, 429 `too_many_turns`. With `"queue": true` a conversation that is answering
+    of uploaded files), `workspace`, `engine` (another engine for this message alone, with its `model`), `brief` (with `engine`: the text sent
+    instead of the conversation, without tools; see `POST …/brief`). A refusal comes before the stream, as an ordinary error: 400 `invalid_request`, 409
+    `turn_running`, `workspace_conflict` or `online_only` (setting `answer_place`, and no `engine`), 429 `too_many_turns`. With `"queue": true` a conversation that is answering
     does not refuse: the stream starts with `queued` events (`position`, 1 for the next) and the turn runs when the
     answer in progress ends (V2 F-9); 409 `turn_running` only when the queue is full; « Stop » empties it (a `notice`,
-    then `end`). Once the stream has begun, a failure is an `error`
+    then `end`). `{"continue": true}`, without a message: the last answer, stopped, cut or at its longest, goes on from its
+    last word and what is written is added to it (400 when the last message is not an answer). Once the stream has begun, a failure is an `error`
     event. The turn itself is the one the French route runs (`lutin.server.Gestionnaire._chat`), mission mode
     included."""
     identifier, body = request.params["id"], request.body
-    if set(body) - set(TURN_FIELDS) or not isinstance(body.get("message"), str):
+    goes_on = body.get("continue", False)
+    if (
+        set(body) - set(TURN_FIELDS)
+        or not isinstance(goes_on, bool)
+        or not isinstance(body.get("message", "" if goes_on else None), str)
+        or (goes_on and set(body) & {"replace_from", "images", "attachments", "brief", "queue", "machine"})
+    ):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(TURN_FIELDS)))
+    text = body.get("brief")
+    if text is not None and not (body.get("engine") and isinstance(text, str) and 0 < len(text.strip()) <= brief.LIMIT):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("« brief » : un texte de {} caractères au plus, avec « engine ».").format(brief.LIMIT),
+        )
     _read(identifier)
+    # the promise of the setting: no model of this machine is loaded behind the back of a page that forgot to say which
+    unnamed = not body.get("engine") and not body.get("machine")
+    if (
+        unnamed
+        and answer_place.mode() == answer_place.ONLINE_ONLY
+        and gate.place_of(_m.current_engine()) != locality.INTERNET
+    ):
+        raise ApiError(
+            409,
+            "online_only",
+            _t(
+                "Tu as choisi « seulement en ligne », et aucun modèle en ligne ne peut répondre : vois Modèles › En ligne."
+            ),
+        )
     handler = request.handler
     handler._flux_v1 = True
     payload = {TURN_FIELDS[key]: value for key, value in body.items()}

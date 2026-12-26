@@ -116,7 +116,7 @@ class Extraction(unittest.TestCase):
 
     def test_honest_sentence(self):
         sentence = im.sentence(im.extract(show_experts()))
-        self.assertIn("30.53 milliards", sentence)
+        self.assertIn("30,53 milliards", sentence)
         self.assertIn("travaillent à chaque mot", sentence)
         self.assertIn("outils", sentence)
         self.assertIn(
@@ -131,6 +131,69 @@ class Extraction(unittest.TestCase):
             ),
         )
         self.assertEqual(im.sentence({}), "")
+
+
+def show_thinking(end):
+    earlier = (
+        "{{ if and $.IsThinkSet .Thinking }}<think>{{ .Thinking }}</think>{{ end }}"  # the reflections already written
+    )
+    return {
+        "capabilities": ["completion", "tools", "thinking"],
+        "template": earlier + "{{- if $last }}<|im_start|>assistant\n" + end,
+    }
+
+
+class AlwaysThinks(unittest.TestCase):
+    """Asked not to think, qwen3:4b (2507) wrote its reflection as the answer: titles, summaries and notes were lost."""
+
+    def test_the_reflection_opened_whatever_is_asked(self):
+        self.assertTrue(im.always_thinks(show_thinking("<think>\n{{ end }}\n{{- end }}")))
+
+    def test_a_model_that_looks_at_the_setting(self):
+        for end in (
+            "{{ if and $.IsThinkSet (not $.Think) -}}\n<think>\n\n</think>\n\n{{ end -}}\n{{ end }}\n{{- end }}",
+            "{{ if $.Think }}<think>\n{{ end }}{{ end }}",
+            "{{ end }}{{ end }}",
+        ):
+            with self.subTest(end):
+                self.assertFalse(im.always_thinks(show_thinking(end)))
+
+    def test_nothing_is_supposed_of_what_is_not_told(self):
+        for show in (None, {}, {"template": "{{ .Prompt }}", "capabilities": ["thinking"]}, {"template": "<think>"}):
+            self.assertFalse(im.always_thinks(show))
+
+    def test_the_answer_keeps_its_room(self):
+        body = {"model": "m", "think": False, "options": {"num_predict": 8, "temperature": 0}}
+        given = im.with_room_to_think(body)
+        self.assertIs(given["think"], True)
+        self.assertEqual(given["options"], {"num_predict": 8 + im.THINKING_ROOM, "temperature": 0})
+        self.assertEqual(body["options"]["num_predict"], 8, "the request of the caller is left as it is")
+        self.assertIs(im.with_room_to_think(dict(body, format="json"))["think"], False)
+        self.assertEqual(im.with_room_to_think({"options": {"num_predict": -1}})["options"]["num_predict"], -1)
+
+    def test_the_engine_asks_what_the_model_can_hold(self):
+        from unittest import mock
+
+        from lutin import agent
+        from lutin.agent import ollama
+
+        asked = []
+
+        def answers(path, body=None, timeout=8):
+            if path == "/api/show":
+                return show_thinking("<think>\n{{ end }}" if body["model"] == "thinker" else "{{ end }}")
+            asked.append(body)
+            return {"message": {"content": "408", "thinking": "17 x 24"}}
+
+        kept = mock.patch.dict(ollama.CAPABILITIES, clear=True), mock.patch.dict(ollama.ALWAYS_THINKS, clear=True)
+        with kept[0], kept[1], mock.patch.object(agent, "ollama_json", answers):
+            engine = ollama.OllamaEngine()
+            for model, think in (("thinker", False), ("thinker", True), ("other", False)):
+                engine.chat({"model": model, "think": think, "options": {"num_predict": 8}, "messages": []})
+        self.assertEqual(
+            [(b["think"], b["options"]["num_predict"]) for b in asked],
+            [(True, 8 + im.THINKING_ROOM), (True, 8), (False, 8)],
+        )
 
 
 class Reading(unittest.TestCase):

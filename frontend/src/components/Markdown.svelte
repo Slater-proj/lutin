@@ -1,47 +1,47 @@
 <script lang="ts">
   // An answer written in Markdown, drawn with real elements from the tree of lib/markdown.ts. Nothing here interprets HTML.
   import { t } from "../lib/messages";
+  import Icon from "./Icon.svelte";
   import { parseMarkdown, type Block, type Inline } from "../lib/markdown";
-  import { highlight } from "../lib/highlight";
+  import { sentenceBefore, siteOf, type WebSource } from "../lib/web_sources";
+  import { worthOpening } from "../lib/creations";
   import { isDiagram } from "../lib/diagram";
+  import Code from "./Code.svelte";
   import Diagram from "./Diagram.svelte";
   import Formula from "./Formula.svelte";
 
   // `fresh`: the answer is being written; each block (a paragraph, a list, a code block) fades in once when it appears, never letter by letter.
-  let { source, fresh = false }: { source: string; fresh?: boolean } = $props();
+  // `cites`: the numbered web pages of the answer; `oncite`: one of them was chosen, with the sentence it follows.
+  let { source, fresh = false, cites, oncite, onbeside }: { source: string; fresh?: boolean; cites?: Map<number, WebSource>; oncite?: (source: WebSource, sentence: string) => void; onbeside?: (language: string, text: string) => void } = $props();
 
   const blocks = $derived(parseMarkdown(source));
-  const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard; // absent on a page served over plain HTTP from another machine
-  let copied = $state("");
 
-  async function copy(text: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = text;
-      setTimeout(() => {
-        if (copied === text) copied = "";
-      }, 1500);
-    } catch {
-      copied = "";
+  function openCite(event: MouseEvent, page: WebSource): void {
+    const button = event.currentTarget as HTMLElement;
+    const line = button.closest("p, li, td, th, h3, h4, h5, blockquote");
+    let said = "";
+    if (line) {
+      const range = document.createRange();
+      range.setStart(line, 0);
+      range.setEndBefore(button.closest(".cites") ?? button);
+      said = sentenceBefore(range.toString());
     }
+    oncite?.(page, said);
   }
 </script>
 
 {#snippet inline(nodes: Inline[])}
   <!-- On one line on purpose: a line break between two pieces would become a space inside a word. -->
-  {#each nodes as node, index (index)}{#if node.kind === "text"}{node.text}{:else if node.kind === "code"}<code>{node.text}</code>{:else if node.kind === "strong"}<strong>{@render inline(node.children)}</strong>{:else if node.kind === "em"}<em>{@render inline(node.children)}</em>{:else if node.kind === "link"}<a href={node.href} target="_blank" rel="noopener noreferrer">{@render inline(node.children)}</a>{:else if node.kind === "math"}<Formula source={node.text} display={node.display} />{/if}{/each}
+  {#each nodes as node, index (index)}{#if node.kind === "text"}{node.text}{:else if node.kind === "code"}<code>{node.text}</code>{:else if node.kind === "strong"}<strong>{@render inline(node.children)}</strong>{:else if node.kind === "em"}<em>{@render inline(node.children)}</em>{:else if node.kind === "link"}<a href={node.href} target="_blank" rel="noopener noreferrer">{@render inline(node.children)}</a>{:else if node.kind === "math"}<Formula source={node.text} display={node.display} />{:else if node.kind === "cite"}{#if oncite && node.numbers.some((n) => cites?.has(n))}<span class="cites">{#each node.numbers as n, at (at)}{@const page = cites?.get(n)}{#if page}<button type="button" class="cite" title={page.title || siteOf(page.url)} aria-label={t("sources.cite", n, page.title || siteOf(page.url))} onclick={(event) => openCite(event, page)}>{n}</button>{/if}{/each}</span>{:else}{node.text}{/if}{/if}{/each}
 {/snippet}
 
 {#snippet code(node: Extract<Block, { kind: "code" }>)}
-  <figure class="code">
-    <figcaption>
-      <span>{node.language || t("md.code")}</span>
-      {#if canCopy}<button type="button" onclick={() => copy(node.text)}>{copied === node.text ? t("md.copied") : t("md.copy")}</button>{/if}
-    </figcaption>
-    <!-- A long line makes this block scroll sideways: it takes the keyboard focus, so that the arrow keys can scroll it (WCAG 2.1.1). -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre tabindex="0"><code>{#each highlight(node.text, node.language) as run, at (at)}{#if run.kind === "plain"}{run.text}{:else}<span class={run.kind}>{run.text}</span>{/if}{/each}</code></pre>
-  </figure>
+  <Code text={node.text} language={node.language} whole={node.closed || !fresh} onbeside={node.closed && worthOpening(node.language, node.text) ? onbeside : undefined} />
+{/snippet}
+
+{#snippet line(item: Block[], tick: boolean | null)}
+  {#if tick === null}<li>{@render block(item)}</li>
+  {:else}<li class="task"><span class="tick" class:done={tick} role="img" aria-label={t(tick ? "chat.task_done" : "chat.task_todo")}>{#if tick}<Icon name="check" size={12} />{/if}</span><div>{@render block(item)}</div></li>{/if}
 {/snippet}
 
 {#snippet block(nodes: Block[])}
@@ -63,11 +63,11 @@
     {:else if node.kind === "list"}
       {#if node.ordered}
         <ol start={node.start}>
-          {#each node.items as item, at (at)}<li>{@render block(item)}</li>{/each}
+          {#each node.items as item, at (at)}{@render line(item, node.ticks?.[at] ?? null)}{/each}
         </ol>
       {:else}
         <ul>
-          {#each node.items as item, at (at)}<li>{@render block(item)}</li>{/each}
+          {#each node.items as item, at (at)}{@render line(item, node.ticks?.[at] ?? null)}{/each}
         </ul>
       {/if}
     {:else if node.kind === "quote"}
@@ -77,18 +77,17 @@
       <div class="table" tabindex="0">
         <table>
           <thead>
-            <tr>{#each node.head as cell, at (at)}<th scope="col">{@render inline(cell)}</th>{/each}</tr>
+            <tr>{#each node.head as cell, at (at)}<th scope="col" class={node.align?.[at]}>{@render inline(cell)}</th>{/each}</tr>
           </thead>
           <tbody>
             {#each node.rows as row, at (at)}
-              <tr>{#each row as cell, column (column)}<td>{@render inline(cell)}</td>{/each}</tr>
+              <tr>{#each row as cell, column (column)}<td class={node.align?.[column]}>{@render inline(cell)}</td>{/each}</tr>
             {/each}
           </tbody>
         </table>
       </div>
     {:else if node.kind === "math"}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="math" tabindex="0"><Formula source={node.text} display /></div>
+      <Formula source={node.text} display />
     {:else if node.kind === "rule"}
       <hr />
     {/if}
@@ -108,6 +107,39 @@
 
   p {
     white-space: pre-line;
+  }
+
+  .cites {
+    white-space: nowrap;
+  }
+
+  /* The number of a source: small and quiet in the line, yet a real target (24 px, WCAG 2.5.8) thanks to what surrounds it. */
+  .cite {
+    position: relative;
+    min-width: 1.25rem;
+    margin: 0 0 0 0.15em;
+    padding: 0 0.3em;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-text);
+    font: inherit;
+    font-size: 0.72em;
+    font-weight: 650;
+    line-height: 1.55;
+    vertical-align: 0.25em;
+    cursor: pointer;
+  }
+
+  .cite::after {
+    content: "";
+    position: absolute;
+    inset: -0.35rem -0.1rem;
+  }
+
+  .cite:hover {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
   }
 
   /* A block of an answer being written arrives with a short fade: only its opacity changes, and only once (the block that grows keeps its place). */
@@ -173,52 +205,35 @@
     font-size: 0.9em;
   }
 
-  .code {
-    margin: 0;
-    overflow: hidden;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-code-bg);
-  }
-
-  figcaption {
+  /* a line to tick: its own box instead of the bullet; it says what the model wrote, it is not a control */
+  .task {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
     gap: var(--space-2);
-    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-    border-bottom: 1px solid var(--color-border);
-    font-size: var(--text-xs);
-    color: var(--color-text-muted);
+    margin-left: calc(-1 * var(--space-5) + var(--space-1));
+    list-style: none;
   }
 
-  figcaption button {
-    min-height: 2rem;
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--color-text-muted);
-    cursor: pointer;
+  .task > div {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
   }
 
-  figcaption button:hover {
-    background: var(--color-surface-raised);
-    color: var(--color-text);
+  .tick {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-top: 0.25rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 4px;
   }
 
-  .comment { color: var(--color-syntax-comment); font-style: italic; }
-  .string { color: var(--color-syntax-string); }
-  .number, .literal { color: var(--color-syntax-number); }
-  .keyword { color: var(--color-syntax-keyword); font-weight: 600; }
-
-  pre {
-    margin: 0;
-    padding: var(--space-3);
-    position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
-    overflow-x: auto;
-    line-height: 1.45;
-    tab-size: 4;
+  .tick.done {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
   }
 
   blockquote {
@@ -231,14 +246,14 @@
     color: var(--color-text-muted);
   }
 
-  .table,
-  .math {
+  .table {
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
     overflow-x: auto;
+    overflow-wrap: break-word; /* a column is never narrower than its longest word or number: the table scrolls instead of cutting them */
   }
 
-  .math {
-    text-align: center;
+  .table :global(a) {
+    overflow-wrap: anywhere; /* an address is not a word: it does not take the room of the other columns */
   }
 
   table {
@@ -248,6 +263,7 @@
 
   th,
   td {
+    min-width: 6.5rem;
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-border);
     text-align: left;
@@ -257,6 +273,15 @@
   th {
     background: var(--color-surface-raised);
     font-weight: 600;
+  }
+
+  .center {
+    text-align: center;
+  }
+
+  .right {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   hr {

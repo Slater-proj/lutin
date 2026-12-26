@@ -1,7 +1,7 @@
 /* Design tokens: every colour, size and space of the interface is one of these. A component never writes a raw colour.
    Each colour is given once for both themes with light-dark(); the theme follows the system unless the user chose one
    (data-theme on <html>, see lib/theme.ts). Text colours are chosen for a contrast of at least 4.5:1 on their surface
-   (WCAG 2.2 AA), borders of controls for at least 3:1. No web font: the interface works offline.
+   (WCAG 2.2 AA), borders of controls for at least 3:1. The fonts are served by Lutin (fonts.css): it works offline.
    The green is the one of the logo (the hat of the Lutin).
    An element with data-scheme="light" or "dark" holds the tokens again under that scheme: a browser resolves light-dark() where the
    token is declared, so a small picture of the other theme (Settings > Display, the disc of a theme change) declares them itself. */
@@ -32,9 +32,36 @@
   --color-syntax-string: light-dark(#0b6a3b, #82e3a6);
   --color-syntax-number: light-dark(#8f4300, #ffb86b);
   --color-syntax-keyword: light-dark(#7a2a8c, #d7b0ff);
+  --color-syntax-function: light-dark(#1d4fb8, #8fb8ff); /* also the keys of JSON and YAML, the attributes of a tag */
+  --color-syntax-type: light-dark(#0c6478, #6fd0e6);
+  --color-syntax-inserted: light-dark(#0b6a3b, #82e3a6);
+  --color-syntax-deleted: light-dark(#a3271f, #ff9a8f);
 
-  --font-sans: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  /* What each kind of thing is, the same colour on the map, in the tray and in the lists. Never alone: an icon or a word says it too. */
+  --color-conversation: light-dark(#127a63, #5fd4b1);
+  --color-file: light-dark(#2d5fd3, #7aa7ff);
+  --color-decision: light-dark(#6a4bd1, #b59cff);
+  --color-memory: light-dark(#b0386f, #f08fc0);
+  --color-agent: light-dark(#3b7f1c, #8ee06b);
+  --color-automation: light-dark(#0e7289, #6fd0e6);
+  --color-waiting: light-dark(#2d55b8, #8fb4ff); /* something waits for the person: neither a success nor an alarm */
+  --color-waiting-soft: light-dark(#e6ecfa, #1b2538);
+  /* Where a model lives: the memory of the graphics card, the memory of the machine, the disk. */
+  --color-vram: light-dark(#2d5fd3, #7aa7ff);
+  --color-ram: light-dark(#6a4bd1, #b59cff);
+  --color-ssd: light-dark(#b0386f, #f08fc0);
+
+  /* The logo (assets/logo.svg): the hat, its square and the spark. */
+  --logo-hat-light: light-dark(#3fcf97, #86f2bf);
+  --logo-hat: light-dark(#1b9a73, #2fc08f);
+  --logo-hat-dark: light-dark(#0f5e50, #137262);
+  --logo-tile-top: light-dark(#e3f4ea, #18242f);
+  --logo-tile-bottom: light-dark(#cfe9dc, #0b1015);
+  --logo-spark: light-dark(#f0a92c, #ffe3a1);
+
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --text-2xs: 0.6875rem; /* the names under the icons of the rail, a key on the keyboard: nowhere else */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-md: 1rem;
@@ -82,7 +109,7 @@
   --motion-working: 1.2s; /* the beat of what shows that Lutin works (the dots, a model being loaded): the only loops */
   --motion-stagger: 150ms; /* the step between the dots of that beat */
 
-  --rail-width: 14rem;
+  --rail-width: 6.5rem;
   --list-width: 17.5rem;
   --measure: 46rem; /* the widest a line of text gets */
   --page-max: 100rem; /* the widest a screen gets (1600 px), centred beyond: its cards and fields go in columns (INTERFACE.md, « Layout and widths ») */

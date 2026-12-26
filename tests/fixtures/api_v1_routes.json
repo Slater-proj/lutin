@@ -71,6 +71,26 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/agent-profiles",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/agent-profiles/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/agent-profiles/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/agent-programs",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/approval-rules",
   "right": "session"
  },
@@ -265,6 +285,21 @@
   "right": "session"
  },
  {
+  "method": "DELETE",
+  "path": "/api/v1/conversations/{id}/brief",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/brief",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/brief",
+  "right": "session"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/conversations/{id}/changes",
   "right": "session"
@@ -370,6 +405,21 @@
   "right": "session"
  },
  {
+  "method": "PUT",
+  "path": "/api/v1/conversations/{id}/messages/{index}/version",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/online-advice",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/online-advice",
+  "right": "session"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/conversations/{id}/options",
   "right": "session"
@@ -410,6 +460,46 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/research",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/research",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/rewind",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/rewind",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/conversations/{id}/second-answer",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/second-answer",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/second-answer",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/second-answer/keep",
+  "right": "session"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/conversations/{id}/stop",
   "right": "session"
@@ -437,6 +527,46 @@
  {
   "method": "POST",
   "path": "/api/v1/created-files/{id}/open-folder",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/creations",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/creations",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/creations/{id}",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/creations/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/creations/{id}",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/creations/{id}/file",
+  "right": "read"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/creations/{id}/passage",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/creations/{id}/save",
   "right": "configurator"
  },
  {
@@ -546,6 +676,46 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/engines/llamacpp/adapters",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/engines/llamacpp/adapters",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/engines/llamacpp/drafts",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/engines/llamacpp/drafts",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/engines/llamacpp/files",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/engines/llamacpp/files/check",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/engines/llamacpp/sweep",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/engines/llamacpp/sweep",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/engines/llamacpp/tuning",
   "right": "session"
  },
@@ -570,6 +740,16 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/engines/{id}/limits",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/engines/{id}/limits",
+  "right": "configurator"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/engines/{id}/measure",
   "right": "configurator"
@@ -588,6 +768,11 @@
   "method": "POST",
   "path": "/api/v1/engines/{id}/models/downloads",
   "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/engines/{id}/models/plan",
+  "right": "session"
  },
  {
   "method": "GET",
@@ -642,6 +827,11 @@
  {
   "method": "GET",
   "path": "/api/v1/ephemeral-workspaces/{id}/changes",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/ephemeral-workspaces/{id}/diff",
   "right": "session"
  },
  {
@@ -830,6 +1020,16 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/layout",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/layout",
+  "right": "session"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/learn",
   "right": "configurator"
@@ -917,6 +1117,11 @@
  {
   "method": "POST",
   "path": "/api/v1/machine/advice/dismiss",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/machine/disk-speed",
   "right": "configurator"
  },
  {
@@ -1256,6 +1461,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/models/trust",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/models/trust",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/models/variants",
   "right": "session"
  },
@@ -1356,6 +1571,56 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/online/budget",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/online/budget",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/online/place",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/online/prices",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/online/prices/refresh",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/online/providers",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/online/providers/{id}/key",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/online/providers/{id}/key",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/online/providers/{id}/models",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/online/providers/{id}/models",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/openai-endpoint",
   "right": "session"
  },
@@ -1377,6 +1642,86 @@
  {
   "method": "DELETE",
   "path": "/api/v1/openai-endpoint/tokens/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/openapi",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/optional-engines",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/optional-engines/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/optional-engines/{id}/conversion",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/optional-engines/{id}/conversion",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/optional-engines/{id}/conversion/plan",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/optional-engines/{id}/start",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/optional-engines/{id}/stop",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/outbound/log",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/outbound/log",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/outbound/log/{id}/text",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/outbound/policies",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/outbound/policies/{project}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/outbound/previews/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/outbound/previews/{id}/allow",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/outbound/texts",
   "right": "configurator"
  },
  {
@@ -1440,6 +1785,11 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/files",
+  "right": "session"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/projects/{id}/import",
   "right": "configurator"
@@ -1493,6 +1843,16 @@
   "method": "POST",
   "path": "/api/v1/projects/{id}/select",
   "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/tools",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/projects/{id}/tools",
+  "right": "configurator"
  },
  {
   "method": "GET",
@@ -1555,6 +1915,21 @@
   "right": "configurator"
  },
  {
+  "method": "DELETE",
+  "path": "/api/v1/research/{id}",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/research/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/research/{id}",
+  "right": "session"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/scheduled-tasks",
   "right": "session"
@@ -1592,6 +1967,26 @@
  {
   "method": "POST",
   "path": "/api/v1/search-by-meaning/install",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/secret-store/migrate",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/secret-store/password",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/secret-store/reset",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/secret-store/unlock",
   "right": "configurator"
  },
  {
@@ -1636,7 +2031,27 @@
  },
  {
   "method": "POST",
+  "path": "/api/v1/setup/adopt",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
   "path": "/api/v1/setup/complete",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/setup/prepare",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/setup/prepare",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/setup/prepare",
   "right": "configurator"
  },
  {
@@ -1716,6 +2131,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/speech",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/speech/transcriptions",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/speed-test",
   "right": "session"
  },
@@ -1728,6 +2153,21 @@
   "method": "GET",
   "path": "/api/v1/status",
   "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/styles",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/styles/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/styles/{name}",
+  "right": "configurator"
  },
  {
   "method": "POST",
@@ -1796,8 +2236,18 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/team-room",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/team/{id}",
   "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/accept",
+  "right": "configurator"
  },
  {
   "method": "POST",
@@ -1831,7 +2281,17 @@
  },
  {
   "method": "POST",
+  "path": "/api/v1/team/{id}/pause",
+  "right": "session"
+ },
+ {
+  "method": "POST",
   "path": "/api/v1/team/{id}/refuse",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/resume",
   "right": "configurator"
  },
  {
@@ -1918,6 +2378,11 @@
   "method": "GET",
   "path": "/api/v1/third-party-skills/updates",
   "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/timeline",
+  "right": "session"
  },
  {
   "method": "POST",

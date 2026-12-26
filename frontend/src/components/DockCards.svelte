@@ -173,7 +173,7 @@
   }
 
   .card pre {
-    max-height: 14rem;
+    max-height: min(14rem, 20dvh); /* the card, its buttons and the field stay whole on a laptop: only the change scrolls */
     margin: 0;
     padding: var(--space-3);
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
@@ -198,5 +198,18 @@
     position: relative; /* the texts hidden for the eyes inside are placed here and scroll with it, never by <main> (which would scroll too) */
     overflow-y: auto;
     overflow-wrap: anywhere;
+  }
+
+  /* A phone: no keyboard to speak of, and the card, its buttons and the field stay whole above the thumb. */
+  @media (hover: none) and (pointer: coarse) {
+    .keys {
+      display: none;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .card pre {
+      max-height: min(12rem, 16dvh);
+    }
   }
 </style>

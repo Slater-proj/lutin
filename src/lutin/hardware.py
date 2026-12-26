@@ -156,20 +156,53 @@ class Profile:
 
 
 def launch(commande, timeout=8):
-    """Run a command and return its text output ('' if absent, failing or too slow)."""
+    """Run a command and return its text output ('' if absent, failing or too slow).
+
+    A command that never answers (PowerShell while WMI is blocked) is not left behind: at the time limit it is stopped
+    with everything it started, and on Windows it also dies with Lutin, whatever way Lutin ends (its job object)."""
+    from . import process_limits
+
     try:
-        r = subprocess.run(
+        process = subprocess.Popen(
             commande,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
-            timeout=timeout,
             encoding="utf-8",
             errors="replace",
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            **({} if os.name == "nt" else {"start_new_session": True}),
         )
-        return r.stdout if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError, ValueError):
         return ""
+    limits, answered = process_limits.Limits(), False
+    try:
+        limits.attach(process)
+        output, _ = process.communicate(timeout=timeout)
+        answered = True
+        return output if process.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+    finally:
+        if answered:
+            limits.close()
+        else:
+            _stop(process, limits)
+
+
+def _stop(process, limits):
+    """Stop a command of `launch` and what it started, then give its pipe back."""
+    if limits.job is not None:
+        limits.close(kill=True)  # by the kernel, at once: taskkill may wait for the same WMI as the command
+    else:
+        from .tools.process import kill_tree
+
+        kill_tree(process.pid)
+    try:
+        process.kill()
+        process.communicate(timeout=5)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass  # a program that left the tree still holds the pipe: do not wait for it
 
 
 # ---------------------------------------------------------------- parsing outputs (pure functions, tested on recordings)

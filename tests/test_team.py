@@ -163,7 +163,7 @@ class Plan(TeamCase):
         self.assertEqual(sorted(good), ["check_files", "checks", "commands", "goal", "workers"])
         self.assertEqual(
             sorted(good["workers"][0]),
-            sorted(["id", "title", "brief", "write_set", "read_first", "depends_on", "checks"]),
+            sorted(["id", "profile", "title", "brief", "write_set", "read_first", "depends_on", "checks"]),
         )
         self.assertNotIn("approved", json.dumps(good))
 
@@ -247,6 +247,36 @@ class Planner(TeamCase):
         self.assertEqual(view["phase"], "waiting_plan")
         self.assertEqual([w["id"] for w in view["plan"]["workers"]], ["w1"])
         self.assertEqual(len(self.events(ident, "plan_fallback")), 1)
+
+    def test_a_field_of_the_wrong_type_is_an_invalid_plan_told_to_the_planner(self):
+        for wrong in ({"depends_on": 1}, {"depends_on": "w2"}, {"checks": True}):
+            with self.assertRaises(team.TeamError) as refused:
+                team.normalise_plan(plan(dict(FOUR[0], **wrong), FOUR[1]))
+            self.assertEqual(refused.exception.code, "invalid_plan", wrong)
+        with self.assertRaises(team.TeamError):
+            team.normalise_plan(plan(*FOUR, commands=3))
+        asked = self.planner_says(json.dumps(plan(dict(FOUR[0], depends_on=1), FOUR[1])), json.dumps(plan(*FOUR)))
+        ident = self.begin()
+        team.step()
+        self.assertEqual(team.view(ident)["phase"], "waiting_plan")
+        self.assertIn("depends_on", asked[1], "the second try says what was wrong")
+
+    def test_stop_while_it_plans_stops_the_planner_and_asks_nothing(self):
+        ident, turns = self.begin(), []
+
+        def turn(seat, *_args, **_options):
+            presses = threading.Thread(target=team.stop, args=(ident,))
+            presses.start()
+            presses.join(20)
+            turns.append(seat.stop.is_set())
+
+        with mock.patch.object(team.turn_runner.Seat, "run", turn):
+            team.step()
+        view = team.view(ident)
+        self.assertEqual(turns, [True], "the turn is told to stop, and no other one starts")
+        self.assertEqual((view["state"], view["phase"]), ("cancelled", "planning"))
+        self.assertEqual(self.events(ident, "plan_proposed"), [])
+        self.assertEqual(team.ALIVE["planners"], {})
 
     def test_no_check_no_team_run(self):
         self.planner_says("nope")
@@ -778,6 +808,31 @@ class Switch(TeamCase):
         self.assertEqual(team.answer(ident, "The first")["state"], "running")
         self.assertFalse(team.view(ident)["asks"])
 
+    def test_a_restart_while_the_team_waits_for_the_person_starts_and_the_answer_makes_it_go_on(self):
+        SCRIPT["w1"] = {"mod1/new.py": "x\n"}
+        ident = self.approved(plan(worker("w1", ["mod1"])))
+        team.step()
+        mission.modify(team._find(ident)["workers"]["w1"]["mission"], etat="bloquee", question="Which one?")
+        team.step()
+        self.assertEqual(team.view(ident)["state"], "blocked")
+        self.restart()  # raised, and Lutin could not start any more
+        self.assertEqual((team.view(ident)["state"], team.view(ident)["asks"]), ("blocked", True))
+        team.answer(ident, "The first")
+        self.assertEqual(self.run_all(ident)["phase"], "waiting_merge")
+
+    def test_one_damaged_team_never_keeps_lutin_from_starting(self):
+        self.approved(plan(worker("w1", ["mod1"])))
+        with mock.patch.object(team, "_recover_one", side_effect=KeyError("workers")):
+            self.assertEqual(team.recover(), 0)
+
+    def test_a_team_stopped_while_its_project_is_copied_leaves_no_copy(self):
+        ident = self.approved(plan(worker("w1", ["mod1"])))
+        before = {one["id"] for one in ephemeral.listing()}
+        with mock.patch.object(team.task_tree, "start", side_effect=task_tree.TreeError("held", "stopped")):
+            team.step()
+        self.assertEqual({one["id"] for one in ephemeral.listing()}, before)
+        self.assertEqual(team.view(ident)["state"], "blocked")
+
     def test_a_machine_that_stops_answering_is_an_event_and_a_notice_not_a_fallback(self):
         SCRIPT["w1"] = {"mod1/new.py": "x\n"}
         ident = self.approved(plan(worker("w1", ["mod1"]), worker("w2", ["mod2"])))
@@ -785,6 +840,8 @@ class Switch(TeamCase):
         mission_id = team._find(ident)["workers"]["w1"]["mission"]
         team.machine_lost_hook(mission_id)(machine="Big PC", model="m:8b", reason="unreachable")
         self.assertEqual(self.events(ident, "machine_lost")[0]["machine"], "Big PC")
+        team.machine_lost_hook(mission_id)(machine="Big PC", model="m:8b", reason="unreachable")
+        self.assertEqual(len(team.view(ident)["notices"]), 1, "said once")
         self.assertIn("Big PC", team.view(ident)["notices"][0])
 
 

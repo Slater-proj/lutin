@@ -14,6 +14,16 @@ export function wrapTarget<T>(items: readonly T[], active: T | null, backwards: 
   return null;
 }
 
+/** Where the keyboard goes when a dialog or a field that held it is gone: to what opened it, else to the first of these places that is still there. Nothing
+ *  moves when the focus is already somewhere else (the person clicked there). */
+export function giveFocusBack(opener: Element | null, ...places: string[]): void {
+  setTimeout(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const to = opener instanceof HTMLElement && opener.isConnected && opener !== document.body ? opener : places.map((place) => document.querySelector<HTMLElement>(place)).find((place) => place);
+    to?.focus({ preventScroll: true });
+  });
+}
+
 /** For the keydown of a modal dialog: a Tab that would leave `container` wraps around inside it. */
 export function keepFocusInside(container: HTMLElement | null, event: KeyboardEvent): void {
   if (!container || event.key !== "Tab") return;

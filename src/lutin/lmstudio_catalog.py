@@ -27,7 +27,7 @@ def search(q="", tri="recent", communaute=False, page=1, http=updates.http_get):
 def quantizations(depot, http=updates.http_get):
     """The GGUF files of a repository grouped by quantization, from the lightest to the heaviest.
 
-    Returns [{revision (the quantization), go, fichiers}]. The parts of a model (image projector, importance matrix, multi-token prediction head) are not models.
+    Returns [{revision (the quantization), go, fichiers, premier (its first file)}]. The parts of a model (image projector, importance matrix, multi-token prediction head) are not models.
     """
     if not base.RE_REPO.match(str(depot)):
         raise ValueError(_t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
@@ -41,11 +41,16 @@ def quantizations(depot, http=updates.http_get):
             continue
         match = RE_QUANT.search(name)
         quant = match.group(1).upper() if match else name[:-5]
-        group = groups.setdefault(quant, {"revision": quant, "fichiers": 0, "octets": 0})
+        group = groups.setdefault(quant, {"revision": quant, "fichiers": 0, "octets": 0, "premier": name})
         group["fichiers"] += 1
         group["octets"] += int(entry.get("size") or 0)
     result = [
-        {"revision": group["revision"], "go": round(group["octets"] / 1e9, 1) or None, "fichiers": group["fichiers"]}
+        {
+            "revision": group["revision"],
+            "go": round(group["octets"] / 1e9, 1) or None,
+            "fichiers": group["fichiers"],
+            "premier": group["premier"],
+        }
         for group in groups.values()
     ]
     return sorted(result, key=lambda item: (item["go"] is None, item["go"] or 0))

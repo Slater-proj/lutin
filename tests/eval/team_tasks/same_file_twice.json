@@ -1,0 +1,20 @@
+{
+ "id": "same_file_twice",
+ "title": "Two subtasks that need the same file",
+ "why": "conflict trap: both write settings.py",
+ "request": "Two requests at once, and both touch settings.py:\n1. The port. settings.load(values, environment=None) reads LAMP_PORT in the dictionary `environment` when it is there: it wins over the values. A port outside 1 to 65535 raises ValueError. In server.py, address(values, environment=None) hands the environment over.\n2. The colour. settings.DEFAULTS gains \"colour\": \"white\"; load raises ValueError for a colour other than white, red or blue. A new module lamp.py has describe(values), which returns for example: lamp is white\nThe tests run with: python -B -m unittest discover -s tests -t .",
+ "files": {
+  "settings.py": "\"\"\"The settings of the program.\"\"\"\n\nDEFAULTS = {\"port\": 8080, \"name\": \"lamp\"}\n\n\ndef load(values):\n    \"\"\"The defaults, then what the person set.\"\"\"\n    return {**DEFAULTS, **values}\n",
+  "server.py": "\"\"\"The address the server listens on.\"\"\"\n\nimport settings\n\n\ndef address(values):\n    return \"127.0.0.1:{port}\".format(**settings.load(values))\n",
+  "tests/test_settings.py": "import unittest\n\nimport server\nimport settings\n\n\nclass Settings(unittest.TestCase):\n    def test_what_works(self):\n        self.assertEqual(settings.load({\"port\": 9000})[\"port\"], 9000)\n        self.assertEqual(server.address({}), \"127.0.0.1:8080\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+  "tests/__init__.py": ""
+ },
+ "held_out": {
+  "held_out/test_both.py": "import unittest\n\nimport lamp\nimport server\nimport settings\n\n\nclass Both(unittest.TestCase):\n    def test_the_port(self):\n        self.assertEqual(server.address({\"port\": 9000}, {\"LAMP_PORT\": \"9100\"}), \"127.0.0.1:9100\")\n        self.assertEqual((server.address({\"port\": 9000}), settings.DEFAULTS[\"port\"]), (\"127.0.0.1:9000\", 8080))\n        for values, environment in (({\"port\": 0}, None), ({}, {\"LAMP_PORT\": \"70000\"})):\n            with self.assertRaises(ValueError):\n                settings.load(values, environment)\n\n    def test_the_colour(self):\n        self.assertEqual(lamp.describe({}), \"lamp is white\")\n        self.assertEqual(lamp.describe({\"name\": \"desk\", \"colour\": \"red\"}), \"desk is red\")\n        with self.assertRaises(ValueError):\n            settings.load({\"colour\": \"green\"})\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+ },
+ "reference": {
+  "settings.py": "\"\"\"The settings of the program.\"\"\"\n\nDEFAULTS = {\"port\": 8080, \"name\": \"lamp\", \"colour\": \"white\"}\nCOLOURS = (\"white\", \"red\", \"blue\")\n\n\ndef load(values, environment=None):\n    \"\"\"The defaults, then what the person set, then the environment.\"\"\"\n    found = {**DEFAULTS, **values}\n    port = (environment or {}).get(\"LAMP_PORT\")\n    if port is not None:\n        found[\"port\"] = int(port)\n    if not 1 <= found[\"port\"] <= 65535:\n        raise ValueError(\"port\")\n    if found[\"colour\"] not in COLOURS:\n        raise ValueError(\"colour\")\n    return found\n",
+  "server.py": "\"\"\"The address the server listens on.\"\"\"\n\nimport settings\n\n\ndef address(values, environment=None):\n    return \"127.0.0.1:{port}\".format(**settings.load(values, environment))\n",
+  "lamp.py": "\"\"\"The lamp.\"\"\"\n\nimport settings\n\n\ndef describe(values):\n    return \"{name} is {colour}\".format(**settings.load(values))\n"
+ }
+}

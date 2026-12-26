@@ -48,8 +48,14 @@ LISTED = {
     # Fixed programs chosen by Lutin.
     ("addons_comfyui/folder.py", "_from_process"): (2, "PowerShell / ps to find a running ComfyUI"),
     ("addons_comfyui/process.py", "ensure_comfyui"): (1, "ComfyUI's own Python on its main.py"),
+    ("console/app.py", "Console.__init__"): (1, "default argument: the browser, on the address of Lutin (/page)"),
+    ("console/app.py", "start"): (1, "the same browser, given to the console when the machine has a screen"),
+    ("console/host.py", "Host._run"): (1, "Lutin itself, behind its console"),
     ("cli/serve.py", "start_child"): (1, "Lutin itself, restarted by its supervisor"),
-    ("cli/update.py", "detailed_update"): (2, "pip on Lutin's own package, then lutin --version"),
+    ("cli/update.py", "detailed_update"): (
+        3,
+        "pip on the hashed list of Lutin's wheel, pip on Lutin's own package, then lutin --version",
+    ),
     ("colibri.py", "start"): (1, "default argument: the engine's server program"),
     ("colibri.py", "catalogue"): (1, "default argument: the engine's list command"),
     ("colibri.py", "prepare"): (1, "default argument: the engine's install command"),
@@ -65,6 +71,10 @@ LISTED = {
         "lutin/ephemeral-* branch, rev-parse; the change review: status, diff, add, commit of the files the person chose) "
         "on a project the person chose; ownership check kept, minimal environment, no hook, fsmonitor program or filter "
         "driver of the repository",
+    ),
+    ("optional_engines.py", "start"): (
+        1,
+        "`basalt serve` from the folder the person gave, with a settings file Lutin writes, through command_safety.configured",
     ),
     ("docker_doctor.py", "check_host"): (1, "default argument: docker info"),
     ("docker_workspace.py", "_docker"): (
@@ -84,10 +94,10 @@ LISTED = {
     ("external_programs.py", "version"): (1, "default argument: --version of a known program"),
     ("external_programs.py", "state"): (1, "default argument: --version of known programs"),
     ("external_programs.py", "create_venv"): (1, "default argument: python -m venv / uv"),
-    ("hardware.py", "launch"): (1, "the hardware probes (nvidia-smi, wmic, setx), fixed by their callers"),
+    ("hardware.py", "launch"): (1, "the hardware probes (PowerShell, nvidia-smi, setx), fixed by their callers"),
     ("health.py", "video_memory"): (1, "nvidia-smi"),
     ("llamacpp_engine/command_line.py", "server_help"): (1, "the engine binary with --help"),
-    ("llamacpp_engine/llamacpp.py", "LlamaCppEngine.start"): (1, "llama-server with options Lutin built"),
+    ("llamacpp_engine/llamacpp.py", "LlamaCppEngine._launch"): (1, "llama-server with options Lutin built"),
     ("lmstudio.py", "prepare_dependencies"): (1, "default argument: the LM Studio CLI"),
     ("lmstudio.py", "install"): (1, "default argument: the LM Studio installer"),
     ("lmstudio.py", "_lms"): (1, "default argument: the LM Studio CLI"),
@@ -99,7 +109,14 @@ LISTED = {
     ("loaded_resources.py", "list_process"): (3, "tasklist / ps"),
     ("loaded_resources.py", "gpu_per_process"): (1, "default argument: nvidia-smi"),
     ("loaded_resources.py", "vram_windows_process"): (1, "default argument: typeperf"),
-    ("loaded_resources.py", "snapshot_process"): (1, "default argument: tasklist / ps"),
+    ("loaded_resources.py", "_list_process"): (
+        1,
+        "asks whether the real runner is used; the launch is the one of list_process",
+    ),
+    ("loaded_resources.py", "snapshot_process"): (
+        2,
+        "default argument: PowerShell / ps, and whether it is the real runner",
+    ),
     ("loaded_resources.py", "stop_process"): (1, "default argument: taskkill / kill on a listed pid"),
     ("no_console.py", "enable"): (2, "wraps Popen.__init__ once to hide console windows; starts nothing"),
     ("no_console.py", "start_trace"): (3, "test helper: records who starts a process; starts nothing"),
@@ -113,6 +130,10 @@ LISTED = {
         1,
         "the installed browser, headless; the model picks the page, after approval, and address() makes it an "
         "http(s) or file: URI, so no browser option can be passed",
+    ),
+    ("sealed_store.py", "_ask"): (
+        1,
+        "default argument: the system's keyring programs (security on macOS, secret-tool on Linux) with fixed arguments",
     ),
     ("power.py", "_ping"): (1, "default argument: ping (Linux; Windows calls the IP Helper API)"),
     ("power.py", "neighbor"): (1, "default argument: ip neigh (Linux; Windows calls the IP Helper API)"),
@@ -259,10 +280,21 @@ class CallSites(unittest.TestCase):
         # through `command_safety.configured`, the decision for such a program (as an MCP server's command)
         self.assertEqual(
             users,
-            {("tools/commands.py", "run_tool.launch"), ("recipes.py", "run_check"), ("addons_blender.py", "_run")},
+            {
+                ("tools/commands.py", "run_tool.launch"),
+                ("recipes.py", "run_check"),
+                ("addons_blender.py", "_run"),
+                # the coding programs the person installed, with arguments Lutin builds (D-5), decided the same way
+                ("external_agents.py", "run"),
+                ("external_agents.py", "version"),
+                # the converter of Basalt, from the folder the person gave, on a file they chose (E.7)
+                ("optional_engines.py", "_convert"),
+            },
         )
         for file, function in sorted(users):
-            gate = "configured" if file == "addons_blender.py" else "decide"
+            gate = (
+                "configured" if file in ("addons_blender.py", "external_agents.py", "optional_engines.py") else "decide"
+            )
             decided = _call_lines(file, gate)[function.split(".")[0]]
             started = _call_lines(file, "start_process")[function]
             self.assertLess(max(decided), min(started), f"{file}: the decision comes before any process starts")

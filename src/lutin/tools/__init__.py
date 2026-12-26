@@ -10,7 +10,7 @@ Import order: `core` imports this package part-way through its own loading, and 
 at call time. Import `lutin.core` before `lutin.tools`.
 """
 
-from .approvals import DIFF_LIMIT, PendingApproval, answer_pending, difference, pending_for, refusal
+from .approvals import DIFF_LIMIT, PendingApproval, answer_pending, counted_difference, difference, pending_for, refusal
 from .backups import (
     BACKUP_DAYS,
     PURGE,
@@ -61,6 +61,7 @@ __all__ = [
     "check_js",
     "check_syntax",
     "clean_orphans",
+    "counted_difference",
     "difference",
     "document_tool",
     "edit_many_tool",

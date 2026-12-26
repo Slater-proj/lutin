@@ -7,12 +7,11 @@
    "/icone.svg",
    "/index.html",
    "/logo.svg",
-   "/manifest.webmanifest"
+   "/manifest.webmanifest",
+   "/service-worker.js"
   ],
   "prefix": [
-   "/api/",
    "/api/noeud/relais/",
-   "/api/v1/",
    "/app/",
    "/fichier/",
    "/image/",
@@ -43,7 +42,6 @@
   ],
   "prefix": [
    "/api/noeud/relais/",
-   "/api/v1/",
    "/v1/"
   ]
  },
@@ -71,19 +69,6 @@
   "texte"
  ],
  "helpers": {
-  "_api_v1_write": {
-   "exact": [],
-   "prefix": [
-    "/api/v1/"
-   ]
-  },
-  "_control": {
-   "exact": [],
-   "prefix": [
-    "/api/v1/",
-    "/v1/"
-   ]
-  },
   "_openai": {
    "exact": [
     "/v1/chat/completions",
@@ -95,7 +80,8 @@
    "exact": [
     "/icone.svg",
     "/logo.svg",
-    "/manifest.webmanifest"
+    "/manifest.webmanifest",
+    "/service-worker.js"
    ],
    "prefix": []
   },
@@ -104,12 +90,6 @@
     "/api/chat"
    ],
    "prefix": []
-  },
-  "do_OPTIONS": {
-   "exact": [],
-   "prefix": [
-    "/api/v1/"
-   ]
   }
  },
  "rights": {

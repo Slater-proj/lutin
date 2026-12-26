@@ -79,7 +79,7 @@ class Release(unittest.TestCase):
             r = _m.free_vram(tout=True)  # the "Free the VRAM" button
         self.assertEqual(self.stops, ["exllamav3", "lmstudio", "colibri"])
         self.assertIn("ExLlamaV3", r["message"])
-        self.assertIn("Déchargé", r["message"])
+        self.assertIn("Mémoire libérée", r["message"])
 
     def test_the_chosen_engine_keeps_its_server_when_the_others_make_way(self):
         """Before loading a model of ExLlamaV3, the guard frees what the other engines hold; ExLlamaV3's own server is the one the

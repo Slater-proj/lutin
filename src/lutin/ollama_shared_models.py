@@ -58,15 +58,17 @@ def read_shared(dossier_ollama):
             continue
         layers = manifest.get("layers") if isinstance(manifest, dict) else None
         model = projector = None
+        files = 0
         for layer in layers or []:
             if not isinstance(layer, dict):
                 continue
             if layer.get("mediaType") == MODEL_TYPE:
                 model = _blob(dossier_ollama, layer.get("digest"))
+                files += 1
             elif layer.get("mediaType") == PROJECTOR_TYPE:
                 projector = _blob(dossier_ollama, layer.get("digest"))
-        if model is None:
-            continue
+        if model is None or files > 1:
+            continue  # in several files: they lost the names by which llama.cpp finds one from the other
         try:
             size = model.stat().st_size
         except OSError:

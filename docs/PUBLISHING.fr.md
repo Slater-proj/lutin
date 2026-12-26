@@ -13,7 +13,7 @@ Tout est automatique ; personne ne fixe un numéro de version à la main.
 | **Le bouton** (Actions > release > Run workflow, sur une branche) | **Une pré-version de cette branche** : étiquette `vX.Y.ZaN`, GitHub Release marquée *pre-release*, image Docker `:next`. Voir « Le bouton » plus bas. |
 | **Pull request** | Les tests seulement (`ci.yml`). |
 
-Les tests (Windows et Linux, Python 3.10 à 3.13), le contrôle du paquet, la construction de l'image Docker et la recherche de secrets passent **avant** toute publication. Si un test échoue, rien n'est publié.
+Les tests (Windows et Linux, Python 3.12 et 3.14, ADR 0055), le contrôle du paquet, la construction de l'image Docker et la recherche de secrets passent **avant** toute publication. Si un test échoue, rien n'est publié.
 
 **Construit une fois, testé, publié tel quel.** La version est calculée en premier ; `ci.yml` construit l'interface, la roue, l'archive source et l'installateur Windows une seule fois, avec cette version, et les teste. Ce qui est publié, ce sont ces fichiers-là : rien n'est reconstruit après les tests. La page de chaque exécution dit en haut quelle version elle fabrique et où la prendre.
 
@@ -43,7 +43,7 @@ Le fichier `tools/release_channel.json`, quand le dépôt en a un, décide de ce
 | `{"channel": "alpha", "target": "1.0.0"}` | des **pré-versions** `1.0.0a1`, `1.0.0a2`… (`beta` : `b1`…, `rc` : `rc1`…) : étiquette `v1.0.0a1`, GitHub Release marquée *pre-release*, images Docker `:1.0.0a1` et `:next` — **jamais** `:latest` |
 | `{"channel": "stable", "target": "1.0.0"}` | la version stable `1.0.0`, puis le calcul habituel |
 
-Une pré-version n'est jamais « la dernière version » pour GitHub : les scripts d'installation, `lutin update` et l'annonce de mise à jour dans la page demandent tous la dernière version, donc aucun ne la propose. Pour en essayer une, il faut la nommer : `docker pull ghcr.io/slater-proj/lutin:next`, ou la roue de cette Release.
+Une pré-version n'est jamais « la dernière version » pour GitHub : les scripts d'installation, `lutin update` et l'annonce de mise à jour dans la page demandent tous la dernière version, donc aucun ne la propose ; la version définitive du même numéro est ensuite proposée à qui en utilise une. Pour en essayer une, il faut la nommer : `docker pull ghcr.io/slater-proj/lutin:next`, ou la roue de cette Release.
 
 Sur une branche qui porte une cible, la candidate s'appelle `1.0.0.devN+branche` (toujours plus petite que `1.0.0a1`). Un fichier illisible ou incohérent arrête le calcul : rien n'est publié, plutôt qu'une version stable par accident.
 

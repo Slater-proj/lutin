@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { lineParser } from "./stream";
-import { catalogue, translate } from "./messages";
-import { applyEvent, approvalOf, elsewhereNotice, newTurn, storedToItems, withoutProduced, type LiveTurn } from "./turn";
+import { catalogue } from "./messages.all";
+import { translate } from "./messages";
+import { aboveCorrection, applyEvent, approvalOf, elsewhereNotice, newTurn, storedToItems, withoutProduced, type LiveTurn } from "./turn";
 import type { TurnEvent } from "./types";
 
 function play(events: TurnEvent[]): LiveTurn {
@@ -100,9 +101,31 @@ describe("the stored conversation", () => {
           { kind: "tool", name: "modifier", arguments: { chemin: "a.py" }, result: "done", produced: { media: [{ id: "i1.png", path: "" }], files: [{ id: "f1", name: "r.pdf", size: 0, path: "" }] } },
           { kind: "text", text: "Understood." },
         ],
+        written: 4,
       },
       { role: "user", text: "Thanks", index: 5, pinned: true, at: "2026-11-18T10:00:00", images: [], files: [] },
     ]);
+  });
+
+  it("says again that an answer has no end, under what was written", () => {
+    for (const unfinished of ["stopped", "cut", "length"] as const) {
+      const [, answer] = storedToItems([{ role: "user", content: "Tell me" }, { role: "assistant", content: "Once upon", unfinished }]);
+      expect(answer.role === "assistant" && answer.blocks.map((block) => block.kind)).toEqual(["text", "notice"]);
+    }
+  });
+
+  it("says which answer has no end, which one the person corrected, and which version of a request is on screen", () => {
+    const [asked, answer] = storedToItems([
+      { role: "user", content: "Tell me", versions: { at: 1, count: 3 } },
+      { role: "assistant", content: "Once upon", unfinished: "length", edited: true },
+    ]);
+    expect(asked).toMatchObject({ versions: { at: 1, count: 3 } });
+    expect(answer).toMatchObject({ written: 1, unfinished: true, edited: true });
+  });
+
+  it("keeps the reasoning and the tools above the field where an answer is corrected, without its text nor the line about its end", () => {
+    const [, answer] = storedToItems([{ role: "user", content: "Tell me" }, { role: "assistant", thinking: "hm", content: "Once upon", unfinished: "cut" }]);
+    expect(answer.role === "assistant" && aboveCorrection(answer.blocks)).toEqual([{ kind: "thinking", text: "hm" }]);
   });
 
   it("shows again the line about a secret: before the answer for the person's message, right under its tool's result", () => {
@@ -130,6 +153,8 @@ describe("an answer this page did not start", () => {
   it("is described by the state of its turn, and plainly when the server gives none", () => {
     expect(elsewhereNotice(undefined)).toBe("chat.elsewhere");
     expect(elsewhereNotice({ state: "running" })).toBe("chat.elsewhere");
+    expect(elsewhereNotice({ state: "running" }, true)).toBe("chat.elsewhere.followed"); // seen as it is written: it does not say to wait for its end
+    expect(elsewhereNotice({ state: "stalled" }, true)).toBe("chat.elsewhere.stalled");
     expect(elsewhereNotice({ state: "waiting_approval" })).toBe("chat.elsewhere.waiting");
     expect(elsewhereNotice({ state: "stalled" })).toBe("chat.elsewhere.stalled");
     expect(elsewhereNotice({ state: "cancelled" })).toBe("chat.elsewhere.stopping");
@@ -147,8 +172,8 @@ describe("the texts", () => {
   });
 
   it("fill their marks in order", () => {
-    expect(translate("en", "chat.tokens", 1300, 24576)).toBe("Context: 1300 of 24576 tokens");
-    expect(translate("fr", "chat.tokens", 1300, 24576)).toBe("Contexte : 1300 jetons sur 24576");
+    expect(translate("en", "chat.tokens", 1300, 24576)).toBe("Context: 1,300 of 24,576 tokens");
+    expect(translate("fr", "chat.tokens", 1300, 24576)).toMatch(/^Contexte\s:\s1\s300 jetons sur 24\s576$/);
   });
 });
 

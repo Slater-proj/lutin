@@ -34,15 +34,23 @@ def kill_tree(process):
 
 
 def stored_messages(home, conversation):
+    """The messages as they are on the disk. Windows may still hold the files of a process that was just killed: the read is
+    then refused for a moment (« disk I/O error »)."""
     db = home / "home" / "donnees" / "lutin.db"
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=15)
-    try:
-        rows = con.execute(
-            "SELECT body FROM messages WHERE conversation = ? ORDER BY position", (conversation,)
-        ).fetchall()
-    finally:
-        con.close()
-    return [json.loads(body) for (body,) in rows]
+    deadline = time.monotonic() + 10
+    while True:
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=15)
+        try:
+            rows = con.execute(
+                "SELECT body FROM messages WHERE conversation = ? ORDER BY position", (conversation,)
+            ).fetchall()
+            return [json.loads(body) for (body,) in rows]
+        except sqlite3.OperationalError:
+            if time.monotonic() > deadline:
+                raise
+        finally:
+            con.close()
+        time.sleep(0.2)
 
 
 class KilledMidCall(unittest.TestCase):

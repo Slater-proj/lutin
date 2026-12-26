@@ -25,7 +25,8 @@ RE_BLOCK = re.compile(
 RE_SIZE = re.compile(r"([0-9]+(?:[.][0-9]+)?)\s*(GB|MB)", re.I)
 RE_PRECISION = re.compile(r"^(q[0-9](?:_[0-9A-Za-z]+)*|fp16|bf16|f16|fp32)$", re.I)
 # An Ollama model with its size (official, or "author/model" like the models without a filter), no precision chosen yet.
-RE_ID = re.compile(r"^([a-z0-9._-]+(?:/[a-z0-9._-]+)?):([a-z0-9._]+)$", re.I)
+# The size of a model of experts has a dash (qwen4:35b-a3b).
+RE_ID = re.compile(r"^([a-z0-9._-]+(?:/[a-z0-9._-]+)?):([a-z0-9._-]+)$", re.I)
 
 
 def describe(precision):
@@ -75,29 +76,52 @@ def parse(page, nom, etiquette):
     return {"defaut": default, "variantes": sorted(variants, key=lambda variant: variant["go"])}
 
 
+def _page(name, http, now):
+    cached = CACHE.get(name)
+    if cached and now() - cached[0] < CACHE_DURATION:
+        return cached[1]
+    status, _, body = http(URL.format(name) if "/" not in name else f"https://ollama.com/{name}/tags")
+    if status != 200:
+        raise OSError(_t("ollama.com a répondu {}.").format(status))
+    page = body.decode("utf-8", "replace")
+    CACHE[name] = (now(), page)
+    return page
+
+
+# A tag that names a size and nothing else: 8b, e4b, 270m, 95b-a7b.
+RE_SIZE_TAG = re.compile(r"^(?:e?\d+(?:\.\d+)?[bm]|\d+x\d+(?:\.\d+)?b)(?:-a\d+(?:\.\d+)?b)?$", re.I)
+
+
+def sizes_of(name, http=updates.http_get, now=time.time):
+    """{tag: GB} of the sizes of a model of the library, read on its page: "95b-a7b" -> 53.0. A model that only has
+    `latest` gives that one. {} when the page gives nothing (a model that runs on Ollama's servers only)."""
+    sizes, latest = {}, {}
+    for model, tag, body in RE_BLOCK.findall(_page(name, http, now)):
+        weight = RE_SIZE.search(model_discovery.text_of(body))
+        if model != name or not weight or not model_discovery.compatible_with(tag):
+            continue
+        gb = round(float(weight.group(1)) / (1000 if weight.group(2).upper() == "MB" else 1), 2)
+        if RE_SIZE_TAG.match(tag):
+            sizes[tag.lower()] = gb
+        elif tag == "latest":
+            latest[tag] = gb
+    return dict(sorted(sizes.items(), key=lambda pair: pair[1])) or latest
+
+
 def list_variants(model, http=updates.http_get, now=time.time):
     """The precisions available for `modele` ("qwen3:8b").
 
     Raises ValueError if it is not a model of the official library, OSError if the site does not answer.
     """
     m = RE_ID.match(str(model or ""))
-    if not m or RE_PRECISION.match(m.group(2)) or re.search(r"-(q[0-9]|fp16|bf16)", m.group(2), re.I):
+    if not m or RE_PRECISION.match(m.group(2)) or re.search(r"-(q[0-9]|f16|bf16|fp16|fp32)", m.group(2), re.I):
         raise ValueError(
             _t(
                 "Les variantes de précision se choisissent à partir d'un modèle d'Ollama avec sa taille (par exemple qwen3:8b)."
             )
         )
     name, tag = m.group(1), m.group(2)
-    cached = CACHE.get(name)
-    if cached and now() - cached[0] < CACHE_DURATION:
-        page = cached[1]
-    else:
-        status, _, body = http(URL.format(name) if "/" not in name else f"https://ollama.com/{name}/tags")
-        if status != 200:
-            raise OSError(_t("ollama.com a répondu {}.").format(status))
-        page = body.decode("utf-8", "replace")
-        CACHE[name] = (now(), page)
-    result = parse(page, name, tag)
+    result = parse(_page(name, http, now), name, tag)
     if not result["variantes"] and not result["defaut"]:
         raise OSError(_t("Les variantes de ce modèle n'ont pas pu être lues sur ollama.com."))
     return result

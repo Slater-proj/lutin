@@ -9,8 +9,12 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+from urllib.parse import quote
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
+
+from lutin import ephemeral  # noqa: E402
 
 
 def setUpModule():
@@ -42,6 +46,26 @@ class Ephemeral(unittest.TestCase):
         self.assertIn(ws["id"], [w["id"] for w in listed])
         status, changes = call("GET", f"/api/v1/ephemeral-workspaces/{ws['id']}/changes")
         self.assertEqual((status, changes["added"], changes["changed"]), (200, ["b.txt"], ["a.txt"]))
+        shown = call("GET", f"/api/v1/ephemeral-workspaces/{ws['id']}/diff?path=a.txt")[1]
+        self.assertEqual((shown["how"], shown["readable"]), ("changed", True))
+        changed, real = {"added": [], "changed": ["a.txt"], "deleted": []}, Path.read_bytes
+
+        def read(file):
+            self.assertNotEqual(file.name, "a.txt", "a file far too long to be shown is not even read")
+            return real(file)
+
+        with (
+            mock.patch.object(ephemeral, "MAX_SHOWN", 0),
+            mock.patch.object(ephemeral, "diff", lambda ident: changed),
+            mock.patch.object(Path, "read_bytes", read),
+        ):
+            too_long = ephemeral.text_diff(ws["id"], "a.txt")
+        self.assertEqual((too_long["text"], too_long["readable"]), ("", False))
+        self.assertIn("-one", shown["text"])
+        self.assertIn("+two", shown["text"])
+        for path in ("c.txt", "../a.txt", str(self.folder / "a.txt")):
+            status, answer = call("GET", f"/api/v1/ephemeral-workspaces/{ws['id']}/diff?path={quote(path)}")
+            self.assertEqual((status, answer["error"]["code"]), (404, "not_found"), "only a listed change is read")
         status, report = call("POST", f"/api/v1/ephemeral-workspaces/{ws['id']}/merge", {"files": ["a.txt"]})
         self.assertEqual((status, report["applied"]), (200, ["a.txt"]))
         self.assertEqual((self.folder / "a.txt").read_bytes(), b"two\n")

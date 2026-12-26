@@ -1,5 +1,5 @@
 ﻿; Installateur Windows de Lutin (Inno Setup 6). Construit par construire.ps1, qui passe : Version, NumVersion, AppDir, WheelName.
-; Sans droits administrateur : tout va dans %LOCALAPPDATA%\Programs\Lutin. S'il y a deja un Python 3.10+ sur l'ordinateur, il est utilise (un environnement prive) et rien d'autre
+; Sans droits administrateur : tout va dans %LOCALAPPDATA%\Programs\Lutin. S'il y a deja un Python 3.12+ sur l'ordinateur, il est utilise (un environnement prive) et rien d'autre
 ; n'est installe ; sinon le Python embarque est copie. Les donnees (conversations, reglages) sont ailleurs (%APPDATA%\Lutin) et ne sont jamais touchees. English and French.
 
 #ifndef Version
@@ -50,8 +50,8 @@ en.RunLutin=Start Lutin now (the guided setup opens on the first start)
 fr.RunLutin=Lancer Lutin maintenant (la configuration guidée s'ouvre au premier lancement)
 en.UsingPython=An existing Python is used, nothing else is installed: %1
 fr.UsingPython=Un Python déjà installé est utilisé, rien d'autre n'est installé : %1
-en.UsingEmbedded=No suitable Python (3.10 or more) was found: the Python bundled with this installer is copied into the Lutin folder.
-fr.UsingEmbedded=Aucun Python adapté (3.10 ou plus) n'a été trouvé : le Python fourni avec cet installateur est copié dans le dossier de Lutin.
+en.UsingEmbedded=No suitable Python (3.12 or more) was found: the Python bundled with this installer is copied into the Lutin folder.
+fr.UsingEmbedded=Aucun Python adapté (3.12 ou plus) n'a été trouvé : le Python fourni avec cet installateur est copié dans le dossier de Lutin.
 en.CreatingEnv=Preparing Lutin...
 fr.CreatingEnv=Préparation de Lutin...
 en.InstallFailed=Lutin could not be installed with the Python found (%1). Run the installer again after fixing it, or use the /EMBEDDED=1 option.
@@ -69,7 +69,8 @@ Name: "path"; Description: "{cm:AddToPath}"
 [InstallDelete]
 ; passer du Python embarque a un Python existant (ou l'inverse) ne laisse pas l'ancien environnement
 Type: filesandordirs; Name: "{app}\python"; Check: not UseEmbedded
-Type: filesandordirs; Name: "{app}\venv"; Check: UseEmbedded
+; l'environnement prive est toujours refait : recree par-dessus, il garderait les bibliotheques d'un Python plus ancien (les donnees de Lutin sont ailleurs)
+Type: filesandordirs; Name: "{app}\venv"
 ; mise a jour par-dessus un Python embarque deja installe : les anciens fichiers de Lutin (et leurs metadonnees de version) partent avant la copie des nouveaux
 Type: filesandordirs; Name: "{app}\python\Lib\site-packages\lutin"
 Type: filesandordirs; Name: "{app}\python\Lib\site-packages\lutin-*"
@@ -129,7 +130,8 @@ begin
   Result := False;
   if (ExpandConstant('{param:EMBEDDED|0}') = '1') or (ExpandConstant('{param:EMBARQUE|0}') = '1') then
     Exit;
-  Programme := '-c "import sys;print(sys.executable) if sys.version_info>=(3,10) else sys.exit(1)"';
+  // Les roues livrees couvrent Python 3.12 a 3.14 en 64 bits (tools/dependency_policy.py, WINDOWS_PYTHONS) ; tout autre Python laisse la place au Python embarque.
+  Programme := '-c "import sys,platform;print(sys.executable) if (3,12)<=sys.version_info[:2]<=(3,14) and sys.maxsize>2**32 and platform.machine().upper()==''AMD64'' else sys.exit(1)"';
   if ExecuterEtLire('py -3 ' + Programme, Sortie) or ExecuterEtLire('python ' + Programme, Sortie) or ExecuterEtLire('python3 ' + Programme, Sortie) then
     if FileExists(Sortie) and (Pos('\windowsapps\', Lowercase(Sortie)) = 0) then
     begin
@@ -169,6 +171,7 @@ begin
   if not WizardSilent then
     WizardForm.StatusLabel.Caption := CustomMessage('CreatingEnv');
   if not (Lancer(PythonChemin, '-m venv "' + Venv + '"') and
+          Lancer(Venv + '\Scripts\python.exe', '-m pip install --no-deps --no-index --require-hashes --only-binary :all: --quiet --find-links "' + ExpandConstant('{app}\wheel') + '" -r "' + ExpandConstant('{app}\wheel\requirements.txt') + '"') and
           Lancer(Venv + '\Scripts\python.exe', '-m pip install --upgrade --no-deps --no-index --quiet "' + Roue + '"')) then
     SuppressibleMsgBox(FmtMessage(CustomMessage('InstallFailed'), [PythonChemin]), mbError, MB_OK, IDOK);
 end;

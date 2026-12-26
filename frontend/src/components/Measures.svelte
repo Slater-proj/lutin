@@ -5,8 +5,8 @@
   import { onMount } from "svelte";
   import SpeedTest from "./SpeedTest.svelte";
   import { api, ApiError } from "../lib/api";
-  import { formatBytes } from "../lib/format";
-  import { language, t, type MessageKey } from "../lib/messages";
+  import { formatMemory, formatMoment } from "../lib/format";
+  import { colon, language, t, type MessageKey } from "../lib/messages";
 
   type Test = { points: number; out_of: number; details: { test: string; ok: boolean }[] };
   type Result = { model: string; date: string; complete: boolean; engine: string | null; error: string; speed: { tokens_per_s: number | null; load_s: number | null } | null; tests: Record<string, Test>; grades: Record<string, number> };
@@ -25,7 +25,7 @@
     result: { date: string; mode: string; engines: EngineRun[]; skipped: { name: string; reason: string }[] } | null;
   };
 
-  type EngineMeasure = { engine: string; name: string; model: string; date: string; tokens_per_s: number | null; first_token_s: number | null; load_s: number | null; vram_bytes: number | null; rank: number | null };
+  type EngineMeasure = { engine: string; name: string; model: string; date: string; tokens_per_s: number | null; first_token_s: number | null; reading: { tokens: number; seconds: number } | null; load_s: number | null; vram_bytes: number | null; rank: number | null };
   type EngineMeasures = { running: boolean; measuring: { engine: string; model: string } | null; error: string; ranking: EngineMeasure[]; candidates: { engine: string; name: string; model: string; models: string[] }[] };
 
   let { engine, engineName, installed, canConfigure }: { engine: string; engineName: string; installed: string[]; canConfigure: boolean } = $props();
@@ -132,7 +132,7 @@
             <tbody>
               {#each results as result (result.model)}
                 <tr>
-                  <th scope="row">{result.model}<small>{result.date.replace("T", " ")}</small></th>
+                  <th scope="row">{result.model}<small>{formatMoment(result.date, language())}</small></th>
                   <td>{number(result.speed?.tokens_per_s)}</td>
                   <td>{number(result.speed?.load_s)}</td>
                   {#each TESTS as test (test)}<td>{result.tests[test] ? result.tests[test].points + "/" + result.tests[test].out_of : "—"}</td>{/each}
@@ -166,10 +166,10 @@
         <div class="table">
           <table>
             <caption class="visually-hidden">{t("emeasure.title")}</caption>
-            <thead><tr><th scope="col">{t("compare.engine")}</th><th scope="col">{t("bench.model")}</th><th scope="col">{t("bench.speed")}</th><th scope="col">{t("compare.first")}</th><th scope="col">{t("bench.load")}</th></tr></thead>
+            <thead><tr><th scope="col">{t("compare.engine")}</th><th scope="col">{t("bench.model")}</th><th scope="col">{t("bench.speed")}</th><th scope="col">{t("compare.first")}</th><th scope="col">{t("emeasure.reading")}</th><th scope="col">{t("bench.load")}</th></tr></thead>
             <tbody>
               {#each ranking as entry (entry.name + entry.model)}
-                <tr><th scope="row">{entry.name}<small>{entry.date}</small></th><td>{entry.model}</td><td>{number(entry.tokens_per_s)}</td><td>{number(entry.first_token_s, 2)}</td><td>{number(entry.load_s)}</td></tr>
+                <tr><th scope="row">{entry.name}<small>{formatMoment(entry.date, language())}</small></th><td>{entry.model}</td><td>{number(entry.tokens_per_s)}</td><td>{number(entry.first_token_s, 2)}</td><td>{entry.reading ? t("emeasure.read", number(entry.reading.seconds), number(entry.reading.tokens, 0)) : "—"}</td><td>{number(entry.load_s)}</td></tr>
               {/each}
             </tbody>
           </table>
@@ -213,7 +213,7 @@
                   <th scope="row">{run.name}<small>{run.model}</small></th>
                   {#if run.ok}
                     <td>{number(run.tokens_per_s)}</td><td>{number(run.first_token_s, 2)}</td><td>{number(run.load_s)}</td>
-                    <td>{run.vram_bytes ? formatBytes(run.vram_bytes, lang) : run.ram_bytes ? formatBytes(run.ram_bytes, lang) : "—"}</td>
+                    <td>{run.vram_bytes ? formatMemory(run.vram_bytes, lang) : run.ram_bytes ? formatMemory(run.ram_bytes, lang) : "—"}</td>
                   {:else}
                     <td colspan="4" class="failed">{run.errors.join(" ; ") || t("compare.failed")}</td>
                   {/if}
@@ -222,11 +222,11 @@
             </tbody>
           </table>
         </div>
-        {#each comparison.result.skipped as skipped (skipped.name)}<p class="muted">{skipped.name} : {skipped.reason}</p>{/each}
+        {#each comparison.result.skipped as skipped (skipped.name)}<p class="muted">{colon(skipped.name, skipped.reason)}</p>{/each}
       {/if}
       {#if comparison.comparable < 2}
         <p class="muted">{t("compare.not_enough")}</p>
-        <ul class="muted">{#each comparison.availability.filter((a) => a.reason) as entry (entry.name)}<li>{entry.name} : {entry.reason}</li>{/each}</ul>
+        <ul class="muted">{#each comparison.availability.filter((a) => a.reason) as entry (entry.name)}<li>{colon(entry.name, entry.reason ?? "")}</li>{/each}</ul>
       {:else if canConfigure}
         <div class="actions">
           <button type="button" class="button primary" disabled={busy || comparison.running} onclick={() => compare("quick")}>{t("compare.quick")}</button>

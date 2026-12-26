@@ -1,6 +1,7 @@
 // The goals page (V2 RUNTIME-014): persistent goals judged at every cycle, as GET /goals gives them. Pure functions (tested in goals.test.ts);
 // a state and a verdict are the words the server gave, never ones guessed here. The actions offered follow the transition table of the server
 // (the server still refuses what the table does not allow, and says so).
+import { firstCharacters } from "./format";
 import { editedSteps } from "./plan";
 
 export type Verdict = "" | "DONE" | "CONTINUE" | "BLOCKED" | "WAIT" | "NEEDS_REVIEW" | "ACCEPTED";
@@ -54,7 +55,7 @@ export function needsPerson(goal: Pick<Goal, "state" | "verdict" | "question">):
 
 /** The criteria a person typed, one per line, as the server takes them (numbering dropped, each cut at the length the server allows). */
 export function criteriaOf(text: string): string[] {
-  return editedSteps(text).map((line) => line.slice(0, CRITERION_MAX));
+  return editedSteps(text).map((line) => firstCharacters(line, CRITERION_MAX));
 }
 
 /** Whether a value is a whole number in the range (the inputs give numbers or strings). */

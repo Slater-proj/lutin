@@ -10,10 +10,11 @@ HELP_GENERAL = "Lutin : un assistant IA local qui choisit les modèles adaptés 
 # What each command does, for the general help. Aligned when shown (`general_help`): the columns were spaced by hand for the
 # old French names and drifted when the commands took their English names.
 HELP_COMMANDS = (
-    ("lutin", "démarre (la première fois : installation guidée ; sinon il ne change rien)"),
+    ("lutin", "ouvre Lutin : la console ici, la page dans le navigateur (la première fois : installation guidée)"),
+    ("lutin serve", "le serveur seul, sans console (service, script, autre machine)"),
     ("lutin setup", "installation guidée (sans effet si Lutin est déjà installé ; --reconfigure pour changer)"),
     ("lutin update", "met à jour Lutin et cherche des mises à jour de modèles"),
-    ("lutin chat", "discuter dans le terminal"),
+    ("lutin chat", "la console seule, sans ouvrir le navigateur"),
     ('lutin run "tâche"', "une tâche sans personne pour répondre (--json : événements NDJSON, code de sortie)"),
     ("lutin models", "modèles conseillés pour ta machine, installés, mises à jour"),
     ("lutin pin", "code PIN pour connecter un appareil (niveau « réseau »)"),
@@ -203,7 +204,7 @@ def parser():
     ru.add_argument(
         "--auto-commands", dest="auto_commands", action="store_true", help=_t("lancer les commandes sans demander")
     )
-    c = command("chat", help=_t("discuter dans le terminal"))
+    c = command("chat", help=_t("la console seule, sans ouvrir le navigateur"))
     c.add_argument("message", nargs="*", help=_t("un message à envoyer tout de suite (sinon, mode interactif)"))
     model_actions, mv_models = values(
         {
@@ -357,6 +358,10 @@ def parser():
     sa.add_argument(
         "fichier", nargs="?", metavar="file", help=_t("fichier de destination (défaut : lutin-sauvegarde-<date>.zip)")
     )
+    sx = command("secrets", help=_t("coffre chiffré des secrets : état, migration, retour arrière"))
+    sx.add_argument("action", nargs="?", choices=("status", "migrate", "password", "undo", "restore"), default="status")
+    sx.add_argument("fichier", nargs="?", metavar="file", help=_t("sauvegarde à remettre (restore)"))
+    sx.add_argument("--yes", "--oui", dest="oui", action="store_true", help=_t("ne pas demander confirmation"))
     re_ = command("restore", help=_t("remettre une sauvegarde"))
     re_.add_argument("fichier", metavar="file")
     re_.add_argument("--yes", "--oui", dest="oui", action="store_true", help=_t("ne pas demander de confirmation"))
@@ -538,6 +543,7 @@ def parser():
     mc.add_argument(
         "--env", action="append", default=[], help=_t("variable d'environnement CLE=VALEUR (ajouter), répétable")
     )
+    mc.add_argument("--header", action="append", default=[], help=_t("en-tête HTTP NOM=VALEUR (ajouter), répétable"))
     zo = command(
         "zone",
         help=_t(

@@ -194,7 +194,7 @@ def environment(e, entered):
     return env
 
 
-def install(ident, entered, lookup=shutil.which, install_tool=None):
+def install(ident, entered, lookup=shutil.which, install_tool=None, follow=None):
     """Connect a catalogue connector, try it, and allow its read-only tools. Return {id, outils, autorises}.
 
     On failure nothing stays connected. The program that runs the server (uv, Node.js), when it is missing, is installed
@@ -207,7 +207,11 @@ def install(ident, entered, lookup=shutil.which, install_tool=None):
     for c in e.get("champs", []):
         _validate(c, (entered or {}).get(c["cle"]))
     if e["execution"] in PREREQUISITES and not program(e["execution"], lookup):
-        (install_tool or external_programs.install)(PREREQUISITES[e["execution"]][0])
+        name = PREREQUISITES[e["execution"]][0]
+        if install_tool is not None:
+            install_tool(name)
+        else:
+            external_programs.install(name, follow=follow)
     command, url, headers = build(e, entered, lookup)
     mcp_ident = mcp.add(_text(e["nom"]), command or None, url, environment(e, entered) or None, headers)
     cfg = mcp.read()

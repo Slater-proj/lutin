@@ -1,6 +1,8 @@
 // The shapes of /api/v1 (docs/modernization/API_V1.md). The server's contract tests fix them: tests/test_api_v1*.py.
+import type { AnswerStyle } from "./answer_style";
 import type { NewVersion } from "./lutin";
 import type { RemoteModels } from "./machines";
+import type { Place, SentTo } from "./outbound";
 
 export interface Status {
   version: string;
@@ -9,8 +11,9 @@ export interface Status {
   language: string;
   access: { level: string; can_configure: boolean; read_only?: boolean; here?: boolean };
   offline: boolean;
-  engine: { id: string; name: string; running: boolean };
+  engine: { id: string; name: string; running: boolean; place?: Place | "this_machine" };
   model: string;
+  automatic: boolean; // a model is chosen for each question
   installed_models: string[];
   workspace: { path: string };
   can_open_files: boolean; // « Open » asks this machine's system to open a produced file: the browser of this machine only
@@ -40,6 +43,7 @@ export interface ConversationSummary {
   message_count: number;
   pinned: boolean;
   origin_machine: string;
+  project?: string; // the id of its project; "" before its first answer
 }
 
 /** A stored message keeps the chat format of the engines. */
@@ -56,6 +60,10 @@ export interface StoredMessage {
   alerte_secret?: string; // the person's message or a tool result held a secret: the line that said so (ADR 0037)
   tool_calls?: { function?: { name?: string; arguments?: unknown } }[];
   epingle?: boolean; // pinned: kept in front of the model
+  unfinished?: "stopped" | "cut" | "length"; // an answer without its end: stopped by the person, cut by the engine or the network, or at its longest
+  edited?: boolean; // an answer the person corrected
+  versions?: { at: number; count: number }; // a request asked again or rewritten: which of its versions is on screen (from 0), and how many there are
+  sent_to?: SentTo; // this answer did not come from this machine: where its request went (M-9)
   ts?: string; // when it was written (ISO, local time of the server)
 }
 
@@ -100,6 +108,8 @@ export interface ConversationOptions {
   auto_approve_commands: boolean;
   num_predict: number;
   mission_hours: number;
+  /** How this conversation answers (lib/answer_style.ts): nothing in it for Lutin's own style. */
+  style?: AnswerStyle;
 }
 
 export interface Download {
@@ -109,12 +119,15 @@ export interface Download {
   total_bytes: number;
   text: string;
   restart_engine_advised: boolean;
+  update_engine_advised?: boolean;
 }
 
 export interface Models {
   engine: string;
   running: boolean;
   current: string;
+  /** Lutin picks a model for each request (absent: an older server). */
+  automatic?: boolean;
   models: { name: string; size_bytes: number | null }[];
   downloads: Download[];
   /** The models of the paired machines that answer (lib/machines.ts); empty while the multi-machine mode is off. */
@@ -143,7 +156,8 @@ export type TurnEvent =
   | { type: "plan_proposal"; steps: string[] }
   | { type: "context"; id: string; model: string; window: number }
   | { type: "dry_run"; title: string; detail: string; diff: string }
-  | { type: "error"; error: { code: string; message: string } }
+  | { type: "error"; error: { code: string; message: string; details?: { rule?: string; place?: string; host?: string; project?: string; preview?: string; reason?: string; actions?: string[] } } }
+  | ({ type: "sent" } & SentTo)
   | { type: "tokens"; used: number; total: number; measured: boolean }
   | { type: "speed"; write_tokens_per_s: number; read_tokens_per_s: number | null; load_s: number; total_s: number; tokens: number }
   | { type: "end"; conversation: { id: string; title: string } };
@@ -165,6 +179,8 @@ export type Project = {
   instructions: string | null;
   preset: ProjectPreset | null;
   secret_ids: string[] | null;
+  /** Its root holds what a folder of code holds. */
+  code?: boolean;
   agents_md: boolean;
   conversations: number;
 };

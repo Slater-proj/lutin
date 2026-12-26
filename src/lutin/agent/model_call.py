@@ -2,14 +2,20 @@
 template without tools, video memory, crash, malformed call, repetition)."""
 
 from .. import loop_detection
+from .. import network_words
 from .. import observatory
 from .. import engines
+from .. import ollama_client
+from .. import gate
 from .. import engine_capabilities
 from .. import failures
+from .. import attachments
 from .. import images
+from .. import speech
 from .. import provider_retry
 from .. import thinking
 from ..i18n import t as _t
+import json
 import re
 import urllib.error
 import urllib.request
@@ -20,12 +26,24 @@ from .prompts import (
     CALL_REMINDER,
     EMPTY_REMINDER,
     REPETITION_REMINDER,
+    RE_ORDER,
     RE_TEMPLATE,
     flatten_without_tools,
+    needs_order,
     record_template,
+    with_text_tools,
 )
-from .engine import _warn_once, engine_name, fallback_model, has_graphics_card, short_of_video_memory, step_up
+from .engine import (
+    _warn_once,
+    answers_online,
+    engine_name,
+    fallback_model,
+    has_graphics_card,
+    short_of_video_memory,
+    step_up,
+)
 from .context import adjust_context, compute_speed
+from .tool_calls import CallVeil, without_raw_calls
 from .turn import timestamp
 
 
@@ -58,6 +76,22 @@ RE_CONTEXT = re.compile(
 )
 
 
+# On a stored answer, and in the turn's context until it is stored: where it was produced when it was not on this machine
+# ({id: its line in the outbound log, place, service, model, host}).
+SENT_TO = "sent_to"
+# On a stored answer that has no end: « stopped » by the person, « cut » by the engine or the network, or « length »: at its longest.
+UNFINISHED = "unfinished"
+# In the turn's context: the person read this request and lets it leave this time (outbound_preview.py).
+ALLOWED_ONCE = "allowed_once"
+
+
+def stamped(message, ctx):
+    """The answer with where it was produced, when that is not this machine."""
+    if ctx.get(SENT_TO):
+        message[SENT_TO] = ctx[SENT_TO]
+    return message
+
+
 @dataclass
 class _CallState:
     """What the attempts of one `_call_model` share: its arguments, the retry decisions and the result."""
@@ -83,6 +117,8 @@ class _CallState:
     content: str = ""
     reasoning: str = ""
     calls: list = field(default_factory=list)
+    # A tool call written as text never shows: what is held back is given to the loop, which knows if it was one.
+    veil: object = field(default_factory=CallVeil)
 
 
 @dataclass
@@ -95,6 +131,9 @@ class _Attempt:
     looping: bool = False
     checked_up_to: int = 0
     finish_reason: str = ""
+    # The stream ended before the answer did; the longest answer cut a tool call.
+    cut: bool = False
+    cut_calls: bool = False
     loops_in_a_row: int = 0
     # An event came back: from here the request may have been read, it is never sent again as it is (RUNTIME-012).
     received: bool = False
@@ -109,7 +148,7 @@ def _call_model(conv, r, emit, ctx, stop, body, base_messages, tools, caps, flat
     """
     call = _CallState(conv, r, emit, ctx, stop, body, base_messages, tools, caps, flat)
     for attempt in range(3):
-        call.content, call.reasoning, call.calls = "", "", []
+        call.content, call.reasoning, call.calls, call.veil = "", "", [], CallVeil()
         attempt_body = _attempt_body(call, attempt)
         try:
             if _run_attempt(call, attempt, attempt_body):
@@ -121,6 +160,7 @@ def _call_model(conv, r, emit, ctx, stop, body, base_messages, tools, caps, flat
             if _handle_error(call, attempt, error):
                 continue
             break
+    ctx["held_text"] = call.veil.held
     return call.finished, call.fallback_requested, call.content, call.reasoning, call.calls
 
 
@@ -129,20 +169,67 @@ def _run_attempt(call, attempt, attempt_body):
     attempt_body = dict(
         attempt_body, messages=images.for_model(attempt_body["messages"], call.caps is None or "vision" in call.caps)
     )
+    attempt_body["messages"] = attachments.with_recordings(attempt_body["messages"], lambda: speech.heard_by(call.r))
     current = _Attempt(attempt_body)
     _read_stream(call, current)
     # What the tag detection was still holding back.
     _take_pieces(call, current.splitter.fin())
+    if current.cut:
+        return _handle_cut_answer(call, attempt)
     if current.looping and _handle_looping(call, attempt):
         return True
+    if current.cut_calls:
+        _report_cut_call(call)
+        return False
     # The model (maybe) thought then fell silent: without this the page stayed on "Thinking" with no answer
     # or explanation.
     if not call.content.strip() and not call.calls:
         # With no retry left there is nothing to keep: the step failed (not finished). The person has the error;
         # the loop keeps the request and tells how to resume, rather than storing an empty answer.
         return _handle_empty_answer(call, current, attempt)
+    if current.finish_reason == "length" and not call.calls:
+        _tell_length_reached(call)
     call.finished = True
     return False
+
+
+def _handle_cut_answer(call, attempt):
+    """The engine or the network stopped in the middle. True: try again, when nothing was written; False: the step failed,
+    the loop keeps the text. A tool call that came with it is never run: it may not be whole."""
+    label = engine_name(call.r)
+    _m.log_event(f"Réponse coupée par {label} après {len(call.content)} caractères (essai {attempt + 1})")
+    observatory.record("relance", call.conv["id"], motif="réponse coupée", modele=call.r["modele"])
+    if not call.content.strip() and attempt < _attempts(call) - 1:
+        text = _t("{} a coupé la réponse avant d'avoir rien écrit : je relance.").format(label)
+        call.emit({"type": "info", "texte": text, "category": failures.TRANSPORT})
+        return True
+    text = _t(
+        "La réponse a été coupée avant la fin : {} s'est arrêté ou la connexion est tombée. Ce qui est écrit est incomplet ; si elle préparait une action, cette action n'a pas été lancée."
+    ).format(label)
+    call.emit({"type": "erreur", "texte": text, "category": failures.TRANSPORT})
+    return False
+
+
+def _report_cut_call(call):
+    """The longest answer was reached in the middle of a tool call: asked again as it is, it would be cut again."""
+    text = _t(
+        "Le modèle préparait une action trop longue : elle a été coupée à la longueur maximale de la réponse, donc elle n'a pas été lancée. Augmente la réponse la plus longue ou la fenêtre de contexte (Réglages › Général › Réponses), ou demande-la en plusieurs parties."
+    )
+    call.emit({"type": "erreur", "texte": text, "category": failures.MODEL})
+
+
+def _tell_length_reached(call):
+    """The answer stops at a limit, not at its end: say so, and what to do."""
+    call.ctx["length_reached"] = True  # said on the stored answer too: it can go on
+    if call.r.get("num_predict") or answers_online(call.r):
+        text = _t(
+            "La réponse s'arrête ici parce qu'elle a atteint la longueur maximale, elle n'est pas finie. Écris « continue » pour la suite, ou augmente la réponse la plus longue (Réglages › Général › Réponses)."
+        )
+    else:
+        text = _t(
+            "La réponse s'arrête ici parce que le modèle n'a plus de place pour écrire, elle n'est pas finie. Écris « continue » pour la suite, ou augmente la fenêtre de contexte (Réglages › Général › Réponses)."
+        )
+    call.emit({"type": "info", "texte": text, "category": failures.MODEL})
 
 
 def _reminder_message(call):
@@ -220,21 +307,57 @@ def _announce_provider_retry(call, error, wait, backoff):
     call.emit({"type": "info", "texte": text.format(engine_label, wait), "category": category})
 
 
+# How long an engine may say nothing before it is taken for frozen: the usual time, then a minute for each gigabyte. A
+# model of 100 GB read from the disk can take more than a quarter of an hour over a long conversation before its first
+# word; Stop always ends the wait.
+SILENCE_S, SILENCE_PER_GB_S, SILENCE_MOST_S = 900, 60, 7200
+
+
+def _silence_allowed(r):
+    if answers_online(r) or r.get("machine"):
+        return SILENCE_S
+    try:
+        size = (agent.current_engine(r).models().get("tailles") or {}).get(r["modele"]) or 0
+    except Exception:  # noqa: BLE001  (a size that cannot be read never prevents an answer)
+        size = 0
+    return round(max(SILENCE_S, min(SILENCE_MOST_S, size / 1e9 * SILENCE_PER_GB_S)))
+
+
 def _read_stream_once(call, current):
     """Read the engine's stream into the call's content, reasoning and tool calls; `current.looping` if it goes round."""
     chosen_engine = agent.current_engine(call.r)
+    # the stamp of the answer (M-9): set when the request leaves this machine, by this attempt and no other
+    call.ctx.pop(SENT_TO, None)
+
+    def left(send):
+        call.ctx[SENT_TO] = send
+        call.emit(dict(send, type="envoi"))
+
+    origin = gate.of_conversation(call.conv, gate.CONVERSATION, left, once=bool(call.ctx.get(ALLOWED_ONCE)))
     # The chosen engine (engines.py); Stop cuts even a model that is loading or frozen. The values are bound
     # as defaults so the lambda cannot see a later attempt's.
+    silence = _silence_allowed(call.r)
     with engines.InterruptibleStream(
-        lambda chosen_engine=chosen_engine, attempt_body=current.body: chosen_engine.chat_stream(attempt_body, 900),
+        lambda chosen_engine=chosen_engine, attempt_body=current.body: gate.chat_stream(
+            chosen_engine, attempt_body, silence, origin
+        ),
         call.stop,
     ) as stream:
         for event in stream:
             current.received = True
             if call.stop.is_set():
+                call.content = without_raw_calls(call.content)
                 if call.content.strip():
-                    call.conv["messages"].append({"role": "assistant", "content": call.content, "ts": timestamp()})
+                    call.conv["messages"].append(
+                        stamped(
+                            {"role": "assistant", "content": call.content, "ts": timestamp(), UNFINISHED: "stopped"},
+                            call.ctx,
+                        )
+                    )
                 raise _m.TurnStopped()
+            if event.get("cut"):
+                current.cut = True
+                break
             if event.get("error"):
                 raise RuntimeError(event["error"])
             message = event.get("message") or {}
@@ -264,6 +387,7 @@ def _record_figures(call, current, event):
         emit(dict(conv["jetons"], type="jetons", reel=True))
     if event.get("done"):
         current.finish_reason = str(event.get("done_reason") or "")
+        current.cut_calls = bool(event.get("cut_calls"))
         speed = compute_speed(event)
         observatory.record(
             "tour",
@@ -282,7 +406,12 @@ def _record_figures(call, current, event):
 def _warn_if_short_of_card(call):
     """Once per model and half hour: say when the model does not fit on the graphics card."""
     r = call.r
-    loaded = agent.current_engine(r).in_memory(r["modele"])
+    engine = agent.current_engine(r)
+    careful = getattr(engine, "careful_start", None)
+    said = careful(r["modele"]) if callable(careful) else ""
+    if said and _warn_once("prudence:" + r["modele"]):
+        call.emit({"type": "info", "texte": said})
+    loaded = engine.in_memory(r["modele"])
     if (
         loaded
         and loaded["taille"]
@@ -300,6 +429,11 @@ def _warn_if_short_of_card(call):
         )
 
 
+def _show(call, text):
+    if text:
+        call.emit({"type": "texte", "texte": text})
+
+
 def _take_pieces(call, pieces):
     """Add the (kind, text) pieces from the splitter to the reasoning or the answer, and send them to the page."""
     for part_kind, piece in pieces:
@@ -308,7 +442,7 @@ def _take_pieces(call, pieces):
             call.emit({"type": "pensee", "texte": piece})
         else:
             call.content += piece
-            call.emit({"type": "texte", "texte": piece})
+            _show(call, call.veil.feed(piece))
 
 
 def _goes_in_circles(call, current):
@@ -323,6 +457,11 @@ def _goes_in_circles(call, current):
         return current.loops_in_a_row >= loop_detection.CONSECUTIVE_CHECKS
     current.loops_in_a_row = 0
     return False
+
+
+def _attempts(call):
+    """How many times a step whose answer is empty or goes in circles is asked. A provider bills each: one more, no more."""
+    return 2 if answers_online(call.r) else 3
 
 
 def _step_up(call, reason):
@@ -340,7 +479,7 @@ def _handle_looping(call, attempt):
         )
     )
     observatory.record("relance", call.conv["id"], motif="texte répété", modele=r["modele"])
-    if attempt < 2:
+    if attempt < _attempts(call) - 1:
         call.retry_repetition = True
         emit(
             {
@@ -348,6 +487,7 @@ def _handle_looping(call, attempt):
                 "texte": _t(
                     "Le modèle répète les mêmes phrases : je l'arrête et je relance sans réflexion, avec une pénalité de répétition."
                 ),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
         if attempt >= 1:
@@ -373,7 +513,7 @@ def _handle_empty_answer(call, current, attempt):
         )
     )
     observatory.record("relance", call.conv["id"], motif="réponse vide", modele=r["modele"])
-    if attempt < 2:
+    if attempt < _attempts(call) - 1:
         call.retry_empty = True
         if attempt >= 1:
             _step_up(call, _t("le modèle n'a rien écrit"))
@@ -390,6 +530,7 @@ def _announce_empty_retry(call, attempt):
             {
                 "type": "info",
                 "texte": _t("Le modèle a réfléchi sans rien répondre : je relance (réflexion coupée pour cet essai)."),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
     else:
@@ -399,6 +540,7 @@ def _announce_empty_retry(call, attempt):
                 "texte": _t("Le modèle n'a rien écrit : je relance{}.").format(
                     _t(", sans outils cette fois") if attempt == 1 and "tools" in call.body else ""
                 ),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
 
@@ -407,7 +549,17 @@ def _report_empty_answer(call):
     """The error for an answer still empty after the last attempt: the window is full, or the model is at fault."""
     r = call.r
     used = int((call.conv.get("jetons") or {}).get("utilise") or 0)
-    if used >= int(r["num_ctx"] * 0.85):
+    if answers_online(r):
+        call.emit(
+            {
+                "type": "erreur",
+                "texte": _t("{} n'a rien écrit, même après une relance.").format(engine_name(r))
+                + " "
+                + _t("Ta demande est gardée : réessaie, ou redemande-la à un modèle de cette machine."),
+                "category": failures.MODEL,
+            }
+        )
+    elif used >= int(r["num_ctx"] * 0.85):
         call.emit(
             {
                 "type": "erreur",
@@ -460,6 +612,23 @@ def _error_kind(error, is_http, detail, flat):
 
 def _handle_error(call, attempt, error):
     """An engine or network error during an attempt. True: try again; False: the call ends (with a message)."""
+    if isinstance(error, gate.Refused):
+        # nothing was sent and nothing will be: no retry, no other engine, the person decides
+        call.emit(
+            {
+                "type": "erreur",
+                "texte": _t("Rien n'a été envoyé. {}").format(error),
+                "category": failures.SECURITY,
+                "refus": {
+                    "rule": error.rule,
+                    "place": error.place,
+                    "host": error.host,
+                    "project": error.project or "",
+                    "preview": error.preview,
+                },
+            }
+        )
+        return False
     r, emit = call.r, call.emit
     is_http = isinstance(error, urllib.error.HTTPError)
     if is_http:
@@ -483,12 +652,19 @@ def _handle_error(call, attempt, error):
                 "texte": _t(
                     "llama.cpp a refusé la grammaire des appels d'outils : je continue sans elle pour cette réponse. Tu peux désactiver ce réglage expérimental."
                 ),
+                "quiet": _t("Je relance le modèle…"),
                 "category": failures.MODEL,
             }
         )
         return True
-    kind = _error_kind(error, is_http, detail, call.flat)
     engine_label = engine_name(r)
+    if answers_online(r):
+        # The rules below read Ollama's errors: sent again by them, a request would be billed again, or carry the name of a
+        # model of this machine. What may be sent again safely already was (`provider_retry`).
+        if not _fall_back_to_chain(call, "", error, is_http, detail, engine_label):
+            _report_online_failure(call, error, is_http, detail, engine_label)
+        return False
+    kind = _error_kind(error, is_http, detail, call.flat)
     # The model does not fit with its conversation memory: say so clearly, without retrying for nothing.
     if not engine_capabilities.of(agent.current_engine(r)).spills_to_cpu and short_of_video_memory(detail):
         emit(
@@ -502,20 +678,41 @@ def _handle_error(call, attempt, error):
             }
         )
         return False
+    if agent.current_engine(r).id == engines.OLLAMA and ollama_client.needs_newer(detail):
+        emit(
+            {
+                "type": "erreur",
+                "texte": _t("{} Ta demande est gardée.").format(ollama_client.newer_needed(r["modele"])),
+                "category": failures.DEPENDENCY,
+                "moteur": {"reason": "architecture", "actions": ["update_engine", "installed_models"]},
+            }
+        )
+        return False
     restarted = _restart_stopped_engine(call, attempt, error, is_http)
     if restarted is not None:
         return restarted
     if kind in ("outil", "plantage") and not call.ctx.get("repli_fait") and attempt >= 2 and _fall_back(call, kind):
         return False
+    local_ollama = agent.current_engine(r).id == engines.OLLAMA  # the others always get their messages in order
+    if kind == "gabarit" and attempt < 2 and local_ollama and RE_ORDER.search(detail) and not needs_order(r["modele"]):
+        record_template(r["modele"], order=True)
+        emit({"type": "etat", "texte": _t("J'adapte la demande à ce modèle…")})
+        return True
     if kind == "gabarit" and attempt < 2:
+        # Its template takes no tools: they are described in its instruction from now on, and it calls them in text.
         record_template(r["modele"])
         call.flat = True
+        if call.tools and "tools" in call.body and not call.ctx.get("outils_texte"):
+            call.ctx["outils_texte"] = True
+            call.base_messages = with_text_tools(call.base_messages, call.tools)
+            call.body = dict(call.body, messages=with_text_tools(call.body["messages"], call.tools))
         emit(
             {
                 "type": "info",
                 "texte": _t(
-                    "Le gabarit de conversation de « {} » refuse les outils (erreur d'Ollama : {}). Je réponds sans outils, en texte seulement ; ce modèle est retenu comme tel. Pour lire ou modifier des fichiers, choisis un autre modèle (Qwen ou Gemma)."
+                    "Le gabarit de conversation de « {} » n'accepte pas la demande telle quelle ({}). Je lui décris les outils dans la consigne et je renvoie la demande ; ce modèle est retenu comme tel."
                 ).format(r["modele"], detail[:90]),
+                "quiet": _t("J'adapte la demande à ce modèle…"),
             }
         )
         return True
@@ -540,7 +737,9 @@ def _fall_back_to_chain(call, kind, error, is_http, detail, engine_label):
     current = "{}:{}".format(r.get("moteur") or engines.OLLAMA, r.get("modele") or "")
     if current not in tried:
         tried.append(current)
-    found, skipped = provider_retry.next_in_chain(r, tried)
+    found, skipped = provider_retry.next_in_chain(
+        r, tried, project=gate.of_conversation(call.conv, gate.CONVERSATION).project
+    )
     for entry, reason in skipped:
         call.emit(
             {
@@ -549,12 +748,16 @@ def _fall_back_to_chain(call, kind, error, is_http, detail, engine_label):
                     entry,
                     _t("mode hors ligne strict, ce moteur est distant")
                     if reason == provider_retry.OFFLINE
+                    else _t("ce projet ne laisse rien sortir vers ce moteur")
+                    if reason == provider_retry.POLICY
+                    else _t("il est plus loin que le moteur choisi, ta demande sortirait : choisis-le toi-même")
+                    if reason == provider_retry.FARTHER
                     else _t("ce moteur n'est pas configuré")
                     if reason == provider_retry.NOT_CONFIGURED
                     else _t("écrire « moteur:modèle »"),
                 ),
                 "category": failures.SECURITY
-                if reason == provider_retry.OFFLINE
+                if reason in (provider_retry.OFFLINE, provider_retry.POLICY, provider_retry.FARTHER)
                 else failures.DEPENDENCY
                 if reason == provider_retry.NOT_CONFIGURED
                 else failures.VALIDATION,
@@ -576,6 +779,9 @@ def _fall_back_to_chain(call, kind, error, is_http, detail, engine_label):
     call.emit({"type": "fournisseur", "moteur": engine_id, "modele": model, "nom": engine.name or engine_id})
     # The engine named in the chain answers here, not through a paired machine.
     r["moteur"], r["modele"], r["machine"] = engine_id, model, ""
+    # The step is redone with this engine, whose window is its own.
+    agent.fit_window(r, call.emit, call.conv["id"])
+    agent.apply_window(ctx, r)
     call.fallback_requested = True
     return True
 
@@ -648,6 +854,7 @@ def _announce_retry(call, kind, detail):
                 "texte": _t(
                     "Le modèle a mal écrit un appel d'outil (erreur d'Ollama : {}). Nouvelle tentative..."
                 ).format(detail[:120]),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
     elif kind == "repetition":
@@ -655,6 +862,7 @@ def _announce_retry(call, kind, detail):
             {
                 "type": "info",
                 "texte": _t("Le modèle s'est mis à se répéter en boucle et Ollama a coupé la réponse. Je relance."),
+                "quiet": _t("Je relance le modèle…"),
             }
         )
     elif kind == "contexte":
@@ -664,6 +872,7 @@ def _announce_retry(call, kind, detail):
                 "texte": _t(
                     "Ollama a perdu le début de la conversation (contexte trop plein : {}). Je réduis les anciens résultats et je relance, ta demande est gardée."
                 ).format(detail[:80]),
+                "quiet": _t("Je raccourcis la conversation et je relance…"),
             }
         )
     else:
@@ -673,6 +882,7 @@ def _announce_retry(call, kind, detail):
                 "texte": _t(
                     "Ollama a planté ou manque de mémoire vidéo ({}). J'attends quelques secondes et je relance avec moins de contexte, ta demande est gardée."
                 ).format(detail[:100]),
+                "quiet": _t("Le moteur s'est arrêté : je relance…"),
             }
         )
         # The time for Ollama to restart its engine (3 s), while staying interruptible.
@@ -710,11 +920,46 @@ def _report_failure(call, kind, error, is_http, detail, engine_label):
     call.emit({"type": "erreur", "texte": text, "category": failure_category(kind, error, is_http)})
 
 
+def _report_online_failure(call, error, is_http, detail, engine_label):
+    """The error of an online provider: what it said, and that a model of this machine can answer instead."""
+    category = failure_category("", error, is_http)
+    code = error.code if is_http else None
+    if code in (401, 403):
+        text = _t("{} refuse ta clé. Vérifie-la dans Modèles › En ligne.").format(engine_label)
+    elif category == failures.RATE_LIMIT or code == 529 or "overloaded" in detail.lower():
+        text = _t("{} a trop de demandes en ce moment, ou tu as atteint la limite de ton compte.").format(engine_label)
+    elif is_http or isinstance(error, RuntimeError):
+        text = _t("{} a répondu une erreur : {}").format(engine_label, _provider_words(detail))
+    else:
+        text = _t("{} ne répond pas : {}.").format(engine_label, _plain_detail(error, detail))
+    call.emit(
+        {
+            "type": "erreur",
+            "texte": text
+            + ("" if text[-1] in ".!?" else ".")
+            + " "
+            + _t("Ta demande est gardée : réessaie, ou redemande-la à un modèle de cette machine."),
+            "category": category,
+        }
+    )
+
+
+def _provider_words(detail):
+    """The sentence inside a provider's JSON error, else the text as it came."""
+    try:
+        said = json.loads(detail)
+        said = said[0] if isinstance(said, list) and said else said
+        said = said.get("error", said)
+        return str(said["message"] if isinstance(said, dict) else said)
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return detail
+
+
 def _plain_detail(error, detail):
     """What to tell a person about an engine that does not answer: a refused connection in plain words (the engine is stopped), not Python's
     `<urlopen error [WinError 10061] ...>`; any other detail as it is."""
-    if isinstance(error, urllib.error.URLError) and isinstance(error.reason, ConnectionRefusedError):
-        return _t("la connexion est refusée")
+    if isinstance(error, urllib.error.URLError) and isinstance(error.reason, OSError):
+        return network_words.plain(error)
     return detail
 
 

@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import app_context as _context
 from . import background_jobs as _jobs
+from . import gate
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -278,7 +279,8 @@ def ask(work, path, r, interrupt) -> str | None:
         body["format"] = "json"
     _note_call(work)
     pieces, start = [], time.monotonic()
-    with engine.chat_stream(body, _jobs.DOCUMENT_TIMEOUT) as stream:
+    origin = gate.of_folder(path, gate.BATCH)
+    with gate.chat_stream(engine, body, _jobs.DOCUMENT_TIMEOUT, origin) as stream:
         for event in stream:
             if interrupt.is_set():
                 return None

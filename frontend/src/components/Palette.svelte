@@ -5,28 +5,39 @@
   import { onMount, tick } from "svelte";
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
-  import { AGENTS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten } from "../lib/menu_groups";
+  import { abilityEntries } from "../lib/abilities";
+  import { AREAS } from "../lib/areas";
+  import { chatAsk, type ChatAsk } from "../lib/chat_ask.svelte";
+  import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, JOURNAL_GROUPS, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, type MenuGroup } from "../lib/menu_groups";
   import { applyMotion, MOTIONS } from "../lib/motion";
-  import { listEntries, rank, settingEntries, type EntryKind, type Lists, type PaletteEntry } from "../lib/palette";
-  import { FIELDS, SECTIONS } from "../lib/settings";
+  import { iconOf, listEntries, rank, settingEntries, type Lists, type PaletteEntry } from "../lib/palette";
+  import { FIELDS, GROUP_PLACES } from "../lib/settings";
   import { sweepTheme } from "../lib/theme_sweep";
   import type { Theme } from "../lib/theme";
-  import Icon, { type IconName } from "./Icon.svelte";
+  import Icon from "./Icon.svelte";
 
   const THEMES: Theme[] = ["light", "dark", "system"];
+  /** The screens made of parts, with the messages that name them. */
+  const MENUS: [string, readonly MenuGroup[]][] = [
+    ["settings", SETTINGS_GROUPS], ["memory", MEMORY_GROUPS], ["machines", MACHINES_GROUPS], ["agents", AGENTS_GROUPS],
+    ["automations", AUTOMATIONS_GROUPS], ["extensions", EXTENSIONS_GROUPS], ["journal", JOURNAL_GROUPS], ["models", MODELS_GROUPS],
+  ];
+  const PREFIX: Record<string, string> = { settings: "settings.s.", memory: "memory.tab.", machines: "machines.tab.", journal: "journal.tab.", models: "models.tab_" };
+  const partLabel = (area: string, id: string): string => t(((PREFIX[area] ?? "agents.tab.") + id) as MessageKey);
   const STATIC: PaletteEntry[] = [
     { kind: "action", label: t("palette.new_conversation"), group: t("palette.actions"), target: "new" },
-    ...(["chat", "agents", "projects", "models", "settings"] as const).map((area): PaletteEntry => ({ kind: "area", label: t(("nav." + area) as MessageKey), group: t("palette.areas"), target: "#/" + area })),
-    { kind: "section", label: t("tools.project_map"), group: t("nav.projects"), target: "#/projects/map" },
-    ...flatten(SETTINGS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("settings.s." + id) as MessageKey), group: t("nav.settings"), target: "#/settings/" + id })),
-    ...flatten(AGENTS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("agents.tab." + id) as MessageKey), group: t("nav.agents"), target: "#/agents/" + id })),
-    ...flatten(MODELS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("models.tab_" + id) as MessageKey), group: t("nav.models"), target: "#/models/" + id })),
+    { kind: "action", label: t("palette.open_queue"), group: t("palette.actions"), target: "queue" },
+    ...AREAS.map((area): PaletteEntry => ({ kind: "area", label: t(("nav." + area.id) as MessageKey), group: t("palette.areas"), target: "#/" + area.id })),
+    ...MENUS.flatMap(([area, groups]) => flatten(groups).map((id): PaletteEntry => ({ kind: "section", label: partLabel(area, id), group: t(("nav." + area) as MessageKey), target: `#/${area}/${id}` }))),
     ...THEMES.map((theme): PaletteEntry => ({ kind: "action", label: t("palette.theme_to", t(("display.theme." + theme) as MessageKey)), group: t("palette.actions"), target: "theme:" + theme })),
     ...MOTIONS.map((motion): PaletteEntry => ({ kind: "action", label: t("palette.motion_to", t(("display.motion." + motion) as MessageKey)), group: t("palette.actions"), target: "motion:" + motion })),
+    ...abilityEntries((key) => t(key as MessageKey), t("palette.can")),
     // last: within one rank a screen or a section comes before a setting of the same name (« Moteurs » is the tab, not a setting)
-    ...settingEntries(SECTIONS, FIELDS, (name) => t(("settings.f." + name) as MessageKey), (id) => t(("settings.s." + id) as MessageKey), t("nav.settings")),
+    ...settingEntries(GROUP_PLACES, FIELDS, (name) => t(("settings.f." + name) as MessageKey), (address) => {
+      const [, area, id] = address.split("/");
+      return t(("nav." + area) as MessageKey) + " › " + partLabel(area, id);
+    }),
   ];
-  const ICON: Record<EntryKind, IconName> = { action: "plus", area: "menu", section: "settings", conversation: "chat", project: "projects", model: "models" };
 
   let open = $state(false);
   let typed = $state("");
@@ -70,7 +81,18 @@
     before = null;
   }
 
+  const LAYERS = "[data-popover-content], [data-dropdown-menu-content], [data-dialog-content], [data-alert-dialog-content]";
+
+  /** An open menu or panel keeps the focus for itself: it closes first, as Escape does, else nothing could be typed here. */
+  async function closeLayers(): Promise<void> {
+    for (let turn = 0; turn < 40 && document.querySelector(LAYERS); turn += 1) {
+      if (turn % 10 === 0) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); // one inside another: one each time
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+
   async function show(): Promise<void> {
+    await closeLayers();
     if (!open) before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     open = true;
     typed = "";
@@ -89,6 +111,13 @@
       if (entry.target === "new") {
         if (location.hash.startsWith("#/chat")) dispatchEvent(new CustomEvent("lutin-new-conversation"));
         location.hash = "#/chat";
+      } else if (entry.target === "queue") {
+        close();
+        dispatchEvent(new Event("lutin-open-queue"));
+        return;
+      } else if (kind === "ask") {
+        chatAsk.what = value as ChatAsk;
+        if (!location.hash.startsWith("#/chat")) location.hash = "#/chat";
       } else if (entry.target.startsWith("#/")) {
         location.hash = entry.target;
       } else if (kind === "theme") {
@@ -101,6 +130,8 @@
         return;
       } else if (kind === "project") {
         await api("POST", `/projects/${encodeURIComponent(value)}/select`, {});
+        dispatchEvent(new Event("lutin-project-chosen"));
+        dispatchEvent(new Event("lutin-projects"));
         location.hash = "#/projects";
       } else if (kind === "model") {
         await api("PATCH", "/settings", { model: value, machine: "" }); // a model of this machine: a lent one chosen before no longer answers
@@ -135,8 +166,13 @@
         void show();
       }
     };
+    const onAsk = (): void => void show(); // the button of the bar at the top
     addEventListener("keydown", onGlobal);
-    return () => removeEventListener("keydown", onGlobal);
+    addEventListener("lutin-open-palette", onAsk);
+    return () => {
+      removeEventListener("keydown", onGlobal);
+      removeEventListener("lutin-open-palette", onAsk);
+    };
   });
 </script>
 
@@ -149,7 +185,7 @@
     <ul id="palette-list" role="listbox" aria-label={t("palette.title")}>
       {#each shown as entry, position (entry.target + entry.label)}
         <li id={"palette-" + position} role="option" data-kind={entry.kind} aria-selected={position === index} tabindex="-1" onclick={() => void go(entry)} onkeydown={onKey} onmouseenter={() => (index = position)}>
-          <span class="mark" aria-hidden="true"><Icon name={ICON[entry.kind]} size={16} /></span>
+          <span class="mark" aria-hidden="true"><Icon name={iconOf(entry)} size={16} /></span>
           <span class="label">{entry.label}</span>
           <span class="group">{entry.group}</span>
         </li>

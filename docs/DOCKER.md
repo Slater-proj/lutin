@@ -101,8 +101,11 @@ To put the models on another disk, replace `lutin-models:/models` with a path (`
 | `LUTIN_WORKSPACES` | – | other workspace folders (commas). |
 | `LUTIN_HORS_LIGNE` | – | `1`: strict offline mode (no connection to the Internet; the models must have been downloaded beforehand). |
 | `LUTIN_GPU` | – | card declared by hand if it is not detected: `24` or `NVIDIA RTX 4090=24` (memory in GB). |
+| `LUTIN_OLD_SERVER` | – | `1` starts the web server of version 2 instead of the new one (3.0): the way back if a page or an answer misbehaves. |
 | `LUTIN_PORT` | `8777` | port inside the container. |
+| `LUTIN_SECRETS_PASSWORD_FILE`, `LUTIN_SECRETS_PASSWORD` | – | password of the encrypted store of secrets: the file of a Docker secret (better), or the password itself. Without one, the key lies in the `/data` volume beside the store. |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` (the one Lutin installs in the container) · `http://ollama:11434` (another container) | where Ollama is. For an Ollama on the host machine (slim image): `http://host.docker.internal:11434` (add `extra_hosts: ["host.docker.internal:host-gateway"]` on Linux). |
+| `LUTIN_LOCAL_HOSTS` | empty | names of other engine containers beside Lutin, separated by commas (`vllm,tgi`). `ollama`, `llamacpp` and `host.docker.internal` are known. Any other name counts as another machine, and a project must allow the local network to use it (Log › Permissions). |
 
 These variables are **re-applied at every start**: they are the source of truth for access and workspace folders.
 
@@ -129,7 +132,7 @@ A container does not see the graphics card unless you hand it over. Without it, 
 
 1. NVIDIA: `docker run --rm --gpus all ubuntu nvidia-smi` must list the card; then `docker exec lutin nvidia-smi` too.
 2. The first lines of `/data/ollama.log` (`docker exec lutin head -20 /data/ollama.log`) say which card the container sees (NVIDIA, `/dev/kfd`, `/dev/dri`); Ollama's own lines then say whether it found a compute device.
-3. In the page, **Settings › Health › video memory** shows the card, and once a model is loaded, « model loaded at … % on the card »: **100 %** means the card does the work; **0 %** means the processor does (the card was not given or not supported).
+3. In the page, **Machines › State and health › video memory** shows the card, and once a model is loaded, « model loaded at … % on the card »: **100 %** means the card does the work; **0 %** means the processor does (the card was not given or not supported).
 4. `docker exec lutin lutin doctor` says « No usable graphics card » and what to add if the container sees none.
 
 Intel: on a Core Ultra 5 125H (Meteor Lake, 32 GB shared) the integrated chip **works** with `docker-compose.intel.yml` (`ollama ps` says `100% GPU`) but was **slower than the processor** for text generation (about 8 vs 11 tokens/s on `qwen3:4b`): it reads the same memory as the processor, so memory bandwidth, not computing power, is the limit. Keep the processor unless your own measurement says otherwise. Check with `docker exec lutin ollama ps`. Giving `/dev/dri` and the `render` group lets the container use the whole graphics device (and anything else in that group): do it only if you accept it. Lutin keeps the RAM as budget (set `LUTIN_BUDGET_GO` to what you can spare), and the graphics memory is the same RAM.
@@ -168,7 +171,7 @@ The [docker-compose.proxy.yml](../docker-compose.proxy.yml) file publishes **no 
 
 **`LUTIN_ADMIN_TOUS=1`: configuration from the page, for everybody who is connected.** In Docker the browser is never "on the machine": without this variable (or `LUTIN_ADMINS` behind a proxy), deleting a created file or adding a working folder, an extension or a connector is refused from the page. With `LUTIN_ADMIN_TOUS=1`, anybody **already admitted** (device paired with a PIN, or proxy user) can do it. Keep it for personal use or a small circle of trust: these settings can read and write the folders mounted in the container and launch programs **inside** the container. The access level itself is still only changed through the container variables.
 
-**Configuring from the page or the command line.** In Docker the browser is never "on the machine" of the container: without `LUTIN_ADMINS`, the page says settings (extensions, working folders, MCP connectors) are locked. Two ways out: declare your Authelia user name in `LUTIN_ADMINS` (then `docker compose up -d`), or do everything on the command line: `docker exec lutin lutin workspaces add /workspace`, `docker exec lutin lutin mcp add my-server https://…/mcp`, then `lutin mcp refresh my-server` and `lutin mcp allow my-server <tool>`. An MCP "program" connector (npx…) runs **inside the container**: prefer a connector by address.
+**Configuring from the page or the command line.** In Docker the browser is never "on the machine" of the container: without `LUTIN_ADMINS`, the page says settings (extensions, working folders, MCP connectors) are locked. Two ways out: declare your Authelia user name in `LUTIN_ADMINS` (then `docker compose up -d`), or do everything on the command line: `docker exec lutin lutin workspaces add /workspace`, `docker exec lutin lutin mcp add my-server https://…/mcp` (with its key when it needs one: `--header "Authorization=Bearer …"`), then `lutin mcp refresh my-server` and `lutin mcp allow my-server <tool>`. An MCP "program" connector (npx…) runs **inside the container**: prefer a connector by address.
 
 ### 2. Set up the reverse proxy
 

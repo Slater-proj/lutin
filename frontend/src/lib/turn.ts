@@ -1,5 +1,9 @@
 // What a conversation looks like on screen, built from two sources: the stored messages, and the events of the answer being written.
 // Pure functions: no DOM, no network (tested in turn.test.ts).
+import { withoutRawCalls } from "./readable";
+import { engineFailure, type EngineFailure } from "./engine_failure";
+import { t } from "./messages";
+import { PLACES, type SentTo } from "./outbound";
 import type { StoredMessage, StoredProduced, Task, TurnEvent, TurnState } from "./types";
 
 /** What a tool produced: the images it generated (with where each is saved, when known) and the files it created. */
@@ -14,7 +18,10 @@ export type Block =
   | { kind: "tool"; name: string; arguments: unknown; result: string | null; produced: Produced }
   | { kind: "notice"; text: string }
   | { kind: "dry_run"; title: string; detail: string; diff: string }
-  | { kind: "error"; message: string };
+  /** `refused`: the rule by which the outbound gate let nothing leave, and `refusal` the rest of what it said (components/ConsentCard.svelte). */
+  | { kind: "error"; message: string; refused?: string; refusal?: RefusalDetails; engine?: EngineFailure };
+
+export type RefusalDetails = { rule?: string; place?: string; host?: string; project?: string; preview?: string };
 
 /** `index` is the position of the message in the stored conversation: what `replace_from` takes to answer again from it. */
 export interface Sent {
@@ -22,7 +29,7 @@ export interface Sent {
   files: { id: string; name: string }[]; // the documents: downloaded through /api/v1/attachments/{id}
 }
 
-export type Item = ({ role: "user"; text: string; index: number; pinned?: boolean; at?: string } & Sent) | { role: "assistant"; blocks: Block[]; at?: string };
+export type Item = ({ role: "user"; text: string; index: number; pinned?: boolean; at?: string; versions?: { at: number; count: number } } & Sent) | { role: "assistant"; blocks: Block[]; at?: string; sent?: SentTo; written?: number; unfinished?: boolean; edited?: boolean };
 
 export interface Approval {
   id: string;
@@ -49,11 +56,17 @@ export interface LiveTurn {
   tokens: { used: number; total: number } | null;
   tokensPerSecond: number | null;
   title: string | null;
+  sent: SentTo | null; // the answer does not come from this machine
   done: boolean;
 }
 
 export function newTurn(): LiveTurn {
-  return { blocks: [], status: "", approval: null, autoApprovalSuspended: "", tasks: [], tokens: null, tokensPerSecond: null, title: null, done: false };
+  return { blocks: [], status: "", approval: null, autoApprovalSuspended: "", tasks: [], tokens: null, tokensPerSecond: null, title: null, sent: null, done: false };
+}
+
+/** The farthest place an answer was asked to: one request that left counts, whatever the others did. */
+function farthest(known: SentTo | null | undefined, sent: SentTo): SentTo {
+  return known && PLACES.indexOf(known.place) > PLACES.indexOf(sent.place) ? known : sent;
 }
 
 function appended(blocks: Block[], kind: "text" | "thinking", text: string): Block[] {
@@ -115,7 +128,9 @@ export function applyEvent(turn: LiveTurn, event: TurnEvent): LiveTurn {
     case "dry_run":
       return { ...turn, blocks: [...turn.blocks, { kind: "dry_run", title: event.title, detail: event.detail, diff: event.diff }] };
     case "error":
-      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message }] };
+      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message, ...(event.error.code === "outbound_refused" ? { refused: event.error.details?.rule, refusal: event.error.details } : event.error.code === "engine_start_failed" ? { engine: engineFailure(event.error.details) } : {}) }] };
+    case "sent":
+      return { ...turn, sent: farthest(turn.sent, { id: event.id, place: event.place, service: event.service, model: event.model, host: event.host }) };
     case "tokens":
       return { ...turn, tokens: { used: event.used, total: event.total } };
     case "speed":
@@ -132,11 +147,17 @@ export function applyEvent(turn: LiveTurn, event: TurnEvent): LiveTurn {
  * a turn that waits for one would otherwise look like an answer that never comes. Without a state (the server only knows the turn as active), the plain notice.
  * The message never carries a count of seconds: it is read aloud each time it changes.
  */
-export function elsewhereNotice(turn: Pick<TurnState, "state"> | undefined): "chat.elsewhere" | "chat.elsewhere.waiting" | "chat.elsewhere.stalled" | "chat.elsewhere.stopping" {
+export function elsewhereNotice(turn: Pick<TurnState, "state"> | undefined, followed = false): "chat.elsewhere" | "chat.elsewhere.followed" | "chat.elsewhere.waiting" | "chat.elsewhere.stalled" | "chat.elsewhere.stopping" {
   if (turn?.state === "waiting_approval") return "chat.elsewhere.waiting";
   if (turn?.state === "stalled") return "chat.elsewhere.stalled";
   if (turn?.state === "cancelled") return "chat.elsewhere.stopping";
-  return "chat.elsewhere";
+  return followed ? "chat.elsewhere.followed" : "chat.elsewhere";
+}
+
+/** An answer whose text is being rewritten by the person: what stands above the field, without that text and without what was said of its end. */
+export function aboveCorrection(blocks: Block[]): Block[] {
+  const last = blocks.map((block) => block.kind).lastIndexOf("text");
+  return blocks.filter((block, index) => index !== last && block.kind !== "notice");
 }
 
 /** The stored messages as items to show: one item per user message, and one per answer (its text, its reasoning, its tools and their results together). */
@@ -154,15 +175,25 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
   for (const [index, message] of messages.entries()) {
     current = index;
     if (message.role === "user") {
-      items.push({ role: "user", text: message.content ?? "", index, pinned: !!message.epingle, at: message.ts, images: message.images ?? [], files: (message.pieces ?? []).map((piece) => ({ id: piece.id, name: piece.nom })) });
+      items.push({ role: "user", text: message.content ?? "", index, pinned: !!message.epingle, at: message.ts, ...(message.versions ? { versions: message.versions } : {}), images: message.images ?? [], files: (message.pieces ?? []).map((piece) => ({ id: piece.id, name: piece.nom })) });
       answer = null;
       // A key typed in the message or in an attached file: the lines that said it was used and not saved open the
       // answer, one per source (ADR 0037).
       for (const line of message.alerte_secret?.split("\n") ?? []) blocksOfAnswer().push({ kind: "notice", text: line });
     } else if (message.role === "assistant") {
       const blocks = blocksOfAnswer();
+      const item = items[items.length - 1];
+      if (message.sent_to && item.role === "assistant") item.sent = farthest(item.sent, message.sent_to);
       if (message.thinking) blocks.push({ kind: "thinking", text: message.thinking });
-      if (message.content) blocks.push({ kind: "text", text: message.content });
+      const said = withoutRawCalls(message.content ?? "");
+      if (said) blocks.push({ kind: "text", text: said });
+      else if (message.content) blocks.push({ kind: "notice", text: t("chat.action_not_run") }); // kept by an earlier version: a call that nobody ran
+      if (item.role === "assistant") {
+        if (message.content && !message.tool_calls?.length) item.written = index; // the message to correct, or to go on with
+        if (message.unfinished && !message.tool_calls?.length) item.unfinished = true;
+        if (message.edited) item.edited = true;
+      }
+      if (message.unfinished) blocks.push({ kind: "notice", text: t(`chat.unfinished_${message.unfinished}`) });
       for (const call of message.tool_calls ?? []) {
         blocks.push({ kind: "tool", name: call.function?.name ?? "", arguments: call.function?.arguments ?? null, result: null, produced: nothing() });
       }

@@ -69,7 +69,7 @@
           <p>{t("sec.network_level", access.levels.find((level) => level.id === access?.level)?.title ?? access.level)}</p>
           <p>{access.remote_admin.active ? t("sec.network_remote_on") : t("sec.network_remote_off")}</p>
           {#if access.restart_needed}<p class="warn">{t("sec.network_restart")}</p>{/if}
-          <p><a href="#/settings/devices">{t("sec.network_change")}</a></p>
+          <p><a href="#/machines/devices">{t("sec.network_change")}</a></p>
         </dd>
       </div>
     {/if}
@@ -116,7 +116,7 @@
             </ul>
           {/if}
           {#if connectors.tool_limit.ecartes > 0}<p class="warn">{t("sec.mcp_left_out", connectors.tool_limit.ecartes)}</p>{/if}
-          <p><a href="#/agents/connectors">{t("sec.mcp_change")}</a></p>
+          <p><a href="#/extensions/connectors">{t("sec.mcp_change")}</a></p>
         </dd>
       </div>
     {/if}

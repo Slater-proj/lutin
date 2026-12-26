@@ -30,9 +30,7 @@
 
   $effect(() => {
     void tick;
-    void conversation;
-    editing = false;
-    void load(conversation);
+    void load(conversation); // while it is being edited, what was typed stays (the Chat draws one card per conversation)
   });
 
   async function act(action: () => Promise<void>): Promise<void> {
@@ -57,6 +55,11 @@
     if (!structure) return;
     drafts = draftsOf(structure);
     editing = true;
+  }
+
+  function leaveEditing(): void {
+    editing = false;
+    void load(conversation); // an answer may have changed it meanwhile
   }
 
   const save = (): Promise<void> =>
@@ -94,7 +97,7 @@
         {#if long}<p class="problem" role="alert">{t("splan.too_many", t(("splan.part." + long) as MessageKey), LIMITS[long])}</p>{/if}
         <div class="line">
           <button type="submit" class="button primary" disabled={busy || long !== null || Object.keys(changes).length === 0}>{t("splan.save")}</button>
-          <button type="button" class="button" disabled={busy} onclick={() => (editing = false)}>{t("chat.cancel")}</button>
+          <button type="button" class="button" disabled={busy} onclick={leaveEditing}>{t("chat.cancel")}</button>
         </div>
       </form>
     {:else}

@@ -3,6 +3,7 @@
   // never the only thing that says what it is. A 2 px gap of the surface colour separates the segments.
   import "../styles/charts.css";
   import type { Segment, Tone } from "../lib/charts";
+  import { t } from "../lib/messages";
 
   let { segments, tones, labels, label }: { segments: Segment[]; tones: Record<string, Tone>; labels: Record<string, string>; label: string } = $props();
   const toneOf = (key: string): Tone => tones[key] ?? "warning";
@@ -18,7 +19,7 @@
   </svg>
   <ul class="legend">
     {#each segments as part (part.key)}
-      <li><span class={"swatch " + toneOf(part.key)} aria-hidden="true"></span><strong>{part.count}</strong> {nameOf(part.key)} <span class="muted">({part.percent} %)</span></li>
+      <li><span class={"swatch " + toneOf(part.key)} aria-hidden="true"></span><strong>{part.count}</strong> {nameOf(part.key)} <span class="muted">({t("percent", part.percent)})</span></li>
     {/each}
   </ul>
 </div>

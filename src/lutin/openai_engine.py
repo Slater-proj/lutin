@@ -10,16 +10,18 @@ Lutin keeps Ollama's format internally (messages, tools, stream of events). This
 It knows nothing about installing a server: see llamacpp_engine.py. No dependency.
 """
 
+import base64
 import json
 import math
 import re
+import secrets
 import socket
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import engines
+from . import engines, message_order, model_info
 from .i18n import t as _t
 
 
@@ -41,8 +43,27 @@ def image_type(base64_texte):
     return "image/png"
 
 
-def to_openai(body, gabarit=False):
-    """The body of a chat request in Ollama's format -> the body of `/v1/chat/completions`."""
+def form(fields, data, kind):
+    """(the body, its content type) of a form that sends a recording, as `/v1/audio/transcriptions` reads it."""
+    limit = "lutin" + secrets.token_hex(16)
+    head = "".join(
+        f'--{limit}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+        for name, value in fields.items()
+    )
+    head += (
+        f'--{limit}\r\nContent-Disposition: form-data; name="file"; filename="recording.{kind}"\r\n'
+        f"Content-Type: audio/{'mpeg' if kind == 'mp3' else kind}\r\n\r\n"
+    )
+    body = head.encode("utf-8") + data + f"\r\n--{limit}--\r\n".encode()
+    return body, "multipart/form-data; boundary=" + limit
+
+
+def to_openai(body, gabarit=False, extras=False, one_call=False, strict=None):
+    """The body of a chat request in Ollama's format -> the body of `/v1/chat/completions`. `extras`: give back with each
+    tool call the `extra_content` it came with (Gemini signs its calls; another server would refuse the field).
+    `one_call`: the template of the model takes one call per message only (Llama 3). `strict`: the server applies the
+    template of a model, which may refuse an order of the messages or a form of the calls (none: when it is local)."""
+    strict = gabarit if strict is None else strict
     messages, pending, counter = [], [], 0
     for message in body.get("messages") or []:
         role = message.get("role")
@@ -51,7 +72,8 @@ def to_openai(body, gabarit=False):
             for call in message["tool_calls"]:
                 function = call.get("function") or {}
                 counter += 1
-                ident = call.get("id") or "call_%d" % counter
+                # Mistral's templates want nine letters or digits, and refuse the whole conversation for another form.
+                ident = "call%05d" % counter if strict else call.get("id") or "call_%d" % counter
                 pending.append((ident, function.get("name", "")))
                 arguments = function.get("arguments")
                 calls.append(
@@ -64,6 +86,7 @@ def to_openai(body, gabarit=False):
                             if isinstance(arguments, str)
                             else json.dumps(arguments or {}, ensure_ascii=False),
                         },
+                        **({"extra_content": call["extra_content"]} if extras and call.get("extra_content") else {}),
                     }
                 )
             messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": calls})
@@ -82,15 +105,18 @@ def to_openai(body, gabarit=False):
                         ),
                     }
                 )
-        elif message.get("images") and role == "user":
+        elif (message.get("images") or message.get("audio")) and role == "user":
             parts = [{"type": "text", "text": message.get("content") or ""}]
             parts += [
                 {"type": "image_url", "image_url": {"url": f"data:{image_type(image)};base64,{image}"}}
-                for image in message["images"]
+                for image in message.get("images") or ()
             ]
+            parts += [{"type": "input_audio", "input_audio": dict(sound)} for sound in message.get("audio") or ()]
             messages.append({"role": "user", "content": parts})
         else:
             messages.append({"role": role or "user", "content": message.get("content") or ""})
+    if strict:
+        messages = message_order.in_order(message_order.one_call_each(messages) if one_call else messages)
     options = body.get("options") or {}
     stream = bool(body.get("stream", True))
     result = {"model": body.get("model", ""), "messages": messages, "stream": stream}
@@ -100,7 +126,11 @@ def to_openai(body, gabarit=False):
         ("top_k", "top_k"),
         ("min_p", "min_p"),
         ("repeat_penalty", "repeat_penalty"),
+        ("presence_penalty", "presence_penalty"),
+        ("frequency_penalty", "frequency_penalty"),
         ("seed", "seed"),
+        ("stop", "stop"),
+        *((("dry_multiplier", "dry_multiplier"), ("xtc_probability", "xtc_probability")) if gabarit else ()),
     ):
         if options.get(source) is not None:
             result[target] = options[source]
@@ -124,6 +154,10 @@ def to_openai(body, gabarit=False):
         # TabbyAPI, vLLM, LM Studio) read it from the variables of the model's template. Without it a Qwen3 model
         # thought for minutes before a one-line answer, and the request timed out.
         result["chat_template_kwargs"] = {"enable_thinking": False}
+        if body.get("reasoning_effort"):  # a model that always thinks is asked to think little
+            result["chat_template_kwargs"]["reasoning_effort"] = body["reasoning_effort"]
+    elif gabarit and body.get("reasoning_effort"):
+        result["reasoning_effort"] = body["reasoning_effort"]
     if stream:
         result["stream_options"] = {"include_usage": True}
     return result
@@ -235,7 +269,8 @@ def from_openai_full(rep):
                 "function": {
                     "name": _text(_dict(call.get("function")).get("name")),
                     "arguments": arguments_json(_dict(call.get("function")).get("arguments")),
-                }
+                },
+                **({"extra_content": call["extra_content"]} if isinstance(call.get("extra_content"), dict) else {}),
             }
             for call in source_calls
             if isinstance(call, dict)
@@ -244,6 +279,12 @@ def from_openai_full(rep):
         {"message": message, "done": True, "done_reason": _text(choice.get("finish_reason")) or "stop"},
         **counts(rep.get("usage"), rep.get("timings")),
     )
+
+
+def _whole(reponse):
+    """Did this HTTP answer, read to its end, really reach it? Only a chunked one says so: `http.client` hides a cut from
+    whoever reads by lines, but does not take the last chunk for read."""
+    return getattr(reponse, "chunked", False) is True and getattr(reponse, "chunk_left", 0) is None
 
 
 class OpenAIStream:
@@ -263,13 +304,14 @@ class OpenAIStream:
         return False
 
     def __iter__(self):
-        calls, finish, usage, timings = {}, "", None, None
+        calls, finish, usage, timings, ended, begun = {}, "", None, None, False, False
         for raw in self.reponse:
             line = raw.decode("utf-8", "replace").strip() if isinstance(raw, (bytes, bytearray)) else str(raw).strip()
             if not line.startswith("data:"):
                 continue
             payload = line[5:].strip()
             if payload == "[DONE]":
+                ended = True
                 break
             try:
                 event = _loads(payload)
@@ -277,12 +319,14 @@ class OpenAIStream:
                 continue
             if not isinstance(event, dict):
                 continue
+            begun = True
             if event.get("error"):
                 error = event["error"]
                 yield {"error": str(error.get("message") if isinstance(error, dict) else error)}
                 return
             if isinstance(event.get("usage"), dict) and event["usage"]:
                 usage = event["usage"]
+                ended = ended or not event.get("choices")  # the figures alone: `include_usage` puts them at the end
             if isinstance(event.get("timings"), dict) and event["timings"]:
                 timings = event["timings"]
             choices = event.get("choices")
@@ -305,23 +349,35 @@ class OpenAIStream:
                         index = len(calls)
                     cumulated = calls.setdefault(index, {"name": "", "arguments": []})
                     cumulated["name"] = _text(function.get("name")) or cumulated["name"]
+                    if isinstance(call.get("extra_content"), dict):
+                        cumulated["extra"] = {"extra_content": call["extra_content"]}
                     # The pieces are joined once at the end: a text grown by `+=` for each of 100,000 deltas is quadratic.
                     if _text(function.get("arguments")):
                         cumulated["arguments"].append(function["arguments"])
                 finish = _text(choice.get("finish_reason")) or finish
-        if calls:
+        # Some servers forget `[DONE]`, others `finish_reason`; a stream without any event is an empty answer.
+        if begun and not (ended or finish or _whole(self.reponse)):
+            yield engines.cut_answer()
+            return
+        cut_calls = bool(calls) and finish == "length"  # a call cut by the longest answer is not whole: it is not run
+        if calls and not cut_calls:
             yield {
                 "message": {
                     "role": "assistant",
                     "tool_calls": [
-                        {"function": {"name": call["name"], "arguments": arguments_json("".join(call["arguments"]))}}
+                        {
+                            "function": {"name": call["name"], "arguments": arguments_json("".join(call["arguments"]))},
+                            **call.get("extra", {}),
+                        }
                         for _, call in sorted(calls.items())
                     ],
                 },
                 "done": False,
             }
         yield dict(
-            {"done": True, "done_reason": "stop" if finish in ("", "tool_calls") else finish}, **counts(usage, timings)
+            {"done": True, "done_reason": "stop" if finish in ("", "tool_calls") else finish},
+            **({"cut_calls": True} if cut_calls else {}),
+            **counts(usage, timings),
         )
 
 
@@ -347,15 +403,24 @@ class OpenAIEngine(engines.Engine):
             raise urllib.error.URLError(_t("aucune adresse pour ce moteur"))
         if engines.CONTEXT["hors_ligne"]() and not engines.is_local(base):
             raise urllib.error.URLError(_t("mode hors ligne : ce moteur distant n'est pas joint"))
-        headers = {"Content-Type": "application/json"}
-        if self.api_key():
-            headers["Authorization"] = "Bearer " + self.api_key()
+        content_type = "application/json"
+        if isinstance(body, tuple):  # a form, ready (`form`)
+            body, content_type = body
+        elif body is not None:
+            body = json.dumps(body).encode("utf-8")
         request = urllib.request.Request(
-            base + path,
-            data=None if body is None else json.dumps(body).encode("utf-8"),
-            headers=headers,
-            method="GET" if body is None else "POST",
+            base + path, data=body, headers={"Content-Type": content_type}, method="GET" if body is None else "POST"
         )
+        for name, value in self._identity().items():
+            request.add_unredirected_header(name, value)
+        return self._open(request, timeout)
+
+    def _identity(self):
+        """The headers that say who asks. They hold the key: they go to the address asked for, never to the one a redirect
+        gives."""
+        return {"Authorization": "Bearer " + self.api_key()} if self.api_key() else {}
+
+    def _open(self, request, timeout):
         return urllib.request.urlopen(request, timeout=timeout)
 
     def _listening(self):
@@ -426,13 +491,62 @@ class OpenAIEngine(engines.Engine):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
         return [item["embedding"] for item in data]
 
+    # -- what a person says
+    audio_kinds = ("wav", "mp3", "flac")  # what llama-server decodes
+    audio_in_chat = True
+
+    def hears(self, model):
+        """What the server says of this model: its `architecture` in `/v1/models` (a router answers it without loading
+        anything), else the `modalities` of `/props`. Kept for WINDOW_TTL seconds; asked only on this machine."""
+        if not engines.is_local(self.address()) or not self._listening():
+            return False
+        cache, now = self.__dict__.setdefault("_hears_cache", {}), time.monotonic()
+        kept = cache.get(model)
+        if not kept or now - kept[0] >= WINDOW_TTL:
+            kept = cache[model] = (now, self._says_it_hears(model))
+        return kept[1]
+
+    def _says_it_hears(self, model):
+        base = self.address().rstrip("/")
+        try:
+            for entry in _dict(self._get_json(base + "/models")).get("data") or []:
+                reads = _dict(_dict(entry).get("architecture")).get("input_modalities")
+                if _dict(entry).get("id") == model and isinstance(reads, list):
+                    return "audio" in reads
+            props = self._get_json(base.removesuffix("/v1") + "/props?model=" + urllib.parse.quote(model, safe=""))
+            return _dict(_dict(props).get("modalities")).get("audio") is True
+        except (urllib.error.URLError, OSError, ValueError, TypeError):
+            return False
+
+    def transcribe(self, data, kind, model, context=0, timeout=600):
+        """The words said in a recording, through `/v1/audio/transcriptions`; a server too old to have it is asked in a
+        chat."""
+        try:
+            fields = {"model": model, "response_format": "json"}
+            said = self._json("/audio/transcriptions", form(fields, data, kind), timeout)
+            return _text(_dict(said).get("text"))
+        except urllib.error.HTTPError as error:
+            if error.code not in (404, 405, 501):
+                raise
+            error.close()
+        asked = {
+            "role": "user",
+            "content": "Write down this recording word for word, in the language spoken. Answer with these words only.",
+            "audio": [{"data": base64.b64encode(data).decode("ascii"), "format": kind}],
+        }
+        body = {"model": model, "messages": [asked], "stream": False, "think": False, "options": {"temperature": 0}}
+        answer = from_openai_full(self._json("/chat/completions", to_openai(body, self._template()), timeout))
+        return answer["message"]["content"]
+
     def _get_json(self, url, timeout=1.0):
         """A JSON answer from an address of this server (not necessarily under /v1: llama-server and LM Studio keep their
         own routes at the root)."""
         if engines.CONTEXT["hors_ligne"]() and not engines.is_local(url):
             raise urllib.error.URLError(_t("mode hors ligne : ce moteur distant n'est pas joint"))
-        headers = {"Authorization": "Bearer " + self.api_key()} if self.api_key() else {}
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as response:
+        request = urllib.request.Request(url)
+        if self.api_key():
+            request.add_unredirected_header("Authorization", "Bearer " + self.api_key())
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             return _loads(response.read().decode("utf-8"))
 
     def window_limit(self, model):
@@ -493,14 +607,83 @@ class OpenAIEngine(engines.Engine):
         """
         return engines.is_local(self.address())
 
+    def _template_facts(self, model):
+        """What the template of this model says of its reflection (llama-server, `/props`): (it cannot be turned off, it
+        reads an effort, the efforts it refuses, llama-server answered). Nothing (False, False, (), False) from another
+        server."""
+        now = time.monotonic()
+        cache = self.__dict__.setdefault("_template_cache", {})
+        kept = cache.get(model)
+        if not kept or now - kept[0] >= WINDOW_TTL:
+            root = self.address().rstrip("/").removesuffix("/v1")
+            try:
+                props = _dict(self._get_json(root + "/props?model=" + urllib.parse.quote(model, safe="")))
+            except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError):
+                props = {}  # not llama-server
+            template = str(props.get("chat_template") or "")
+            refused = _dict(props.get("chat_template_caps")).get("reasoning_effort_rejected")
+            kept = cache[model] = (
+                now,
+                model_info.ignores_no_thinking(template),
+                "reasoning_effort" in template,
+                tuple(refused) if isinstance(refused, list) else (),
+                bool(props),
+            )
+            self.__dict__.setdefault("_template_ways", {})[model] = {
+                "efforts": model_info.accepted_efforts(template),
+                "one_call": "single tool-call" in template
+                or _dict(props.get("chat_template_caps")).get("supports_parallel_tool_calls") is False,
+            }
+        return kept[1:]
+
+    def _template_way(self, model):
+        """How the template of this model wants a request: {"efforts": the only ones it accepts, "one_call": one tool call
+        per message}; nothing known from a server that does not show it."""
+        if not self._template():
+            return {}
+        self._template_facts(model)
+        return self.__dict__["_template_ways"].get(model) or {}
+
+    def goes_on(self, model):
+        """Whether a last message of the assistant is one being written, from which the model goes on: llama-server does so;
+        another server would answer it."""
+        return self._template() and self._template_facts(str(model or ""))[3]
+
+    def _with_room(self, body):
+        """The request with room for a reflection that cannot be turned off, when llama-server says that its model has
+        one (`model_info.ignores_no_thinking`): it counts in the longest answer, and a title came back empty. How long to
+        think (`effort`) goes to a model that reads it."""
+        wanted = body.get("effort")
+        if ("think" not in body and not wanted) or not self._template():
+            return body
+        always, effort, refused, _ = self._template_facts(str(body.get("model") or ""))
+        accepted = self._template_way(str(body.get("model") or "")).get("efforts") or ()
+        if body.get("think") is not False:
+            if accepted and wanted not in accepted:
+                wanted = "high" if "high" in accepted else ""  # Mistral thinks only when asked for « high »
+            return dict(body, reasoning_effort=wanted) if effort and wanted and wanted not in refused else body
+        if not always:
+            return body
+        options = dict(body.get("options") or {})
+        if int(options.get("num_predict") or 0) > 0:
+            options["num_predict"] = int(options["num_predict"]) + model_info.THINKING_ROOM
+        low = effort and "low" not in refused and (not accepted or "low" in accepted)
+        return dict(body, options=options, **({"reasoning_effort": "low"} if low else {}))
+
+    def wire(self, method, body):
+        """The body of `/v1/chat/completions` for a chat; the one of `/v1/embeddings` is already in its form."""
+        if method == "embeddings":
+            return body
+        several = any(len(message.get("tool_calls") or ()) > 1 for message in body.get("messages") or ())
+        one_call = bool(several and self._template_way(str(body.get("model") or "")).get("one_call"))
+        return to_openai(dict(body, stream=method == "chat_stream"), self._template(), one_call=one_call, strict=True)
+
     def chat(self, body, timeout=60):
         """A complete answer in Ollama's format."""
-        return from_openai_full(
-            self._json("/chat/completions", to_openai(dict(body, stream=False), self._template()), timeout)
-        )
+        return from_openai_full(self._json("/chat/completions", self.wire("chat", self._with_room(body)), timeout))
 
     def chat_stream(self, body, timeout=900):
         """The events of a streamed answer, in Ollama's format."""
         return OpenAIStream(
-            self._request("/chat/completions", to_openai(dict(body, stream=True), self._template()), timeout, True)
+            self._request("/chat/completions", self.wire("chat_stream", self._with_room(body)), timeout, True)
         )

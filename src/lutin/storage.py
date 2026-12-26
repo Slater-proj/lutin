@@ -1,6 +1,7 @@
 """Memory, skills and conversations: reading, atomic writing, repair, safety backups."""
 
 from pathlib import Path
+from .i18n import counted
 from .i18n import t as _t
 from datetime import datetime
 import copy
@@ -11,7 +12,7 @@ import secrets
 import threading
 import time
 import unicodedata
-from . import auxiliary_models, modes
+from . import answer_place, auxiliary_models, modes, online_advice, secret_detector
 from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
@@ -66,6 +67,18 @@ def replace_file(source, target, attempts=40):
         except PermissionError:
             time.sleep(0.05)
     os.replace(str(source), str(target))
+
+
+def delete_file(path, attempts=40):
+    """Path.unlink, retried for two seconds at most, for the same reason as `replace_file`: a file being read (by the list of the
+    page, an antivirus, the indexer) cannot be deleted on Windows at that instant (WinError 32). A missing file raises FileNotFoundError."""
+    for _ in range(attempts):
+        try:
+            Path(path).unlink()
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    Path(path).unlink()
 
 
 def save_settings(new_settings):
@@ -157,6 +170,12 @@ def _save_settings(new_settings):
     r["copie_conversations"] = bool(r.get("copie_conversations"))
     r["conseil_machine"] = bool(r.get("conseil_machine", True))
     r["routage"] = bool(r.get("routage"))
+    if r.get("conseil_en_ligne") not in online_advice.PRESETS:
+        r["conseil_en_ligne"] = online_advice.BALANCED
+    if r.get("lieu_reponses") not in answer_place.MODES:
+        raise ValueError(_t("Lieu des réponses inconnu ({}).").format(", ".join(answer_place.MODES)))
+    r["modele_en_ligne"] = str(r.get("modele_en_ligne") or "")[:200]
+    r["relecture_reponse"] = bool(r.get("relecture_reponse"))
     # None: automatic (tab visible when there are machines)
     r["cluster"] = None if r.get("cluster") is None else bool(r["cluster"])
     r["machine"] = str(r.get("machine") or "")
@@ -190,11 +209,33 @@ def _llamacpp():
 
 
 def read_memory(name):
-    f = _m.MEMORY / name
     try:
-        return f.read_text(encoding="utf-8-sig")
+        return read_memory_file(name)
     except OSError:
         return ""
+
+
+def read_memory_file(name):
+    """The text of a memory file, '' when there is none. A file that is there and cannot be read raises OSError: whoever
+    writes it again from what was read (memory_store) must not take it for an empty one. Being replaced or held for a
+    moment (Windows), it is read again a little later, like `read_json`."""
+    attempt = 0
+    while True:
+        try:
+            data = (_m.MEMORY / name).read_bytes()
+        except FileNotFoundError:
+            return ""
+        except PermissionError:
+            attempt += 1
+            if attempt >= READ_ATTEMPTS:
+                raise
+            time.sleep(0.01)
+            continue
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:  # saved by an editor that does not write UTF-8 (Notepad's « ANSI » or « Unicode »)
+            text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "cp1252", "replace")
+        return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _memory_in_store():
@@ -225,11 +266,15 @@ def write_memory(name, text):
 def add_note(note, author="model", source="", project=""):
     """A durable note: from the tool « noter » (author model) or the page (author user). After M-4 it is a memory of
     the store, versioned, and a text that holds a secret is refused."""
-    note = " ".join(str(note).split())[:600]
+    note = " ".join(str(note).split())
     if not note:
         raise _m.ToolError("Note vide.")
-    from . import secret_detector
-
+    if len(note) > 600:  # never cut without a word
+        raise _m.ToolError(
+            _t("Note trop longue ({} caractères, {} au maximum) : résume-la, ou fais-en plusieurs.").format(
+                len(note), 600
+            )
+        )
     if secret_detector.contains(note):
         # SECURITY-008, before M-4 too: MEMOIRE.md never receives a secret (the store refuses it the same way)
         raise _m.ToolError(
@@ -248,9 +293,7 @@ def add_note(note, author="model", source="", project=""):
                     "fact", target, {"text": note}, evidence={"conversation": source} if source else {}
                 )
                 if done["status"] == "proposed":
-                    return _t(
-                        "Proposé : la personne valide cette note dans Réglages › Web et mémoire avant qu'elle soit retenue."
-                    )
+                    return _t("Proposé : la personne valide cette note dans Mémoire avant qu'elle soit retenue.")
             else:
                 memory_store.add(note, author=author, source=source, scope=target["scope"], project=project)
         except ValueError as refused:
@@ -261,19 +304,13 @@ def add_note(note, author="model", source="", project=""):
     existing = read_memory("MEMOIRE.md") or _t(
         "# Mémoire de l'assistant\n\nNotes durables (ajoutées par l'assistant ou à la main).\n\n"
     )
-    # without the notes section, a note was neither listed nor read back: the section is created
-    if notes_position(existing) < 0:
+    head, heading, notes, after = split_notes(existing)
+    if not heading:  # without the notes section, a note was neither listed nor read back: the section is created
         from . import i18n
 
-        existing = existing.rstrip("\n") + "\n" + (NOTES_MARKERS[1] if i18n.language() == "en" else NOTES_MARKER) + "\n"
-    text = existing.rstrip("\n") + "\n" + line
-    i = notes_position(text)
-    if i >= 0:  # the notes section does not grow forever: keep the last 40 lines
-        head, notes = text[:i], text[i:].split("\n")
-        if len(notes) > 43:
-            notes = notes[:2] + notes[-40:]
-        text = head + "\n".join(notes) + "\n"
-    write_atomic(f, text)
+        head, heading = head.rstrip("\n") + "\n", NOTES_MARKERS[1] if i18n.language() == "en" else NOTES_MARKER
+    # the notes section does not grow forever: keep the last 40 lines
+    write_atomic(f, join_notes(head, heading, [*notes, line.rstrip("\n")][-40:], after))
     return _t("Noté dans memoire/MEMOIRE.md.")
 
 
@@ -293,18 +330,16 @@ def list_notes():
 
 def parse_notes(memory):
     """The « - date : texte » lines of the notes section of a MEMOIRE.md text, in file order."""
-    i = notes_position(memory)
     notes = []
-    for line in (memory[i:] if i >= 0 else "").split("\n"):
-        if line.startswith("- "):
-            date, sep, text = line[2:].partition(" : ")
-            notes.append(
-                {
-                    "ligne": line,
-                    "date": date if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else "",
-                    "texte": text if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else line[2:],
-                }
-            )
+    for line in split_notes(memory)[2]:
+        date, sep, text = line[2:].partition(" : ")
+        notes.append(
+            {
+                "ligne": line,
+                "date": date if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else "",
+                "texte": text if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else line[2:],
+            }
+        )
     return notes
 
 
@@ -331,12 +366,12 @@ def delete_note(line):
     return {"ok": True}
 
 
-def list_skills():
-    """The skill sheets (skills/*.md): project content, built by the user.
+def list_skills(root=None):
+    """The skill sheets (skills/*.md) of the folder at work, or of `root`: project content, built by the user.
 
     Only the titles are read here (the content is read on demand with the « lire » tool).
     """
-    folder = _context.root() / "skills"
+    folder = Path(root or _context.root()) / "skills"
     try:
         files = sorted(folder.glob("*.md"), key=lambda p: p.name)
     except OSError:
@@ -385,6 +420,65 @@ def notes_position(text):
     """Where the assistant's notes section starts (in either language), or -1."""
     found = [i for i in (text.find(m) for m in NOTES_MARKERS) if i >= 0]
     return min(found) if found else -1
+
+
+# the heading an import from another machine wrote under the notes (machines.import_memory): its lines are notes too
+IMPORT_HEADING = r"## (?:Depuis|From) .+ \(\d{4}-\d\d-\d\d\)[ \t]*(?:\n|$)"
+NOTES_END = re.compile(r"\n(?=#{1,6} )(?!" + IMPORT_HEADING + ")")
+
+
+def split_notes(text):
+    """A MEMOIRE.md text in four: what is before the notes section, its heading ('' when there is none), its « - » lines,
+    and what the person wrote after them. The section ends at the next heading; a free line inside it is the person's
+    too, and goes with what follows."""
+    start = notes_position(text)
+    if start < 0:
+        return text, "", [], ""
+    end_of_heading = text.find("\n", start + 1)
+    if end_of_heading < 0:
+        return text[:start], text[start:], [], ""
+    end = NOTES_END.search(text, end_of_heading)
+    section = text[end_of_heading : end.start() if end else len(text)].split("\n")
+    free = "\n".join(line for line in section if not line.startswith("- ") and not re.match(IMPORT_HEADING, line))
+    after = [part.strip("\n") for part in (free, text[end.start() :] if end else "")]
+    return (
+        text[:start],
+        text[start:end_of_heading],
+        [line for line in section if line.startswith("- ")],
+        "\n\n".join(part for part in after if part.strip()),
+    )
+
+
+def join_notes(head, heading, notes, after):
+    """The text of `split_notes` in one piece."""
+    return head + heading + "\n" + "".join(line + "\n" for line in notes) + ("\n" + after + "\n" if after else "")
+
+
+def merge_edit(base, mine, now):
+    """The text a person wrote (`mine`) over `base`, with what was added or removed in the file since (`now`): the notes
+    one by one, and what is around them when only one side changed it. None when both changed the same text: only the
+    person can choose."""
+    if now in (base, mine):
+        return mine
+    if mine == base:
+        return now
+    was, wrote, there = split_notes(base), split_notes(mine), split_notes(now)
+    if wrote[1] != was[1] and was[1]:
+        return None  # the notes section itself was taken away or renamed by hand
+    parts = []
+    for before, person, file in zip(
+        (was[0].rstrip("\n"), was[3]), (wrote[0].rstrip("\n"), wrote[3]), (there[0].rstrip("\n"), there[3]), strict=True
+    ):
+        if person != before and file not in (before, person):
+            return None
+        parts.append(person if person != before else file)
+    gone = {line for line in was[2] if line not in there[2]}
+    notes = [line for line in wrote[2] if line not in gone]
+    notes += [line for line in there[2] if line not in was[2] and line not in notes]
+    heading = wrote[1] or there[1]
+    if not heading:
+        return parts[0]
+    return join_notes(parts[0] + "\n" * bool(parts[0]), heading, notes, parts[1])
 
 
 CONTEXT_LIMIT = 14000  # characters of CONTEXTE.md read back in each conversation
@@ -480,7 +574,7 @@ def delete_skill(name):
     if not f.is_file():
         raise ValueError(_t("Skill introuvable : {}").format(name))
     before = skill_versions.text_before(f)
-    f.unlink()
+    delete_file(f)
     # its last text stays a version: the skill can come back
     skill_versions.record(f, before, "", author="user", source="page")
     return {"ok": True}
@@ -605,7 +699,9 @@ def repair_conversation(conv):
         else:
             i += 1
     if repaired:
-        _m.log_event("Conversation {} réparée : {} réponse(s) d'outil manquante(s).".format(conv.get("id"), repaired))
+        _m.log_event(
+            counted("Conversation {} réparée : {} réponse(s) d'outil manquante(s).").format(conv.get("id"), repaired)
+        )
     return repaired
 
 
@@ -698,7 +794,10 @@ def conv_markdown(c):
 
 
 def copy_name(c):
-    title = unicodedata.normalize("NFKD", c.get("titre") or "conversation").encode("ascii", "ignore").decode().lower()
+    """The name of the copy of a conversation: its date, its title (the start of the first message: a key pasted there
+    must not end up in the name of a file) and its id."""
+    title = secret_detector.redact(c.get("titre") or "conversation")
+    title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()
     title = re.sub(r"[^a-z0-9]+", "-", title).strip("-")[:50] or "conversation"
     return "{}-{}-{}.md".format(str(c.get("date", ""))[:10] or "sans-date", title, c["id"])
 
@@ -760,6 +859,7 @@ OPTIONS_CONV = (
     "num_predict",
     "mission_duree_h",
     "plan_dabord",
+    "style",
 )
 LENGTHS = (0, 512, 1024, 2048, 4096, 8192, 16384, 32768)
 MISSION_DURATIONS = (1, 2, 4, 8, 12, 24, 48, 72)
@@ -791,6 +891,10 @@ def clean_options(raw):
                     output[k] = int(v)
             except (TypeError, ValueError):
                 pass
+        elif k == "style":
+            from . import answer_style
+
+            output[k] = answer_style.cleaned(v)
         else:
             output[k] = bool(v)
     return output
@@ -834,7 +938,7 @@ def apply_options(r, ident, project=None):
     project of the conversation when the caller knows it better than the store does (the first turn of a conversation
     has just chosen its work folder, which the store only keeps once the turn writes the conversation).
     """
-    from . import projects
+    from . import answer_style, projects
 
     r = dict(r)
     # the project's preset (model, mode, window) under the conversation's own options (P-1)
@@ -847,6 +951,7 @@ def apply_options(r, ident, project=None):
     for k in ("mode", "reflexion", "essai_a_blanc", "web", "num_predict", "plan_dabord"):
         if k in o:
             r[k] = o[k]
+    answer_style.apply(r, o.get("style"))
     if is_temporary(ident):
         # a temporary chat keeps nothing beyond itself: the model is not offered what would (memory notes, progress sheet, tasks)
         r["outils_desactives"] = sorted(set(r.get("outils_desactives") or []) | set(TEMPORARY_WITHOUT_TOOLS))
@@ -884,6 +989,16 @@ def options_clean_orphans(ids):
 def conv_delete(ident):
     conv_path(ident)
     _m.cancel_scribe(ident)  # the background scribe must not rebuild the sheet of a deleted conversation
+    from .agent import long_reading, second_answer
+
+    from . import creations, research
+
+    research.forget_conversation(ident)  # first: the one under way stops, and writes no report after the line below
+    creations.forget_conversation(ident)  # its documents, pages and diagrams, those of a temporary chat too
+    second_answer.cancel(
+        ident
+    )  # another model still answering it, and its document still being read: both hold its text
+    long_reading.cancel(ident)
     with TEMPORARY_LOCK:
         if TEMPORARY.pop(ident, None) is not None:
             return  # a temporary chat left nothing anywhere else
@@ -893,10 +1008,14 @@ def conv_delete(ident):
     from . import progress_sheet
 
     progress_sheet.delete(ident)  # the progress sheet goes with the conversation
-    from . import archive, embeddings
+    from . import archive, embeddings, recall_cache
 
+    recall_cache.forget_conversation(ident)  # and its passages kept for the recall
     archive.remove(ident)  # and the beginning archived by the summary
     embeddings.remove(ident)  # and its meaning-search vectors
+    from . import map_jobs
+
+    map_jobs.forget_conversation(ident)  # and what the map of its project says of it
     from . import trajectory
 
     trajectory.delete_for_conversation(ident)  # and the files exported for evaluation (LEARNING-015)
@@ -905,6 +1024,27 @@ def conv_delete(ident):
 def conv_rename(ident, title):
     c = conv_read(ident)
     c["titre"] = title.strip()[:120]
+    conv_write(c)
+    return c
+
+
+def conv_move(ident, project):
+    """The conversation goes to another project: its next answers work in that folder. What was accepted for the folder it leaves is not carried
+    over: its automatic approvals are off again. The map of the project it leaves forgets it; its decisions already kept stay there."""
+    from . import map_jobs, workspaces
+
+    entry = workspaces.by_id(_m.read_config(), project)
+    if entry is None:
+        raise LookupError(_t("Projet inconnu."))
+    reason = workspaces.diagnostic(Path(entry["chemin"]))
+    if reason:
+        raise ValueError(reason)
+    c = conv_read(ident)
+    if c.get("travail") == entry["id"]:
+        return c
+    options_write(ident, {"auto_ecriture": False, "auto_commandes": False})
+    map_jobs.forget_conversation(ident)
+    c["travail"] = entry["id"]
     conv_write(c)
     return c
 

@@ -7,6 +7,8 @@
   import { t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import RightsNote from "./RightsNote.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
+  import NewForm from "./NewForm.svelte";
 
   type Field = { key: string; label: string; required: boolean; secret: boolean };
   type Kind = { id: string; name: string; fields: Field[] };
@@ -16,6 +18,7 @@
   let view = $state<View | null>(null);
   let problem = $state("");
   let done = $state("");
+  let making = $state(false); // the form is open
   let busy = $state(false);
   let removing = $state("");
   let name = $state("");
@@ -87,7 +90,7 @@
 
   {#if view}
     {#if view.channels.length === 0}
-      <p class="muted">{t("notifications.none")}</p>
+      {#if !making}<EmptyGuide icon="automations" text={t("notifications.none")} mark="notifications-empty" action={may() ? t("notifications.add_title") : ""} onaction={() => (making = true)} />{/if}
     {:else}
       <ul class="list" aria-label={t("notifications.title")}>
         {#each view.channels as channel (channel.id)}
@@ -111,6 +114,7 @@
     {/if}
 
     {#if may()}
+    <NewForm title={t("notifications.add_title")} empty={view.channels.length === 0} bind:opened={making}>
     <form class="add" onsubmit={add}>
       <h3>{t("notifications.add_title")}</h3>
       <label for="notification-name">{t("notifications.name")}</label>
@@ -125,6 +129,7 @@
       {/each}
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !name.trim()}>{t("notifications.add")}</button></div>
     </form>
+    </NewForm>
     {/if}
   {:else if !problem}
     <p class="muted">{t("notifications.loading")}</p>

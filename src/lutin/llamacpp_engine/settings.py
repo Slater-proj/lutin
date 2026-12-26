@@ -11,7 +11,7 @@ from .. import engines
 from . import command_line
 from ..gguf_header import MAX_LAYERS as MAX_CPU_MOE_LAYERS
 from ..i18n import t as _t
-from .common import DEFAULT_MAX_MODELS, RE_VERSION, EngineError, free_space
+from .common import DEFAULT_MAX_MODELS, RE_VERSION, SERVER, EngineError, free_space
 from .config_file import configure, read_config, section, section_to_write, validate_folder, write_config
 from .external import ExternalEngine, ManagedServerEngine
 from .llamacpp import LlamaCppEngine
@@ -27,6 +27,7 @@ def configure_advanced(moteur, data):
     engine = engines.ENGINES.get(moteur)
     if not isinstance(engine, LlamaCppEngine):
         return False
+    SERVER["prudence"] = {}  # other settings: each model is started the usual way again
     config = read_config()
     section_data = config.setdefault(moteur, {})
     if "routeur" in data:
@@ -44,6 +45,28 @@ def configure_advanced(moteur, data):
             section_data.pop("speculation_ngram", None)  # on by default
         else:
             section_data["speculation_ngram"] = False
+    if "placement_planifie" in data:
+        if not isinstance(data["placement_planifie"], bool):
+            raise EngineError(_t("Le placement calculé par Lutin se règle par oui ou non."))
+        if data["placement_planifie"]:
+            section_data.pop("placement_planifie", None)  # on by default
+        else:
+            section_data["placement_planifie"] = False
+    if "type_cache" in data or "attention_flash" in data:
+        kind = str(data.get("type_cache", section_data.get("type_cache") or "") or "")
+        attention = str(data.get("attention_flash", section_data.get("attention_flash") or "") or "")
+        if kind not in ("", *command_line.CACHE_KINDS) or attention not in ("", *command_line.ATTENTION):
+            raise EngineError(_t("Choisis une des valeurs proposées pour la mémoire de la conversation."))
+        if attention == "off" and kind not in ("", "f16"):
+            raise EngineError(
+                _t("Une mémoire de conversation compressée demande l'attention « flash » : laisse-la sur automatique.")
+            )
+        for key, value in (("type_cache", kind), ("attention_flash", attention)):
+            if value:
+                section_data[key] = value
+            else:
+                section_data.pop(key, None)
+        SERVER.pop("cache_8_refuse", None)  # another choice: tried again
     if "modeles_max" in data:
         try:
             count = int(data["modeles_max"] or DEFAULT_MAX_MODELS)
@@ -296,7 +319,16 @@ def apply_settings(mo, data):
         mo.id,
         {
             k: data[k]
-            for k in ("routeur", "modeles_max", "n_cpu_moe", "version_epinglee", "speculation_ngram")
+            for k in (
+                "routeur",
+                "modeles_max",
+                "n_cpu_moe",
+                "version_epinglee",
+                "speculation_ngram",
+                "placement_planifie",
+                "type_cache",
+                "attention_flash",
+            )
             if k in data
         },
     )
@@ -334,6 +366,13 @@ def settings_view(moteur):
             "n_cpu_moe": int(section_data.get("n_cpu_moe") or 0),
             "n_cpu_moe_possible": mo.option_available("--n-cpu-moe"),
             "version_epinglee": section_data.get("version_epinglee", ""),
+            "type_cache": section_data.get("type_cache", ""),
+            "type_cache_possible": mo.option_available("--cache-type-k") and mo.option_available("--cache-type-v"),
+            "attention_flash": section_data.get("attention_flash", ""),
+            "attention_flash_possible": mo.option_available("--flash-attn"),
+            "cache_refuse": bool(SERVER.get("cache_8_refuse")),
+            "placement_planifie": section_data.get("placement_planifie", True) is not False,
+            "placement_planifie_possible": mo.option_available("--fit-target"),
             "speculation_ngram": section_data.get("speculation_ngram", True) is not False,
             "speculation_ngram_possible": bool(
                 mo.server_ready() and command_line.ngram_speculation(command_line.server_help(mo.server_ready()))

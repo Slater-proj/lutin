@@ -44,6 +44,22 @@ class Changes(unittest.TestCase):
         self.assertIn("+    return 2", entry["diff"])
         self.assertEqual(api("GET", "/api/v1/conversations/0123abcd/changes")[0], 404)
 
+    def test_a_last_line_without_an_end_and_a_long_diff_are_told_right(self):
+        diff, added, removed = A.counted_difference("a\nlast", "a\nlast\nmore", "f")
+        self.assertEqual((added, removed), (2, 1))
+        self.assertEqual(
+            diff.split("\n")[3:],
+            [" a", "-last", "\\ No newline at end of file", "+last", "+more"],
+        )
+        self.assertEqual(
+            A.counted_difference("-- a\n", "++ b\n", "f")[1:], (1, 1), "lines that look like a header count"
+        )
+        diff, added, removed = A.counted_difference("", "a line of the file\n" * 2000, "f")
+        self.assertEqual((added, removed), (2000, 0), "the counts are those of the whole diff")
+        shown = diff.split("\n")
+        self.assertEqual(set(shown[3:-1]), {"+a line of the file"}, "cut between two lines")
+        self.assertTrue(shown[-1].startswith("[..."))
+
     def test_undoing_puts_the_file_back_and_tells_the_model(self):
         path = "/api/v1/conversations/%s/changes/undo" % self.conversation
         for body in ({"path": ""}, {"path": 1}, {"everything": True}):

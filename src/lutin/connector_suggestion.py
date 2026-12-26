@@ -3,7 +3,7 @@
 When a task needs something Lutin can plug in (GitHub, a database, a notes app...), the model may call the tool
 `suggerer_connecteur` with the id of a connector of the catalogue and a short reason. Nothing is installed, nothing is
 contacted and no file is touched: the call only records that the page should show a card (name, what it needs, the
-reason) with a button that opens the usual set-up in the store (Agents > Store > Connectors). That set-up asks for the
+reason) with a button that opens the usual set-up in the store (Extensions > Store > Connectors). That set-up asks for the
 values, tries the connector and allows its read-only tools first, exactly as when the person comes to the store by
 themselves.
 
@@ -38,6 +38,6 @@ def suggest(connector, ctx, error):
         return _t("« {} » a déjà été proposé pendant ce tour : n'insiste pas.").format(entry["nom"])
     already.add(connector)
     return _t(
-        "Proposition montrée à l'utilisateur : « {} ». Il décide dans Agents > Boutique > Connecteurs ; rien n'est installé. "
+        "Proposition montrée à l'utilisateur : « {} ». Il décide dans Extensions > Boutique > Connecteurs ; rien n'est installé. "
         "Continue sans ce connecteur et ne dis pas qu'il est branché."
     ).format(entry["nom"])

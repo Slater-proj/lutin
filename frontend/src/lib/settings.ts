@@ -1,8 +1,19 @@
 // The settings of Lutin on the Settings screen: which ones, in which groups, and how a typed value becomes what the server takes.
 // The names are the ones of /api/v1/settings. Pure functions (tested in settings.test.ts); the texts are in messages.ts under `settings.*`.
 
-export type GroupId = "answers" | "safety" | "knowledge" | "machine" | "tools" | "sampling";
-export const GROUPS: readonly GroupId[] = ["answers", "safety", "knowledge", "machine", "tools", "sampling"];
+/** The groups of settings and where each one is drawn: beside what it rules, so not always on the Settings screen. */
+export const GROUP_PLACES = {
+  answers: "#/settings/general",
+  safety: "#/settings/safety",
+  web: "#/settings/knowledge",
+  tools: "#/settings/tools",
+  sampling: "#/settings/advanced",
+  knowledge: "#/memory/documents",
+  learning: "#/memory/learning",
+  machine: "#/machines/limits",
+} as const satisfies Record<string, string>;
+export type GroupId = keyof typeof GROUP_PLACES;
+export const GROUPS = Object.keys(GROUP_PLACES) as GroupId[];
 
 export type Field = {
   name: string;
@@ -44,7 +55,7 @@ export const FIELDS: readonly Field[] = [
   { name: "commands_without_approval", group: "safety", kind: "strings", risky: true },
   { name: "disabled_tools", group: "safety", kind: "strings" },
 
-  { name: "web", group: "knowledge", kind: "boolean" },
+  { name: "web", group: "web", kind: "boolean" },
   { name: "auto_recall", group: "knowledge", kind: "select", options: ["scenario", "always", "never"] },
   { name: "semantic_search", group: "knowledge", kind: "boolean" },
   { name: "project_file_index", group: "knowledge", kind: "boolean" },
@@ -73,8 +84,8 @@ export const FIELDS: readonly Field[] = [
   { name: "tool_read_max", group: "tools", kind: "integer", min: 2000, max: 60000 },
   { name: "extra_ignored_folders", group: "tools", kind: "strings" },
   { name: "tool_grammar", group: "tools", kind: "boolean" },
-  { name: "curator", group: "tools", kind: "boolean" },
-  { name: "curator_days", group: "tools", kind: "integer", min: 7, max: 3650 },
+  { name: "curator", group: "learning", kind: "boolean" },
+  { name: "curator_days", group: "learning", kind: "integer", min: 7, max: 3650 },
 
   { name: "top_p", group: "sampling", kind: "number", min: 0, max: 1, step: 0.05, nullable: true },
   { name: "top_k", group: "sampling", kind: "number", min: 0, max: 200, step: 1, nullable: true },
@@ -124,6 +135,7 @@ export const TOOL_SAFETY: ReadonlySet<string> = new Set([
   "ram_threshold_gb",
   "disk_threshold_gb",
   "data_cap_gb",
+  "answer_place",
 ]);
 
 export function settingsPath(name: string): "/settings" | "/settings/tool-safety" {
@@ -135,31 +147,20 @@ export function fieldsOf(group: GroupId): Field[] {
 }
 
 // The sections of the Settings screen, one shown at a time (docs/modernization/INTERFACE.md, « Layout and widths »). A part is a group of fields or
-// a component of its own; the screen draws them in this order: what a person changes first at the top, what only an expert touches (the
-// lending of the machine, the limits of the tools, the model that searches by meaning) after.
-export type Part = GroupId | "language" | "display" | "notifications" | "approval_rules" | "devices" | "lending" | "health" | "backup" | "lutin_version" | "offline" | "access" | "github" | "tuning" | "documents" | "storage" | "helpers" | "web_search" | "memory" | "skills" | "saved_prompts" | "third_party_skills" | "followed_jobs" | "workspaces" | "metrics" | "replay" | "security_overview" | "trajectory_exports" | "auxiliary_models" | "api_centre";
+// a component of its own; the screen draws them in this order: what a person changes first at the top, what only an expert touches after.
+// What rules the memory is in Memory, what rules this machine and the others in Machines, the skills in Extensions.
+export type Part = GroupId | "language" | "display" | "approval_rules" | "backup" | "lutin_version" | "offline" | "github" | "storage" | "helpers" | "web_search" | "followed_jobs" | "workspaces" | "metrics" | "replay" | "security_overview" | "auxiliary_models";
 export const SECTIONS = {
-  general: ["language", "display", "answers", "lutin_version", "notifications", "github", "auxiliary_models"],
+  general: ["language", "display", "answers", "lutin_version", "github", "auxiliary_models"],
+  knowledge: ["web", "web_search"],
+  tools: ["tools", "helpers"],
   safety: ["security_overview", "offline", "safety", "approval_rules"],
-  devices: ["access", "devices"],
-  api: ["api_centre"],
-  machine: ["machine", "tuning", "lending"],
-  health: ["health"],
-  diagnostics: ["followed_jobs", "workspaces", "metrics", "replay"],
   data: ["backup", "storage"],
-  knowledge: ["knowledge", "web_search", "memory", "documents", "trajectory_exports"],
-  tools: ["skills", "saved_prompts", "third_party_skills", "tools", "helpers"],
+  diagnostics: ["followed_jobs", "workspaces", "metrics", "replay"],
   advanced: ["sampling"],
 } as const satisfies Record<string, readonly Part[]>;
 export type SectionId = keyof typeof SECTIONS;
 export const SECTION_IDS = Object.keys(SECTIONS) as SectionId[];
-
-/** The section named in the address (`#/settings/safety`), or null when none is named or the name is unknown (the screen then opens the first
- *  one, or the list of sections on a phone). */
-export function sectionOf(hash: string): SectionId | null {
-  const name = hash.replace(/^#\/?/, "").split("/")[1] ?? "";
-  return (SECTION_IDS as string[]).includes(name) ? (name as SectionId) : null;
-}
 
 /** What the server takes for what was typed, or an error key when it cannot be a value of this field. Empty = null for a field that allows it. */
 export function parseTyped(field: Field, raw: string): { ok: true; value: Value } | { ok: false; error: "number" | "range" } {

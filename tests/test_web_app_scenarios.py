@@ -139,7 +139,7 @@ class Stories(unittest.TestCase):
         p.attendre("document.querySelector('.welcome')?.dataset.screen === 'asks'")
         self.click_text(".setup .actions", "Next", exact=True)
         p.attendre("document.querySelector('.welcome')?.dataset.screen === 'choose'")
-        self.click_text(".setup", "Let's start")
+        self.click_text(".setup", "I choose myself")
         p.attendre("!!document.querySelector('.setup .card .state.on')")
         self.click_text(".setup", "Continue", exact=True)
         p.attendre("!!document.querySelector('.setup .guide .pick h3')")
@@ -158,7 +158,7 @@ class Stories(unittest.TestCase):
             self.text(".thread-area .banner"),
             "the chat says what is missing, in the person's language",
         )
-        self.assertIn("No model installed", self.text("header select") + self.text(".welcome") + self.text("header"))
+        self.assertIn("No model installed", self.text(".pick-model") + self.text(".welcome") + self.text("header"))
         self.click_text(".thread-area .banner", "Go to Models", tag="a")
         p.attendre("!!document.querySelector('.models .engine') && !!document.querySelector('.models .model-card')")
         shown = self.text(".models")
@@ -174,12 +174,12 @@ class Stories(unittest.TestCase):
         p.attendre("!!%s.closest('.line').querySelector('.button.primary')" % by_name)
         self.assertEqual(T.INSTALLES, [], "asking is not downloading")
         p.evaluer("%s.closest('.line').querySelector('.button.primary').click()" % by_name)
-        p.attendre("document.querySelector('.models .downloads .card')?.dataset.state === 'done'", 20)
+        p.attendre("!!document.querySelector('.activity .task.done')", 20)
         self.assertEqual(T.INSTALLES, ["qwen3:8b"])
         # back in the chat the person writes at once: the model is listed, the notice is gone, the answer comes from it
-        self.click_text("nav", "Chat", tag="a")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre("!!document.querySelector('#message')")
-        p.attendre("document.querySelector('header select')?.options[0]?.textContent === 'qwen3:8b'")
+        p.attendre("document.querySelector('.pick-model')?.innerText.trim() === 'qwen3:8b'")
         self.assertFalse(self.has(".thread-area .banner"), "no notice once a model is there")
         self.say("Hello there", "Hello! How can I help?")
         self.assertEqual(T.RECUES[-1]["model"], "qwen3:8b")
@@ -215,6 +215,10 @@ class Stories(unittest.TestCase):
         second = self.conversation_id()
         self.assertNotEqual(first, second)
         p.attendre("document.querySelectorAll('.list .entry').length === 2")
+        # the server has the title: the page reads its list again after it, in its own time
+        p.attendre(
+            "[...document.querySelectorAll('.list .entry .title')].some(e => e.innerText === 'Voyage à Lisbonne')"
+        )
         titles = p.evaluer("[...document.querySelectorAll('.list .entry .title')].map(e => e.innerText)")
         self.assertEqual(titles, ["Voyage à Lisbonne", "Menus de la semaine"], "the newest conversation is first")
         # the words of a message find the conversation, accents and capitals ignored
@@ -240,8 +244,8 @@ class Stories(unittest.TestCase):
         )
         time.sleep(1.5)
         self.assertEqual(p.evaluer("location.hash"), "#/settings", "the address says where the person went")
-        self.assertIn("Un changement est gardé", self.text("main"))
-        self.click_text("nav", "Chat", tag="a")
+        p.attendre("document.querySelector('main')?.innerText.includes('Un changement est gardé')")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre("document.querySelectorAll('.list .entry').length === 2")
         p.evaluer(
             "[...document.querySelectorAll('.list .entry')].find(e => e.innerText.includes('Voyage à Lisbonne')).click()"
@@ -250,7 +254,7 @@ class Stories(unittest.TestCase):
         # a visit to another area and back: the conversation is still the one open (it used to come back as an empty page)
         self.click_text("nav", "Réglages", tag="a")
         p.attendre("location.hash === '#/settings'")
-        self.click_text("nav", "Chat", tag="a")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre("document.querySelector('header h1')?.innerText === 'Voyage à Lisbonne'")
         self.assertEqual(p.evaluer("location.hash"), "#/chat/" + second)
         # rename the open one from the header, pin the other one
@@ -269,7 +273,11 @@ class Stories(unittest.TestCase):
         p.attendre("location.hash === '#/chat/%s'" % second)
         time.sleep(1)
         self.assertEqual(
-            p.evaluer("document.querySelector('.list .entry .tag') !== null"), True, "the pin shows in the list"
+            p.evaluer(
+                "[...document.querySelectorAll('.list ul[aria-labelledby=period-pinned] .title')].map(t => t.innerText)"
+            ),
+            ["Voyage à Lisbonne"],
+            "the pin shows in the list: the pinned ones have their own group",
         )
         self.assertEqual(
             p.evaluer("document.querySelectorAll('.list .mark').length"), 0, "what the person did is not new to them"
@@ -289,9 +297,7 @@ class Stories(unittest.TestCase):
             self.assertIn(said, markdown, "the export holds what was said")
         # delete the open one
         self.click_text("body", "Fermer") if False else None
-        p.evaluer(
-            "[...document.querySelectorAll('.list li')].find(li => li.innerText.includes('Voyage')).querySelector('.remove').click()"
-        )
+        W.choose_in_list(p, "Voyage", "Supprimer…")
         p.attendre("!!document.querySelector('.delete-conversation')")
         self.press("document.querySelector('.delete-conversation .confirm-delete')")
         self.eventually(lambda: second not in [c["id"] for c in T.A.conv_list()], "deleted")
@@ -323,8 +329,8 @@ class Stories(unittest.TestCase):
         p = self.page
         self.with_models(["qwen3.8:27b"], "fantome:7b")
         self.open("#/chat")
-        p.attendre("document.querySelector('header select')?.options.length >= 2")
-        selected = p.evaluer("document.querySelector('header select').selectedOptions[0].textContent")
+        p.attendre("!!document.querySelector('.pick-model')?.innerText.includes('fantome:7b')")
+        selected = self.text(".pick-model")
         self.assertIn("fantome:7b", selected)
         self.assertIn("pas installé", selected, "the selector says that the chosen model is not on this machine")
         p.attendre("!!document.querySelector('.thread-area .banner')")
@@ -333,14 +339,10 @@ class Stories(unittest.TestCase):
         self.assertEqual(
             p.evaluer("document.querySelector('.thread-area .banner a')?.getAttribute('href')"), "#/models"
         )
-        p.evaluer(
-            "(() => { const s = document.querySelector('header select'); s.value = '|qwen3.8:27b'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
-        )
+        W.choose_model(p, "|qwen3.8:27b")
         self.eventually(lambda: T.A.settings()["modele"] == "qwen3.8:27b", "the choice was kept")
         p.attendre("!document.querySelector('.thread-area .banner')")
-        self.assertNotIn(
-            "pas installé", p.evaluer("document.querySelector('header select').selectedOptions[0].textContent")
-        )
+        self.assertNotIn("pas installé", self.text(".pick-model"))
         self.say("Bonjour", "Bonjour à toi.")
         self.assertEqual(T.RECUES[-1]["model"], "qwen3.8:27b", "the message went to the model that is installed")
         self.assertEqual(p.erreurs, [])
@@ -371,8 +373,8 @@ class Stories(unittest.TestCase):
         p.attendre(
             "!!document.querySelector('.thread-area .banner') && document.querySelector('.thread-area .banner').innerText.includes('ne tourne pas')"
         )
-        self.assertNotIn("Aucun modèle installé", p.evaluer("document.querySelector('header select').innerText"))
-        self.assertIn("arrêt", p.evaluer("document.querySelector('header select').innerText"))
+        self.assertNotIn("Aucun modèle installé", self.text(".pick-model"))
+        self.assertIn("arrêt", self.text(".pick-model"))
         self.assertEqual(p.erreurs, [])
 
     def test_05_an_answer_is_stopped_asked_again_and_the_message_edited(self):
@@ -438,15 +440,14 @@ class Stories(unittest.TestCase):
         self.addCleanup(lambda: approval_rules._path().unlink(missing_ok=True))
         self.addCleanup(approval_rules._CHAT.clear)
         # the folder is added and used from the Projects screen
-        self.open("#/projects")
+        self.open("#/projects/add")
         p.attendre("!!document.querySelector('#project-path')")
         self.fill("#project-path", str(folder))
         self.fill("#project-name", "Mon projet")
         p.evaluer("document.querySelector('.projects .add').requestSubmit()")
         p.attendre("[...document.querySelectorAll('.projects .card strong')].some(e => e.innerText === 'Mon projet')")
-        p.evaluer(
-            "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Mon projet')).querySelector('.button.primary').click()"
-        )
+        p.attendre("document.querySelector('#project-title')?.innerText === 'Mon projet'")
+        p.evaluer("document.querySelector('.project .actions .button.primary').click()")
         p.attendre("document.querySelector('.projects .card.current strong').innerText === 'Mon projet'")
         self.assertEqual(
             Path(T.A.ROOT).resolve(), folder.resolve(), "the folder of the next conversations is the chosen one"
@@ -525,22 +526,59 @@ class Stories(unittest.TestCase):
     def use_folder(self, folder, name):
         """The person adds a working folder on the Projects screen and makes it the current one (the folder of the next conversations)."""
         p = self.page
-        self.go("#/projects")
+        self.go("#/projects/add")
         p.attendre("!!document.querySelector('#project-path')")
         self.fill("#project-path", str(folder))
         self.fill("#project-name", name)
         p.evaluer("document.querySelector('.projects .add').requestSubmit()")
         p.attendre("[...document.querySelectorAll('.projects .card strong')].some(e => e.innerText === %s)" % js(name))
-        p.evaluer(
-            "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes(%s)).querySelector('.button.primary').click()"
-            % js(name)
-        )
+        p.attendre("document.querySelector('#project-title')?.innerText === %s" % js(name))
+        p.evaluer("document.querySelector('.project .actions .button.primary').click()")
         p.attendre("document.querySelector('.projects .card.current strong').innerText === %s" % js(name))
         self.assertEqual(Path(T.A.ROOT).resolve(), Path(folder).resolve())
 
     def system_text(self):
         """What the engine received as the instructions of the last request."""
         return chr(10).join(str(m.get("content")) for m in T.RECUES[-1]["messages"] if m.get("role") == "system")
+
+    def test_06b_the_conversation_goes_back_to_before_a_request_and_the_file_with_it(self):
+        """Lutin changes a file. « Go back to here » under the request says which file comes back, puts it back, takes the request out of the
+        conversation and leaves it in the field; the conversation as it was stays in the list."""
+        p = self.page
+        folder = Path(tempfile.mkdtemp(prefix="lutin-story-rewind-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        notes = folder / "notes.txt"
+        notes.write_text("version 1\n", encoding="utf-8")
+        root = T.A.ROOT
+        self.addCleanup(lambda: T.A.set_root(root))
+        self.configuration.write_text(json.dumps({"emplacements": {"travail": str(folder)}}), encoding="utf-8")
+        T.A.set_root(folder)
+        self.new_conversation()
+        self.say("Bonjour", "Salut.")
+        change = T.appel_outil("modifier", chemin="notes.txt", ancien="version 1", nouveau="version 2")
+        T.SCENARIO[:] = [[change], [{"content": "Fait."}]]
+        self.say("Passe la note en version 2")
+        p.attendre("!!document.querySelector('.card .button.primary')")
+        p.evaluer("document.querySelector('.card .button.primary').click()")
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Fait.')")
+        self.finished_turn()
+        self.assertEqual(notes.read_text(encoding="utf-8"), "version 2\n")
+        p.attendre("document.querySelectorAll('.thread .rewind').length === 2")
+        p.evaluer("[...document.querySelectorAll('.thread .rewind')].at(-1).click()")
+        p.attendre("!!document.querySelector('.ask .with-files')")
+        self.assertIn("notes.txt", self.text(".ask"), "the dialog names the file")
+        W.Chat.picture(self, "rewind")
+        self.assertEqual(notes.read_text(encoding="utf-8"), "version 2\n", "nothing moves before the confirmation")
+        if W.AXE.is_file():
+            self.axe("on the dialog that goes back")
+        self.click_text(".ask", "Revenir ici")
+        p.attendre("!document.querySelector('.ask')")
+        p.attendre("!(document.querySelector('.thread')?.innerText ?? '').includes('Fait.')")
+        self.assertIn("Salut.", self.text(".thread"), "what came before stays")
+        self.assertEqual(notes.read_text(encoding="utf-8"), "version 1\n", "the file came back with it")
+        p.attendre("document.querySelector('#message').value === 'Passe la note en version 2'")
+        self.assertEqual(len(T.A.conv_list()), 2, "the conversation as it was is kept")
+        self.assertEqual(p.erreurs, [])
 
     def test_07_a_fact_is_remembered_shown_corrected_used_in_the_next_conversation_and_forgotten(self):
         """The model keeps a note about the person. It is listed in the Settings (knowledge), the person corrects its words, the next conversation
@@ -571,20 +609,28 @@ class Stories(unittest.TestCase):
         # the chat says that a note waits, and where to decide (the model's own card only says « memoriser »)
         p.attendre("!!document.querySelector('.memory-waiting')")
         self.assertEqual(
-            p.evaluer("document.querySelector('.memory-waiting a').getAttribute('href')"), "#/settings/knowledge"
+            p.evaluer("document.querySelector('.memory-waiting a').getAttribute('href')"),
+            "#/memory/waiting",
         )
         self.click_text(".memory-waiting", "Les voir", tag="a")
         p.attendre("document.querySelectorAll('.proposals .items > li').length === 1")
         self.press(
             "[...document.querySelectorAll('.proposals .items > li button')].find(b => b.innerText === 'Accepter')"
         )
+        p.attendre("document.querySelectorAll('.proposals .items > li').length === 0")
+        self.go("#/memory/memories")
         p.attendre(
             "[...document.querySelectorAll('.memory-centre .memories > li')].some(li => li.innerText.includes('réponses courtes'))"
         )
         row_text = p.evaluer(
             "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('réponses courtes')).innerText"
         )
-        self.assertIn("projet", row_text, "a note of the project says it belongs to the project")
+        self.assertTrue(
+            p.evaluer(
+                "!![...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('réponses courtes')).querySelector('.owner.project')"
+            ),
+            "a note of the project says it belongs to the project: " + row_text,
+        )
         # corrected from the page
         row = "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('réponses courtes'))"
         self.press("[..." + row + ".querySelectorAll('button')].find(b => b.innerText === 'Modifier')")
@@ -599,7 +645,7 @@ class Stories(unittest.TestCase):
         self.assertIn("et en français", given, "the corrected note reaches the model")
         self.assertNotIn("courtes" + chr(10), given + chr(10), "not the old wording")
         # forgotten: the model is no longer given it
-        self.go("#/settings/knowledge")
+        self.go("#/memory")
         p.attendre("document.querySelector('.memory-centre .memories')?.innerText.includes('et en français')")
         row = "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('et en français'))"
         self.press("[..." + row + ".querySelectorAll('button')].find(b => b.innerText === 'Oublier')")
@@ -626,11 +672,16 @@ class Stories(unittest.TestCase):
         self.open("#/chat")
         visited = []
         for area, label in (
-            ("agents", "Agents"),
+            ("map", "Carte"),
             ("projects", "Projets"),
+            ("memory", "Mémoire"),
+            ("agents", "Agents"),
+            ("automations", "Automatisations"),
             ("models", "Modèles"),
+            ("machines", "Machines"),
+            ("extensions", "Extensions"),
             ("settings", "Réglages"),
-            ("chat", "Chat"),
+            ("chat", "Conversations"),
         ):
             self.click_text("nav", label, tag="a")
             p.attendre(
@@ -638,53 +689,55 @@ class Stories(unittest.TestCase):
             )
             self.assertTrue(p.evaluer("location.hash").startswith("#/" + area))
             visited.append(area)
-        # the experts' sections of Settings (API, Diagnostic, Avancé) are offered only in « Mode avancé »: off (the default), the menu
+        # the experts' sections of Settings (Diagnostic, Avancé) are offered only in « Mode avancé »: off (the default), the menu
         # leaves them out; the person ticks the mode, as a person who wants them does, and every tab is then within reach
         p.evaluer("location.hash = '#/settings/general'")
         p.attendre("!!document.querySelector('#setting-advanced')")
-        for expert in ("api", "diagnostics", "advanced"):
+        for expert in ("diagnostics", "advanced"):
             self.assertFalse(
                 p.evaluer("!!document.querySelector('main .sections a[href=\"#/settings/%s\"]')" % expert),
                 "not offered before « Mode avancé »: " + expert,
             )
         self.press("document.querySelector('#setting-advanced')")
-        p.attendre("!!document.querySelector('main .sections a[href=\"#/settings/api\"]')")
+        p.attendre("!!document.querySelector('main .sections a[href=\"#/settings/diagnostics\"]')")
         # the tabs of each screen: the click changes the address and marks the tab
         for area, tabs in (
             (
                 "agents",
+                ["Objectifs", "Missions", "Équipe", "Travail de fond", "En cours"],
+            ),
+            ("automations", ["Tâches planifiées", "Recettes", "Notifications", "Vue d'ensemble"]),
+            ("extensions", ["Extensions", "Skills", "Connecteurs", "Prompts enregistrés", "Boutique"]),
+            (
+                "memory",
                 [
-                    "Automatisation",
-                    "Tâches planifiées",
-                    "Objectifs",
-                    "Missions",
-                    "Équipe",
-                    "Travail de fond",
-                    "Extensions",
-                    "Connecteurs",
-                    "En cours",
+                    "À valider",
+                    "Consignes",
+                    "Documents et recherche",
+                    "Vérifier et transférer",
+                    "Apprentissage",
+                    "Mémoires",
                 ],
             ),
-            ("models", ["Recommandés pour toi", "Rechercher", "Mesures", "Moteurs", "Machines", "Installés"]),
+            (
+                "machines",
+                [
+                    "Mémoire et limites",
+                    "Machines appairées",
+                    "Prêter cette machine",
+                    "Appareils et accès",
+                    "API",
+                    "État et santé",
+                ],
+            ),
+            ("models", ["Recommandés pour toi", "Rechercher", "Mesures", "Moteurs", "Installés"]),
             (
                 "settings",
-                [
-                    "Sécurité",
-                    "Appareils",
-                    "API",
-                    "Cette machine",
-                    "Santé",
-                    "Diagnostic",
-                    "Données",
-                    "Web et mémoire",
-                    "Outils et skills",
-                    "Avancé",
-                    "Général",
-                ],
+                ["Sécurité", "Recherche web", "Outils", "Diagnostic", "Données", "Avancé", "Général"],
             ),
         ):
-            self.click_text("nav", {"agents": "Agents", "models": "Modèles", "settings": "Réglages"}[area], tag="a")
-            p.attendre("!!document.querySelector('main .sections')")
+            p.evaluer("document.querySelector('nav.rail a[href=\"#/%s\"]').click()" % area)
+            p.attendre("!!document.querySelector('main .%s .sections, main .%s-screen .sections')" % (area, area))
             for tab in tabs:
                 self.click_text("main .sections", tab, tag="a", exact=True)
                 p.attendre("document.querySelector('main .sections a[aria-current=page]')?.innerText === %s" % js(tab))
@@ -706,7 +759,7 @@ class Stories(unittest.TestCase):
             ("En cours", "#/agents/overview"),
             ("Mesures", "#/models/measures"),
             ("Moteurs", "#/models/engines"),
-            ("Machines", "#/models/machines"),
+            ("Machines", "#/machines"),
             ("Installés", "#/models/installed"),
             ("Recommandés", "#/models/recommended"),
             ("Rechercher", "#/models/search"),
@@ -747,7 +800,7 @@ class Stories(unittest.TestCase):
             json.loads(self.configuration.read_text(encoding="utf-8")).get("langue"), "en", "the choice is kept"
         )
         self.assertEqual(p.evaluer("location.hash"), "#/settings", "the page loads again where it was")
-        self.click_text("nav", "Chat", tag="a")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre(
             "location.hash === '#/chat/%s' && (document.querySelector('.thread')?.innerText ?? '').includes('Bonjour Lutin')"
             % conversation
@@ -773,7 +826,7 @@ class Stories(unittest.TestCase):
         p.attendre("!!document.querySelector('.language input[value=fr]')")
         p.evaluer("document.querySelector('.language input[value=fr]').click()")
         p.attendre("document.documentElement.lang === 'fr' && !!document.querySelector('nav')")
-        self.click_text("nav", "Chat", tag="a")
+        self.click_text("nav", "Conversations", tag="a")
         p.attendre(
             "location.hash === '#/chat/%s' && (document.querySelector('.thread')?.innerText ?? '').includes('Bonjour Lutin')"
             % conversation
@@ -801,8 +854,8 @@ class Stories(unittest.TestCase):
         root = T.A.ROOT
         self.addCleanup(lambda: T.A.set_root(root))
         self.use_folder(folder, "Dossier des skills")
-        # the skill is written from the Settings
-        self.go("#/settings/tools")
+        # the skill is written from Extensions
+        self.go("#/extensions/skills")
         p.attendre("!!document.querySelector('#skill-name')")
         self.fill("#skill-name", "cuisine.md")
         self.fill("#skill-text", "# Cuisine" + chr(10) + "À lire quand je parle de cuisine." + chr(10) + "Sel d abord.")
@@ -828,7 +881,7 @@ class Stories(unittest.TestCase):
             "- skills/cuisine.md : Cuisine", self.system_text(), "the skill is listed for the model, with its title"
         )
         # deleting the skill takes it away
-        self.go("#/settings/tools")
+        self.go("#/extensions/skills")
         p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Cuisine')")
         self.click_text(".skills .item", "Supprimer")
         p.attendre("!!document.querySelector('.skills .confirm')")
@@ -844,27 +897,27 @@ class Stories(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_09_a_scheduled_task_is_created_run_and_its_result_is_found_in_the_chat(self):
-        """An expert automates a request: the task is created on the Agents screen, run at once, and what it did is where the person looks next: the
+        """An expert automates a request: the task is created on the Automations screen, run at once, and what it did is where the person looks next: the
         task says when it ran and how it ended, the overview counts it, and its conversation is in the Chat list with the answer in it."""
         from lutin import scheduled_tasks
 
         p = self.page
         self.addCleanup(lambda: [scheduled_tasks.remove(task["id"]) for task in scheduled_tasks.read()])
-        self.go("#/agents/tasks")
+        self.go("#/automations/tasks")
         p.attendre("!!document.querySelector('#task-name')")
         self.fill("#task-name", "Notes du matin")
         self.fill("#task-request", "Résume mes notes")
         self.fill("#task-time", "07:45")
         p.evaluer("document.querySelector('.add').requestSubmit()")
-        p.attendre("!!document.querySelector('.agents .tasks .card')")
+        p.attendre("!!document.querySelector('.automations .tasks .card')")
         T.SCENARIO[:] = [[{"content": "Voici le résumé de tes notes."}]]
-        self.click_text(".agents .tasks .card", "Lancer maintenant")
+        self.click_text(".automations .tasks .card", "Lancer maintenant")
         self.eventually(
             lambda: scheduled_tasks.read()[0].get("derniere_etat") not in (None, "", "en_cours"), "the task ran", 40
         )
         task = scheduled_tasks.read()[0]
         self.assertEqual(task["derniere_erreur"], "")
-        p.attendre("document.querySelector('.agents .tasks .card .badge')?.innerText === 'terminée'", 20)
+        p.attendre("document.querySelector('.automations .tasks .card .badge')?.innerText === 'terminée'", 20)
         # the overview names the task and its last run
         self.go("#/agents/overview")
         p.attendre("document.querySelector('main').innerText.includes('dernier passage')")
@@ -881,9 +934,9 @@ class Stories(unittest.TestCase):
         self.assertEqual(p.evaluer("location.hash"), "#/chat/" + task["derniere_conv"])
         self.assertIn("Résume mes notes", self.text(".thread"), "the request of the task is the first message")
         # « See the result » of the task card leads to the same conversation
-        self.go("#/agents/tasks")
-        p.attendre("!!document.querySelector('.agents .tasks .card')")
-        self.click_text(".agents .tasks .card", "Voir le résultat", tag="a")
+        self.go("#/automations/tasks")
+        p.attendre("!!document.querySelector('.automations .tasks .card')")
+        self.click_text(".automations .tasks .card", "Voir le résultat", tag="a")
         p.attendre("location.hash === '#/chat/%s'" % task["derniere_conv"])
         p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Voici le résumé de tes notes.')", 20)
         self.assertEqual(p.erreurs, [])
@@ -948,7 +1001,7 @@ class Stories(unittest.TestCase):
                     "document.querySelector('main').innerText.length > 0 && location.hash === %s" % js("#/" + area)
                 )
                 self.assertEqual(p.evaluer(notes), 1, "said once on " + area)
-                self.assertIn("Réglages › Appareils", self.text(".read-only-note"))
+                self.assertIn("Machines › Appareils et accès", self.text(".read-only-note"))
             # a change the server refuses: the page says why, in words
             p.attendre("!!document.querySelector('#rule-command')")
             self.fill("#rule-command", "npm publish *")

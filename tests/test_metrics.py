@@ -153,7 +153,7 @@ class Command(unittest.TestCase):
     def test_the_command_prints_the_figures_of_a_conversation(self):
         code, out, _ = self.run_command("--conversation", self.conversation())
         self.assertEqual(code, 0)
-        self.assertIn("1 tour(s) : 1 completed", out)
+        self.assertIn("1 tour : 1 completed", out)
 
     def test_the_command_can_answer_as_json(self):
         code, out, _ = self.run_command("--json", "--conversation", self.conversation())

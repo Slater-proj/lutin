@@ -47,6 +47,8 @@ TABLE = {
     "suivi": Tool(NOTES, False, False),
     "taches": Tool(NOTES, False, False),
     "demander": Tool(NOTES, False, False),
+    # kept beside the conversation, never a file of the person until they save it (ADR 0062)
+    "creation": Tool(NOTES, False, False),
     "ecrire": Tool(FILES, True, False),
     "modifier": Tool(FILES, True, False),
     "modifier_plusieurs": Tool(FILES, True, False),
@@ -66,6 +68,7 @@ TABLE = {
     "etat_outil": Tool(READ, False, True),
     "mission_terminer": Tool(CONTROL, False, False),
     "mission_bloquee": Tool(CONTROL, False, False),
+    "confier": Tool(CONTROL, False, False),
 }
 
 
@@ -90,6 +93,7 @@ SPARE_ON_TINY_WINDOW = SPARE_ON_SMALL_WINDOW | {
     "trouver",
     "calculer",
     "creer_document",
+    "creation",  # `ecrire` writes the file
     "taches",
     "web_chercher",
     "web_lire",

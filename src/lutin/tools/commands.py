@@ -7,7 +7,7 @@ import shutil
 
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import child_env, command_safety, docker_workspace, failures, project_permissions, safe_commands
+from .. import child_env, command_safety, docker_workspace, failures, model_trust, project_permissions, safe_commands
 from ..command_safety import build_outside_project
 from ..i18n import t as _t
 from . import process
@@ -150,8 +150,9 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
             ).format(_t("la tienne") if origin == "yours" else _t("celle du projet")),
             category=failures.SECURITY,
         )
-    if plan is None:
-        # a command the list or a rule wants confirmed has no plan: it is asked, even with the automatic approval on
+    if plan is None or not model_trust.of_turn(ctx):
+        # a command the list or a rule wants confirmed has no plan: it is asked, even with the automatic approval on. A model
+        # that is not trusted asks for the reading ones too (ADR 0059)
         auto = effect == command_safety.ALLOW or (
             effect == command_safety.DEFAULT and bool(ctx.get("auto_commandes", False))
         )

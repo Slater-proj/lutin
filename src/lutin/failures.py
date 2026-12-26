@@ -161,6 +161,7 @@ ENGINE_KINDS = {
 # class missing here, or on a name here that no longer exists.
 BY_CLASS = {
     "lutin.addons.AddonError": DEPENDENCY,
+    "lutin.agent.long_reading.Stopped": CANCEL,
     "lutin.agent.models._Stopped": CANCEL,  # the person stopped a model download (DELETE /models/downloads/{name})
     "lutin.api_v1.routing.ApiError": VALIDATION,  # by its status and code: see `_by_code`
     "lutin.backup.BackupError": PERSISTENCE,
@@ -168,14 +169,20 @@ BY_CLASS = {
     "lutin.core.ToolError": TOOL,  # or the `category` given where it is raised
     "lutin.core.TurnStopped": CANCEL,
     "lutin.engines.TaskCancelled": CANCEL,
+    "lutin.cut_calls.Cut": CANCEL,  # whoever asked an engine has hung up (ADR 0054)
     "lutin.engine_catalog.CatalogueError": SECURITY,  # malformed or badly signed: refused
     "lutin.engine_replace.ReplacementError": PERSISTENCE,
+    "lutin.engines.StartFailed": DEPENDENCY,
+    "lutin.model_limits._Stopped": CANCEL,  # the person ended the measure
+    "lutin.external_agents.Refused": VALIDATION,  # its program, its key or the permission of the project is missing
     "lutin.machines.routing.MachineLost": TRANSPORT,  # a paired machine did not answer and nothing replaced it (team mode)
+    "lutin.team_helpers.Refused": VALIDATION,  # said to the agent that asked for help, never to the person
     "lutin.team.TeamError": VALIDATION,  # `code`: team_mode_off, invalid_plan, plan_refused, wrong_phase, team_running...
     "lutin.ephemeral.EphemeralError": PERMISSION,  # `code` not_found: validation
     "lutin.docker_workspace.DockerError": DEPENDENCY,
     "lutin.gguf_header._Damaged": VALIDATION,  # internal: a damaged GGUF header, caught where it is raised (gives {})
     "lutin.forms.AnswerError": VALIDATION,  # answers that do not fit the waiting form (400)
+    "lutin.optional_engines.OptionalError": DEPENDENCY,  # the engine, its model or the room for a conversion is missing
     "lutin.llamacpp_tuning.TuningError": DEPENDENCY,  # the search cannot run here (external server, router, old llama-server, not an experts model)
     "lutin.health._Information": DEPENDENCY,  # an optional tool absent or off (git): shown as information, never as a failure  # Docker missing, stopped, refused, or no image
     "lutin.memory_doctor.BackupFailed": PERSISTENCE,
@@ -185,8 +192,11 @@ BY_CLASS = {
     "lutin.trajectory.Refused": SECURITY,
     "lutin.followed_jobs.JobError": VALIDATION,
     "lutin.heartbeats.HeartbeatError": VALIDATION,  # by its code: see `ERROR_CODES` (`tasks_not_migrated` is persistence)
+    "lutin.providers.budget.Exceeded": PERMISSION,  # the person sets the budget: asking again changes nothing
+    "lutin.gate.Refused": SECURITY,  # the outbound gate: strict offline mode, or what the project lets leave
     "lutin.goals.JudgeError": MODEL,  # the judge gave nothing usable: the verdict is NEEDS_REVIEW, never success
     "lutin.llamacpp_engine.common.EngineError": DEPENDENCY,
+    "lutin.llamacpp_engine.start_failure.StartError": DEPENDENCY,
     "lutin.machines.state.UnknownMachine": VALIDATION,
     "lutin.machines.state.MachineRefused": PERMISSION,
     "lutin.machines.state.MachineUnreachable": TRANSPORT,
@@ -207,11 +217,17 @@ BY_CLASS = {
     "lutin.otlp_export.Refused": SECURITY,  # the export is not allowed now (by its code: off, offline, address)
     "lutin.openai_endpoint.Refused": VALIDATION,  # a request to the OpenAI-compatible endpoint, refused in OpenAI's shape
     "lutin.server.openai_api._CallerGone": CANCEL,  # the caller of the endpoint closed its connection
+    "lutin.disk_room.NoRoom": DEPENDENCY,  # the disk cannot hold the download: the message says what is missing
     "lutin.ollama_client.OllamaError": DEPENDENCY,
+    "lutin.ollama_client._Changed": TRANSPORT,  # internal: caught by download_file, which starts the file again
     "lutin.ollama_registry.RegistryError": PROVIDER,
     "lutin.qr.TooLong": VALIDATION,
     "lutin.recipes.RecipeError": VALIDATION,
     "lutin.schema_migrations.Refused": PERSISTENCE,
+    "lutin.speech.NothingHears": DEPENDENCY,  # no model of this machine hears: the page says what to install
+    "lutin.speech.NeedsWav": VALIDATION,  # the page converts the recording and sends it again
+    "lutin.sealed_store.Locked": PERMISSION,
+    "lutin.sealed_store.SealedError": PERSISTENCE,
     "lutin.workflows.WorkflowError": VALIDATION,  # by its code: `invalid_workflow`, `not_found`, `not_ready`
     "lutin.task_board.BoardError": VALIDATION,  # by its code: `claimed`, `not_ready`, `lost_claim`, `not_independent`
     "lutin.task_tree.TreeError": VALIDATION,  # by its code: see `ERROR_CODES` (`tasks_not_migrated` is persistence)
@@ -219,6 +235,12 @@ BY_CLASS = {
     "lutin.text_extraction.ExtractionError": VALIDATION,
     "lutin.text_extraction.Suspect": SECURITY,  # a document that decompresses into too much: everything stops
     "lutin.tools.commands._Followed": TOOL,  # not a failure: the command became a followed job (never shown as one)
+    "lutin.prepare.Failed": DEPENDENCY,  # the engine or a download, at the first launch: the step says why
+    "lutin.prepare._Stopped": CANCEL,
+    "lutin.creations.CreationError": VALIDATION,  # by its code: see `ERROR_CODES`
+    "lutin.research.ResearchError": VALIDATION,  # by its code: see `ERROR_CODES`
+    "lutin.research._Stopped": CANCEL,
+    "lutin.research._GiveWay": CANCEL,  # not a failure: the person talks first, the step is asked again
     "lutin.trash.TrashError": VALIDATION,  # `code` refused: a path that leaves its folder, answered `path_refused`
     "lutin.turn_runner.TurnRefused": RATE_LIMIT,  # by its code: see `_by_code`
     "lutin.updates.VerificationError": SECURITY,
@@ -270,13 +292,18 @@ HTTP = {
 # The error codes of Lutin's own answers: `/api/v1` (`ApiError`) and the seats of turns (`TurnRefused`).
 # `tests/test_failures.py` reads every code the code writes and fails on one missing here.
 ERROR_CODES = {
+    "budget_unreadable": PERSISTENCE,
     "invalid_request": VALIDATION,
     "invalid_workflow": VALIDATION,
     "invalid_permission": VALIDATION,  # a project permission naming a pattern, a chain or a hardline command
     "invalid_secret": VALIDATION,  # a secret name or value refused (ADR 0046)
+    "invalid_password": VALIDATION,  # the password of the encrypted store (ADR 0061)
+    "store_open": VALIDATION,
+    "migrate_first": VALIDATION,
     "invalid_batch": VALIDATION,  # a batch for scripts whose inputs, output or rhythm are refused
     "claimed": VALIDATION,  # a card of the task board that another worker holds
     "not_ready": VALIDATION,
+    "no_space": PERSISTENCE,  # the disk is too full for the models chosen at the first launch
     "lost_claim": VALIDATION,  # the board took the card back: the worker's token is worth nothing
     "not_independent": VALIDATION,  # a review made by the worker who did the work
     "invalid_json": VALIDATION,
@@ -289,6 +316,11 @@ ERROR_CODES = {
     "skill_changed": SECURITY,  # a third-party skill changed since its analysis: validation refused
     "method_not_allowed": VALIDATION,
     "exists": VALIDATION,
+    "online_only": VALIDATION,  # the person chose « only online » and no online model can answer
+    "changed": VALIDATION,  # a creation has a newer version than the one the change was made from
+    "wrong_state": VALIDATION,  # a research that is no longer where the page thought
+    "write_failed": PERSISTENCE,
+    "empty": MODEL,  # the model proposed nothing for a passage
     "conflict": VALIDATION,
     "stale": VALIDATION,
     "unknown_project": VALIDATION,
@@ -306,7 +338,10 @@ ERROR_CODES = {
     "page_token": SECURITY,
     "configurator": PERMISSION,
     "no_session": PERMISSION,
+    "wrong_password": PERMISSION,
+    "store_closed": PERMISSION,
     "unreachable": TRANSPORT,
+    "engine_start_failed": DEPENDENCY,  # why, and what to do, are in its details
     "engine_unreachable": TRANSPORT,
     "engine_failed": PROVIDER,
     "directory_failed": PROVIDER,
@@ -319,6 +354,8 @@ ERROR_CODES = {
     "update_running": RATE_LIMIT,
     "cancelled": CANCEL,
     "not_available": DEPENDENCY,
+    "nothing_hears": DEPENDENCY,
+    "needs_wav": VALIDATION,
     "not_supported": DEPENDENCY,
     "not_possible": DEPENDENCY,
     "action_impossible": DEPENDENCY,
@@ -326,6 +363,7 @@ ERROR_CODES = {
     "not_chosen": VALIDATION,
     "not_lending": PERMISSION,
     "migration_refused": PERSISTENCE,
+    "not_written": PERSISTENCE,
     "backup_failed": PERSISTENCE,
     "confirmation_needed": VALIDATION,
     "nothing_to_undo": VALIDATION,

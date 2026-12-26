@@ -11,6 +11,7 @@ from .. import mcp
 from .. import produced_files
 from .. import offline
 from .. import modes
+from .. import news
 from .. import plan_step
 from .. import tool_table
 from .. import turn_secrets
@@ -35,6 +36,83 @@ _XML_CLOSE = "</function>"
 _FENCE_OPEN = re.compile(r"```(?:json)?\s*\{")
 _FENCE_CLOSE = re.compile(r"\}\s*```")
 _BARE_JSON = re.compile(r"\s*(\{\s*\"name\")")
+# The marks of other families: Mistral (`[TOOL_CALLS]name{...}`, `[TOOL_CALLS]name[ARGS]{...}`, `[TOOL_CALLS][{...}]`),
+# Granite (`<|tool_call|>[{...}]`), Llama (`<|python_tag|>{...}`). A model whose template the engine reads badly, or a
+# small one that saw several families, writes them in its answer.
+_MARK = re.compile(r"\[TOOL_CALLS\]|<\|tool_call\|>|<\|python_tag\|>")
+_MARK_NAME = re.compile(
+    # A stray sign between the name and its arguments (`lister**{...}`) is what a hesitating model adds: read past it.
+    r"\s*([A-Za-z_][A-Za-z0-9_]{0,80})[\s*:`]{0,8}(?:\[CALL_ID\][A-Za-z0-9_-]{0,40}\s*)?(?:\[ARGS\]\s*)?(?=\{)"
+)
+_MARK_START = re.compile(r"\s*(?=[\[{])")
+# `strict=False`: a real line break inside a text, as in the content of a file, is read as one.
+_DECODER = json.JSONDecoder(strict=False)
+# Where the text of a call starts, whatever the family: from there on it is not for the eyes of the person.
+_CALL_TEXT = re.compile(r"\[TOOL_CALLS\]|<\|tool_call\|>|<\|python_tag\|>|<tool_call>|<function=")
+_CALL_STARTS = ("[TOOL_CALLS]", "<|tool_call|>", "<|python_tag|>", "<tool_call>", "<function=")
+# The same, followed by what makes it a call and not a word about calls.
+_RAW_CALL = re.compile(
+    r"(?:\[TOOL_CALLS\]|<\|tool_call\|>|<\|python_tag\|>|<tool_call>)[\s*:`]{0,8}(?:[A-Za-z_][A-Za-z0-9_]{0,80})?"
+    r"[\s*:`]{0,8}(?:\[(?:CALL_ID|ARGS)\]|[\[{])|<function=[A-Za-z_]+>"
+)
+_WHOLE_CALL = re.compile(r"\s*(?:```(?:json)?\s*)?\{\s*\"(?:name|function|arguments)\"")
+# An answer that starts with a brace or a fence is held this long, the time to know whether it is a call.
+_UNDECIDED = 40
+
+
+def raw_call_at(content):
+    """Where the raw text of a tool call starts in an answer, or None. One shown as an example, in a block of code or
+    between backquotes, is a text like another."""
+    content = str(content or "")
+    for found in _RAW_CALL.finditer(content):
+        before = content[: found.start()]
+        line = before[before.rfind("\n") + 1 :]
+        if before.count("```") % 2 == 0 and line.count("`") % 2 == 0:
+            return found.start()
+    return None
+
+
+def without_raw_calls(content):
+    """An answer without the raw text of the calls that were not run: what comes before the first one."""
+    at = raw_call_at(content)
+    return str(content or "") if at is None else content[:at].rstrip()
+
+
+class CallVeil:
+    """What the person sees of an answer while it is written: everything but the text of a tool call.
+
+    `feed` gives back what can be shown now. From the first mark of a call on, nothing is shown: `held` keeps it, and the
+    loop shows it only if it was a text after all (an explanation of what a call looks like)."""
+
+    def __init__(self):
+        self.held, self.closed, self.seen = "", False, ""
+
+    def feed(self, piece):
+        self.held += piece
+        if self.closed:
+            return ""
+        if len(self.seen) < _UNDECIDED:
+            start = (self.seen + self.held).lstrip()
+            if _WHOLE_CALL.match(start):
+                self.closed = True
+                return ""
+            if not self.seen.strip() and start[:1] in ("{", "`") and len(start) < _UNDECIDED:
+                return ""
+        found = _CALL_TEXT.search(self.held)
+        if found:
+            self.closed, at = True, found.start()
+        else:
+            at = len(self.held) - self._possible_start()
+        shown, self.held = self.held[:at], self.held[at:]
+        self.seen = (self.seen + shown)[:_UNDECIDED]
+        return shown
+
+    def _possible_start(self):
+        """How many of the last characters could be the start of a mark."""
+        for size in range(min(max(map(len, _CALL_STARTS)) - 1, len(self.held)), 0, -1):
+            if any(mark.startswith(self.held[-size:]) for mark in _CALL_STARTS):
+                return size
+        return 0
 
 
 def _json_loads(text):
@@ -83,6 +161,29 @@ def _xml_blocks(content):
         position = end
 
 
+def _marked_calls(content):
+    """The (start, end, name, arguments) of each call written after the mark of another family (`_MARK`). Linear: each
+    mark is read once, from where it stands, up to the next one."""
+    marks = [(m.start(), m.end()) for m in _MARK.finditer(content)]
+    for index, (start, after) in enumerate(marks):
+        limit = marks[index + 1][0] if index + 1 < len(marks) else len(content)
+        part = content[after:limit]
+        named = _MARK_NAME.match(part)
+        opened = named or _MARK_START.match(part)
+        if not opened:
+            continue
+        try:
+            data, end = _DECODER.raw_decode(part, opened.end())
+        except (ValueError, RecursionError):
+            continue
+        if named:
+            yield start, after + end, named.group(1), data
+            continue
+        for call in data if isinstance(data, list) else [data]:
+            if isinstance(call, dict):
+                yield start, after + end, call.get("name"), call.get("arguments", call.get("parameters", {}))
+
+
 def _bare_json_block(content):
     """The whole answer when it is one JSON object starting with a "name" key: (start, end, text), else None."""
     opened = _BARE_JSON.match(content)
@@ -92,6 +193,10 @@ def _bare_json_block(content):
     return None
 
 
+# Below this many billions of parameters a model is not given the form tool: measured on 2026-12-25 (six everyday requests,
+# two quizzes), one of 7 billion opened a form instead of answering « what can you do for me? » and « write a short mail »,
+# and neither it nor one of 1.7 called it for a quiz. The questions it writes in its answer become a form all the same.
+FORM_BILLIONS = 8
 WEB_TOOLS = {"web_chercher", "web_lire"}
 # Tools whose result is only read by the model (never copied into the conversation).
 INTERNAL_TOOLS = WEB_TOOLS
@@ -118,6 +223,8 @@ def mode_tools(r):
     if int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= tool_table.TINY_WINDOW:
         # 4,096 tokens: a core only (ADR 0018); the model asks its questions in its answer.
         excluded.add("demander")
+    if 0 < news.model_billions(r.get("modele")) < FORM_BILLIONS:
+        excluded.add("demander")
     if not r.get("fiche_active"):
         # Short conversation: no progress sheet yet (fiche_active).
         excluded.add("suivi")
@@ -127,10 +234,12 @@ def mode_tools(r):
         excluded.add("suivi")
     if not r.get("_mission"):
         # These two tools only exist during a long mission.
-        excluded |= {"mission_terminer", "mission_bloquee"}
+        excluded |= {"mission_terminer", "mission_bloquee", "confier"}
     else:
         # Nobody is there to answer a form during a mission: it notes its questions in its sheet.
         excluded.add("demander")
+        if not r.get("_equipe"):
+            excluded.add("confier")  # an agent of a team only, and `outils_desactives` says which one (`team._tools`)
     if r.get("_sans_personne"):
         # Nor in a scheduled task, an automatic reply or a team seat (lutin.forms).
         excluded.add("demander")
@@ -164,7 +273,9 @@ def mode_tools(r):
     if not r.get("_sans_mcp") and not modes.without_tools(r.get("mode")):
         try:
             # MCP connectors: only the tools allowed one by one (see mcp.py), within their share of the window.
-            tools += mcp.exposed_tools(modes.read_only(r.get("mode")), budget=connector_budget(r))
+            tools += mcp.exposed_tools(
+                modes.read_only(r.get("mode")), budget=connector_budget(r), aside=r.get("_connectors_off") or ()
+            )
         except Exception as error:  # noqa: BLE001  (a broken connector must not prevent answering)
             _m.log_event(f"Connecteurs MCP : liste impossible ({error!r}).")
     if any(t["function"]["name"] == "comfy_generer" for t in tools):
@@ -192,7 +303,9 @@ def announce_connector_tools(r, emit, conversation):
     from .context import TOLD
 
     try:
-        left = mcp.left_out_for_budget(modes.read_only(r.get("mode")), connector_budget(r))
+        left = mcp.left_out_for_budget(
+            modes.read_only(r.get("mode")), connector_budget(r), aside=r.get("_connectors_off") or ()
+        )
     except Exception:  # noqa: BLE001  (a broken connector list must not prevent answering)
         return
     if not left or TOLD["connecteurs"].get(conversation) == left:
@@ -224,8 +337,8 @@ def _compact(text):
 def extract_text_calls(content, allowed=None, sources=""):
     """Find the tool calls a model wrote in its answer instead of using the intended mechanism, to run them.
 
-    Some models write their tool call in the answer (<tool_call>{...}</tool_call>, <function=name><parameter=...>, or
-    a lone JSON block). Returns (calls, text without the calls).
+    Some models write their tool call in the answer (<tool_call>{...}</tool_call>, <function=name><parameter=...>, the
+    mark of another family, or a lone JSON block). Returns (calls, text without the calls).
     `sources`: what the model just read (tool results, attached documents). A call block found there word for word is
     a QUOTATION (a booby-trapped document containing a fake tool call): it is never executed.
     """
@@ -254,6 +367,11 @@ def extract_text_calls(content, allowed=None, sources=""):
         if is_quoted(content[start:end]):
             continue
         add(name, dict(re.findall(r"<parameter=([A-Za-z_]+)>\s*(.*?)\s*</parameter>", body, re.S)), (start, end))
+    for start, end, name, args in _marked_calls(content):
+        # Without the mark too: the document may hold the call alone, the model adding the mark.
+        raw = _MARK.sub("", content[start:end], count=1)
+        if not is_quoted(raw):
+            add(name, args, (start, end))
     # A JSON block is a call only if it is (almost) the whole answer: an example quoted in an explanation must not run.
     if not calls:
         # The whole answer being a bare object is tried first: it starts at the very beginning, before any fence.
@@ -272,7 +390,7 @@ def extract_text_calls(content, allowed=None, sources=""):
             ):
                 add(data.get("name"), data.get("arguments", data.get("parameters", {})), (start, end))
     clean = content
-    for start, end in sorted(spans, reverse=True):
+    for start, end in sorted(set(spans), reverse=True):
         clean = clean[:start] + clean[end:]
     return calls, re.sub(r"</?tool_call>", "", clean).strip()
 
@@ -566,6 +684,7 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                         "texte": _t(
                             "↻ Le modèle refait le même appel ({} fois) : je lui dis de passer à autre chose."
                         ).format(repeats),
+                        "quiet": "",
                     }
                 )
                 result = loop_detection.Guard.message(repeats)

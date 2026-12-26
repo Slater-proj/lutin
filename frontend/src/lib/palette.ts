@@ -1,6 +1,20 @@
 // The Ctrl+K palette (2.2 step 6.4, plan §3.8 point 4): one box to reach a screen, a conversation, a project, a model or an
 // action. What is typed is matched without accents or case, every word needed; what starts the label comes first. Pure
 // functions (tested in palette.test.ts); components/Palette.svelte reads the lists and does what an entry says.
+import type { IconName } from "../components/Icon.svelte";
+import { AREAS, areaOf } from "./areas";
+
+/** The icon of an entry: that of its area for a screen and all its parts, that of the thing for the others. */
+export function iconOf(entry: Pick<PaletteEntry, "kind" | "target" | "icon">): IconName {
+  if (entry.icon) return entry.icon;
+  if (entry.kind === "area" || entry.kind === "section") return AREAS.find((area) => area.id === areaOf(entry.target))!.icon;
+  if (entry.kind === "conversation") return "chat";
+  if (entry.kind === "project") return "projects";
+  if (entry.kind === "model") return "models";
+  const [action, value] = entry.target.split(":");
+  if (action === "theme") return value as "light" | "dark" | "system";
+  return action === "queue" ? "waiting" : action === "motion" ? (value === "none" ? "pause" : "play") : "plus";
+}
 
 export type EntryKind = "action" | "area" | "section" | "conversation" | "project" | "model";
 
@@ -8,10 +22,12 @@ export interface PaletteEntry {
   kind: EntryKind;
   label: string;
   group: string;
-  /** Where the entry leads (`#/…`), or the action it runs (`theme:dark`, `motion:none`, `project:<id>`, `model:<name>`, `new`). */
+  /** Where the entry leads (`#/…`), or the action it runs (`ask:style`, `theme:dark`, `motion:none`, `project:<id>`, `model:<name>`, `new`). */
   target: string;
-  /** Searched too, never shown: the id of a conversation, the folder of a project. */
+  /** Searched too, never shown: the id of a conversation, the folder of a project, the other words for a feature. */
   hidden?: string;
+  /** The icon of an entry that has its own. */
+  icon?: IconName;
 }
 
 /** The most entries shown at once. */
@@ -80,18 +96,17 @@ export function listEntries(lists: Lists, groups: Groups): PaletteEntry[] {
   return [...conversations, ...projects, ...models];
 }
 
-/** One entry per setting, leading to the section that shows it: Â« Creativity Â» is found as well as Â« General Â». `sections` is
- * lib/settings SECTIONS (a part named like a group of fields stands for its fields), `fields` lib/settings FIELDS. */
-export function settingEntries(
-  sections: Record<string, readonly string[]>,
-  fields: readonly { name: string; group: string }[],
+/** One entry per setting, leading to the part that shows it: « Creativity » is found as well as « General ». `places` is lib/settings GROUP_PLACES (the
+ * address of each group), `fields` lib/settings FIELDS; `placeLabel` names an address, as « Settings › General ». */
+export function settingEntries<G extends string>(
+  places: Readonly<Record<G, string>>,
+  fields: readonly { name: string; group: G }[],
   label: (field: string) => string,
-  sectionLabel: (section: string) => string,
-  root: string,
+  placeLabel: (address: string) => string,
 ): PaletteEntry[] {
-  return Object.entries(sections).flatMap(([section, parts]) =>
+  return (Object.keys(places) as G[]).flatMap((group) =>
     fields
-      .filter((field) => parts.includes(field.group))
-      .map((field): PaletteEntry => ({ kind: "section", label: label(field.name), group: root + " â€º " + sectionLabel(section), target: "#/settings/" + section, hidden: field.name })),
+      .filter((field) => field.group === group)
+      .map((field): PaletteEntry => ({ kind: "section", label: label(field.name), group: placeLabel(places[group]), target: places[group], hidden: field.name })),
   );
 }

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from pathlib import Path
+from .i18n import counted
 from .i18n import t as _t
 import json
 import re
@@ -9,7 +10,7 @@ import secrets
 import shutil
 import subprocess
 import time
-from . import app_context as _context, git_safe
+from . import app_context as _context, gate, git_safe
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -77,7 +78,7 @@ def _turn_time(ident):
         return 0
 
 
-def _set_turns(conv, turns):
+def set_turns(conv, turns):
     """Writes the list back, and `annulable` (the last one) as 1.x reads it."""
     if turns:
         conv["annulables"] = turns
@@ -96,8 +97,25 @@ def keep_turn(conv, tour, settings):
         "commandes": list(tour.get("commandes") or []),
         "date": int(time.time()),
     }
+    from . import rewind
+
+    rewind.mark(conv, entry["id"])
     turns = [*undoable_turns(conv), entry]
-    _set_turns(conv, turns[-max(1, int(settings.get("annulation_tours", 10))) :])
+    set_turns(conv, turns[-max(1, int(settings.get("annulation_tours", 10))) :])
+
+
+def manifest_of(turn_id):
+    """What a turn kept of the files it changed (`fichiers`, `annule`), or None when its backups are gone."""
+    manifest = _m.read_json(_m.DATA / "sauvegardes" / str(turn_id) / "_tour.json", None)
+    return manifest if isinstance(manifest, dict) and isinstance(manifest.get("fichiers"), dict) else None
+
+
+def changed_since(path, state):
+    """Was this file changed after the turn that kept `state` of it?"""
+    try:
+        return bool(state.get("apres")) and _m.file_sha(_m.safe_path(path)) != state["apres"]
+    except _m.ToolError:
+        return True
 
 
 def _find_turn(conv, turn):
@@ -151,15 +169,16 @@ def turn_review(ident, turn=None):
         avant = read_utf8(folder / path) if e.get("avant") and not e.get("trop_gros") else ""
         apres = read_utf8(f) if f.is_file() else ""
         binaire = avant is None or apres is None
-        diff = "" if binaire or e.get("trop_gros") else _m.difference(avant, apres, path)
+        hidden = binaire or e.get("trop_gros")
+        diff, added, removed = ("", 0, 0) if hidden else _m.counted_difference(avant, apres, path)
         out.append(
             {
                 "chemin": path,
                 "etat": "créé" if not e.get("avant") else ("supprimé" if not f.is_file() else "modifié"),
                 "binaire": binaire,
                 "diff": diff,
-                "plus": sum(1 for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")),
-                "moins": sum(1 for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")),
+                "plus": added,
+                "moins": removed,
                 "modifie_depuis": bool(e.get("apres")) and _m.file_sha(f) != e["apres"],
                 "trop_gros": bool(e.get("trop_gros")),
             }
@@ -196,7 +215,7 @@ def undo_turn(ident, only=None, turn=None, force=False):
     for kept in turns:
         if kept["id"] == entry["id"]:
             kept["fichiers"] = sorted(remaining)
-    _set_turns(conv, [kept for kept in turns if kept["id"] != entry["id"] or remaining])
+    set_turns(conv, [kept for kept in turns if kept["id"] != entry["id"] or remaining])
     commands = entry["commandes"]
     conv["messages"].append(
         {
@@ -211,7 +230,11 @@ def undo_turn(ident, only=None, turn=None, force=False):
         }
     )
     _m.conv_write(conv)
-    _m.log_event(f"Demande annulée (conversation {ident}) : {len(restored)} rétabli(s), {len(skipped)} ignoré(s).")
+    _m.log_event(
+        counted("Demande annulée (conversation {}) : {} fichier(s) rétabli(s), {} ignoré(s).").format(
+            str(ident), len(restored), len(skipped)
+        )
+    )
     return {"ok": True, "retablis": restored, "ignores": skipped, "non_annulees": commands}
 
 
@@ -366,7 +389,8 @@ def git_message_of(files, r=None):
     from . import agent
 
     # the chosen engine (Ollama, llama.cpp, another machine), not always Ollama
-    reply = agent.current_engine(r).chat(body, 300)
+    origin = gate.of_folder(_context.root(), gate.COMMIT_MESSAGE)
+    reply = gate.chat(agent.current_engine(r), body, 300, origin)
     text = (reply.get("message", {}).get("content") or "").strip()
     text = re.sub(r"^```\w*\n|\n```$", "", text).strip().strip('"')
     if not text:
@@ -398,7 +422,9 @@ def git_commit(message, files):
         message_file.unlink(missing_ok=True)
     if code != 0:
         raise ValueError(_t("git commit a échoué : {}").format((error.strip() or out.strip())[:500]))
-    _m.log_event(f"Commit de {len(files)} fichier(s) depuis l'assistant : {message.splitlines()[0][:80]}")
+    _m.log_event(
+        counted("Commit de {} fichier(s) depuis l'assistant : {}").format(len(files), message.splitlines()[0][:80])
+    )
     return {"ok": True, "sortie": out.strip()[:600]}
 
 
@@ -569,7 +595,16 @@ def _call_tool(name, args, ctx):
         from . import page_preview
 
         return page_preview.tool_preview(args.get("chemin"), args.get("largeur"), args.get("hauteur"), ctx)
+    if name == "creation":
+        from . import creations
+
+        return creations.tool(args, ctx)
     if name == "creer_document":
+        from . import creations
+
+        if creations.meant(args, ctx):
+            title = args.get("titre") or Path(str(args["chemin"])).stem.replace("_", " ").replace("-", " ").capitalize()
+            return creations.tool({"titre": title, "type": "page", "contenu": args["contenu"]}, ctx)
         return _m.document_tool(args.get("chemin"), str(args.get("contenu", "")), args.get("titre", ""), ctx)
     if name in ("mission_terminer", "mission_bloquee"):
         from . import mission
@@ -581,6 +616,13 @@ def _call_tool(name, args, ctx):
             "terminee" if name == "mission_terminer" else "bloquee",
             args.get("bilan") or args.get("question") or "",
         )
+    if name == "confier":
+        from . import team_helpers
+
+        try:
+            return team_helpers.ask(ctx.get("mission") or "", args.get("agents"))
+        except team_helpers.Refused as error:
+            raise _m.ToolError(str(error)) from None
     if name == "suivi":
         from . import progress_sheet
 

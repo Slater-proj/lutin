@@ -8,7 +8,6 @@ import tempfile
 import threading
 import time
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 from typing import ClassVar
@@ -30,6 +29,7 @@ for d in ("projet", "donnees", "memoire"):
 from lutin import core as A  # noqa: E402
 from lutin import machines, engines  # noqa: E402
 from lutin import security as S  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)
 
 
@@ -97,7 +97,7 @@ class Base(unittest.TestCase):
         self.settings_patch = mock.patch.object(A, "settings", lambda: dict(A.DEFAULT_SETTINGS))
         self.engine_patch.start()
         self.settings_patch.start()
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+        self.server = LutinServer(("127.0.0.1", 0), A.Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.port = self.server.server_address[1]
         self.address = "http://127.0.0.1:%d" % self.port

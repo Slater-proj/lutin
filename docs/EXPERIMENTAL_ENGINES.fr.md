@@ -1,6 +1,6 @@
 [English](EXPERIMENTAL_ENGINES.md) · **Français**
 
-# Moteurs expérimentaux (Colibri, Strata)
+# Moteurs expérimentaux (Colibri, Strata, Basalt)
 
 Deux moteurs récents sont proposés comme **préréglages externes** : Modèles › Moteurs › carte « Serveur compatible OpenAI » › « Choisir un serveur connu… ». Ils sont marqués **expérimental**, rangés en dernier dans la liste, **jamais préselectionnés, jamais recommandés** (ni par les règles de la recommandation, ni par le banc).
 
@@ -26,9 +26,19 @@ Chaque moteur est **indépendant** : en régler un ne touche ni à Ollama, ni à
 - **Pour quoi faire** : application de bureau et ligne de commande avec une API locale compatible OpenAI. Cartes NVIDIA RTX 20 à 50 (Windows, Linux), AMD et Intel Arc sur Linux.
 - **Limites** : le **port de son API n'est pas vérifié** (adresse vide : copie celle que Strata affiche) ; chiffres auto-mesurés sur d'autres modèles ; demande beaucoup de mémoire (12 Go de carte et 32 Go de RAM au minimum selon ses auteurs).
 
+## Strata, Basalt et Basalt-Ada sur la page des moteurs (3.0)
+
+Modèles › Moteurs › **Moteurs pour les très grands modèles**. Tu les installes toi-même ; Lutin dit si ta carte graphique convient à chacun.
+
+- **Strata** : lance un modèle dedans (son application, ou `strata launch`) ; Lutin le trouve à l'adresse `http://127.0.0.1:8080` et propose de répondre avec lui.
+- **Basalt** ([jesdga95/basalt](https://github.com/jesdga95/basalt), cartes NVIDIA RTX 50) et **Basalt-Ada** ([ilfarpro/basalt-ada](https://github.com/ilfarpro/basalt-ada), cartes RTX 40, à compiler) : indique le dossier où tu l'as mis. Lutin liste les fichiers `.basalt` de son dossier `models`, libère la carte graphique, lance `basalt serve` sur cette machine seulement et l'arrête.
+- **Convertir un GGUF** pour Basalt : Lutin montre d'abord la place nécessaire, écrit un fichier à part et ne touche jamais au GGUF, qui marche toujours avec llama.cpp. Le convertisseur est dans la copie des sources de Basalt, pas toujours dans son archive, et il n'accepte pas tous les modèles.
+
+Ces commandes viennent de la documentation de ces projets (lue le 2026-12-24), **pas d'un essai avec un modèle**.
+
 ## Ce qui est testé
 
-Un faux serveur compatible OpenAI : le préréglage, le réglage d'adresse, la liste des modèles et une réponse. **Aucun de ces deux moteurs n'a été essayé pour de vrai** avec Lutin.
+Un faux serveur compatible OpenAI : le préréglage, le réglage d'adresse, la liste des modèles et une réponse. Pour Basalt, un faux programme et un faux convertisseur. **Aucun de ces moteurs n'a été essayé pour de vrai** avec Lutin.
 
 ## Ajouter un autre moteur
 

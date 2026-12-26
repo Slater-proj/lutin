@@ -43,8 +43,8 @@ class Pages2(unittest.TestCase):
     def visit(self, address, ready):
         p = self.page
         p.aller(T.BASE + "/app/" + address)
-        p.evaluer("location.reload()")
-        p.attendre(ready, 10)
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && (%s)" % ready, 10)
 
     def test_1_the_structured_plan_of_a_conversation_is_read_ticked_and_edited(self):
         """RUNTIME-006: the plan of the progress sheet is drawn in the conversation, a step is ticked from the page and the sheet keeps it,
@@ -155,10 +155,12 @@ class Pages2(unittest.TestCase):
             self.addCleanup(tasks.save, kind, [])
         project = self.project_id()
         self.visit("#/agents/goals", "!!document.querySelector('.goals')")
-        p.attendre("document.querySelector('.goals').innerText.includes('Aucun objectif')")
+        p.attendre("!!document.querySelector('.goals .goals-empty')")
         if W.AXE.is_file():
             self.axe("on the goals page, empty")
         # create from the page: nothing is sent without a criterion
+        p.evaluer("document.querySelector('.goals .guide .button.primary').click()")
+        p.attendre("document.querySelector('.goals details.newform').open")
         p.attendre("!!document.querySelector('#goal-goal')")
         self.fill("#goal-goal", "Summarise the notes")
         self.assertTrue(
@@ -197,7 +199,7 @@ class Pages2(unittest.TestCase):
             "en attente de départ",
             "lecture seule",
             "A summary exists",
-            "0 cycles sur 30",
+            "0 cycle sur 30",
             "Preuves gardées : 0",
         ):
             self.assertIn(text, said)
@@ -277,8 +279,9 @@ class Pages2(unittest.TestCase):
         for kind in ("task", "goal"):
             tasks.save(kind, [])
             self.addCleanup(tasks.save, kind, [])
-        self.visit("#/agents/overview", "!!document.querySelector('.ttree')")
-        p.attendre("document.querySelector('.ttree').innerText.includes('Aucune tâche dans l')")
+        self.visit("#/agents/overview", "!!document.querySelector('.centre .start')")
+        p.attendre("document.querySelector('.centre .empty')?.innerText === 'Rien ne tourne en ce moment.'")
+        self.assertFalse(p.evaluer("!!document.querySelector('.ttree')"), "an empty tree takes no place")
         root = T.appel("POST", "/task-tree", {"title": "Release"}, attendu=201)
         build = T.appel(
             "POST", "/task-tree", {"title": "Build", "parent": root["id"], "budget": {"attempts": 3}}, attendu=201
@@ -389,7 +392,7 @@ class Pages2(unittest.TestCase):
         for text in (
             "Prochaine vérification",
             "demande ton attention",
-            "2 manqué(s), regroupé(s) dans celle-ci",
+            "2 manqués, regroupés dans celle-ci",
             "The invoice is due tomorrow",
             "rien à signaler",
         ):
@@ -418,7 +421,7 @@ class Pages2(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_5_the_skills_and_learning_centre_gathers_the_figures_and_leads_to_their_place(self):
-        """UI-003: at the top of Settings > Tools, live figures of the skills, the proposals about skills (new, merge, archive), the archive,
+        """UI-003: in Memory > Learning, live figures of the skills, the proposals about skills (new, merge, archive), the archive,
         the skills from others and the evaluation exports; each one leads to the place that handles it. Nothing is decided there."""
         from lutin import proposals
 
@@ -432,7 +435,7 @@ class Pages2(unittest.TestCase):
             proposals.propose("skill_archive", {"skill": "skills/beta.md"}, {}),
         ]
         self.addCleanup(lambda: [T.appel("POST", "/proposals/%s/refuse" % item["id"], {}) for item in made])
-        self.visit("#/settings/tools", "!!document.querySelector('.centre .figures')")
+        self.visit("#/memory/learning", "!!document.querySelector('.centre .figures')")
         skills = T.appel("GET", "/skills")["skills"]
         kinds = "skill_new,skill_merge,skill_archive"
         waiting = T.appel("GET", "/proposals?kind=" + kinds)["proposals"]
@@ -440,19 +443,24 @@ class Pages2(unittest.TestCase):
         figures = p.evaluer("[...document.querySelectorAll('.centre .figures li')].map(li => li.innerText)")
         self.assertEqual(len(figures), 5)
         self.assertTrue(figures[0].startswith(str(len(skills))), figures[0])
-        self.assertIn("1 verrouillées", figures[0])
+        self.assertIn("1 verrouillée", figures[0])
         self.assertTrue(figures[1].startswith(str(len(waiting))), figures[1])
-        self.assertIn("1 nouvelle(s), 0 à fusionner, 1 à ranger", figures[1])
+        self.assertIn("1 nouvelle, 0 à fusionner, 1 à ranger", figures[1])
         self.assertIn("0 à valider avant usage", figures[3])
         if W.AXE.is_file():
             self.axe("on the skills and learning centre")
-        self.click_text(".centre", "Aller à : Skills")
-        self.assertEqual(p.evaluer("document.activeElement.id"), "skills-title", "the figure leads to its place")
-        self.assertEqual(
-            p.evaluer("document.querySelector('.centre a.button').getAttribute('href')"),
-            "#/settings/knowledge",
-            "the evaluation exports are in the knowledge section",
+        self.assertTrue(
+            p.evaluer("!!document.querySelector('.exports')"), "the exports are on the page of their figure"
         )
+        for place, heading in (
+            ("list", "skills-title"),
+            ("waiting", "proposals-skills-title"),
+            ("archive", "learning-title"),
+            ("others", "tps-title"),
+        ):
+            self.visit("#/memory/learning", "!!document.querySelector('.centre .figures')")
+            p.evaluer("document.querySelector('.centre a[href$=\"/skills/%s\"]').click()" % place)
+            p.attendre("document.activeElement.id === '%s'" % heading)
         self.assertEqual(p.erreurs, [])
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")
@@ -493,22 +501,23 @@ class Pages2(unittest.TestCase):
         )
         conversation = self.conversation()
         T.appel("POST", "/heartbeats", {"conversation": conversation, "enabled": True}, attendu=201)
-        self.visit("#/agents/automation", "!!document.querySelector('.automation .summary')")
+        self.visit("#/automations/automation", "!!document.querySelector('.automation .summary')")
         p.attendre(
-            "document.querySelector('.automation .summary').innerText.startsWith('0 tâches planifiées actives, 0 objectifs au travail, 1 vérifications périodiques')"
+            "document.querySelector('.automation .summary').innerText.startsWith('0 tâche planifiée active, 0 objectif au travail, 1 vérification périodique activée')"
         )
         said = p.evaluer("document.querySelector('.automation').innerText")
         for text in (
-            "Aucune tâche planifiée",
             "Notes",
             "en attente de départ",
-            "0 h travaillées sur 4, 0 cycles sur 12",
+            "0 h travaillée sur 4, 0 cycle sur 12",
             "Voir sa conversation",
         ):
             self.assertIn(text, said)
         hrefs = p.evaluer("[...document.querySelectorAll('.automation a')].map(a => a.getAttribute('href'))")
-        for href in ("#/agents/tasks", "#/agents/goals", "#/chat/" + conversation):
+        for href in ("#/automations/tasks", "#/agents/goals", "#/chat/" + conversation):
             self.assertIn(href, hrefs)
+        titles = p.evaluer("[...document.querySelectorAll('.automation .block h3')].map(h => h.innerText)")
+        self.assertEqual(titles, ["Objectifs", "Vérifications périodiques"], "what is empty takes no place")
         self.assertEqual(goal["state"], "pending")
         if W.AXE.is_file():
             self.axe("on the automation centre")
@@ -603,7 +612,7 @@ class Pages2(unittest.TestCase):
         T.appel(
             "POST", "/scheduled-tasks", {"name": "Weekly", "request": "Look", "time": "08:00", "days": [1]}, attendu=201
         )
-        self.visit("#/agents/tasks", "document.querySelectorAll('.tasks li').length === 2")
+        self.visit("#/automations/tasks", "document.querySelectorAll('.tasks li').length === 2")
         said = p.evaluer("[...document.querySelectorAll('.tasks li')].map(li => li.innerText)")
         weekly = next(text for text in said if "Weekly" in text)
         self.assertNotIn("Modifier le rythme", weekly)
@@ -692,10 +701,7 @@ class Pages2(unittest.TestCase):
             "!window.__old && [...document.querySelectorAll('.list .entry')].some(e => e.innerText.includes(%s))"
             % js(title)
         )
-        self.press(
-            "[...document.querySelectorAll('.list li')].find(li => li.innerText.includes(%s) && li.querySelector('.remove')).querySelector('.remove')"
-            % js(title)
-        )
+        W.choose_in_list(p, title, "Supprimer…")
         p.attendre("!!document.querySelector('.delete-conversation')")
 
     def test_9a_the_deletion_box_of_a_conversation_has_room_few_lines_and_its_buttons_on_one_row(self):
@@ -768,12 +774,12 @@ class Pages2(unittest.TestCase):
         scheduled_tasks.add("Morning notes", "Summarise the night", "07:45", [0, 1, 2, 3, 4])
         for width, height in ((1280, 800), (390, 844)):
             self.viewport(width, height)
-            self.visit("#/agents/tasks", "!!document.querySelector('.agents .tasks .card')")
+            self.visit("#/automations/tasks", "!!document.querySelector('.automations .tasks .card')")
             self.press(
-                "[...document.querySelectorAll('.agents .tasks .card .button')].find(b => b.innerText === 'Supprimer')"
+                "[...document.querySelectorAll('.automations .tasks .card .button')].find(b => b.innerText === 'Supprimer')"
             )
-            p.attendre("!!document.querySelector('.agents .tasks .confirm')")
-            box = "document.querySelector('.agents .tasks .confirm')"
+            p.attendre("!!document.querySelector('.automations .tasks .confirm')")
+            box = "document.querySelector('.automations .tasks .confirm')"
             where = "at %d px" % width
             rem = p.evaluer("parseFloat(getComputedStyle(document.documentElement).fontSize)")
             self.assertGreaterEqual(p.evaluer(box + ".getBoundingClientRect().width"), 18 * rem, "room " + where)

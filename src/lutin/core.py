@@ -124,6 +124,12 @@ DEFAULT_SETTINGS = {
     "limite_processus_commande": 512,
     # budget_go: the memory the machine's maintainer accepts to fill with a model (0 = computed from the machine).
     "budget_go": 0.0,
+    # usage_pc: what the person does on the PC while the model runs ("" until they say); reserve_*_go: what they want
+    # left free (None = decided by the use), see fit_assistant.
+    "usage_pc": "",
+    "reserve_vram_go": None,
+    "reserve_ram_go": None,
+    "reserve_disque_go": None,
     "liberer_si_comfy": True,
     "rappels_auto": "scenario",
     "num_thread": None,
@@ -132,6 +138,14 @@ DEFAULT_SETTINGS = {
     "copie_conversations": False,
     "conseil_machine": True,
     "routage": False,
+    # Where answers come from (answer_place.py): local_only, prefer_local, prefer_online or online_only; and the online model
+    # they start with, as "engine|model" ("": the one in the middle by price).
+    "lieu_reponses": "prefer_local",
+    "modele_en_ligne": "",
+    # When to offer an online model under an answer of this machine (online_advice.py): off, economy, balanced or quality.
+    "conseil_en_ligne": "balanced",
+    # The local model rereads its answer to a hard request, to offer an online one when it doubts (agent/self_check.py).
+    "relecture_reponse": False,
     "cluster": None,
     "moteur": "ollama",
     # The fallback chain (RUNTIME-012): "engine:model" in order, tried when the engine stays out of reach. Empty: none.
@@ -468,6 +482,7 @@ from .tools import (  # noqa: F401, E402  (moved to tools.py: core re-exports it
     safe_path,
     safe_read_command,
     build_outside_project,
+    counted_difference,
     difference,
     write_and_check,
     write_exact,
@@ -1013,8 +1028,6 @@ from .serving import (  # noqa: F401, E402  (moved to serving.py: core re-export
     bind_port,
     also_listen_locally,
     write_console_file,
-    LOGIN_PAGE_TEXTS,
-    LOGIN_PAGE,
     main,
 )
 

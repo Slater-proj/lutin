@@ -49,7 +49,7 @@ A graphics card is **not required**, in Docker or elsewhere: without one, Ollama
 
 ## Not crushing the PC
 
-Settings › **This machine** (and the safeguards just above it):
+Machines › **Memory and limits** (with the safeguards):
 
 | Setting | What it does |
 |---|---|
@@ -106,7 +106,7 @@ Measured ratings (0 to 10): *code* = 60 % code + 40 % tools; *creative* = 60 % F
 
 At launch (at most once a day, never blocking), then on demand with the buttons of the Models tab or `lutin update`:
 
-- **Check for updates**: compares the fingerprint of each installed model with that of Ollama's registry.
-- **Look for new models**: downloads the online catalogue (if configured), then compares with what you installed for each role. A proposal appears if a clearly better rated model fits your machine, or if yours no longer fits.
+- **Look for updates**: compares the fingerprint of each installed model with that of Ollama's registry.
+- **Look for better models**: downloads the online catalogue (if configured), then compares with what you installed for each role. A proposal appears if a clearly better rated model fits your machine, or if yours no longer fits.
 
 Nothing is downloaded without your approval. « Stop suggesting » remembers your refusal.

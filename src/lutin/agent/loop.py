@@ -7,20 +7,38 @@ from .. import news
 from .. import produced_files
 from .. import images
 from .. import attachments
+from .. import speech
 from .. import forms
 from .. import plan_step
 from .. import progress_sheet
+from .. import answer_style
 from .. import tool_grammar
 from .. import turn_secrets
 from .. import turn_state
+from .. import web
 from .. import prompt_layout
 from ..i18n import t as _t
 import types
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
-from .prompts import engine_line, flatten_without_tools, known_templates, system_instructions, text_tools_block
+from .prompts import (
+    CALL_REMINDER,
+    engine_line,
+    flatten_without_tools,
+    known_templates,
+    system_instructions,
+    with_text_tools,
+)
 from .engine import route_request, vision_model
-from .tool_calls import _run_calls, announce_connector_tools, extract_text_calls, mode_tools, removed_result_line
+from .tool_calls import (
+    _run_calls,
+    announce_connector_tools,
+    extract_text_calls,
+    mode_tools,
+    raw_call_at,
+    removed_result_line,
+    without_raw_calls,
+)
 from .context import (
     ADDED,
     CUTS_TOLD,
@@ -35,7 +53,8 @@ from .context import (
 )
 from .summaries import rephrase_search
 from .turn import timestamp
-from .model_call import _call_model
+from .model_call import UNFINISHED, _call_model, stamped
+from . import brief
 
 
 def _last_request(conv):
@@ -262,7 +281,7 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
                 {
                     "type": "info",
                     "texte": _t(
-                        "⚠ {} fait {} caractères et l'assistant n'en relit que {} à chaque conversation : le reste est ignoré. Raccourcis-le (Réglages › Web et mémoire) si des informations manquent."
+                        "⚠ {} fait {} caractères et l'assistant n'en relit que {} à chaque conversation : le reste est ignoré. Raccourcis-le (Mémoire) si des informations manquent."
                     ).format(cut_name, cut_size, read_size),
                 }
             )
@@ -270,7 +289,10 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
     last_user = max((i for i, m in enumerate(conv["messages"]) if m.get("role") == "user"), default=-1)
     # The text of attached files is added here, never in the saved conversation.
     history = attachments.for_model(
-        conv["messages"], attachments.character_budget(r["num_ctx"]), depuis=last_user if last_user >= 0 else None
+        conv["messages"],
+        attachments.character_budget(r["num_ctx"]),
+        depuis=last_user if last_user >= 0 else None,
+        hears=speech.heard_by(r) if any(m.get("pieces") for m in conv["messages"]) else False,
     )
     if p.mask:
         # In one batch, at the start of the request: the request changes only once.
@@ -286,6 +308,12 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
         history = list(history)
         history[last_user] = dict(
             history[last_user], content=(history[last_user].get("content") or "") + "\n\n[" + directive + "]"
+        )
+    asked_of_all = answer_style.reminder(r)
+    if asked_of_all and last_user >= 0:
+        history = list(history)
+        history[last_user] = dict(
+            history[last_user], content=(history[last_user].get("content") or "") + "\n\n" + asked_of_all
         )
     # Just BEFORE the last question: everything before it is identical from one answer to the next (engine cache).
     msgs += prompt_layout.before_last_question(list(history), prompt_layout.turn_block(sheet, excerpts, recall_text))
@@ -327,6 +355,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
                 {
                     "type": "info",
                     "texte": _t("Ce modèle n'a pas de mode réflexion : je le désactive pour cette demande."),
+                    "quiet": "",
                 }
             )
     options.update(_m.sampling_options(r, thinks))
@@ -335,11 +364,12 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
     # The request is flattened (no "tool" role for its template).
     # With the setting on and llama.cpp, the same way plus a grammar that limits what the model can write (PROVIDER-007).
     grammar = tool_grammar.build(tools) if not last_round and tool_grammar.applies(r, tools) else None
-    text_tools = bool(not last_round and tools and (grammar or (caps is not None and "tools" not in caps)))
+    flat = r["modele"] in known_templates()  # its template takes no tools: described in words, as for the others
+    text_tools = bool(not last_round and tools and (grammar or flat or (caps is not None and "tools" not in caps)))
     ctx["outils_texte"] = text_tools
     if text_tools and msgs and msgs[0].get("role") == "system":
         # In the step's list: new attempts keep it.
-        msgs[0] = dict(msgs[0], content=(msgs[0].get("content") or "") + "\n\n" + text_tools_block(tools))
+        msgs[:] = with_text_tools(msgs, tools)
     context_report = {}
     body = {
         "model": r["modele"],
@@ -347,6 +377,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
         "stream": True,
         "options": options,
         "think": thinks,
+        **({"effort": r["_effort"]} if thinks and r.get("_effort") else {}),
     }
     # "Discussion" mode: no tools, so nothing to send or to report.
     if not last_round and tools:
@@ -359,6 +390,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
                         "texte": _t(
                             "Appels d'outils contraints par une grammaire (expérimental, llama.cpp) : le modèle ne peut écrire que l'appel d'un des outils proposés, avec ses arguments, ou une réponse."
                         ),
+                        "quiet": "",
                     }
                 )
         elif text_tools:
@@ -369,23 +401,14 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
                         "texte": _t(
                             "Ce modèle n'annonce pas d'appel d'outils : je lui décris les outils dans la consigne et il les appelle en texte. C'est moins sûr qu'un modèle prévu pour cela (Qwen 3.8 ou Gemma 4)."
                         ),
+                        "quiet": "",
                     }
                 )
         else:
             body["tools"] = tools
     announce_reduction(context_report, emit, ctx, r["num_ctx"])
-    flat = r["modele"] in known_templates()
     if flat or text_tools:
         body = flatten_without_tools(body)
-        if flat and step_index == 0 and tools:
-            emit(
-                {
-                    "type": "info",
-                    "texte": _t(
-                        "Le gabarit de ce modèle refuse les outils : il répond sans lire ni modifier de fichiers. Pour cela, choisis un autre modèle (Qwen ou Gemma)."
-                    ),
-                }
-            )
     if agent.current_engine(r).in_memory(r["modele"]) is None:
         emit(
             {
@@ -405,6 +428,14 @@ def agent_loop(conv, r, emit, ctx, stop):
     Its parts: `_prepare_loop` (the turn's context), then at each step `_step_messages`, `_prepare_request`,
     `_call_model` and `_run_calls`; what remains here is the decision: continue, retry, conclude, keep the answer.
     """
+    if r.get("_brief"):
+        brief.answer(conv, r, emit, ctx, stop)  # that text alone leaves: no history, no tool (ADR 0057)
+        return
+    if r.get("_continue"):
+        from . import continuation
+
+        continuation.answer(conv, r, emit, ctx, stop)  # the rest of the last answer, added to it
+        return
     _choose_model(conv, r, emit, _last_request(conv))
     p = _prepare_loop(conv, r, emit, ctx)
     max_rounds, tools, last_request, guard, force_end = (
@@ -417,6 +448,7 @@ def agent_loop(conv, r, emit, ctx, stop):
     # Text of a model that claims to have written a file without doing it (corrected only once per request).
     false_claim = None
     claim_corrected = False
+    unread_calls = 0
     for step_index in range(max_rounds):
         turn_state.phase(conv["id"], turn_state.CONTEXT, step=step_index)
         last_round = step_index == max_rounds - 1 or force_end
@@ -427,13 +459,17 @@ def agent_loop(conv, r, emit, ctx, stop):
         finished, fallback_requested, content, reasoning, calls = _call_model(
             conv, r, emit, ctx, stop, body, msgs, tools, caps, flat
         )
+        at_its_longest = ctx.pop("length_reached", False)
+        held = ctx.pop("held_text", "")
         if fallback_requested:
             # We redo this turn with the fallback model (capabilities, sampling and context recomputed).
             continue
         if not finished:
             # The text already written is kept in the conversation.
+            content = without_raw_calls(content)
             if content.strip():
-                conv["messages"].append({"role": "assistant", "content": content, "ts": timestamp()})
+                answer = {"role": "assistant", "content": content, "ts": timestamp(), UNFINISHED: "cut"}
+                conv["messages"].append(stamped(answer, ctx))
             emit(
                 {
                     "type": "info",
@@ -444,8 +480,9 @@ def agent_loop(conv, r, emit, ctx, stop):
             )
             break
         if not calls and content and ("tools" in body or ctx.get("outils_texte")):
-            # What the model read since the user's last request: tool results (files, web pages).
-            received = []
+            # What the model read: the documents joined to the messages it was sent (a call they hold is a quotation), and
+            # the tool results since the user's last request (files, web pages), whole even when they were sent shortened.
+            received = [str(m.get("content") or "") for m in msgs if m.get("role") in ("user", "tool")]
             for earlier in reversed(conv["messages"]):
                 if earlier.get("role") == "user":
                     break
@@ -462,8 +499,29 @@ def agent_loop(conv, r, emit, ctx, stop):
                             "texte": _t(
                                 "Le modèle a écrit son appel d'outil en texte au lieu d'utiliser le mécanisme prévu : je l'exécute quand même."
                             ),
+                            "quiet": "",
                         }
                     )
+        if not calls and raw_call_at(content) is not None:
+            # A call nobody could read (or asked when there is no tool any more): never shown, never kept.
+            content, held = without_raw_calls(content), ""
+            if not last_round and unread_calls < 2:
+                unread_calls += 1
+                false_claim = (content or _t("(appel d'outil illisible)"), CALL_REMINDER)
+                _m.log_event("Le modèle {} a écrit un appel d'outil illisible : je le redemande.".format(r["modele"]))
+                observatory.record("relance", conv["id"], motif="appel illisible", modele=r["modele"])
+                emit({"type": "etat", "texte": _t("Je relance le modèle…")})
+                continue
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t(
+                        "Le modèle n'a pas réussi à lancer son action : rien n'a été fait. Redemande-la en une étape plus simple, ou choisis un autre modèle."
+                    ),
+                }
+            )
+        elif not calls and held:
+            emit({"type": "texte", "texte": held})  # it was a text after all
         # The last turn has no tool: a call asked anyway is not executed (it would restart the loop).
         if force_end and calls:
             calls = []
@@ -482,7 +540,7 @@ def agent_loop(conv, r, emit, ctx, stop):
             message["tool_calls"] = calls
         false_reminder = (
             ""
-            if calls or claim_corrected or last_round
+            if calls or last_round
             else (
                 false_claims.claims_without_acting(content, conv["messages"], ctx["outils_autorises"])
                 or false_claims.announces_without_acting(content, calls, ctx["outils_autorises"])
@@ -498,7 +556,17 @@ def agent_loop(conv, r, emit, ctx, stop):
                 )
             )
         )
-        if false_reminder:
+        if false_reminder and claim_corrected:
+            # Told once already: the person is not left to believe that something is being done.
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t(
+                        "Le modèle parle d'une action mais ne la lance pas : rien n'a été fait. Précise l'étape que tu veux, ou choisis un autre modèle."
+                    ),
+                }
+            )
+        elif false_reminder:
             claim_corrected, false_claim = True, (content, false_reminder)
             _m.log_event(
                 "Le modèle {} affirme avoir agi sans appeler d'outil : je le lui fais remarquer.".format(r["modele"])
@@ -510,11 +578,16 @@ def agent_loop(conv, r, emit, ctx, stop):
                     "texte": _t(
                         "Le modèle dit avoir agi (fichier, commande, recherche…) sans appeler d'outil : je lui demande de le faire pour de vrai."
                     ),
+                    "quiet": _t("Le modèle annonce une action : je lui demande de la faire…"),
                 }
             )
             continue
+        if not calls:
+            message["content"] = web.with_sources(content, ctx, last_request)
+            if at_its_longest:
+                message[UNFINISHED] = "length"
         message.setdefault("ts", timestamp())
-        conv["messages"].append(message)
+        conv["messages"].append(stamped(message, ctx))
         if not calls:
             break
         # Written before the tools run (V2 F-6, ADR 0027 item 5b): a process killed during a tool leaves the call in
@@ -536,6 +609,7 @@ def agent_loop(conv, r, emit, ctx, stop):
                         "texte": _t(
                             "↻ Le modèle échoue encore et encore avec le même outil ({} fois de suite) : je lui demande de conclure avec ce qu'il a déjà obtenu."
                         ).format(guard.seuils.errors_stop),
+                        "quiet": _t("Je demande au modèle de conclure…"),
                     }
                 )
             elif guard.raison == "searches":
@@ -545,6 +619,7 @@ def agent_loop(conv, r, emit, ctx, stop):
                         "texte": _t(
                             "↻ Le modèle enchaîne les recherches sans rien lire ni faire ({} de suite) : je lui demande de conclure avec ce qu'il a trouvé."
                         ).format(guard.seuils.searches_stop),
+                        "quiet": _t("Je demande au modèle de conclure…"),
                     }
                 )
             else:
@@ -554,6 +629,7 @@ def agent_loop(conv, r, emit, ctx, stop):
                         "texte": _t(
                             "↻ Le modèle tourne en rond (le même appel {} fois) : je lui demande de conclure avec ce qu'il a déjà obtenu."
                         ).format(guard.seuils.call_stop),
+                        "quiet": _t("Je demande au modèle de conclure…"),
                     }
                 )
             continue

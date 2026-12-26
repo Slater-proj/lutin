@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-from . import ollama_client, ollama_shared_models, updates
+from . import disk_room, ollama_client, ollama_shared_models, updates
 from .i18n import t as _t
 
 HOST = "registry.ollama.ai"
@@ -81,23 +81,43 @@ def _chunks(manifest):
     return result
 
 
+def _missing(destination, size):
+    """The bytes of a piece still to come: what an interrupted download left is not taken twice."""
+    for path in (destination, destination.with_name(destination.name + ".part")):
+        if path.is_file():
+            return max(0, size - path.stat().st_size)
+    return size
+
+
 def download(model, dossier, progression=None, http=updates.http_get, recuperer=ollama_client.download_file):
     """Download `modele` into `dossier` (Ollama's layout). progression(text, done, total). Returns the folder.
 
     Raises RegistryError if the model does not exist, if a piece is corrupted or if the network gives up.
     """
     manifest, raw = read_manifest(model, http)
-    if not any(
-        layer.get("mediaType") == ollama_shared_models.MODEL_TYPE
+    files = [
+        layer
         for layer in manifest["layers"]
-        if isinstance(layer, dict)
-    ):
+        if isinstance(layer, dict) and layer.get("mediaType") == ollama_shared_models.MODEL_TYPE
+    ]
+    if not files:
         raise RegistryError(_t("Ce modèle n'a pas de fichier de modèle utilisable par un autre moteur."))
+    if len(files) > 1:
+        # Stored under their digests, they lose the names by which llama.cpp finds one from the other.
+        raise RegistryError(
+            _t("Ce modèle est publié en plusieurs fichiers : prends-le sur Hugging Face (Modèles › Rechercher).")
+        )
     namespace, name, tag = decompose(model)
     dossier = Path(dossier)
     pieces = _chunks(manifest)
     total = sum(size for _, size, _ in pieces)
     already = 0
+    try:
+        disk_room.require(
+            dossier, sum(_missing(dossier / "blobs" / ("sha256-" + one), size) for one, size, _ in pieces)
+        )
+    except disk_room.NoRoom as error:
+        raise RegistryError(str(error)) from error
     for digest, size, _type in pieces:
         destination = dossier / "blobs" / ("sha256-" + digest)
         if destination.is_file() and destination.stat().st_size == size:
@@ -139,6 +159,8 @@ def remove(model, dossier):
 
     Returns the bytes freed (0 if the model was not there).
     """
+    from . import storage
+
     namespace, name, tag = decompose(model)
     dossier = Path(dossier)
     manifest_path = dossier / "manifests" / HOST / namespace / name / tag
@@ -148,7 +170,7 @@ def remove(model, dossier):
         to_remove = {digest for digest, _, _ in _chunks(json.loads(manifest_path.read_text(encoding="utf-8")))}
     except (OSError, ValueError):
         to_remove = set()
-    manifest_path.unlink()
+    storage.delete_file(manifest_path)
     for other in (dossier / "manifests" / HOST).rglob("*"):
         if other.is_file():
             try:
@@ -159,8 +181,9 @@ def remove(model, dossier):
     for digest in to_remove:
         path = dossier / "blobs" / ("sha256-" + digest)
         try:
-            freed += path.stat().st_size
-            path.unlink()
+            size = path.stat().st_size
+            storage.delete_file(path)
+            freed += size
         except OSError:
             pass
     # The folders that became empty.

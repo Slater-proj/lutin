@@ -1,6 +1,7 @@
 <script lang="ts">
   // The paired devices (a phone, another computer) and the pairing of a new one. The code is asked from the machine itself: the server gives it to nobody else,
   // and this component only shows it. A device is removed with a confirmation; it must then be paired again.
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { language, t } from "../lib/messages";
@@ -75,7 +76,7 @@
       removing = "";
     });
 
-  const seen = (seconds: number): string => new Date(seconds * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+  const seen = (seconds: number): string => formatMoment(seconds, language());
 
   onMount(() => {
     void load();
@@ -123,7 +124,7 @@
     {/if}
 
     {#if !view.pairing_possible}
-      <p class="note">{t("devices.local_level")} {#if compact}{t("devices.open_access_later")}{:else}<a href="#/settings/devices" onclick={() => document.getElementById("access-title")?.focus()}>{t("devices.open_access")}</a>{/if}</p>
+      <p class={compact ? "muted" : "note"}>{t("devices.local_level")} {#if compact}{t("devices.open_access_later")}{:else}<a href="#/machines/devices" onclick={() => document.getElementById("access-title")?.focus()}>{t("devices.open_access")}</a>{/if}</p>
     {:else if !may("here")}
       <RightsNote need="here" />
     {:else if code}

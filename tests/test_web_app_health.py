@@ -1,4 +1,4 @@
-"""The Health screen of the new interface (Settings > Health), in a real Chrome, against a real server and the fake engine of tests/test_engine.py.
+"""The Health screen of the new interface (Machines > State and health), in a real Chrome, against a real server and the fake engine of tests/test_engine.py.
 
 End to end with a demonstration machine (tests/health_demo.py): the overview and the gauges, the turns of the week, the speed curve and the
 tools are drawn in SVG from what the server gives, every chart has its text equivalent, the colours follow the theme, nothing overflows at
@@ -63,7 +63,7 @@ class Browser(unittest.TestCase):
 
     def open(self):
         p = self.page
-        p.evaluer("location.hash = '#/settings/health'")
+        p.evaluer("location.hash = '#/machines/health'")
         p.attendre("!!document.querySelector('.health .items .item')")
         p.attendre("!!document.querySelector('.health .chart')")
 
@@ -168,7 +168,7 @@ class HealthPage(Browser):
         )
         bars = p.evaluer("[...document.querySelectorAll('.health .bars li .text')].map(e => e.innerText)")
         self.assertEqual(
-            bars, ["lire : 2 appels, 0 en échec", "commande : 1 appels, 1 en échec", "ecrire : 1 appels, 0 en échec"]
+            bars, ["lire : 2 appels, 0 en échec", "commande : 1 appel, 1 en échec", "ecrire : 1 appel, 0 en échec"]
         )
         self.assertEqual(p.evaluer("document.querySelectorAll('.health .bars rect.failed').length"), 1)
         self.picture("health-activity")
@@ -339,7 +339,7 @@ class GitFollowing(Browser):
     def test_projects_git_offers_the_same_set_up(self):
         """Projects › Git said only « not a repository »: it explains git and turns it on the same way."""
         p = self.page
-        p.evaluer("location.hash = '#/projects'")
+        p.evaluer("location.hash = '#/projects/git'")
         p.attendre("!!document.querySelector('.project-git .git')")
         box = "document.querySelector('.project-git')"
         self.assertIn("chaque dossier de travail", p.evaluer("%s.innerText" % box))

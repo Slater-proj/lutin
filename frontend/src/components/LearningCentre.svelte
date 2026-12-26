@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The skills and learning centre (V2 UI-003), at the top of Settings > Tools: five live figures put together from the routes the skills screen already
-  // uses (the skills, the proposals about skills, the archive, the skills from others, the evaluation exports), each one leading to the place below
+  // The skills and learning centre (V2 UI-003), in Memory › Learning: five live figures put together from the routes the skills screen already
+  // uses (the skills, the proposals about skills, the archive, the skills from others, the evaluation exports), each one leading to the place
   // where it is handled. Nothing is duplicated and nothing is decided here: accepting, merging, restoring, validating and exporting stay where they
   // are. A figure that cannot be read says so instead of showing zero.
   import { onMount } from "svelte";
@@ -40,14 +40,6 @@
     ]).then(() => (loaded = true));
   });
 
-  /** Goes to a heading of the page and puts the focus there (the address is a hash: an anchor link would change the screen). */
-  function jump(id: string): void {
-    const target = document.getElementById(id);
-    if (!target) return;
-    target.setAttribute("tabindex", "-1");
-    target.scrollIntoView({ block: "start" });
-    target.focus();
-  }
 </script>
 
 <section class="centre" aria-labelledby="lc-title">
@@ -60,27 +52,26 @@
       <li>
         <span class="number">{shown(skills)}</span>
         <span><strong>{t("lc.skills")}</strong><br /><span class="muted">{locked === null ? "" : t("lc.skills_locked", locked)}</span></span>
-        <button type="button" class="button quiet" onclick={() => jump("skills-title")}>{t("lc.go_to", t("lc.skills"))}</button>
+        <a class="button quiet" href="#/extensions/skills/list">{t("lc.go_to", t("lc.skills"))}</a>
       </li>
       <li>
         <span class="number">{shown(waiting === null ? null : waiting.total)}</span>
         <span><strong>{t("lc.waiting")}</strong><br /><span class="muted">{waiting === null ? "" : t("lc.waiting_detail", waiting.created, waiting.merged, waiting.archived)}</span></span>
-        <button type="button" class="button quiet" onclick={() => jump("skills-title")}>{t("lc.go_to", t("lc.waiting"))}</button>
+        <a class="button quiet" href="#/extensions/skills/waiting">{t("lc.go_to", t("lc.waiting"))}</a>
       </li>
       <li>
         <span class="number">{shown(archived)}</span>
         <span><strong>{t("lc.archive")}</strong><br /><span class="muted">{t("lc.archive_detail")}</span></span>
-        <button type="button" class="button quiet" onclick={() => jump("learning-title")}>{t("lc.go_to", t("lc.archive"))}</button>
+        <a class="button quiet" href="#/extensions/skills/archive">{t("lc.go_to", t("lc.archive"))}</a>
       </li>
       <li>
         <span class="number">{shown(third === null ? null : third.total)}</span>
         <span><strong>{t("lc.third")}</strong><br /><span class="muted">{third === null ? "" : t("lc.third_detail", third.toValidate)}</span></span>
-        <button type="button" class="button quiet" onclick={() => jump("tps-title")}>{t("lc.go_to", t("lc.third"))}</button>
+        <a class="button quiet" href="#/extensions/skills/others">{t("lc.go_to", t("lc.third"))}</a>
       </li>
       <li>
         <span class="number">{shown(exports)}</span>
         <span><strong>{t("lc.exports")}</strong><br /><span class="muted">{t("lc.exports_detail")}</span></span>
-        <a class="button quiet" href="#/settings/knowledge">{t("lc.go_to", t("lc.exports"))}</a>
       </li>
     </ul>
     {#if notMigrated}<p class="muted" role="status">{t("lc.unavailable")}</p>{/if}
@@ -130,7 +121,7 @@
     background: var(--color-surface);
   }
 
-  .figures li > :last-child {
+  .figures li > a {
     grid-column: 1 / -1;
     justify-self: start;
   }

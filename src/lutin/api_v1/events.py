@@ -51,9 +51,10 @@ EVENTS = {
     "formulaire": ("form_request", {"id": "id", "titre": "title", "questions": "questions"}),
     "accord_impossible": ("approval_unavailable", {"titre": "title", "detail": "detail"}),
     "etat": ("status", {"texte": "text"}),
-    "info": ("notice", {"texte": "text", "category": "category"}),
+    # with "quiet", a "status" is sent instead (see `event`): this field never leaves under its own name
+    "info": ("notice", {"texte": "text", "category": "category", "quiet": "quiet"}),
     "essai": ("dry_run", {"titre": "title", "detail": "detail", "diff": "diff"}),
-    "erreur": ("error", {"texte": "message", "category": "category"}),
+    "erreur": ("error", {"texte": "message", "category": "category", "refus": "details", "moteur": "details"}),
     "jetons": ("tokens", {"utilise": "used", "total": "total", "reel": "measured"}),
     "vitesse": (
         "speed",
@@ -69,6 +70,8 @@ EVENTS = {
     "contexte": ("context", {"id": "id", "modele": "model", "num_ctx": "window"}),
     # another engine of the person's fallback chain answers this request (RUNTIME-012)
     "fournisseur": ("provider", {"moteur": "engine", "modele": "model", "nom": "name"}),
+    # the request leaves this machine (lutin.gate): its line in the outbound log, where it goes
+    "envoi": ("sent", {name: name for name in ("id", "place", "service", "model", "host")}),
     "fin": ("end", {"conversation": "conversation"}),
 }
 
@@ -79,9 +82,17 @@ def event(stored):
     known = EVENTS.get(stored.get("type")) if isinstance(stored, dict) else None
     if known is None:
         return stored
+    if "quiet" in stored:
+        # What the loop put right by itself: the person sees a short word on what goes on, the log has the detail.
+        known_fields = {"text": stored["quiet"], "detail": stored.get("texte", "")}
+        return {"type": "status", **known_fields, **({"seq": stored["seq"]} if "seq" in stored else {})}
     name, fields = known
     if name == "error":  # the shape of every v1 error, with the event's seq (V2 F-6) so that `since` counts it too
         error = {"type": name, "error": {"code": "turn_failed", "message": stored.get("texte", "")}}
+        if "refus" in stored:  # the outbound gate refused: which rule, where to, which project can allow it
+            error["error"].update(code="outbound_refused", details=stored["refus"])
+        elif "moteur" in stored:  # the engine could not start the model: why, and what the page can offer
+            error["error"].update(code="engine_start_failed", details=stored["moteur"])
         if "seq" in stored:
             error["seq"] = stored["seq"]
         return error

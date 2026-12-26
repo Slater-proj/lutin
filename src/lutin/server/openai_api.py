@@ -2,8 +2,8 @@
 
 Part of `lutin.server.Handler`. What is decided here, in this order, for every request, so that nothing is left to a route:
 
-1. The body is read (bounded) before anything is answered: an answer with it unread resets the caller's connection. A
-   body over the bound of /api/v1 (images, ADR 0042) is read only once the caller is known; before that it is thrown away.
+1. The body is read (bounded) before anything is answered: an answer with it unread resets the caller's connection. It
+   is kept only once the caller is known; before that it is thrown away.
 2. The endpoint is off by default: until a configurator turns it on, every address under /v1 answers 404, to everyone.
 3. A caller is a token made for the endpoint, or a session of Lutin's own page with the page token (never a device paired
    read-only, never a machine driving a conversation). Neither: 401, and nothing else is told. Wrong tokens are counted per
@@ -12,7 +12,7 @@ Part of `lutin.server.Handler`. What is decided here, in this order, for every r
    engine has installed; images go only to a model the engine does not say is blind.
 5. At most two answers are produced at once (429 beyond), through the engine Lutin runs, with Lutin's own window and options.
 
-The Host and Origin checks have already been made by the handler (`_control`), as for every other route, and the endpoint
+The Host and Origin checks, then 2 and the first half of 3, are made by `admission.decide`, before the body is read; the endpoint
 listens where Lutin listens: it opens no port.
 """
 
@@ -23,10 +23,11 @@ import urllib.error
 
 from .. import agent
 from .. import api_v1 as _api_v1
-from .. import offline
+from .. import gate, offline
 from .. import openai_endpoint as endpoint
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
+from . import admission
 
 # Answers produced at the same time, for every caller together.
 SLOTS = threading.BoundedSemaphore(2)
@@ -44,21 +45,15 @@ class OpenAIMixin:
         return self._send(status, json.dumps(body, ensure_ascii=False).encode("utf-8"), en_tetes=headers)
 
     def _openai(self, method):
-        """Answers a request whose path starts with /v1/."""
+        """Answers a request whose path starts with /v1/, once `_openai_admission` has let it through."""
         path = self.path.split("?")[0].rstrip("/")
-        raw = b""  # None only while a large body waits to be read (a 413 has already thrown it away)
         try:
             raw = self._openai_body(method)
-            tokens = _m.API_TOKENS
-            if not tokens.enabled:
-                raise endpoint.Refused(404, "invalid_request_error", "not_found", _t("Route inconnue."))
-            who = self._openai_caller(tokens)
             if path == "/v1/models" and method == "GET":
                 return self._openai_models()
             if path == "/v1/chat/completions" and method == "POST":
-                if raw is None:  # a large body: the caller is known now
-                    raw = self.rfile.read(self._body_size())
-                return self._openai_chat(raw, who)
+                with self._while_the_caller_waits():  # a caller that leaves stops the generation
+                    return self._openai_chat(raw, self._openai_who)
             known = path in ("/v1/models", "/v1/chat/completions")
             raise endpoint.Refused(
                 405 if known else 404,
@@ -67,23 +62,41 @@ class OpenAIMixin:
                 _t("Méthode non permise pour cette route.") if known else _t("Route inconnue."),
             )
         except endpoint.Refused as refused:
-            if raw is None:
-                _api_v1.discard_body(self)  # a large body still unread: thrown away before the answer
             return self._openai_send(refused.status, refused.body(), refused.headers)
+
+    # ---- who may call (lutin.server.admission, before the body is read)
+    _openai_who = ""  # the caller, for the log
+
+    def _openai_admission(self, method):
+        """The refusal of a caller of the endpoint, or None: on its headers alone. The body is thrown away behind it."""
+        try:
+            if method == "POST" and self._body_size() > endpoint.BODY_MAX:
+                raise endpoint.Refused(
+                    413, "invalid_request_error", "request_too_large", _t("Requête trop volumineuse.")
+                )
+            if not _m.API_TOKENS.enabled:
+                raise endpoint.Refused(404, "invalid_request_error", "not_found", _t("Route inconnue."))
+            self._openai_who = self._openai_caller(_m.API_TOKENS)
+        except endpoint.Refused as refused:
+            return self._openai_refusal(refused)
+        return None
+
+    @staticmethod
+    def _openai_refusal(refused):
+        """A refusal in OpenAI's shape, as bytes like `_openai_send`."""
+        body = json.dumps(refused.body(), ensure_ascii=False).encode("utf-8")
+        return admission.Answer(refused.status, body, headers=refused.headers or {})
 
     # ---- the body
     def _openai_body(self, method):
-        """The bytes of the body, read before any answer; None for a body over the bound of /api/v1 (a request with
-        images), left to be read once the caller is known. Over the endpoint's own bound, it is thrown away: 413."""
+        """The bytes of the body, read before any answer."""
         if method != "POST":
             _api_v1.discard_body(self)
             return b""
         size = self._body_size()
-        if size > endpoint.BODY_MAX:
+        if size > endpoint.BODY_MAX:  # one that came without saying its length: known once read
             _api_v1.discard_body(self)
             raise endpoint.Refused(413, "invalid_request_error", "request_too_large", _t("Requête trop volumineuse."))
-        if size > _api_v1.BODY_MAX:
-            return None
         return self.rfile.read(size) if size > 0 else b""
 
     # ---- who calls
@@ -183,7 +196,7 @@ class OpenAIMixin:
             if wish.stream:
                 return self._openai_stream(engine, request, wish, ident, created)
             try:
-                reply = engine.chat(dict(request, stream=False), 600)
+                reply = gate.chat(engine, dict(request, stream=False), 600, gate.SERVING)
             except Exception as failure:  # noqa: BLE001 (every failure of the engine is an answer in OpenAI's shape)
                 raise self._openai_failure(failure) from failure
             return self._openai_send(200, endpoint.completion(wish.model, reply, ident, created))
@@ -232,7 +245,7 @@ class OpenAIMixin:
     def _openai_stream(self, engine, request, wish, ident, created):
         """The answer as server-sent events. Once the first line is out, an error is a last event, then the end."""
         try:
-            stream = engine.chat_stream(request, 900)
+            stream = gate.chat_stream(engine, request, 900, gate.SERVING)
         except Exception as failure:  # noqa: BLE001
             raise self._openai_failure(failure) from failure
         self.send_response(200)

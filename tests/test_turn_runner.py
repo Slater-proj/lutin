@@ -27,7 +27,7 @@ for key, value in {
 (_TEMP / "work").mkdir(exist_ok=True)
 
 from lutin import core as _m  # noqa: E402
-from lutin import addons_telegram, auto_reply, mission, notifications, turn_runner  # noqa: E402
+from lutin import addons_telegram, auto_reply, mission, notifications, turn_runner, turn_state  # noqa: E402
 from lutin import scheduled_tasks as tasks  # noqa: E402
 
 
@@ -205,6 +205,24 @@ class Seats(Clean):
             first.release()
             self.assertFalse(turn_runner.full())
             self.assertEqual(set(turn_runner.active()), {b["id"]})
+
+    def test_a_turn_that_waits_for_a_person_holds_no_seat(self):
+        """Two agreements left unanswered refused every other message, while nothing was being computed."""
+        waiting, other, third = self.conv(), self.conv(), self.conv()
+        with mock.patch.object(_m, "CONCURRENT_TURNS", 1):
+            turn_runner.reserve(waiting)
+            record = turn_state.begin(waiting["id"])
+            self.addCleanup(turn_state.end, record)
+            self.assertTrue(turn_runner.full())
+            with turn_state.waiting(waiting["id"], "Write a.txt"):
+                self.assertFalse(turn_runner.full())
+                seat = turn_runner.reserve(other)
+                with self.assertRaises(turn_runner.TurnRefused):
+                    turn_runner.reserve(third)
+                seat.release()
+                with mock.patch.object(turn_runner, "MAX_WAITING", 0):
+                    self.assertTrue(turn_runner.full(), "the turns that wait are bounded too")
+            self.assertTrue(turn_runner.full())
 
     # --- ADR 0028 gap G-3: a seat in an ephemeral workspace, never the page's folder
     def workspace(self):

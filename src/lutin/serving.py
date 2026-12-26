@@ -5,6 +5,7 @@ Re-exported by `core` under the same names. Every shared name (port, security, f
 at call time: the launcher and the tests set or patch them there.
 """
 
+import importlib.util
 import json
 import os
 import socket
@@ -35,8 +36,8 @@ def local_ip():
 LOCAL_ADDRESSES = ("127.0.0.1", "localhost", "::1")
 
 
-class LutinServer(ThreadingHTTPServer):
-    """The Lutin server.
+class Listening:
+    """How Lutin takes its port, whatever server answers behind it.
 
     On Windows, the "reuse address" option (on by default in Python) allows TWO servers on the same port: a second
     Lutin started without error and connections went to one or the other. It is useless there (Windows does not block
@@ -44,10 +45,42 @@ class LutinServer(ThreadingHTTPServer):
     """
 
     allow_reuse_address = os.name != "nt"
-    # The page opens one connection per request (HTTP/1.0) and its first load asks for a dozen files and calls at once. Python's queue of
-    # 5 made Windows refuse the rest whenever the server was slow to accept (a small or busy machine): the page then missed a style sheet
-    # or a screen. Waiting connections are cheap; refused ones break the page.
+    # The first load of the page asks for a dozen files and calls at once. Python's queue of 5 made Windows refuse the rest
+    # whenever the server was slow to accept (a small or busy machine): the page then missed a style sheet or a screen.
+    # Waiting connections are cheap; refused ones break the page.
     request_queue_size = 128
+
+
+class OldServer(Listening, ThreadingHTTPServer):
+    """The server of 2.x: the way back while the ASGI server settles (ADR 0054, which says when it goes)."""
+
+
+ASGI_PACKAGES = ("starlette", "uvicorn", "anyio", "h11", "click")
+
+
+def server_class():
+    """The server that answers: Starlette and uvicorn (`lutin.asgi`), or the one of 2.x.
+
+    The old one when `LUTIN_OLD_SERVER=1` asks for it, and when a package of the new one is missing: Lutin then starts all
+    the same, and says so (`main`). Both apply the same rights (`lutin.server.admission`).
+    """
+    if os.environ.get("LUTIN_OLD_SERVER", "").strip() == "1":
+        return OldServer
+    if any(importlib.util.find_spec(name) is None for name in ASGI_PACKAGES):
+        return OldServer
+    try:
+        from .asgi.server import AsgiServer
+    except ImportError as error:
+        _m.log_event(f"Serveur ASGI inutilisable ({error!r}).")
+        return OldServer
+    return AsgiServer
+
+
+class LutinServer(Listening):
+    """The Lutin server, listening on `address`: an instance of what `server_class` chooses."""
+
+    def __new__(cls, address, handler):
+        return server_class()(address, handler)
 
 
 def bind_port(host, essais=6, pause=0.5, sleeper=time.sleep):
@@ -100,24 +133,6 @@ def write_console_file(host):
         os.chmod(path, 0o600)
     except OSError:
         pass
-
-
-LOGIN_PAGE_TEXTS = (
-    "Lutin : connexion",
-    "Entre le code à 6 chiffres affiché sur l'ordinateur qui fait tourner Lutin (commande <code>lutin pin</code> pour en obtenir un nouveau).",
-    "Nom de cet appareil (facultatif)",
-    "Se connecter",
-    "Erreur ",
-)
-LOGIN_PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lutin : connexion</title>
-<style>body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:340px;padding:24px}
-input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #30363d;background:#161b22;color:inherit;width:100%;box-sizing:border-box;margin-top:10px}
-button{background:#238636;border-color:#238636;cursor:pointer}#m{color:#f85149;min-height:1.4em;margin-top:8px}</style></head><body><main>
-<img src="/logo.svg" alt="" width="72" height="72" style="display:block;margin:0 auto 6px"><h1 style="text-align:center">Lutin</h1><p>Entre le code à 6 chiffres affiché sur l'ordinateur qui fait tourner Lutin (commande <code>lutin pin</code> pour en obtenir un nouveau).</p>
-<form id="f"><input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" autofocus><input id="nom" placeholder="Nom de cet appareil (facultatif)"><button>Se connecter</button></form><div id="m"></div>
-<script>document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('/api/appairer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:document.getElementById('pin').value,nom:document.getElementById('nom').value})});
-const d=await r.json().catch(()=>({}));if(r.ok)location.reload();else document.getElementById('m').textContent=d.erreur||'Erreur '+r.status;});
-const q=(location.hash.match(/pin=([0-9]{6})/)||[])[1];if(q){document.getElementById('pin').value=q;document.getElementById('nom').value=document.getElementById('nom').value;history.replaceState(null,'',location.pathname);document.querySelector('#f button').click();}</script></main></body></html>"""
 
 
 def main():
@@ -181,6 +196,8 @@ def main():
 
     addons.start_active()
     _m.log_event(f"Démarrage de Lutin (version {_m.VERSION}, dossier de travail {_context.root()}).")
+    if isinstance(server, OldServer):
+        _m.log_event("Serveur de la version 2 (LUTIN_OLD_SERVER, ou un paquet du nouveau serveur qui manque).")
     local_loop = also_listen_locally(host)
     is_local = local_loop is not None or host in LOCAL_ADDRESSES
     # The console of this machine (lutin pin, lutin chat, the icon) always goes through 127.0.0.1.

@@ -11,7 +11,7 @@ change later in the request.
 
 What varies from one run to the next is replaced before anything is stored or compared: the task's temporary folder
 (`<TEMP>`, with `/` in the path that follows it, so a recording made on Windows matches Linux), today's date (`<DATE>`),
-a date and time (`<TIME>`), the conversation id (`<CONV>`, and its last six characters in the conversation folder name) and every other `id` field
+a date and time (`<TIME>`), the conversation id (`<CONV>`, and its last six characters in the conversation folder name) and every other `id` or `tour` field
 (`<ID>`). The tool list is stored once per distinct list, under a short digest, to keep recordings small.
 """
 
@@ -61,7 +61,7 @@ class Normaliser:
             v = self.text(v)
             if key in ("action", "repeat_of") and ACTION_ID.fullmatch(v):
                 return "<ACTION>"  # an action id (EXECUTION-002) is new at each run: only its presence is recorded
-            return "<ID>" if key == "id" and v not in ("<CONV>",) else v
+            return "<ID>" if key in ("id", "tour") and v not in ("<CONV>",) else v
         return v
 
 

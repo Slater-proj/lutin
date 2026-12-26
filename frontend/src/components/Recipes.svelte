@@ -3,7 +3,7 @@
   // approved once before the mission starts (the server answers 409 `checks_need_approval` with the commands). A recipe is shared as its JSON: pasting
   // one from another Lutin saves it, and its checks are approved again here. Saving, deleting and starting are for the machine itself.
   import NewForm from "./NewForm.svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
@@ -17,20 +17,22 @@
 
   const EXAMPLE = {
     name: "fix-tests",
-    title: "Réparer les tests",
-    goal: "Fais passer les tests du module {{module}} sans les affaiblir.",
-    instructions: "Lis d'abord les tests qui échouent, corrige le code, relance-les.",
-    criteria: "Tous les tests passent.",
-    parameters: [{ name: "module", type: "string", description: "Le module à réparer" }],
+    title: t("recipes.example_title"),
+    goal: t("recipes.example_goal", "{{module}}"),
+    instructions: t("recipes.example_steps"),
+    criteria: t("recipes.example_done"),
+    parameters: [{ name: "module", type: "string", description: t("recipes.example_module") }],
     checks: [{ name: "tests", command: "python -m unittest", timeout: 600 }],
     attempts: 3,
   };
 
   let view = $state<Recipe[] | null>(null);
+  let ready = $state<Recipe[]>([]); // offered by Lutin, written nowhere until one is added
   let projects = $state<{ id: string; name: string }[]>([]);
   let project = $state("");
   let problem = $state("");
   let notice = $state("");
+  let started = $state(false); // the notice is about a mission: it says where to follow it
   let busy = $state(false);
   let using = $state("");
   let values = $state<Record<string, string | boolean>>({});
@@ -55,6 +57,7 @@
     try {
       problem = "";
       notice = "";
+      started = false;
       await action();
     } catch (cause) {
       problem = explain(cause);
@@ -63,8 +66,31 @@
   }
 
   const load = async (): Promise<void> => {
-    view = (await api<{ recipes: Recipe[] }>("GET", "/recipes")).recipes;
+    ({ recipes: view, ready } = await api<{ recipes: Recipe[]; ready: Recipe[] }>("GET", "/recipes"));
   };
+
+  /** The goal as one reads it: each parameter by its usual value, else by what it stands for. */
+  const readable = (recipe: Recipe): string =>
+    recipe.goal.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/g, (whole, name: string) => {
+      const parameter = recipe.parameters.find((one) => one.name === name);
+      if (parameter?.default !== undefined) return parameter.default === "." ? t("recipes.whole_project") : String(parameter.default);
+      return parameter?.description ? t("recipes.to_fill", parameter.description) : whole;
+    });
+
+  /** Saved like any other recipe, then its form opens: one only has to fill it. */
+  const add = (recipe: Recipe): Promise<void> =>
+    act(async () => {
+      const { version: _, ...body } = recipe;
+      await api("POST", "/recipes", body);
+      await load();
+      const saved = view?.find((one) => one.name === recipe.name);
+      if (!saved) return;
+      using = "";
+      open(saved);
+      await tick();
+      document.getElementById(`recipe-${saved.name}`)?.scrollIntoView({ block: "nearest" });
+      document.querySelector<HTMLElement>(`#recipe-${saved.name} .use :is(input, select)`)?.focus({ preventScroll: true });
+    });
 
   function open(recipe: Recipe): void {
     using = using === recipe.name ? "" : recipe.name;
@@ -92,8 +118,9 @@
     event?.preventDefault();
     return act(async () => {
       try {
-        const started = await api<{ name: string }>("POST", `/recipes/${encodeURIComponent(recipe.name)}/tasks`, { project, values: filled(recipe), autonomous, approve_checks: approve });
-        notice = t("recipes.started", started.name);
+        const mission = await api<{ name: string }>("POST", `/recipes/${encodeURIComponent(recipe.name)}/tasks`, { project, values: filled(recipe), autonomous, approve_checks: approve });
+        notice = t("recipes.started", mission.name);
+        started = true;
         using = "";
         waiting = [];
       } catch (cause) {
@@ -126,7 +153,8 @@
 
   const remove = (recipe: Recipe): Promise<void> =>
     act(async () => {
-      view = (await api<{ recipes: Recipe[] }>("DELETE", `/recipes/${encodeURIComponent(recipe.name)}`)).recipes;
+      await api("DELETE", `/recipes/${encodeURIComponent(recipe.name)}`);
+      await load();
       deleting = "";
     });
 
@@ -166,7 +194,7 @@
   <p class="muted">{t("recipes.intro")}</p>
   <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if notice}<p class="notice" role="status">{notice}{#if started}{" "}<a href="#/agents/missions">{t("recipes.follow")}</a>{/if}</p>{/if}
 
   {#if view}
     {#if view.length === 0}
@@ -174,7 +202,7 @@
     {:else}
       <ul class="list" aria-label={t("recipes.title")}>
         {#each view as recipe (recipe.name)}
-          <li class="card recipe">
+          <li class="card recipe" id={`recipe-${recipe.name}`}>
             {#if recipe.error}
               <strong>{recipe.name}</strong>
               <p class="problem">{t("recipes.unreadable", recipe.error)}</p>
@@ -184,7 +212,7 @@
                 <span class="badge">{t("recipes.version", recipe.version)}</span>
                 <span class="badge">{t("recipes.attempts", recipe.attempts)}</span>
               </div>
-              <p class="muted">{recipe.goal}</p>
+              <p class="muted">{readable(recipe)}</p>
               {#if recipe.steps?.length}
                 <p class="muted">{t("recipes.steps", recipe.steps.map((step) => step.recipe).join(", "))}</p>
               {/if}
@@ -262,8 +290,25 @@
       </ul>
     {/if}
 
+    {#if ready.length}
+      <div class="offered">
+        <h3 id="recipes-ready">{t("recipes.ready")}</h3>
+        <p class="muted">{t("recipes.ready_help")}</p>
+        <ul class="ready" aria-labelledby="recipes-ready">
+          {#each ready as recipe (recipe.name)}
+            <li class="card">
+              <strong>{recipe.title}</strong>
+              <p class="muted">{readable(recipe)}</p>
+              <p class="muted facts">{recipe.checks.length ? t("recipes.ready_checked", recipe.checks.map((check) => check.name).join(", ")) : recipe.tools.length ? t("recipes.ready_reads") : ""}</p>
+              <button type="button" class="button" disabled={busy || !may()} aria-label={t("recipes.prepare_one", recipe.title)} onclick={() => add(recipe)}>{t("recipes.prepare")}</button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
     {#if may()}
-    <NewForm title={t("recipes.import_title")} empty={(view ?? []).length === 0} forceOpen={editing}>
+    <NewForm title={t("recipes.import_title")} empty={false} forceOpen={editing}>
     <form class="card add" onsubmit={save}>
       <h3>{t("recipes.import_title")}</h3>
       <label for="recipe-json">{t("recipes.json")}</label>
@@ -310,6 +355,31 @@
   .muted {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+  }
+
+  .offered {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .ready {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* the buttons of a row stand at the same height, whatever the length of the texts */
+  .ready .card {
+    align-items: flex-start;
+  }
+
+  .ready .facts {
+    margin-top: auto;
+    font-size: var(--text-xs);
   }
 
   .list {

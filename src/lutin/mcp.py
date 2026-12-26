@@ -24,10 +24,11 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import app_context as _context
-from . import child_env, command_safety, failures
+from . import child_env, command_safety, failures, model_trust, outbound_log, secret_detector, secret_files
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -67,11 +68,13 @@ def read():
     """Return the connectors as {"serveurs": {identifier: settings}}; an unreadable file gives none."""
     d = _m.read_json(config_path(), {})
     servers = d.get("serveurs") if isinstance(d, dict) else None
-    return {"serveurs": servers if isinstance(servers, dict) else {}}
+    kept = {"serveurs": servers if isinstance(servers, dict) else {}}
+    return secret_files.opened(secret_files.MCP, kept, config_path().parent)
 
 
 def write(cfg):
-    """Store the connectors, atomically, readable by the owner only (the file may hold an access token)."""
+    """Store the connectors, atomically, readable by the owner only. Their access keys go into the encrypted store."""
+    cfg = secret_files.sealed(secret_files.MCP, cfg, config_path().parent)
     _m.write_atomic(config_path(), json.dumps(cfg, ensure_ascii=False, indent=1))
     try:
         os.chmod(config_path(), 0o600)
@@ -116,6 +119,29 @@ def _secrets(env, headers):
     return env, headers
 
 
+_OPTION = re.compile(r"-{1,2}([A-Za-z][\w.\-]*)(?:=(.*))?$", re.S)
+_PLACE = re.compile(r"[/~]|\.{1,2}[/\\]|[A-Za-z]:[/\\]")  # how the path of a file or folder starts
+
+
+def _key_in_sight(command, url):
+    """True when an address or a command line holds a recognised key or password. An option and its value are read
+    together, whether written `--api-key=VALUE` or `--api-key VALUE`; the path of a file (`--token-file /run/token`) is
+    not a key."""
+    if secret_detector.contains(url):
+        return True
+    for i, part in enumerate(command):
+        option = _OPTION.match(part)
+        if option:
+            value = option.group(2) if option.group(2) is not None else "".join(command[i + 1 : i + 2])
+            if _PLACE.match(value):
+                continue
+            part = f"{option.group(1)}={value}"
+        if secret_detector.contains(part):
+            return True
+    # a header typed without quotes is cut at its spaces: `Authorization: Bearer VALUE`
+    return any("authorization" in part.casefold() for part in command) and secret_detector.contains(" ".join(command))
+
+
 def add(nom, commande=None, url="", env=None, headers=None):
     """Register a connector (disabled until it has been tried). `commande`: a list (program and arguments) or a text."""
     if isinstance(commande, str):
@@ -126,6 +152,12 @@ def add(nom, commande=None, url="", env=None, headers=None):
         raise ValueError(_t("Indique soit une commande à lancer, soit une adresse (http…), pas les deux."))
     if url and not re.match(r"^https?://", url, re.I):
         raise ValueError(_t("L'adresse doit commencer par http:// ou https://."))
+    if _key_in_sight(commande, url):
+        raise ValueError(
+            _t(
+                "La commande ou l'adresse contient ce qui ressemble à une clé ou à un mot de passe, et elle s'affiche. Mets la valeur à part : dans les variables d'environnement (pour une commande) ou dans les en-têtes (pour une adresse)."
+            )
+        )
     env, headers = _secrets(env, headers)
     ident = identifier(nom)
     cfg = read()
@@ -375,12 +407,14 @@ class Connection:
     def _poster(self, message):
         """POST one message to an HTTP connector and hand over the answers it sends back."""
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-        headers.update({str(k): str(v) for k, v in (self.serveur.get("entetes") or {}).items()})
-        if self.session_http:
-            headers["Mcp-Session-Id"] = self.session_http
         req = urllib.request.Request(
             self.serveur["url"], data=json.dumps(message).encode("utf-8"), headers=headers, method="POST"
         )
+        # the keys of the person and the session are for this address, never for the one a redirect gives
+        for name, value in (self.serveur.get("entetes") or {}).items():
+            req.add_unredirected_header(str(name), str(value))
+        if self.session_http:
+            req.add_unredirected_header("Mcp-Session-Id", self.session_http)
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT_CALL_S) as r:
                 self.session_http = r.headers.get("Mcp-Session-Id") or self.session_http
@@ -642,17 +676,17 @@ def limit_tools(mode_lecture_seulement=False):
     return {"max": MAX_TOOLS, "exposables": total, "ecartes": max(0, total - MAX_TOOLS)}
 
 
-def exposed_tools(mode_lecture_seulement=False, sans_limite=False, budget=None):
+def exposed_tools(mode_lecture_seulement=False, sans_limite=False, budget=None, aside=()):
     """Return the tools in Ollama's format that the model receives: allowed one by one, and only those that change
     nothing when the connector is read-only (or when the mode requires it).
 
     budget: the characters the tools may take together (their JSON form; None: no bound). The first tools that fit are
     kept, in the same order: a tool too big for what is left is skipped, the following ones still get their turn. The
     result depends on nothing but the connectors and the budget, so the start of the request stays the same
-    (ADR 0013)."""
+    (ADR 0013). aside: the connectors the project at work sets aside."""
     out = []
     for ident, s in read()["serveurs"].items():
-        if not s.get("actif", True):
+        if not s.get("actif", True) or ident in aside:
             continue
         for name, o in sorted(s.get("outils", {}).items()):
             if not o.get("autorise"):
@@ -684,12 +718,14 @@ def exposed_tools(mode_lecture_seulement=False, sans_limite=False, budget=None):
     return kept
 
 
-def left_out_for_budget(mode_lecture_seulement=False, budget=None):
+def left_out_for_budget(mode_lecture_seulement=False, budget=None, aside=()):
     """How many of the tools the model would receive are left out because they do not fit `budget` (the window's share
     for connectors). 0 without a budget."""
     if budget is None:
         return 0
-    return len(exposed_tools(mode_lecture_seulement)) - len(exposed_tools(mode_lecture_seulement, budget=budget))
+    return len(exposed_tools(mode_lecture_seulement, aside=aside)) - len(
+        exposed_tools(mode_lecture_seulement, budget=budget, aside=aside)
+    )
 
 
 def text_of_result(result):
@@ -716,11 +752,14 @@ def call(name, args, ctx):
     o = (s or {}).get("outils", {}).get(tool or "")
     if not s or not o or not s.get("actif", True):
         raise _m.ToolError(_t("Outil de connecteur inconnu : {}").format(name))
+    if ident in ctx.get("connectors_off", ()):
+        # the model was not shown it; a name kept from an earlier conversation is refused all the same
+        raise _m.ToolError(_t("Ce projet n'utilise pas ce connecteur (Projets › Skills et connecteurs)."))
     if not o.get("autorise"):
-        raise _m.ToolError(_t("Cet outil n'est pas autorisé (Agents › Connecteurs)."))
-    if not o.get("lecture"):
-        if s.get("lecture_seule", True):
-            raise _m.ToolError(_t("Ce connecteur est en lecture seule : cet outil peut modifier quelque chose."))
+        raise _m.ToolError(_t("Cet outil n'est pas autorisé (Extensions › Connecteurs)."))
+    if not o.get("lecture") and s.get("lecture_seule", True):
+        raise _m.ToolError(_t("Ce connecteur est en lecture seule : cet outil peut modifier quelque chose."))
+    if not o.get("lecture") or not model_trust.of_turn(ctx):  # a model that is not trusted asks to read too (ADR 0059)
         ctx.pop("dernier_accord", None)
         if not ctx["accord"](
             _t("Appeler « {} » du connecteur {}").format(tool, s.get("nom", ident)),
@@ -732,7 +771,7 @@ def call(name, args, ctx):
             return _t("Refusé par l'utilisateur : l'outil du connecteur n'a pas été appelé.")
     try:
         c = connection(ident)
-        r = c.requete("tools/call", {"name": tool, "arguments": args}, TIMEOUT_CALL_S, ctx.get("stop"))
+        r = _logged_call(s, tool, args, ctx, c)
     except McpError as e:
         if not o.get("lecture"):
             _m.record_action(ctx, name, args, "erreur : " + str(e))
@@ -745,6 +784,27 @@ def call(name, args, ctx):
     return "{}\n{}{}".format(
         WARNING.format(s.get("nom", ident)), _t("(l'outil signale une erreur)\n") if r.get("isError") else "", body
     )
+
+
+def _logged_call(server, tool, args, ctx, opened):
+    """Call the tool; when the connector is reached over the network, its arguments leave: a line in the outbound log."""
+    ok = False
+    try:
+        reply = opened.requete("tools/call", {"name": tool, "arguments": args}, TIMEOUT_CALL_S, ctx.get("stop"))
+        ok = not reply.get("isError")
+        return reply
+    finally:
+        if server.get("type") == "http":
+            conv = ctx.get("conv") or {}
+            outbound_log.note(
+                outbound_log.CONNECTOR,
+                service=server.get("nom") or urllib.parse.urlsplit(server["url"]).hostname or "",
+                address=server["url"],
+                detail=tool + " " + json.dumps(args, ensure_ascii=False),
+                ok=ok,
+                project=str(conv.get("travail") or ""),
+                conversation=str(conv.get("id") or ""),
+            )
 
 
 def _close_all():

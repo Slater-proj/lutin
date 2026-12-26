@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { copyText } from "../lib/clipboard";
+  import { saveText } from "../lib/save_file";
   import { exportName, toMarkdown, type ExportedMessage } from "../lib/export";
   import { exportHtmlName, toHtml } from "../lib/export_html";
   import { formatBytes } from "../lib/format";
@@ -61,14 +62,6 @@
   function shown(answer: Memory): void {
     memory = answer;
     sheet = answer.text;
-  }
-
-  function save(name: string, text: string, type = "text/markdown"): void {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   const saveSheet = (): Promise<void> =>
@@ -178,7 +171,7 @@
       {:else if folders}
         <p class="muted">{t("tools.folders_none")}</p>
       {/if}
-      <p class="muted"><a href="#/projects/map">{t("tools.project_map")}</a></p>
+      <p class="muted"><a href="#/map">{t("tools.project_map")}</a></p>
       {@render said("folders")}
     </div>
   {:else}
@@ -227,8 +220,8 @@
     <h3>{t("tools.export")}</h3>
     <p class="muted">{t("tools.export_help")}</p>
     <div class="actions">
-      <button type="button" class="button" disabled={!messages.length} onclick={() => save(exportName(title, new Date()), toMarkdown(title, messages, { you: t("tools.you"), lutin: "Lutin", tool: t("tools.tool") }))}>{t("tools.export_md")}</button>
-      <button type="button" class="button" data-testid="export-html" disabled={!messages.length} onclick={() => save(exportHtmlName(title, new Date()), toHtml(title, messages, { you: t("tools.you"), lutin: "Lutin", tool: t("tools.tool"), images: t("tools.html_images", "{}") }, language()), "text/html")}>{t("tools.export_html")}</button>
+      <button type="button" class="button" disabled={!messages.length} onclick={() => saveText(exportName(title, new Date()), toMarkdown(title, messages, { you: t("tools.you"), lutin: "Lutin", tool: t("tools.tool") }))}>{t("tools.export_md")}</button>
+      <button type="button" class="button" data-testid="export-html" disabled={!messages.length} onclick={() => saveText(exportHtmlName(title, new Date()), toHtml(title, messages, { you: t("tools.you"), lutin: "Lutin", tool: t("tools.tool"), images: t("tools.html_images", "{}") }, language()), "text/html")}>{t("tools.export_html")}</button>
     </div>
   </div>
 
@@ -251,7 +244,7 @@
       {/if}
       {#if exported}
         <p class="notice" role="status">{t("tools.evaluation_done", exported.path, exported.turns)}</p>
-        <p class="muted"><a href="#/settings/knowledge">{t("tools.evaluation_list")}</a></p>
+        <p class="muted"><a href="#/memory/learning">{t("tools.evaluation_list")}</a></p>
       {/if}
       {@render said("evaluation")}
     </div>
@@ -264,7 +257,7 @@
       <button type="button" class="button" disabled={busy} onclick={writeHandover}>{t("tools.handover_write")}</button>
       {#if handover}
         <button type="button" class="button" onclick={() => copyText(handover).then(() => (notice = t("lutin.copied")))}>{t("tools.copy")}</button>
-        <button type="button" class="button" onclick={() => save(exportName(t("tools.handover_file") + "-" + title, new Date()), handover)}>{t("tools.save_md")}</button>
+        <button type="button" class="button" onclick={() => saveText(exportName(t("tools.handover_file") + "-" + title, new Date()), handover)}>{t("tools.save_md")}</button>
       {/if}
     </div>
     {#if handover}<pre class="sheet">{handover}</pre>{/if}

@@ -596,6 +596,13 @@ class GithubReleases(unittest.TestCase):
         self.assertFalse(updates.newer("1.2.2", "1.2.3"), "jamais de retour en arrière")
         self.assertFalse(updates.newer("", "1.0.0"))
         self.assertFalse(updates.newer(None, "1.0.0"))
+        for candidate in ("3.0.0rc2", "3.0.0a1", "3.0.0b1"):
+            self.assertTrue(updates.newer("3.0.0", candidate), "who tries a pre-release is offered its release")
+            self.assertFalse(updates.newer(candidate, "3.0.0"), "never back to a pre-release")
+            self.assertFalse(updates.newer("2.9.9", candidate))
+        self.assertFalse(updates.newer("3.0.0rc3", "3.0.0rc2"), "only a release is offered")
+        for build in ("3.0.0+source", "3.0.0rc4+branch", "3.0.0.dev4+branch"):
+            self.assertFalse(updates.newer("3.0.0", build), "the build of a branch is not late")
 
 
 class Scope(unittest.TestCase):

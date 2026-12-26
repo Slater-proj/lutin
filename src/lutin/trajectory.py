@@ -51,7 +51,8 @@ KEPT = ("role", "content", "tool_calls", "tool_name", "reflexion")
 COMMON_NAMES = frozenset({"root", "user", "users", "admin", "administrator", "guest", "default", "public", "lutin"})
 
 _TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?")
-_EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
+# The pattern of `outbound`, written again: this module imports nothing that reaches a network.
+_EMAIL = re.compile(r"(?:(?<![\w.+\-])[\w.+\-]+|(?<=[\w\-])[.+][\w.+\-]{0,255})@[\w\-]+(?:\.[\w\-]+)+")
 _IP = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 _NUMBER = re.compile(r"(?<![\w.])(?:\d{9,}|(?:\d{3,4}[ \-]){2,4}\d{2,4})(?![\w])")
 _TOKEN = re.compile(r"(?<![\w\-])(?=[\w\-]*\d)(?=[\w\-]*[A-Za-z])[\w\-]{32,}(?![\w\-])")
@@ -355,12 +356,14 @@ def listing() -> list[dict]:
 def delete(name: str) -> None:
     """Deletes one exported file. LookupError when there is none of that name (a name that is not one of ours never
     reaches the disk)."""
+    from . import storage
+
     if not isinstance(name, str) or not NAME.match(name):
         raise LookupError(_t("Export introuvable."))
     path = folder() / name
     if not path.is_file():
         raise LookupError(_t("Export introuvable."))
-    path.unlink()
+    storage.delete_file(path)
 
 
 def for_conversation(conversation_id: str) -> list[str]:

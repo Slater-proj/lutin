@@ -21,8 +21,8 @@ its catalogue cannot be read or when it does not do what is asked.
 """
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from . import engine_capabilities
 from . import engines
+from . import model_catalog
 from . import model_fit
 from . import offline
 from .i18n import t as _t
@@ -49,8 +49,13 @@ class Unsupported(ValueError):
 
 
 def fit_view(fit):
-    """The verdict of the judge (`{niveau, texte}`) in the shape of the entries (`{level, text}`), or None."""
-    return None if not fit else {"level": FIT_LEVELS.get(fit["niveau"], fit["niveau"]), "text": fit["texte"]}
+    """The verdict of the judge (`{niveau, texte}`) in the shape of the entries (`{level, text}`), or None.
+
+    With `placement`, where the model goes (`fit_assistant.compact`), unless the engine is judged another way."""
+    if not fit:
+        return None
+    view = {"level": FIT_LEVELS.get(fit["niveau"], fit["niveau"]), "text": fit["texte"]}
+    return dict(view, placement=fit["placement"]) if fit.get("placement") else view
 
 
 def download_state(fit, can=None, installed=False):
@@ -65,7 +70,9 @@ def download_state(fit, can=None, installed=False):
     if offline.is_active() or engines.CONTEXT["hors_ligne"]():
         return {"possible": False, "reason": _t("Mode hors ligne : aucun téléchargement.")}
     if fit and fit.get("niveau") == "trop_gros":
-        return {"possible": False, "reason": fit["texte"]}
+        # Predicted too slow and nothing else: the person may try anyway (ROADMAP_V3 §2.2 #10).
+        insist = {"insist": True} if (fit.get("placement") or {}).get("insist") else {}
+        return {"possible": False, "reason": fit["texte"], **insist}
     return {"possible": True, "reason": ""}
 
 
@@ -103,12 +110,14 @@ def entry(
     incomplete=False,
     removable=None,
     strengths=(),
+    licence=None,
 ):
     """One model, in the shape every source gives.
 
     `fit` is the verdict as the judge writes it (`{niveau, texte}`). An installed model is removable unless said.
     `strengths`: the roles it is good at, when the source rates them (the catalogue of Lutin), so that every card says
-    it whatever the engine.
+    it whatever the engine. `licence`: `{name, free, note}` of a model of the catalogue (`note`: one sentence when it is
+    not a standard free licence), None when the source does not say it.
     """
     return {
         "id": ident,
@@ -125,6 +134,18 @@ def entry(
         "incomplete": bool(incomplete),
         "removable": bool(installed) if removable is None else bool(removable and installed),
         "strengths": list(strengths),
+        "licence": licence,
+    }
+
+
+def licence_of(model):
+    """The licence of a model of the catalogue, as the cards show it; None when it does not say one."""
+    if not model.get("licence"):
+        return None
+    return {
+        "name": _t(model["licence"]),
+        "free": model_catalog.is_free(model),
+        "note": _t(model["licence_note"]) if model.get("licence_note") else "",
     }
 
 
@@ -135,13 +156,14 @@ def _judge(engine):
     """
     profile = model_fit.ready_profile()
     if profile is None:
-        return lambda gb: None
+        return lambda gb, **more: None
     if engine.id == engines.EXLLAMAV3:
         from . import managed_models
 
         return managed_models.judge(engine.id)
-    experts = engine_capabilities.of(engine).experts_in_ram
-    return lambda gb: model_fit.judge({"go": gb}, profile, experts_en_ram=experts) if gb else None
+    from . import fit_assistant
+
+    return lambda gb, **more: fit_assistant.verdict(engine, gb * 1e9, profile=profile, **more) if gb else None
 
 
 class ModelSource:
@@ -203,63 +225,70 @@ class CatalogueSource(ModelSource):
     the engine."""
 
     def _catalogue(self, installed):
-        from . import model_compat
+        from . import fit_assistant, model_compat
 
         profile = model_fit.ready_profile()
         for model in _m._CATALOGUE["modeles"]:
             if model.get("avance"):
                 continue
             verdict = model_compat.evaluate(model, self.engine, installed)
-            fit = (
-                model_fit.judge(model, profile, experts_en_ram=engine_capabilities.of(self.engine).experts_in_ram)
-                if profile is not None
-                else None
-            )
-            yield model, verdict, fit
+            if model.get("hors_ollama") and not verdict["compatible"]:
+                continue  # only on Hugging Face, where this engine takes nothing: it would be a card without a button
+            yield model, verdict, fit_assistant.offer(self.engine, model, profile, installed)
+
+    def _offered(self, model, offered, can=None):
+        """The entry of a model of the catalogue, as this engine would take it (`fit_assistant.offer`)."""
+        return entry(
+            offered["id"],
+            _t(model["nom"]),
+            revision=offered["revision"],
+            size_gb=offered["size_gb"],
+            fit=offered["fit"],
+            installed=offered["installed"],
+            summary=_t(model.get("phrase", "")),
+            strengths=strengths_of(model),
+            can=can or self.engine.downloadable(),
+            has_variants=self.engine.id == engines.OLLAMA or bool(offered["revision"]),
+            licence=licence_of(model),
+        )
 
     def installed(self):
         state = self.engine.models()
         sizes, current = state.get("tailles") or {}, str(_m.settings().get("modele") or "")
-        judge = _judge(self.engine)
+        judge, known = _judge(self.engine), {model["id"]: model for model in _m._CATALOGUE["modeles"]}
         return [
             entry(
                 name,
                 name,
                 size_gb=round(sizes[name] / 1e9, 1) if sizes.get(name) else None,
-                fit=judge(sizes[name] / 1e9) if sizes.get(name) else None,
+                fit=judge(sizes[name] / 1e9, entry=known.get(name), name=name, download=False, **self._beside(name))
+                if sizes.get(name)
+                else None,
                 installed=True,
                 in_use=name == current,
             )
             for name in state.get("installes", [])
         ]
 
+    def _beside(self, name):
+        """What is loaded with this model and counts in its memory, as options of the judge."""
+        return {}
+
     def recommended(self):
-        from . import model_compat
+        from . import fit_assistant, model_compat
 
         profile = model_fit.ready_profile()
         if profile is None:
             return []
         installed = set(self.engine.models().get("installes", []))
-        chosen = model_compat.roles_for(profile, _m._CATALOGUE, self.engine, installed)
+        chosen = model_compat.roles_for(profile, _m._CATALOGUE, self.engine, installed, True)
         seen, out = set(), []
         for role in ("polyvalent", "rapide", "creatif", "code", "vision"):
             choice = chosen.get(role)
             if choice and choice.id not in seen:
                 seen.add(choice.id)
-                model = choice.modele
-                fit = model_fit.judge(model, profile, experts_en_ram=engine_capabilities.of(self.engine).experts_in_ram)
-                out.append(
-                    entry(
-                        model["id"],
-                        _t(model["nom"]),
-                        size_gb=model["go"],
-                        fit=fit,
-                        installed=model["id"] in installed,
-                        summary=_t(model.get("phrase", "")),
-                        strengths=strengths_of(model),
-                        can=self.engine.downloadable(),
-                    )
-                )
+                offered = fit_assistant.offer(self.engine, choice.modele, profile, installed)
+                out.append(self._offered(choice.modele, offered))
         return sorted(out, key=lambda item: -(item["size_gb"] or 0))[:RECOMMENDED]
 
     def search(self, words="", page=1, order="recent", community=False, capability=""):
@@ -268,7 +297,7 @@ class CatalogueSource(ModelSource):
         found = []
         # The catalogue is one page: what Lutin knows and recommends, before the open library.
         if int(page) == 1:
-            for model, verdict, fit in self._catalogue(installed):
+            for model, verdict, offered in self._catalogue(installed):
                 if words and words not in (model["id"] + " " + model["nom"] + " " + model.get("phrase", "")).lower():
                     continue
                 if capability and CAPABILITIES[capability] not in model.get("capacites", []):
@@ -276,21 +305,9 @@ class CatalogueSource(ModelSource):
                 can = (
                     {"possible": verdict["compatible"], "raison": " ".join(verdict["raisons"])}
                     if not verdict["compatible"]
-                    else self.engine.downloadable()
+                    else None
                 )
-                found.append(
-                    entry(
-                        model["id"],
-                        _t(model["nom"]),
-                        size_gb=model["go"],
-                        fit=fit,
-                        installed=model["id"] in installed,
-                        summary=_t(model.get("phrase", "")),
-                        strengths=strengths_of(model),
-                        can=can,
-                        has_variants=self.engine.id == engines.OLLAMA,
-                    )
-                )
+                found.append(self._offered(model, offered, can))
         more = False
         is_offline = offline.is_active() or engines.CONTEXT["hors_ligne"]()
         # Offline: the catalogue only, nothing asked of ollama.com or Hugging Face.
@@ -311,20 +328,46 @@ class CatalogueSource(ModelSource):
 
         agent.delete_model(name)
 
+    def _tag_variants(self, ref):
+        """The precisions of a model of ollama.com (« qwen3:8b »), which llama.cpp downloads too without Ollama."""
+        from . import expert_share, fit_assistant, model_variants
+
+        found = model_variants.list_variants(ref)
+        judge, installed = _judge(self.engine), set(self.engine.models().get("installes", []))
+        base = next((model for model in _m._CATALOGUE["modeles"] if model["id"] == ref), None)
+        base = base or expert_share.of(self.engine, ref)
+        found_entries = [
+            dict(
+                entry(
+                    v["id"],
+                    v["id"],
+                    revision=v["precision"],
+                    size_gb=v["go"],
+                    fit=judge(v["go"], entry=base, name=ref, download=v["id"] not in installed),
+                    installed=v["id"] in installed,
+                    summary=model_variants.describe(v["precision"]),
+                    can=self.engine.downloadable(),
+                ),
+                default=bool(v.get("defaut")),
+            )
+            for v in found["variantes"]
+        ]
+        return fit_assistant.advise(found_entries)
+
 
 class OllamaSource(CatalogueSource):
     """Ollama: its tags, with the precision variants read from ollama.com."""
 
     def _library(self, words, page, installed, order, capability):
-        from . import model_discovery
+        from . import expert_share, model_discovery
 
         found = model_discovery.search(
             words[:100], "popular" if order == "popular" else "newest", page, categorie=capability
         )
         judge = _judge(self.engine)
         out = []
-        for item in model_discovery.evaluate_sizes(
-            found["modeles"], lambda gb: judge(gb) or {"niveau": "", "texte": ""}
+        for item in expert_share.judged(
+            self.engine, found["modeles"], lambda gb, **more: judge(gb, **more) or {"niveau": "", "texte": ""}
         ):
             for size in item["tailles"]:
                 tag = "{}:{}".format(item["nom"], size)
@@ -334,7 +377,7 @@ class OllamaSource(CatalogueSource):
                         tag,
                         tag,
                         size_gb=gb,
-                        approximate=True,
+                        approximate=size not in (item.get("go") or {}),
                         fit=item["evaluations"].get(size) if gb else None,
                         installed=tag in installed,
                         summary=item["description"],
@@ -345,26 +388,7 @@ class OllamaSource(CatalogueSource):
         return {"models": out, "more": bool(found["suite"])}
 
     def variants(self, ref):
-        from . import model_variants
-
-        found = model_variants.list_variants(ref)
-        judge, installed = _judge(self.engine), set(self.engine.models().get("installes", []))
-        return [
-            dict(
-                entry(
-                    v["id"],
-                    v["id"],
-                    revision=v["precision"],
-                    size_gb=v["go"],
-                    fit=judge(v["go"]),
-                    installed=v["id"] in installed,
-                    summary=model_variants.describe(v["precision"]),
-                    can=self.engine.downloadable(),
-                ),
-                default=bool(v.get("defaut")),
-            )
-            for v in found["variantes"]
-        ]
+        return self._tag_variants(ref)
 
     def download(self, ref, revision=""):
         self._require_in_use()
@@ -376,6 +400,34 @@ class OllamaSource(CatalogueSource):
 
 class LlamaCppSource(CatalogueSource):
     """llama.cpp managed by Lutin: the catalogue, then a search of Hugging Face repositories with their GGUF files."""
+
+    def installed(self):
+        """Its entries also say `in_place` (a file used where another tool put it, which Lutin never deletes), `missing`
+        (that file is away), the LoRA `adapters` [{name, strength, missing}] and the `draft` model."""
+        from . import llamacpp_sweep
+
+        added, adapters, kept = self.engine.added(), self.engine.adapters(), llamacpp_sweep.options_kept(self.engine)
+        kept = {} if self.engine.is_external() else kept
+        out = super().installed()
+        here = {item["name"] for item in out}
+        out += [entry(name, name, installed=True) for name in added if name not in here]
+        for item in out:
+            name = item["name"]
+            own = self.engine._added_file(name) if name in added else None
+            item.update(
+                in_place=own is not None,
+                missing=own is not None and own["taille"] is None,
+                adapters=[
+                    {"name": one["fichier"].stem, "strength": one["force"], "missing": not one["present"]}
+                    for one in adapters.get(name, [])
+                ],
+                draft=llamacpp_sweep.clean(kept.get(name)).get("brouillon", ""),
+            )
+        return out
+
+    def _beside(self, name):
+        draft = self.engine.draft_bytes(name, int(_m.settings().get("num_ctx") or 8192))
+        return {"draft": draft} if draft else {}
 
     def _library(self, words, page, installed, order, capability):
         # Hugging Face is searched for words; without them the catalogue above is the list.
@@ -397,23 +449,33 @@ class LlamaCppSource(CatalogueSource):
         }
 
     def variants(self, ref):
-        judge = _judge(self.engine)
-        return [
+        from . import expert_share, fit_assistant
+
+        if "/" not in ref:
+            return self._tag_variants(ref)  # a model of the catalogue
+        from .llamacpp_engine.model_files import installed_name
+
+        judge, files = _judge(self.engine), self.engine.repo_files(ref)
+        base = expert_share.lightest(self.engine, ref, [item["fichier"] for item in files])
+        here = set(self.engine.models().get("installes", []))
+        found = [
             entry(
                 ref,
                 ref,
                 revision=item["fichier"],
                 size_gb=round(item["taille"] / 1e9, 1) if item["taille"] else None,
-                fit=judge(item["taille"] / 1e9) if item["taille"] else None,
+                fit=judge(item["taille"] / 1e9, entry=base, name=ref) if item["taille"] else None,
+                installed=installed_name(item["fichier"]) in here,
                 can=self.engine.downloadable(),
             )
-            for item in self.engine.repo_files(ref)
+            for item in files
         ]
+        return fit_assistant.advise(found)
 
     def download(self, ref, revision=""):
         self._require_in_use()
         # An Ollama tag of the catalogue, or a repository whose file must be chosen.
-        if not revision:
+        if not revision or "/" not in ref:
             from . import agent
 
             if "/" in ref and ":" not in ref:
@@ -423,7 +485,10 @@ class LlamaCppSource(CatalogueSource):
         if not possible["possible"]:
             raise ValueError(possible["raison"])
         return engines.launch_task(
-            self.engine, "telecharger", lambda action, progress: self.engine.download_model(ref, revision, progress)
+            self.engine,
+            # the model is named in the task: without it the bar said « downloading llama.cpp », as if it were the engine
+            f"telecharger:{ref}@{revision}",
+            lambda action, progress: self.engine.download_model(ref, revision, progress),
         )
 
 
@@ -503,7 +568,9 @@ class ManagedSource(ModelSource):
     def variants(self, ref):
         if self.engine.id == engines.COLIBRI:
             raise ValueError(_t("Ce serveur n'a pas de quantifications à choisir."))
-        return [
+        from . import fit_assistant
+
+        found = [
             entry(
                 ref,
                 revision=q["revision"],
@@ -514,6 +581,7 @@ class ManagedSource(ModelSource):
             )
             for q in self._managed().quantizations(self.engine.id, ref)
         ]
+        return fit_assistant.advise(found)
 
     def download(self, ref, revision=""):
         return self._managed().download(self.engine.id, ref, revision)

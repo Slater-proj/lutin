@@ -10,10 +10,12 @@ from ..core_proxy import lazy_core as _m  # core imports this module back: see c
 from .. import images
 from .. import offline
 from .. import produced_files
+from .. import speech
 from ..i18n import t as _t
 from .routing import ApiError, Binary, CONFIGURATOR, PREFIX, READ, SESSION, route
 from .remote import RE_FILE_ID
 from .chat import _not_running, _read
+from .dictation import answering_settings, hearing_errors
 
 
 # -------------------------------------------------------------------------------------------------------------- uploads
@@ -39,8 +41,16 @@ def image(request):
 @route("POST", "/attachments", SESSION, raw=True, limit=attachments.MAX_SIZE)
 def upload_attachment(request):
     """A document for the next message: the bytes of the file as the body, its name in `X-Name` (URL-encoded). The text
-    is extracted at once: a file with none is refused."""
+    is extracted at once: a file with none is refused. A recording (WAV, MP3, FLAC, recognised from its first bytes) also answers
+    `recording`: "heard" when the model of the conversation takes it as it is, "transcribed" when its words were written
+    down here. Which model answers: `?conversation=`, and `?engine=&model=` when another one was chosen for the message.
+    409 `nothing_hears` or `needs_wav` when it cannot be used (see POST /speech/transcriptions)."""
     name = urllib.parse.unquote(request.handler.headers.get("X-Name") or "")
+    if speech.kind_of(request.raw):
+        with hearing_errors():
+            identifier, shown, words = attachments.save_recording(request.raw, name, answering_settings(request))
+        recording = "heard" if words is None else "transcribed"
+        return 201, {"id": identifier, "name": shown, "characters": len(words or ""), "recording": recording}
     identifier, shown, characters = attachments.save(request.raw, name)
     return 201, {"id": identifier, "name": shown, "characters": characters}
 
@@ -186,7 +196,7 @@ def documents(request):
 @route("GET", "/documents/search", SESSION)
 def search_documents(request):
     """`?q=words`: the passages of the documents, notes, skills and conversations that match, best first, each with its
-    `source`, `title` and an `extract`. 400 when the words are too vague."""
+    `source`, `title`, an `extract` and who wrote it (`tier`: person, file, exchange or model). 400 when the words are too vague."""
     from .. import recall
 
     words = request.query.get("q", "")[:300]
@@ -199,6 +209,7 @@ def search_documents(request):
                 "title": p["titre"],
                 "extract": p["extrait"],
                 "conversation": bool(p["conversation"]),
+                "tier": p["tier"],
             }
             for p in recall.search_documents(words)
         ]

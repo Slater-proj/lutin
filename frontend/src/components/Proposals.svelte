@@ -1,24 +1,25 @@
 <script lang="ts">
-  // What Lutin learned and waits for the person's validation (A-1, ADR 0024), at the top of the memory centre once the data update M-6 is done:
+  // What Lutin learned and waits for the person's validation (A-1, ADR 0024), in Memory › To validate once the data update M-6 is done:
   // accept (changed first if wanted), refuse, and undo an accepted one; and the kinds the person lets Lutin write without asking (setting
-  // learning_auto), which stay listed and undoable. Before M-6 the server answers 409 and nothing is drawn. Everything is written by the server.
+  // learning_auto), which stay listed and undoable. Before M-6 the server answers 409: Memory says so. Everything is written by the server.
   // With `skills` (A-3), the same list in the skills block for the curator's archive proposals, with a button that makes it look now.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { formatDay } from "../lib/format";
+  import { language, t, type MessageKey } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import { settingsPath } from "../lib/settings";
   import RightsNote from "./RightsNote.svelte";
 
   let { changed, skills = false }: { changed: () => Promise<void>; skills?: boolean } = $props();
 
-  type Proposal = { id: string; kind: string; text: string; status: string; created_at: string; decided_by: string; draft?: string };
+  type Proposal = { id: string; kind: string; text: string; status: string; created_at: string; decided_by: string; draft?: string; target: { scope?: string }; evidence: { conversation?: string } };
   type Answer = { proposals: Proposal[]; waiting: number; automatic: string[] };
   const KINDS = ["fact", "preference", "decision", "lesson"] as const;
   const shown = $derived(skills ? "skill_archive,skill_new,skill_merge" : KINDS.join(","));
   const titleId = $derived(skills ? "proposals-skills-title" : "proposals-title");
 
-  let ready = $state(false);
+  let ready = $state<boolean | null>(null);
   let list = $state<Proposal[]>([]);
   let automatic = $state<string[]>([]);
   let accepted = $state(false);
@@ -55,7 +56,7 @@
     act(async () => {
       await api("POST", `/proposals/${proposal.id}/${action}`, body);
       editing = "";
-      if (action !== "refuse") await changed();
+      await changed();
     });
   const toggle = (kind: string, on: boolean): Promise<void> =>
     act(async () => {
@@ -77,7 +78,7 @@
 
 {#if ready}
   <section class="proposals" aria-labelledby={titleId}>
-    <h4 id={titleId}>{skills ? t("proposals.skills_title") : t("proposals.title")}</h4>
+    <svelte:element this={skills ? "h4" : "h2"} class="heading" id={titleId}>{skills ? t("proposals.skills_title") : t("proposals.title")}</svelte:element>
     <p class="muted">{skills ? t("proposals.skills_help") : t("proposals.help")}</p>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     <label class="pick"><input type="checkbox" bind:checked={accepted} disabled={busy} onchange={() => act(async () => {})} /> {t("proposals.show_validated")}</label>
@@ -97,7 +98,7 @@
             {#if proposal.draft}
               <details class="draft"><summary>{t("proposals.read_draft")}</summary><pre>{proposal.draft}</pre></details>
             {/if}
-            <span class="muted">{kindName(proposal.kind)} · {proposal.created_at.slice(0, 10)}{proposal.decided_by === "auto" ? " · " + t("proposals.by_auto") : ""}</span>
+            <span class="muted">{kindName(proposal.kind)} · {formatDay(proposal.created_at, language())}{proposal.decided_by === "auto" ? " · " + t("proposals.by_auto") : ""}{#if !skills}{" "}· {t(proposal.target.scope === "project" ? "proposals.for_project" : "proposals.for_me")}{#if /^[0-9a-f]{8}$/.test(proposal.evidence.conversation ?? "")}{" "}· <a href={"#/chat/" + proposal.evidence.conversation}>{t("proposals.from")}</a>{/if}{/if}</span>
             <span class="actions">
               {#if proposal.status === "proposed"}
                 <button type="button" class="button" disabled={busy} onclick={() => decide(proposal, "accept")}>{t("proposals.accept")}</button>
@@ -126,6 +127,8 @@
       </fieldset>
     {/if}
   </section>
+{:else if ready === false && !skills}
+  <p class="empty">{t("proposals.later")}</p>
 {/if}
 
 <style>
@@ -138,9 +141,13 @@
     border-radius: var(--radius-md);
   }
 
-  h4,
+  .heading,
   p {
     margin: 0;
+  }
+
+  h2.heading {
+    font-size: var(--text-lg);
   }
 
   .muted {

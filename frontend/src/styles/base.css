@@ -46,12 +46,29 @@ a {
   outline-offset: 2px;
 }
 
+/* Every area that scrolls has the same thin bar, in the colours of the theme (inherited), instead of the wide grey one of the system. */
+:root {
+  scrollbar-color: color-mix(in srgb, var(--color-border-strong) 70%, transparent) transparent;
+}
+
+* {
+  scrollbar-width: thin;
+}
+
 /* The fields every screen shares, at no specificity (:where): a component that draws its own keeps it, one that forgot (the search of the Models
    screen was the browser's small field) looks like the others. */
 :where(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="url"], input[type="password"],
   input[type="email"], input[type="time"], input[type="date"], select) {
   min-height: var(--target);
   padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+:where(textarea) {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-bg);
@@ -83,6 +100,10 @@ code {
 }
 
 /* A file input everywhere: its button is drawn like the others (the browser's own grey button stood out on every theme). */
+input[type="file"] {
+  max-width: 100%; /* its own width is that of the longest file name: wider than a phone */
+}
+
 input[type="file"]::file-selector-button {
   min-height: var(--target);
   margin-right: var(--space-3);
@@ -104,6 +125,14 @@ a.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+/* an icon before the words of a button: on their middle, and never against them */
+:where(.button:has(> .icon, > svg)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
 }
 
 .button:hover:not(:disabled) {
@@ -355,4 +384,39 @@ input[type="checkbox"][role="switch"]:disabled {
   height: 600px;
   border: 0;
   visibility: hidden;
+}
+
+/* A menu or a panel that opens (Menu.svelte, MenuAt.svelte, Pop.svelte). */
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--motion-rise)));
+  }
+}
+
+/* What can be unfolded says so the same way everywhere: a small angle that turns when it opens. */
+summary {
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 0.4em;
+  height: 0.4em;
+  margin-inline: 0.15em 0.6em;
+  border: solid currentcolor;
+  border-width: 0 0.13em 0.13em 0;
+  vertical-align: 0.12em;
+  transform: rotate(-45deg);
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+details[open] > summary::before {
+  transform: rotate(45deg);
 }

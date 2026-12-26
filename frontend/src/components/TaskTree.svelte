@@ -16,6 +16,7 @@
   let problem = $state("");
   let histories = $state<Record<string, TreeEvent[] | "loading" | "failed">>({});
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let left = false; // the screen was closed: a reading still on its way sets no new timer
 
   const roots = $derived(nest(data?.nodes ?? []));
   const total = $derived(counts(data?.nodes ?? []));
@@ -28,6 +29,7 @@
     } catch (cause) {
       problem = explainError(cause);
     }
+    if (left) return;
     timer = setTimeout(() => void load(), treeDelay(data?.nodes ?? []));
   }
 
@@ -60,7 +62,10 @@
   }
 
   onMount(() => void load());
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => {
+    left = true;
+    clearTimeout(timer);
+  });
 </script>
 
 {#snippet branch(item: Branch)}
@@ -102,15 +107,12 @@
   </li>
 {/snippet}
 
+{#if problem || (data && (data.nodes.length > 0 || (!data.available && data.notice)))}
 <section class="ttree" aria-labelledby="ttree-title">
   <h3 id="ttree-title">{t("ttree.title")}</h3>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-  {#if data === null}
-    <p class="muted">{t("diag.loading")}</p>
-  {:else if !data.available && data.notice}
+  {#if data === null}{:else if !data.available && data.notice}
     <p class="muted" role="status">{data.notice}</p>
-  {:else if data.nodes.length === 0}
-    <p class="empty">{t("ttree.none")}</p>
   {:else}
     <p class="muted" role="status">{t("ttree.summary", total.total, total.working)}</p>
     <ul class="tree root" aria-label={t("ttree.title")}>
@@ -118,6 +120,7 @@
     </ul>
   {/if}
 </section>
+{/if}
 
 <style>
   .ttree {

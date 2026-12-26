@@ -72,7 +72,7 @@ routes disappear with the old page, in one deletion.
    | `end` | `conversation`: `{"id", "title"}` |
 
    `tokens` and `speed` are the two events the first inventory missed (their fields come from a variable). The request body: `message` and, optionally,
-   `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine), `queue` (V2 F-9: `true` makes a
+   `continue` (`true` without a message: the last answer goes on from its last word; `unfinished` on a message says that it has no end: `stopped`, `cut` or `length`), `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine), `queue` (V2 F-9: `true` makes a
    conversation that is answering keep the message in its queue, in order, up to four, instead of refusing it; the stream starts with `start` and
    `queued`, and « Stop » empties the queue with a `notice` then `end`). A refusal comes before the stream as an ordinary error: `400 invalid_request`,
    `409 turn_running` (without `queue`, or with a full queue) or `workspace_conflict` (the conversation's folder can no longer be used: a turn in another folder does not wait), `429 too_many_turns`. `memory_choice` was answered with `POST /api/v1/conversations/{id}/memory-choice` (now always `409 no_pending_choice`: no question is asked)
@@ -132,7 +132,8 @@ routes disappear with the old page, in one deletion.
   `undo_turns`, `undo_file_max_mb`, `learning_auto`, `curator`, `curator_days`, `locked_skills`, `cluster`, `fallback_chain`, `command_ram_limit_gb`
   and `command_process_limit`, then, before 2.0.0rc1, the three safeguards whose turning off needs the same right: `resource_guard`, `loop_guard` and
   `conversation_backup`, and in 2.2 the guard's thresholds and the data cap (`ram_threshold_gb`, `disk_threshold_gb`, `data_cap_gb`: a low
-  threshold empties the guard, a low cap purges the file backups) (`TOOL_SAFETY` in `api_v1/configuration.py` is the list). The chat settings (`model`, `engine`, `machine`, `mode`, `web`,
+  threshold empties the guard, a low cap purges the file backups), and in 3.0 `answer_place`, where the answers come from: « only this machine » is lifted for everybody by
+  whoever may configure Lutin only (`TOOL_SAFETY` in `api_v1/configuration.py` is the list). The chat settings (`model`, `engine`, `machine`, `mode`, `web`,
   `thinking`...) stay with the session.
 
 ## Options of a conversation
@@ -142,6 +143,9 @@ routes disappear with the old page, in one deletion.
 (`auto_approve_writes`, `auto_approve_commands`), which never come from the settings: they are false until the user ticks them for this conversation.
 Options: `mode` (`general`, `technical`, `scenario`, `research`, `chat`, and `mission`, which is chosen conversation by conversation and makes the next message the brief of a long task),
 `thinking`, `web`, `dry_run`, `plan_first`, `num_predict` (0, 512, 1024 … 32768) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
+`style` (`{}` for none) is how this conversation answers: `{name?, instruction?, model?, effort?: low | medium | high, sampling?: {temperature, top_p, top_k, min_p, repeat_penalty,
+presence_penalty, frequency_penalty, dry_multiplier, xtc_probability, seed, stop: [texts]}}`; a write replaces the whole style. Each engine receives only what it knows.
+`GET /styles` (session) lists the styles kept under a name with the bounds of each number (`limits`); `PUT /styles/{name}` keeps or replaces one, `DELETE /styles/{name}` removes it (configurator).
 
 The plan (ADR 0032). With `plan_first`, a request starts with a plan step: reads are allowed, anything else is refused at the call, and
 the turn ends with `plan_proposal {steps}` when the model proposed steps. `GET /conversations/{id}/plan` gives `{proposal, approved}`;
@@ -160,10 +164,19 @@ message}`, the text the page sends as the next message; or `{"id", "dismiss": tr
 
 `POST /api/v1/images` takes the **bytes of the image as the body** (not JSON; PNG, JPEG, GIF or WebP, recognised from the content, at most 8 MB) and answers `201 {"id", "url"}`.
 `POST /api/v1/attachments` takes the bytes of a document (at most 20 MB), its name in the `X-Name` header (URL-encoded), and answers `201 {"id", "name", "characters"}`: the text is extracted at once and a file with none is refused (`400`).
+A recording (WAV, MP3 or FLAC, recognised from its first bytes) is an attachment too: the answer adds `recording`, `heard` (the model that answers takes the sound itself) or `transcribed` (its words were written down, and that is what the model reads).
+Who answers is told by `?conversation=`, `?engine=` and `?model=`. 409 `nothing_hears` (nothing on this machine hears: the message says what to install) and 409 `needs_wav` (what hears here only reads WAV: convert and send again). A recording meant for another machine is refused.
 `GET /api/v1/attachments/{id}?name=` (right `read`, like the images) gives the document back as it was sent, always as a download (`Content-Disposition: attachment`, never displayed); `name` is the name it is saved under.
 An upload over its limit is read, thrown away and answered `413 too_large`. The next message names them: `images: ["<id>"]`, `attachments: [{"id", "name"}]` (4 images and 5 documents at most).
 `GET /api/v1/images/{id}` gives the image back. It is the one route with the right **`read`**: a session is enough and the page token is not asked, because a browser tag (`<img>`) sends the cookie and cannot send a header.
 The right is for a `GET` only (declared in `route()`, tested), and a test lists the routes that have it. Stored messages keep the shape of the chat format: `images` is a list of identifiers and `pieces` a list of `{"id", "nom"}`.
+
+## Speech
+
+`src/lutin/speech.py`; contract in `tests/test_speech.py`. Both routes take the same query as a recording above, and need a session.
+
+- `GET /api/v1/speech`: `{"available", "by", "main"}`: what would write a dictation down (`by`: the name of a model, or VoiceStudio; `main`: it is the model that answers). No model is loaded to answer.
+- `POST /api/v1/speech/transcriptions` takes the bytes of the recording as the body (at most 12 MB; the page sends a 16 kHz mono WAV) and answers `{"text", "by"}`; `text` is empty when nothing was heard. The recording stays in memory and is not kept. 400 `invalid_request` (not a recording), 409 `nothing_hears`, `needs_wav`, 413 `too_large`. An engine outside this machine is never asked.
 
 ## Machine and guided choice
 
@@ -248,7 +261,7 @@ Three routes serve the end of the guide. `GET`/`PATCH /api/v1/language` (`{"lang
 ## Models
 
 `GET /api/v1/models` gives what the model selector needs: `engine`, `running`, `current`, `models` (`[{"name", "size_bytes"}]`, the size may be null) and
-`downloads` (`[{"name", "state", "done_bytes", "total_bytes", "text", "restart_engine_advised"}]`, state `downloading`, `done`, `failed` or
+`downloads` (`[{"name", "state", "done_bytes", "total_bytes", "text", "restart_engine_advised", "update_engine_advised"}]`, state `downloading`, `done`, `failed` or
 `stopped`). `DELETE /api/v1/models/downloads/{name}` (configurator) asks a download running to stop (`202`; it lets go of the stream at its next
 line and its state becomes `stopped`) and takes one that ended out of the list (`200`); both answer `{downloads}`, `404 not_found` without one.
 `POST /api/v1/models` with `{"name"}` starts a download and answers `202` with its state; `DELETE /api/v1/models/{name}` deletes a model and says which
@@ -315,6 +328,36 @@ stops with the code its supervisor restarts; `409 cannot_restart`, `turn_running
 (session) turns it on: it only takes something away. `DELETE /offline` (configurator) turns it off, from this machine only, as on the old page.
 Refusals: `409 forced` (LUTIN_HORS_LIGNE=1 keeps it on for the launch), `409 not_available` (no configuration file to keep it in).
 
+## What leaves this machine (ADR 0048)
+
+`GET /outbound/policies` (session): `{policies: [{project, name, local_network, internet, changed}], engine: {name, place, host}}`, the project `-` for
+what belongs to none. `PUT /outbound/policies/{project}` (configurator) `{local_network, internet, hide_personal?}`. `GET /outbound/log` (session, `?limit=`,
+`?project=`, `?kind=`, `?place=`): `{entries, more}`, the latest first; `GET /outbound/log/{id}/text` (session): the exact text that left, `404` once
+deleted. `DELETE /outbound/texts` and `DELETE /outbound/log` (configurator). `GET /status` carries `engine.place` (`this_machine`, `local_network`,
+`internet`). In the stream of a turn, `sent` `{id, place, service, model, host}` says that the request leaves, and an `error` whose code is
+`outbound_refused` carries `details` `{rule, place, host, project, preview}`, `rule` one of `offline`, `policy`, `log`, `price`, `budget`.
+An `error` whose code is `engine_start_failed` says that the engine could not start the model; `details` is `{reason, actions}`: `reason` one of
+`architecture`, `incomplete`, `unreadable`, `mismatch`, `memory`, `port`, `option`, `unknown`, `actions` among `update_engine`, `installed_models`,
+`lighter_model`, `free_memory`, the most useful first.
+
+A request to a paid model that its project does not let leave is kept an hour in memory under `preview`. `GET /outbound/previews/{id}` (session):
+`{id, conversation, service, host, model, text, bytes, masked, hidden, estimate}`; `POST /outbound/previews/{id}/allow` (configurator) lets the next turn
+of that conversation leave, once, within ten minutes: `{conversation}`; the caller then sends the message again.
+
+## Online models (ADR 0047, ADR 0050)
+
+`GET /online/providers` (session): `{providers: [{id, name, site, key_page, key, ready, detail, chosen}], prices_date, budget}`; `key` says whether there is
+one, never its value. `PUT` and `DELETE /online/providers/{id}/key` (configurator) `{key}`: kept once the provider has accepted it.
+`GET /online/providers/{id}/models` (session): `{models: [{id, name, context, output, capabilities, price, chosen}], error}`, prices in dollars per million
+tokens. `PUT /online/providers/{id}/models` (configurator) `{chosen}`. `PUT /online/prices` (configurator) `{engine, model, input, output}`, null for both to
+go back to the listed price; `POST /online/prices/refresh` (configurator). `GET /online/budget` (session): `{month, budget, proposed, provider_budgets,
+spent, waiting, state, providers, projects, months}`, `state` one of `missing`, `ok`, `alert`, `reached`; `PUT /online/budget` (configurator)
+`{month, providers?}`. A turn takes `engine` with `model`: that provider answers this message alone, the settings do not change.
+`GET /conversations/{id}/online-advice` (session, `?again=1` when the answer was asked for again): `{advice}`, the online model to offer under the last answer
+`{engine, name, model, kind, reason, cost}`, or null; the setting `online_advice` is `off`, `economy`, `balanced` or `quality`.
+`POST /conversations/{id}/brief` (session): `{brief, model}`, the last request written again by a model of this machine so that it stands alone (`model` "": none
+could, the parts hold what was said). A turn sends it with `brief` beside `engine` and `model`: that text leaves alone, without the conversation nor any tool.
+
 ## Web search
 
 `GET /web-search` (session): `{searxng, keys: [{provider, kept, ends_with}], engines: [{id, configured, paused_s, at_home}], can_configure,
@@ -340,6 +383,10 @@ not_available` without a checker). `POST /models/proposals/{key}/applied` (insta
 /models/{name}`. `GET /models/variants?model=` and `GET /models/library?q=&order=&page=&capability=&light=` read ollama.com and judge each size for
 this machine (`fit`); `503 unreachable`, `409 offline`.
 
+`GET /models/trust` (session): `{models: {name: trusted}}`, what the person chose; a model that is not listed is trusted unless its name says its refusals
+were removed. `PUT /models/trust` (configurator) `{model, trusted}` answers the same. A model that is not trusted asks before each command, write and
+connector call, whatever the automatic approvals and the rules say (ADR 0059).
+
 ## Measures and managed servers
 
 `GET /bench` (session): `{running, step, queue, error, results: [{model, date, complete, machine, engine, error, speed: {tokens_per_s, load_s,
@@ -364,6 +411,18 @@ address (`openai`) lists the models it serves and downloads nothing (`400 action
 (nothing is asked of ollama.com or Hugging Face), and `variants` and `downloads` answer `409 offline`. The older families `/managed-servers/{id}/*` and
 `/engines/{id}/library*` were removed at stage 4 (2026-11-22).
 
+**Files of this machine, adapters and draft models** (3.0, llama.cpp managed by Lutin; `api_v1.model_files`). A path is a whole path of this machine: a
+`.gguf` file, or a folder for `check`; a path or a link to another machine is refused before the disk is asked.
+`POST /engines/llamacpp/files/check {path}` (configurator): `{folder, more, network, files: [{path, name, size_bytes, quantization, architecture, parts,
+projector, fit, problem, listed_as}]}`; `problem` says why a file cannot be added, nothing is changed. `POST /engines/llamacpp/files {paths, copy?}`
+(configurator): `{added, copying}`; used in place unless `copy` is true (202, then the action `copy_model` of `/activity`). `DELETE
+/engines/llamacpp/models/{name}` takes such a model off the list and never deletes its file (action `forget` of `/activity`).
+`GET /engines/llamacpp/adapters?model=` and `PUT` `{model, adapters: [{path, strength}]}` (configurator, strength 0.05 to 2): the LoRA adapters loaded with a
+model. `GET /engines/llamacpp/drafts?model=` (session) and `PUT` `{model, draft, words?}` (configurator, `words` 1 to 16, an empty `draft` removes it):
+`{model, draft, words, in_use, reason, possible: [{name, size_bytes}]}`. `POST /engines/llamacpp/sweep {model, draft, words?}` measures a draft model
+with and without, and keeps it only when it is faster. `409` during an answer. Each entry of `GET /engines/llamacpp/models` also has `in_place`,
+`missing`, `adapters: [{name, strength, missing}]` and `draft`, without any path.
+
 ## GitHub account
 
 `GET /github` (session): `{github: {configured, source: environment | settings}, offline}`, never the token. `PATCH /github` `{token}` ("" removes
@@ -377,8 +436,14 @@ colibri?, lmstudio?, exllamav3?}`, never the key. `PATCH /engines/{id}/settings`
 models_kept, cpu_moe_layers, pinned_version, install_folder, models_folder, server, colibri_model, colibri_port, lmstudio_port, exllamav3_port,
 ngram_speculation`. 2.1: `advanced` also carries `ngram_speculation` (on by default) and `ngram_speculation_possible` (this llama-server
 lists `--spec-type ngram-cache`).
+3.0: `advanced` also carries `cache_type` (`auto | f16 | q8_0 | q4_0`) and `flash_attention` (`auto | on | off`), each with its `…_possible`, and
+`cache_refused` (llama.cpp did not start with these choices and runs without them); `PATCH` takes both.
 2.1: `GET /engines/llamacpp/tuning` (session) `{state, model, layers, current, trials: [{cpu_moe_layers, tokens_per_s, error}], best, advice}`; `POST /engines/llamacpp/tuning` (configurator) `{model}` starts the search for the best experts placement (202; 400 with the reason when it cannot run, 409 `busy`), `{stop: true}` stops it; nothing is applied (the page then sends `PATCH …/settings {cpu_moe_layers}`). `GET /engines/llamacpp/tuning/models` (session) `{models: [{name, experts}]}`: the installed models, `experts` true for the mixture-of-experts ones, the only ones the page offers (read in their headers, nothing starts; empty for an external server).
 `GET`/`PATCH /engines/folder` `{path}`. `GET /engines/measures`, `POST /engines/{id}/measure {model, mode}` (configurator, 202, `409 busy`).
+  A measure keeps the speed the planner had predicted, and corrects with it the predicted speeds of the other models of that engine. An
+  installed model that was measured says so: `measured` (tokens per second) in the `placement` of its `fit`, `measured: {speed, first_token_s,
+  when, reading}` in the `plan` of `GET /engines/{id}/models/plan` (null otherwise). `reading: {tokens, seconds}` (null when the engine does not say
+  what it read): the time a text never read before took, up to about 3,000 tokens; each line of `ranking` has it too.
 `GET /models/folder`, `POST /models/folder/analysis {path}`, `POST /models/folder/copy {path}` (202), `PATCH /models/folder {path}`, `POST
 /models/folder/restart-ollama` (configurator but the first). `GET /calibration`, `POST` (202), `DELETE`, `POST /calibration/apply`. `GET
 /machine/advice` `{advice: [{setting, current, advised, text}], dismissed}`, `POST /machine/advice/apply` and `/dismiss`.
@@ -494,7 +559,9 @@ description}]}` (the `.claude/commands` of the work folder); `GET /project-comma
 
 `POST /mcp-connectors/demo` (configurator, 201). `GET /helper-programs` (session): `{programs: [{name, label, help, installed, by_lutin,
 version}]}`; `POST /helper-programs/{name}/install` (`409 offline`) and `DELETE /helper-programs/{name}` (configurator). `PATCH
-/conversations/{id}/messages/{index}` `{pinned}`: `{pinned, count}`. `POST /web-search/preview` `{q}` (session): `{query, removed, reasons,
+/conversations/{id}/messages/{index}` `{pinned}`: `{pinned, count}`; with `{content}` instead, the text of an answer is replaced by the person's (marked
+`edited`) and the conversation is returned. `PUT /conversations/{id}/messages/{index}/version` `{at}` puts another version of a request on screen, with what
+followed it: the message holds `versions: {at, count}` (`at` from 0), and the conversation is returned; no file changes. Both answer `409 turn_running` during an answer. `POST /web-search/preview` `{q}` (session): `{query, removed, reasons,
 results: [{title, url, extract, date, source, domain}]}`, never sent to the model; `409 offline`.
 
 ## Data migrations and traces (V2)
@@ -551,6 +618,12 @@ added, removed, changed_since, too_big}]}`, `turns` newest first (the last `undo
 /conversations/{id}/changes/undo` with `{turn?, path?, force?}` puts the files back: a file changed since is skipped unless `path` names it
 with `"force": true`; a file over `undo_file_max_mb` has no copy (`too_big`) and stays. The answer adds `restored`, `skipped` and
 `not_undone` (the commands of that request: never undone) to the changes of the last request. 409 `turn_running`, `nothing_to_undo`.
+
+Going back to before a request (roadmap F.4). `GET /conversations/{id}/rewind?index=n` (session) says what it would do and changes nothing:
+`{messages, files: [{path, changed_since}], commands, lost}` (`index`: the place of one of the person's requests; `lost`: the requests too old
+to put their files back). `POST /conversations/{id}/rewind` `{index, files?}` does it: the messages from that request on leave, their files are
+put back unless `files` is false, and the conversation as it was is kept as a copy. Answer: `{copy, restored, skipped, not_undone}`; a file
+changed since is in `skipped`. 409 `turn_running`.
 Before M-2 it answers `stored: false` with a notice and no event.
 
 The OpenAI-compatible endpoint (API-006, ADR 0035). Off by default, outside `/api/v1`: `POST /v1/chat/completions` and `GET /v1/models`, answered by
@@ -565,6 +638,11 @@ Its management, `/api/v1/openai-endpoint`: `GET` (session) `{enabled, base_url, 
 needs `"understood": true`, else 400 `confirmation_required`); `GET /openai-endpoint/tokens` (configurator) `{tokens: [{id, name, created, expires, last_used, expired}]}`;
 `POST /openai-endpoint/tokens` `{name, days?}` (1 to 365, 30 by default) answers 201 with the token and its `secret`, shown this once (only a fingerprint is kept), 409
 `conflict` at 20 tokens; `DELETE /openai-endpoint/tokens/{id}` revokes at once (404 `not_found`).
+
+## The description for programs
+
+`GET /api/v1/openapi` (session): every route in OpenAPI 3.1, made from the route table at each call: its right (`x-lutin-right`), its parameters, the size
+of the body it takes (`x-lutin-max-bytes`) and the words of its handler. The fields of a body or an answer are in the words, not in a schema.
 
 ## What v1 keeps
 
