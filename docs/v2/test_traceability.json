@@ -590,6 +590,9 @@
   "test_experimental_engines": [
    "integration"
   ],
+  "test_expert_share": [
+   "execution"
+  ],
   "test_external_agents": [
    "execution",
    "security"

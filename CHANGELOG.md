@@ -148,6 +148,10 @@ first point below is why.
 - **The programs open at this moment no longer lower the opinion on a model**: it is judged on the card and the memory of the machine, minus what is kept
   for the rest of the PC; what is busy now is a warning.
 
+- **A model with experts is recognised in every search** (`mistral-5-nano:95b`, `medgemma2:26b`): only a small part of it works for each word, so it
+  answers much faster than its size says. Lutin reads it in the first kilobytes of the file instead of calling the model too big and hiding it. The
+  memory of the conversation comes from there too.
+
 **Lutin without an update for months keeps working**: what the others publish in the meantime no longer stops it.
 
 - **The catalogues read online are understood in part** rather than refused whole: a capability, a role, a field or an engine this version does not

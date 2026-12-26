@@ -277,7 +277,7 @@ def model_variants(request):
     what the plain name installs (`default`), what it means and its `fit` for this machine. 400 for a name that has no
     variants, 503 when ollama.com
     does not answer, 409 `offline`."""
-    from .. import model_variants as _variants
+    from .. import expert_share as _expert_share, model_variants as _variants
 
     name = request.query.get("model", "")
     try:
@@ -289,6 +289,7 @@ def model_variants(request):
     profile, installed = machine_profile(), set(_m.engine_state()["installes"])
     base = next((m for m in _m._CATALOGUE["modeles"] if m["id"] == name), {})
     engine = _m.current_engine()
+    base = base or (_expert_share.of(engine, name) if profile is not None else {})
     return {
         "model": name,
         "default": found["defaut"] and {"name": found["defaut"]["id"], "size_gb": found["defaut"]["go"]},
@@ -320,7 +321,7 @@ def model_library(request):
     `installed` here, and for each size an estimate of the space it takes and its `fit` for this machine. `more` when
     another page follows. 503 when
     the site does not answer, 409 `offline`."""
-    from .. import model_discovery as _discovery
+    from .. import expert_share as _expert_share, model_discovery as _discovery
 
     query = request.query
     order = query.get("order", "newest")
@@ -342,12 +343,12 @@ def model_library(request):
         raise ApiError(503, "unreachable", str(failed)) from None
     profile, installed = machine_profile(), set(_m.engine_state()["installes"])
     judge = (
-        (lambda gb: _fit_assistant.verdict(_m.current_engine(), gb * 1e9, profile=profile))
+        (lambda gb, **more: _fit_assistant.verdict(_m.current_engine(), gb * 1e9, profile=profile, **more))
         if profile is not None
-        else (lambda gb: {"niveau": "", "texte": ""})
+        else (lambda gb, **more: {"niveau": "", "texte": ""})
     )
     models = []
-    for item in _discovery.evaluate_sizes(found["modeles"], judge):
+    for item in _expert_share.judged(_m.current_engine(), found["modeles"], judge):
         sizes = [
             {
                 "size": size,

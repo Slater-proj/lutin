@@ -330,11 +330,12 @@ class CatalogueSource(ModelSource):
 
     def _tag_variants(self, ref):
         """The precisions of a model of ollama.com (« qwen3:8b »), which llama.cpp downloads too without Ollama."""
-        from . import fit_assistant, model_variants
+        from . import expert_share, fit_assistant, model_variants
 
         found = model_variants.list_variants(ref)
         judge, installed = _judge(self.engine), set(self.engine.models().get("installes", []))
         base = next((model for model in _m._CATALOGUE["modeles"] if model["id"] == ref), None)
+        base = base or expert_share.of(self.engine, ref)
         found_entries = [
             dict(
                 entry(
@@ -358,15 +359,15 @@ class OllamaSource(CatalogueSource):
     """Ollama: its tags, with the precision variants read from ollama.com."""
 
     def _library(self, words, page, installed, order, capability):
-        from . import model_discovery
+        from . import expert_share, model_discovery
 
         found = model_discovery.search(
             words[:100], "popular" if order == "popular" else "newest", page, categorie=capability
         )
         judge = _judge(self.engine)
         out = []
-        for item in model_discovery.evaluate_sizes(
-            found["modeles"], lambda gb: judge(gb) or {"niveau": "", "texte": ""}
+        for item in expert_share.judged(
+            self.engine, found["modeles"], lambda gb, **more: judge(gb, **more) or {"niveau": "", "texte": ""}
         ):
             for size in item["tailles"]:
                 tag = "{}:{}".format(item["nom"], size)
@@ -448,13 +449,14 @@ class LlamaCppSource(CatalogueSource):
         }
 
     def variants(self, ref):
-        from . import fit_assistant
+        from . import expert_share, fit_assistant
 
         if "/" not in ref:
             return self._tag_variants(ref)  # a model of the catalogue
         from .llamacpp_engine.model_files import installed_name
 
-        judge, base = _judge(self.engine), fit_assistant.catalogue_entry(ref)
+        judge, files = _judge(self.engine), self.engine.repo_files(ref)
+        base = expert_share.lightest(self.engine, ref, [item["fichier"] for item in files])
         here = set(self.engine.models().get("installes", []))
         found = [
             entry(
@@ -466,7 +468,7 @@ class LlamaCppSource(CatalogueSource):
                 installed=installed_name(item["fichier"]) in here,
                 can=self.engine.downloadable(),
             )
-            for item in self.engine.repo_files(ref)
+            for item in files
         ]
         return fit_assistant.advise(found)
 

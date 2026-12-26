@@ -146,13 +146,18 @@ def reserve(facts):
 # ---------------------------------------------------------------- the model
 
 
+def share_in_name(name):
+    """(parameters, those at work) in billions when the name says both (« 35B-A3B »), None otherwise."""
+    named = _ACTIVE.search(name)
+    return (float(named.group(1)), float(named.group(2))) if named else None
+
+
 def from_catalogue(size, entry=None, name=""):
     """Facts for a model known by its size only, helped by the catalogue of Lutin or by its name (« 35B-A3B »)."""
     entry = entry or {}
     parameters, active = entry.get("params_b") or 0, entry.get("actifs_b") or 0
     if not parameters:
-        named = _ACTIVE.search(name)
-        parameters, active = (float(named.group(1)), float(named.group(2))) if named else (1, 1)
+        parameters, active = share_in_name(name) or (1, 1)
     per_thousand = entry.get("kv_mo_1k") or model_fit.DEFAULT_KV_MB_PER_1K
     known = _nearest_precision(entry, size)
     return placement.sketch(
@@ -219,7 +224,7 @@ def file_of(engine, name):
     return None
 
 
-def _addresses(engine, ref, revision):
+def addresses(engine, ref, revision, http=updates.http_get):
     """The addresses of the GGUF files a download would take, in order; none when they are not known."""
     if "/" in ref and ":" not in ref:
         if not revision.lower().endswith(".gguf"):
@@ -230,7 +235,7 @@ def _addresses(engine, ref, revision):
         return []
     from . import ollama_registry, ollama_shared_models
 
-    manifest, _raw = ollama_registry.read_manifest(ref)
+    manifest, _raw = ollama_registry.read_manifest(ref, http)
     space, name, _tag = ollama_registry.decompose(ref)
     digests = [
         str(layer.get("digest") or "")
@@ -265,17 +270,17 @@ def of_remote(engine, ref, revision="", http=updates.http_get):
     from .ollama_registry import RegistryError
 
     try:
-        addresses = _addresses(engine, ref, revision)
+        found = addresses(engine, ref, revision, http)
     except RegistryError:
         return {}
-    if not addresses:
+    if not found:
         return {}
     with _lock:
-        kept = _remote.get(addresses[0])
+        kept = _remote.get(found[0])
     if kept and time.time() - kept[0] < REMOTE_TTL_S:
         return kept[1]
     heads = []
-    for address in addresses:
+    for address in found:
         head = _head(address, http)
         if head is None:
             return {}
@@ -283,7 +288,7 @@ def of_remote(engine, ref, revision="", http=updates.http_get):
     facts = gguf_model.parse_all(heads)
     if facts:
         with _lock:
-            _remote[addresses[0]] = (time.time(), facts)
+            _remote[found[0]] = (time.time(), facts)
     return facts
 
 

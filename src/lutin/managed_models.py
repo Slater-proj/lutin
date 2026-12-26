@@ -53,17 +53,17 @@ def _judge(kind=""):
     """
     profile = _fit.ready_profile()
     if profile is None:
-        return lambda gb, kv=None: None
+        return lambda gb, kv=None, name="", entry=None: None
     if kind == "exllamav3":
         ctx = _context_size()
-        return lambda gb, kv=None: _fit.judge_card_only(gb, profile, ctx, kv)
+        return lambda gb, kv=None, name="", entry=None: _fit.judge_card_only(gb, profile, ctx, kv)
     from . import fit_assistant
 
     server = engine(kind)
     # LM Studio and Colibri both keep experts in the memory; Colibri also reads the ones that do not fit from the disk.
     can = {"experts_in_ram": True, "from_disk": kind == "colibri"}
-    return lambda gb, kv=None: fit_assistant.verdict(
-        server, gb * 1e9, {"kv_mo_1k": kv} if kv else None, profile=profile, **can
+    return lambda gb, kv=None, name="", entry=None: fit_assistant.verdict(
+        server, gb * 1e9, entry or ({"kv_mo_1k": kv} if kv else None), name, profile=profile, **can
     )
 
 
@@ -90,6 +90,17 @@ def _kv_of_repo(repo, revisions=(), base=""):
         if kv:
             return kv
     return None
+
+
+def _beyond_size(kind, server, name, found=()):
+    """What the judge is told of a model besides its size, for LM Studio, which keeps experts in the memory: its name,
+    and what the start of one of its files says (`expert_share`) when its precisions were `found`."""
+    if kind != "lmstudio":
+        return {}
+    from . import expert_share
+
+    files = [item["premier"] for item in found if item.get("premier")]
+    return {"name": name, "entry": expert_share.lightest(server, name, files) if files else None}
 
 
 def _kv_of_found(found):
@@ -163,7 +174,9 @@ def models(kind, current_model):
         "modeles": [
             dict(
                 entry,
-                adequation=judge(entry["taille_go"], kv(entry)) if entry.get("taille_go") else None,
+                adequation=judge(entry["taille_go"], kv(entry), **_beyond_size(kind, server, entry["nom"]))
+                if entry.get("taille_go")
+                else None,
                 utilise=(entry["nom"] == current_model) if kind != "colibri" else True,
             )
             for entry in installed
@@ -190,7 +203,11 @@ def catalog(kind, words="", order="recent", community=False, page=1):
         on_disk.setdefault(entry.get("depot", "") or entry["nom"], []).append(entry.get("revision") or "main")
     caches = _kv_of_found([m for m in found["modeles"] if m.get("estimation_go")]) if kind == "exllamav3" else {}
     for m in found["modeles"]:
-        m["adequation"] = judge(m["estimation_go"], caches.get(m["id"])) if m.get("estimation_go") else None
+        m["adequation"] = (
+            judge(m["estimation_go"], caches.get(m["id"]), **_beyond_size(kind, server, m["id"]))
+            if m.get("estimation_go")
+            else None
+        )
         m["installes"] = on_disk.get(m["id"], [])
     return found
 
@@ -245,8 +262,9 @@ def quantizations(kind, repo):
     on_disk = {entry.get("revision") or "main" for entry in installed if entry.get("depot") == repo}
     found = quants(repo)
     kv = _kv_of_repo(repo, [item["revision"] for item in found]) if kind == "exllamav3" and found else None
+    more = _beyond_size(kind, server, repo, found)
     for item in found:
-        item["adequation"] = judge(item["go"], kv) if item.get("go") else None
+        item["adequation"] = judge(item["go"], kv, **more) if item.get("go") else None
         item["installe"] = item["revision"] in on_disk
     return found
 
@@ -290,7 +308,7 @@ def recommended(kind):
     judge = _judge(kind)
     candidates = []
     for m in search("", "populaire", False, 1)["modeles"][: RECOMMENDED_CANDIDATES * 2]:
-        verdict = judge(m["estimation_go"]) if m.get("estimation_go") else None
+        verdict = judge(m["estimation_go"], **_beyond_size(kind, server, m["id"])) if m.get("estimation_go") else None
         if verdict is not None and verdict["niveau"] != "trop_gros":
             candidates.append(m)
     candidates = sorted(candidates, key=lambda model: -model["estimation_go"])[:RECOMMENDED_CANDIDATES]
@@ -306,7 +324,8 @@ def recommended(kind):
             if kind == "exllamav3" and found
             else None
         )
-        fitting = [(quant, judge(quant["go"], kv)) for quant in found]
+        more = _beyond_size(kind, server, m["id"], found)
+        fitting = [(quant, judge(quant["go"], kv, **more)) for quant in found]
         fitting = [(quant, verdict) for quant, verdict in fitting if verdict is not None and verdict["niveau"] in GOOD]
         if not fitting:
             return None

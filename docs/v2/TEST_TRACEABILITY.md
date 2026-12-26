@@ -18,7 +18,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 ## Areas
 
-421 test files. A file can carry several areas, so the counts add up to more than that.
+422 test files. A file can carry several areas, so the counts add up to more than that.
 
 | Area | Files | What it holds |
 |---|---|---|
@@ -29,7 +29,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 | security | 108 | rights, approvals, command decisions, secrets, outbound guards, signatures |
 | memory | 38 | notes, versions, recall, projects' notes, the context a turn is given |
 | learning | 13 | proposals, skills, versions of skills, the curator |
-| execution | 64 | tools, commands, followed jobs, missions, tasks, workspaces, undo |
+| execution | 65 | tools, commands, followed jobs, missions, tasks, workspaces, undo |
 | Docker | 5 | containers, Compose profiles, volumes, images |
 | API | 100 | the HTTP routes: contract, rights, errors, fields |
 | offline | 12 | strict offline mode and what never leaves the machine |
@@ -53,7 +53,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 **learning** (13): `test_api_v1_proposals`, `test_api_v1_recipes`, `test_curator`, `test_learning`, `test_proposals`, `test_recipes`, `test_recipes_steps`, `test_scheduled_recipes`, `test_skill_draft`, `test_skill_merge`, `test_skill_quarantine`, `test_skill_versions`, `test_trajectory`
 
-**execution** (64): `test_actions`, `test_agent_model_call`, `test_agent_turn`, `test_answer_place`, `test_api_v1_prepare`, `test_background_work`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_coverage_start`, `test_creations`, `test_derived_files`, `test_docker_workspace`, `test_documents`, `test_engine`, `test_ephemeral`, `test_ephemeral_merge`, `test_external_agents`, `test_false_claims`, `test_filesystem_guard`, `test_followed_jobs`, `test_git_safe`, `test_interrupted_call`, `test_llamacpp_sweep`, `test_long_reading`, `test_loops`, `test_mission`, `test_model_files`, `test_model_limits`, `test_plan_step`, `test_process_limits`, `test_process_ownership`, `test_progress_guard`, `test_provider_retry`, `test_read_batches`, `test_research`, `test_rewind`, `test_run_command`, `test_safe_commands`, `test_scheduled_recipes`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_scheduler`, `test_second_answer`, `test_self_check`, `test_snapshots`, `test_stop_levels`, `test_strict_templates`, `test_tasks`, `test_team`, `test_team_agents`, `test_team_gate`, `test_temporary_turn`, `test_tool_grammar`, `test_tool_settings`, `test_tool_table`, `test_tools`, `test_turn_queue`, `test_turn_root`, `test_turn_runner`, `test_turn_state`, `test_undo_turn`, `test_useful_tools`, `test_workspace_doctor`
+**execution** (65): `test_actions`, `test_agent_model_call`, `test_agent_turn`, `test_answer_place`, `test_api_v1_prepare`, `test_background_work`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_coverage_start`, `test_creations`, `test_derived_files`, `test_docker_workspace`, `test_documents`, `test_engine`, `test_ephemeral`, `test_ephemeral_merge`, `test_expert_share`, `test_external_agents`, `test_false_claims`, `test_filesystem_guard`, `test_followed_jobs`, `test_git_safe`, `test_interrupted_call`, `test_llamacpp_sweep`, `test_long_reading`, `test_loops`, `test_mission`, `test_model_files`, `test_model_limits`, `test_plan_step`, `test_process_limits`, `test_process_ownership`, `test_progress_guard`, `test_provider_retry`, `test_read_batches`, `test_research`, `test_rewind`, `test_run_command`, `test_safe_commands`, `test_scheduled_recipes`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_scheduler`, `test_second_answer`, `test_self_check`, `test_snapshots`, `test_stop_levels`, `test_strict_templates`, `test_tasks`, `test_team`, `test_team_agents`, `test_team_gate`, `test_temporary_turn`, `test_tool_grammar`, `test_tool_settings`, `test_tool_table`, `test_tools`, `test_turn_queue`, `test_turn_root`, `test_turn_runner`, `test_turn_state`, `test_undo_turn`, `test_useful_tools`, `test_workspace_doctor`
 
 **Docker** (5): `test_api_v1_docker`, `test_docker_engines`, `test_docker_help`, `test_docker_workspace`, `test_image_cleanup`
 

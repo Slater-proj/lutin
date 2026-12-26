@@ -117,9 +117,10 @@ def _count(value, most=MAX_SIZE):
     return None
 
 
-def _metadata(handle, entries):
-    """The metadata a model is judged on: {key: value}, the words of the tokenizer skipped."""
-    kept, budget = {}, [MAX_STRINGS]
+def _metadata(handle, entries, kept=None):
+    """The metadata a model is judged on: {key: value}, the words of the tokenizer skipped. Written in `kept` as they
+    are read, when the caller wants those that come before the end of a file cut short."""
+    kept, budget = {} if kept is None else kept, [MAX_STRINGS]
     for _ in range(entries):
         key = _string(handle)
         (kind,) = struct.unpack("<I", _read(handle, 4))
@@ -349,6 +350,22 @@ def _parsed(handle, size, shapes=None):
         return metadata, listed, -(-handle.tell() // alignment) * alignment, size
     except (OSError, ValueError, _Damaged, struct.error):
         return None
+
+
+def beginning(handle):
+    """The facts found in the first kilobytes of a GGUF file: its shape is written before the words of its tokenizer.
+    Its tensors come after them, so every count of bytes is 0. {} when it is not one, or when the cut is too short."""
+    kept = {}
+    try:
+        if _read(handle, 4) != MAGIC:
+            return {}
+        version, _tensors_count, entries = struct.unpack("<IQQ", _read(handle, 20))
+        if version in VERSIONS and entries <= MAX_ENTRIES:
+            _metadata(handle, entries, kept)
+    except (OSError, ValueError, _Damaged, struct.error):
+        pass  # cut short, as expected: what was read is good
+    facts = _facts([(kept, [], 0, 0)])
+    return facts if facts and facts["layers"] else {}
 
 
 def _opened(path, shapes=None):
