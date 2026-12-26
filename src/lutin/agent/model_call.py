@@ -5,6 +5,7 @@ from .. import loop_detection
 from .. import network_words
 from .. import observatory
 from .. import engines
+from .. import ollama_client
 from .. import gate
 from .. import engine_capabilities
 from .. import failures
@@ -640,6 +641,16 @@ def _handle_error(call, attempt, error):
                 ).format(engine_label, r["modele"], engine_label, detail[:160]),
                 # the card's memory is missing: no retry, the person changes the quantization or the window
                 "category": failures.DEPENDENCY,
+            }
+        )
+        return False
+    if agent.current_engine(r).id == engines.OLLAMA and ollama_client.needs_newer(detail):
+        emit(
+            {
+                "type": "erreur",
+                "texte": _t("{} Ta demande est gardée.").format(ollama_client.newer_needed(r["modele"])),
+                "category": failures.DEPENDENCY,
+                "moteur": {"reason": "architecture", "actions": ["update_engine", "installed_models"]},
             }
         )
         return False

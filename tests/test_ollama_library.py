@@ -66,7 +66,7 @@ class Discovery(unittest.TestCase):
         self.assertTrue(r["modeles"])
         self.assertIn("q=lfm", http.calls[0])
         self.assertIn("o=popular", http.calls[0])
-        self.assertIn("p=2", http.calls[0])
+        self.assertIn("page=2", http.calls[0])
         model_discovery.search("lfm", "popular", 2, http=http, now=lambda: 200)
         self.assertEqual(len(http.calls), 1, "la même demande, peu après : pas de nouvelle requête")
         model_discovery.search("lfm", "popular", 2, http=http, now=lambda: 100 + model_discovery.CACHE_DURATION + 1)

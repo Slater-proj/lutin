@@ -23,12 +23,13 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import colibri, updates, external_programs
+from . import colibri, cuda_support, disk_room, updates, external_programs
 from .engine_replace import replace_folder
 from .i18n import t
 from . import app_context as _context
@@ -235,6 +236,48 @@ def version_lib(folders=None, spawn=subprocess.run):
 INSTALL_STEPS = 5
 
 
+def _venv_version(venv):
+    """The version of Python of the dedicated environment, as (3, 12): uv may have created it with its own."""
+    try:
+        text = (Path(venv) / "pyvenv.cfg").read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    found = re.search(r"^version(?:_info)?\s*=\s*(\d+)\.(\d+)", text, re.MULTILINE)
+    return (int(found.group(1)), int(found.group(2))) if found else tuple(sys.version_info[:2])
+
+
+def dependency_group(code, python=None, facts=None):
+    """The group of dependencies to install ("cu12", "cu13"…), read in the code of TabbyAPI just downloaded.
+
+    Each group names the files of torch and ExLlamaV3 for some versions of Python only: taking one without a file for
+    this Python installs an engine without its library. "cu12" when the code does not say."""
+    python = "{}.{}".format(*(python or sys.version_info[:2]))
+    try:
+        project = tomllib.loads((Path(code) / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        groups = {
+            int(match.group(1)): list(lines)
+            for name, lines in project["optional-dependencies"].items()
+            if (match := re.fullmatch(r"cu(\d\d)", name))
+        }
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return "cu12"
+    ready = [
+        major
+        for major, lines in groups.items()
+        if any(str(line).startswith("exllamav3") and f"python_version == '{python}'" in str(line) for line in lines)
+    ]
+    if not ready:
+        return "cu12"
+    usable = cuda_support.order(ready, facts or cuda_support.read())
+    if not usable:
+        raise ValueError(
+            t(
+                "ExLlamaV3 n'existe pour cette version de Python ({}) qu'avec CUDA {} : mets à jour le pilote de ta carte NVIDIA (nvidia.com/drivers), puis relance l'installation. Si ta carte est d'avant les RTX 20, utilise llama.cpp ou Ollama."
+            ).format(python, min(ready))
+        )
+    return f"cu{usable[0]}"
+
+
 def install(
     folders=None,
     port=DEFAULT_PORT,
@@ -304,7 +347,14 @@ def install(
         ),
     )
     proc = spawn(
-        [str(python_venv(folders)), "-m", "pip", "install", "-U", ".[cu12]"],
+        [
+            str(python_venv(folders)),
+            "-m",
+            "pip",
+            "install",
+            "-U",
+            f".[{dependency_group(target, _venv_version(venv))}]",
+        ],
         cwd=str(target),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -558,6 +608,11 @@ def download_model(
         except (ValueError, OSError):
             # unknown size: we show what is received, without a percentage
             total = 0
+        target = folder_models(folders) / name_folder_model(depot, revision)
+        try:
+            disk_room.require(target, total - bytes_folder(target))
+        except disk_room.NoRoom as error:
+            raise ValueError(str(error)) from error
         follower = threading.Thread(
             target=_follow_size,
             args=(folder_models(folders) / name_folder_model(depot, revision), total, dire, progres, stop_event),

@@ -128,6 +128,7 @@
           </div>
           {#if download.text}<p class={download.state === "failed" ? "error" : "muted"}>{download.text}</p>{/if}
           {#if download.restart_engine_advised}<p class="muted">{t("models.restart_advised")}</p>{/if}
+          {#if download.update_engine_advised}<p><a class="button" href="#/models/engines">{t("failure.update_engine")}</a></p>{/if}
           {#if canConfigure}
             <div class="actions">
               <button type="button" class="button quiet" disabled={stopping === download.name} onclick={() => forget(download)}>{t("models.download_forget")}</button>

@@ -119,6 +119,7 @@ export interface Download {
   total_bytes: number;
   text: string;
   restart_engine_advised: boolean;
+  update_engine_advised?: boolean;
 }
 
 export interface Models {

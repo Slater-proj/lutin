@@ -127,6 +127,27 @@ first point below is why.
 - **One notice instead of two** when a model does not fit on the graphics card.
 - **The README** begins with what Lutin is for, in plain words, with a moving picture; the reference has its own page.
 
+### Since 3.0.0rc3
+
+**Lutin without an update for months keeps working**: what the others publish in the meantime no longer stops it.
+
+- **The catalogues read online are understood in part** rather than refused whole: a capability, a role, a field or an engine this version does not
+  know is left out, and the models and engines published since arrive. The signature of the engine catalogue is checked first, as before.
+- **llama.cpp keeps the graphics card**: the build is chosen from what is published and from what the NVIDIA driver accepts, so the day CUDA 12 is no
+  longer published, the next one is taken. An update never moves a machine from its card to its processor without a word: it says why, and the
+  version in place stays. Vulkan is taken on a card too old for the published CUDA. NVIDIA on ARM processors is served too.
+- **ExLlamaV3 with Python 3.14**: the group of dependencies is read in TabbyAPI's own code; the one written in Lutin had no file for this Python.
+- **A model newer than your Ollama** is said in plain words, in the download and in the chat, with the button that updates the engine.
+- **Ollama's library, as its site is today**: the models whose sizes are not in the list (`qwen4`, `mistral-5-nano`) were missing from the search, the
+  next pages repeated the first one, and a word sorted by date found nothing. The weights are now the real ones for these models.
+- **An update of Lutin that needs a later Python** says so before anything is changed, with what to do.
+
+**Very large models**
+
+- **The room on the disk is checked before a download**, for the whole model, several files included; a disk that fills up on the way is named.
+- **A long download survives the network**: it goes on after each cut as long as something comes in, instead of three cuts in all; the same with Ollama.
+- **A connection closed before the end is no longer taken for the end**, and a file replaced on the server is never mixed with the part already here.
+
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. No release candidate was published: 2.2.0 was tested in the CI

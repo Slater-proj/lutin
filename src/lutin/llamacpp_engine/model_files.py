@@ -9,7 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 
-from .. import engines, gguf_parts, offline
+from .. import disk_room, engines, gguf_parts, offline
 from ..i18n import t as _t
 from .common import API_HF, RE_FILE, RE_REPO, SERVER, SHARED_CACHE, EngineError, _http_json
 
@@ -167,6 +167,12 @@ class LlamaCppModelFilesMixin:
         if eyes:
             targets[eyes] = gguf_parts.projector_name(local_name(filename))
         whole, before = sum(sizes[file] for file in targets), 0
+        try:
+            disk_room.require(
+                self.models_folder(), whole - sum(self._held(targets[file], sizes[file]) for file in targets)
+            )
+        except disk_room.NoRoom as error:
+            raise EngineError(str(error)) from error
         for file in reversed(targets):
             destination = self.models_folder() / targets[file]
             if destination.is_file() and destination.stat().st_size == sizes[file]:
@@ -181,8 +187,19 @@ class LlamaCppModelFilesMixin:
                 (download or ollama_client.download_file)(url, destination, follow, taille_min=1_000_000)
             except (RuntimeError, OSError) as error:
                 raise EngineError(str(error)) from error
+            if destination.is_file() and sizes[file] and destination.stat().st_size != sizes[file]:
+                destination.unlink(missing_ok=True)
+                raise EngineError(
+                    _t("Le fichier reçu n'a pas la taille annoncée : il a été supprimé, relance le téléchargement.")
+                )
             before += sizes[file]
         return installed_name(filename)
+
+    def _held(self, name, size):
+        """The bytes of a file already here, whole or begun: they are not downloaded again."""
+        path = self.models_folder() / name
+        found = [one.stat().st_size for one in (path, path.with_name(path.name + ".part")) if one.is_file()]
+        return min(size, max(found, default=0))
 
     def delete_model(self, name):
         """Delete a model: a file of the models folder, or one downloaded from the Ollama library (never Ollama's own). One

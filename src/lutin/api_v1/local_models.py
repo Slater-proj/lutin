@@ -37,6 +37,7 @@ def _download(name, stored):
         "total_bytes": int(stored.get("total") or 0),
         "text": str(stored.get("texte") or ""),
         "restart_engine_advised": stored.get("aide") == "redemarrer",
+        "update_engine_advised": stored.get("aide") == "mettre_a_jour",
     }
 
 

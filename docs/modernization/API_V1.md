@@ -261,7 +261,7 @@ Three routes serve the end of the guide. `GET`/`PATCH /api/v1/language` (`{"lang
 ## Models
 
 `GET /api/v1/models` gives what the model selector needs: `engine`, `running`, `current`, `models` (`[{"name", "size_bytes"}]`, the size may be null) and
-`downloads` (`[{"name", "state", "done_bytes", "total_bytes", "text", "restart_engine_advised"}]`, state `downloading`, `done`, `failed` or
+`downloads` (`[{"name", "state", "done_bytes", "total_bytes", "text", "restart_engine_advised", "update_engine_advised"}]`, state `downloading`, `done`, `failed` or
 `stopped`). `DELETE /api/v1/models/downloads/{name}` (configurator) asks a download running to stop (`202`; it lets go of the stream at its next
 line and its state becomes `stopped`) and takes one that ended out of the list (`200`); both answer `{downloads}`, `404 not_found` without one.
 `POST /api/v1/models` with `{"name"}` starts a download and answers `202` with its state; `DELETE /api/v1/models/{name}` deletes a model and says which

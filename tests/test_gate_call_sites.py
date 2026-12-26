@@ -55,7 +55,7 @@ LISTED = {
     ("addons_mail.py", "check"): (2, "the exceptions of the mail libraries"),
     ("addons_mail.py", "one_read"): (3, "the exceptions of the mail libraries"),
     ("agent/models.py", "delete_model"): (1, "Ollama's own API: a model's name"),
-    ("agent/models.py", "install_model.work"): (1, "Ollama's own API: a model's name"),
+    ("agent/models.py", "_pull_once"): (1, "Ollama's own API: a model's name"),
     ("agent/ollama.py", "OllamaEngine.chat_stream"): (1, "model: an engine, called by the gate"),
     ("agent/ollama.py", "OllamaEngine.embeddings"): (1, "model: an engine, called by the gate"),
     ("agent/ollama.py", "OllamaEngine.transcribe"): (1, "model: an engine, called by the gate, on this machine only"),

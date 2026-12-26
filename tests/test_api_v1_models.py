@@ -2,6 +2,8 @@
 
 What is fixed here: the fields of the list and of a download, the translated states, and the refusals with a code."""
 
+import io
+import json
 import time
 import unittest
 import urllib.request
@@ -51,11 +53,78 @@ class Models(unittest.TestCase):
         self.assertIn("seen-after:1b", names)
         self.assertNotIn("nomic-embed-text:latest", names)
 
+    def pulled(self, *answers):
+        """The end of a download whose successive requests to Ollama get these lists of events."""
+        asked, answers = [], list(answers)
+
+        def urlopen(request, timeout=0):
+            asked.append(request.full_url)
+            return io.BytesIO("\n".join(json.dumps(event) for event in answers.pop(0)).encode())
+
+        from lutin.agent import models as agent_models
+
+        A.PULLS["next:9b"] = {"statut": "en cours", "fait": 0, "total": 0, "texte": ""}
+        failure = None
+        with mock.patch.object(agent_models.urllib.request, "urlopen", urlopen):
+            try:
+                agent_models._pull("next:9b", sleeper=lambda seconds: None)
+            except Exception as error:  # noqa: BLE001  (what the caller would show)
+                failure = error
+        return failure, len(asked)
+
+    def test_a_pull_cut_by_the_network_is_asked_again(self):
+        def piece(done):
+            return {"status": "pulling", "digest": "sha256:a", "completed": done, "total": 1000}
+
+        cut = {"error": "max retries exceeded: unexpected EOF"}
+        failure, asked = self.pulled([piece(100), cut], [piece(400), cut], [piece(1000), {"status": "success"}])
+        self.assertEqual((failure, asked), (None, 3))
+        failure, asked = self.pulled([cut])
+        self.assertEqual((type(failure), asked), (RuntimeError, 1), "nothing ever came: said at once")
+
+    def test_a_pull_without_the_room_stops_before_it_fills_the_disk(self):
+        from lutin import disk_room
+        from lutin.agent import models as agent_models
+
+        event = {"status": "pulling", "digest": "sha256:a", "completed": 0, "total": 232_000_000_000}
+        with (
+            mock.patch.object(agent_models, "_pull_folder", lambda: "."),
+            mock.patch.object(disk_room, "free", lambda folder: 40_000_000_000),
+        ):
+            failure, asked = self.pulled([event, {"status": "success"}])
+        self.assertRegex(str(failure), r"232[.,]0 Go")
+        self.assertEqual(asked, 1)
+
+    def test_a_model_for_a_later_ollama_offers_the_update_of_the_engine(self):
+        from lutin.agent import models as agent_models
+
+        said = "pull model manifest: 412: this model requires a newer version of Ollama."
+        with mock.patch.object(agent_models, "_pull", mock.Mock(side_effect=RuntimeError(said))):
+            api("POST", "/api/v1/models", {"name": "next:9b"})
+            for _ in range(50):
+                state = next(one for one in api("GET", "/api/v1/models")[1]["downloads"] if one["name"] == "next:9b")
+                if state["state"] == "failed":
+                    break
+                time.sleep(0.1)
+        self.assertEqual((state["state"], state["update_engine_advised"]), ("failed", True))
+        self.assertIn("Mets Ollama à jour", state["text"])
+
     def test_a_download_is_started_then_followed_through_the_list(self):
         status, started = api("POST", "/api/v1/models", {"name": "gemma4:12b"})
         self.assertEqual(
             (status, sorted(started)),
-            (202, ["done_bytes", "name", "restart_engine_advised", "state", "text", "total_bytes"]),
+            (
+                202,
+                [
+                    "done_bytes",
+                    "name",
+                    "restart_engine_advised",
+                    "state",
+                    "text",
+                    "total_bytes",
+                    "update_engine_advised",
+                ],
+            ),
         )
         self.assertEqual(
             (started["name"], started["state"], started["restart_engine_advised"]), ("gemma4:12b", "downloading", False)

@@ -76,6 +76,38 @@ def parse(page, nom, etiquette):
     return {"defaut": default, "variantes": sorted(variants, key=lambda variant: variant["go"])}
 
 
+def _page(name, http, now):
+    cached = CACHE.get(name)
+    if cached and now() - cached[0] < CACHE_DURATION:
+        return cached[1]
+    status, _, body = http(URL.format(name) if "/" not in name else f"https://ollama.com/{name}/tags")
+    if status != 200:
+        raise OSError(_t("ollama.com a répondu {}.").format(status))
+    page = body.decode("utf-8", "replace")
+    CACHE[name] = (now(), page)
+    return page
+
+
+# A tag that names a size and nothing else: 8b, e4b, 270m, 95b-a7b.
+RE_SIZE_TAG = re.compile(r"^(?:e?\d+(?:\.\d+)?[bm]|\d+x\d+(?:\.\d+)?b)(?:-a\d+(?:\.\d+)?b)?$", re.I)
+
+
+def sizes_of(name, http=updates.http_get, now=time.time):
+    """{tag: GB} of the sizes of a model of the library, read on its page: "95b-a7b" -> 53.0. A model that only has
+    `latest` gives that one. {} when the page gives nothing (a model that runs on Ollama's servers only)."""
+    sizes, latest = {}, {}
+    for model, tag, body in RE_BLOCK.findall(_page(name, http, now)):
+        weight = RE_SIZE.search(model_discovery.text_of(body))
+        if model != name or not weight or not model_discovery.compatible_with(tag):
+            continue
+        gb = round(float(weight.group(1)) / (1000 if weight.group(2).upper() == "MB" else 1), 2)
+        if RE_SIZE_TAG.match(tag):
+            sizes[tag.lower()] = gb
+        elif tag == "latest":
+            latest[tag] = gb
+    return dict(sorted(sizes.items(), key=lambda pair: pair[1])) or latest
+
+
 def list_variants(model, http=updates.http_get, now=time.time):
     """The precisions available for `modele` ("qwen3:8b").
 
@@ -89,16 +121,7 @@ def list_variants(model, http=updates.http_get, now=time.time):
             )
         )
     name, tag = m.group(1), m.group(2)
-    cached = CACHE.get(name)
-    if cached and now() - cached[0] < CACHE_DURATION:
-        page = cached[1]
-    else:
-        status, _, body = http(URL.format(name) if "/" not in name else f"https://ollama.com/{name}/tags")
-        if status != 200:
-            raise OSError(_t("ollama.com a répondu {}.").format(status))
-        page = body.decode("utf-8", "replace")
-        CACHE[name] = (now(), page)
-    result = parse(page, name, tag)
+    result = parse(_page(name, http, now), name, tag)
     if not result["variantes"] and not result["defaut"]:
         raise OSError(_t("Les variantes de ce modèle n'ont pas pu être lues sur ollama.com."))
     return result

@@ -9,7 +9,8 @@ the key change without breaking existing installs). A catalogue whose signature 
 changed by a single comma, is refused.
 
 Reading order: the copy fetched online (cache) if it is valid, signed and newer; otherwise the copy shipped with Lutin,
-which is enough offline.
+which is enough offline. The copy fetched online may have been written for a later version of Lutin: once its signature
+is checked, what this version does not know is left out of it (`readable`), and the rest is used.
 File format: {"catalogue": {...}, "cle": "<key id>", "signature": "<base 64>"}; the signature covers `canonical(catalogue)`."""
 
 import base64
@@ -86,104 +87,145 @@ def _valid_address(address):
     )
 
 
-def validate(catalogue):
-    """Raises CatalogueError at the first defect; returns the catalogue otherwise. The schema is strict:
-    an unknown field is refused."""
+FIELDS = set(REQUIRED) | {
+    "adresse_defaut",
+    "cle_requise",
+    "points_forts",
+    "points_faibles",
+    "plateformes",
+    "site",
+    "remarque",
+    "type",
+    "depot",
+    "version_testee",
+    "etiquette",
+    "experimental",
+    "materiel",
+    "docker",
+}
+
+
+def _check_engine(item):
+    """Raises CatalogueError at the first defect of an entry."""
+    if not isinstance(item, dict):
+        raise CatalogueError("entrée de moteur invalide")
+    for field in REQUIRED:
+        if field not in item:
+            raise CatalogueError("{} : champ « {} » manquant".format(item.get("id", "?"), field))
+    ident = item["id"]
+    if item.get("type", "externe") not in TYPES:
+        raise CatalogueError(f"{ident} : type inconnu")
+    managed = item.get("type") == "gere"
+    if (
+        not isinstance(ident, str)
+        or not ident.replace("-", "").replace("_", "").isalnum()
+        or not ident.islower()
+        or ident == "openai"
+        or (ident in MANAGED) != managed
+    ):
+        raise CatalogueError(f"identifiant invalide, réservé ou en double : {ident!r}")
+    if set(item) - FIELDS:
+        raise CatalogueError(f"{ident} : champ inconnu « {sorted(set(item) - FIELDS)[0]} »")
+    if "depot" in item and not (isinstance(item["depot"], str) and RE_REPO.match(item["depot"])):
+        raise CatalogueError(f"{ident} : dépôt invalide (« propriétaire/nom »)")
+    if "etiquette" in item:
+        try:
+            if not isinstance(item["etiquette"], str) or len(item["etiquette"]) > 60:
+                raise ValueError
+            re.compile(item["etiquette"])
+        except (ValueError, re.error):
+            raise CatalogueError(f"{ident} : motif d'étiquette invalide") from None
+    if "experimental" in item and not isinstance(item["experimental"], bool):
+        raise CatalogueError(f"{ident} : « experimental » doit être vrai ou faux")
+    if "version_testee" in item and not (
+        isinstance(item["version_testee"], str) and 0 < len(item["version_testee"]) <= 40
+    ):
+        raise CatalogueError(f"{ident} : version testée invalide")
+    if item["genre"] not in KINDS or (item["genre"] == "ollama" and ident != "ollama"):
+        raise CatalogueError(f"{ident} : genre inconnu")
+    if not isinstance(item["nom"], str) or not item["nom"].strip() or len(item["nom"]) > 60:
+        raise CatalogueError(f"{ident} : nom invalide")
+    _text(item["description"], ident + " (description)")
+    for field_name in ("points_forts", "points_faibles"):
+        if field_name in item:
+            if not isinstance(item[field_name], list) or len(item[field_name]) > 6:
+                raise CatalogueError(f"{ident} : « {field_name} » doit être une courte liste")
+            for text_item in item[field_name]:
+                _text(text_item, f"{ident} ({field_name})")
+    if "remarque" in item:
+        _text(item["remarque"], ident + " (remarque)")
+    if not _valid_address(item.get("adresse_defaut", "")):
+        raise CatalogueError(f"{ident} : adresse invalide")
+    if not _valid_address(item.get("site", "")) or (item.get("site") and not item["site"].startswith("https://")):
+        raise CatalogueError(f"{ident} : site invalide (https seulement)")
+    if "cle_requise" in item and not isinstance(item["cle_requise"], bool):
+        raise CatalogueError(f"{ident} : « cle_requise » doit être vrai ou faux")
+    if "plateformes" in item and (
+        not isinstance(item["plateformes"], list) or not set(item["plateformes"]) <= set(SYSTEMS)
+    ):
+        raise CatalogueError(f"{ident} : plateformes inconnues")
+    if "materiel" in item and (
+        not isinstance(item["materiel"], list) or not item["materiel"] or not set(item["materiel"]) <= set(HARDWARE)
+    ):
+        raise CatalogueError(f"{ident} : matériel inconnu")
+    if "docker" in item and not isinstance(item["docker"], bool):
+        raise CatalogueError(f"{ident} : « docker » doit être vrai ou faux")
+
+
+def _check_frame(catalogue):
+    """What holds the entries: a list of engines and a version."""
     if not isinstance(catalogue, dict) or not isinstance(catalogue.get("moteurs"), list) or not catalogue["moteurs"]:
         raise CatalogueError("catalogue vide ou mal formé")
     if not isinstance(catalogue.get("version"), int) or isinstance(catalogue.get("version"), bool):
         raise CatalogueError("numéro de version manquant")
+
+
+def validate(catalogue):
+    """Raises CatalogueError at the first defect; returns the catalogue otherwise. The schema is strict:
+    an unknown field is refused."""
+    _check_frame(catalogue)
     unknown = set(catalogue) - {"version", "date", "moteurs"}
     if unknown:
         raise CatalogueError(f"champ inconnu : {sorted(unknown)[0]}")
-    allowed = set(REQUIRED) | {
-        "adresse_defaut",
-        "cle_requise",
-        "points_forts",
-        "points_faibles",
-        "plateformes",
-        "site",
-        "remarque",
-        "type",
-        "depot",
-        "version_testee",
-        "etiquette",
-        "experimental",
-        "materiel",
-        "docker",
-    }
     seen = set()
     for item in catalogue["moteurs"]:
-        if not isinstance(item, dict):
-            raise CatalogueError("entrée de moteur invalide")
-        for field in REQUIRED:
-            if field not in item:
-                raise CatalogueError("{} : champ « {} » manquant".format(item.get("id", "?"), field))
-        ident = item["id"]
-        if item.get("type", "externe") not in TYPES:
-            raise CatalogueError(f"{ident} : type inconnu")
-        managed = item.get("type") == "gere"
-        if (
-            not isinstance(ident, str)
-            or not ident.replace("-", "").replace("_", "").isalnum()
-            or not ident.islower()
-            or ident in seen
-            or ident == "openai"
-            or (ident in MANAGED) != managed
-        ):
-            raise CatalogueError(f"identifiant invalide, réservé ou en double : {ident!r}")
-        seen.add(ident)
-        if set(item) - allowed:
-            raise CatalogueError(f"{ident} : champ inconnu « {sorted(set(item) - allowed)[0]} »")
-        if "depot" in item and not (isinstance(item["depot"], str) and RE_REPO.match(item["depot"])):
-            raise CatalogueError(f"{ident} : dépôt invalide (« propriétaire/nom »)")
-        if "etiquette" in item:
-            try:
-                if not isinstance(item["etiquette"], str) or len(item["etiquette"]) > 60:
-                    raise ValueError
-                re.compile(item["etiquette"])
-            except (ValueError, re.error):
-                raise CatalogueError(f"{ident} : motif d'étiquette invalide") from None
-        if "experimental" in item and not isinstance(item["experimental"], bool):
-            raise CatalogueError(f"{ident} : « experimental » doit être vrai ou faux")
-        if "version_testee" in item and not (
-            isinstance(item["version_testee"], str) and 0 < len(item["version_testee"]) <= 40
-        ):
-            raise CatalogueError(f"{ident} : version testée invalide")
-        if item["genre"] not in KINDS or (item["genre"] == "ollama" and ident != "ollama"):
-            raise CatalogueError(f"{ident} : genre inconnu")
-        if not isinstance(item["nom"], str) or not item["nom"].strip() or len(item["nom"]) > 60:
-            raise CatalogueError(f"{ident} : nom invalide")
-        _text(item["description"], ident + " (description)")
-        for field_name in ("points_forts", "points_faibles"):
-            if field_name in item:
-                if not isinstance(item[field_name], list) or len(item[field_name]) > 6:
-                    raise CatalogueError(f"{ident} : « {field_name} » doit être une courte liste")
-                for text_item in item[field_name]:
-                    _text(text_item, f"{ident} ({field_name})")
-        if "remarque" in item:
-            _text(item["remarque"], ident + " (remarque)")
-        if not _valid_address(item.get("adresse_defaut", "")):
-            raise CatalogueError(f"{ident} : adresse invalide")
-        if not _valid_address(item.get("site", "")) or (item.get("site") and not item["site"].startswith("https://")):
-            raise CatalogueError(f"{ident} : site invalide (https seulement)")
-        if "cle_requise" in item and not isinstance(item["cle_requise"], bool):
-            raise CatalogueError(f"{ident} : « cle_requise » doit être vrai ou faux")
-        if "plateformes" in item and (
-            not isinstance(item["plateformes"], list) or not set(item["plateformes"]) <= set(SYSTEMS)
-        ):
-            raise CatalogueError(f"{ident} : plateformes inconnues")
-        if "materiel" in item and (
-            not isinstance(item["materiel"], list) or not item["materiel"] or not set(item["materiel"]) <= set(HARDWARE)
-        ):
-            raise CatalogueError(f"{ident} : matériel inconnu")
-        if "docker" in item and not isinstance(item["docker"], bool):
-            raise CatalogueError(f"{ident} : « docker » doit être vrai ou faux")
+        _check_engine(item)
+        if item["id"] in seen:
+            raise CatalogueError("identifiant invalide, réservé ou en double : {!r}".format(item["id"]))
+        seen.add(item["id"])
     return catalogue
 
 
-def check(enveloppe):
-    """The catalogue held in a signed envelope, after checking the signature, then the schema. Raises CatalogueError."""
+def _known_languages(value):
+    """A text in several languages without those the interface does not have; any other value as it is."""
+    if isinstance(value, dict):
+        return {language: words for language, words in value.items() if language in ("fr", "en")}
+    return [_known_languages(one) for one in value] if isinstance(value, list) else value
+
+
+def readable(catalogue):
+    """The part of a well signed online catalogue this version of Lutin understands: an unknown field is dropped, an
+    entry it cannot use is left out. CatalogueError when nothing is left."""
+    _check_frame(catalogue)
+    kept = {}
+    for item in catalogue["moteurs"]:
+        try:
+            known = {field: _known_languages(value) for field, value in item.items() if field in FIELDS}
+            for field, values in (("plateformes", SYSTEMS), ("materiel", HARDWARE)):
+                if isinstance(known.get(field), list):
+                    known[field] = [one for one in known[field] if one in values]
+            _check_engine(known)
+        except (CatalogueError, TypeError, KeyError, AttributeError):
+            continue
+        kept.setdefault(known["id"], known)
+    if not kept:
+        raise CatalogueError("aucun moteur lisible par cette version de Lutin")
+    return {"version": catalogue["version"], "date": catalogue.get("date", ""), "moteurs": list(kept.values())}
+
+
+def check(enveloppe, schema=validate):
+    """The catalogue held in a signed envelope, after checking the signature, then the schema (`validate`, or `readable`
+    for a copy fetched online). Raises CatalogueError."""
     if not isinstance(enveloppe, dict) or set(enveloppe) != {"catalogue", "cle", "signature"}:
         raise CatalogueError("enveloppe mal formée")
     key = PUBLIC_KEYS.get(enveloppe["cle"])
@@ -195,12 +237,12 @@ def check(enveloppe):
         raise CatalogueError("signature illisible") from None
     if not ed25519.check(bytes.fromhex(key), canonical(enveloppe["catalogue"]), signature):
         raise CatalogueError("signature invalide : catalogue modifié ou non signé par une clé de confiance")
-    return validate(enveloppe["catalogue"])
+    return schema(enveloppe["catalogue"])
 
 
-def read_file(path):
+def read_file(path, schema=validate):
     """The checked catalogue of a signed file on disk."""
-    return check(json.loads(Path(path).read_text(encoding="utf-8")))
+    return check(json.loads(Path(path).read_text(encoding="utf-8")), schema)
 
 
 def load(cache=None, fichier=SHIPPED_FILE):
@@ -209,7 +251,7 @@ def load(cache=None, fichier=SHIPPED_FILE):
     shipped = read_file(fichier)
     if cache and Path(cache).is_file():
         try:
-            remote = read_file(cache)
+            remote = read_file(cache, readable)
             if (remote["version"], remote.get("date", "")) > (shipped["version"], shipped.get("date", "")):
                 return remote
         except (OSError, ValueError):  # CatalogueError is one: a damaged, forged or badly signed cache is ignored
@@ -230,7 +272,7 @@ def download(url, cache, http):
     if status != 200 or len(body) > MAX_SIZE:
         return "echec"
     try:
-        check(json.loads(body.decode("utf-8")))
+        check(json.loads(body.decode("utf-8")), readable)
     except (ValueError, UnicodeDecodeError):
         # a catalogue that is changed, badly signed or invalid is never kept
         return "echec"

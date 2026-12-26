@@ -540,6 +540,10 @@
   "test_engine_window": [
    "integration"
   ],
+  "test_longevity": [
+   "unit",
+   "integration"
+  ],
   "test_engine_start_recovery": [
    "unit",
    "integration"

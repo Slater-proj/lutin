@@ -2,13 +2,16 @@
 removal."""
 
 from .. import model_info
-from .. import engines
+from .. import disk_room, engines
+from .. import ollama_client
 from .. import offline
 from ..i18n import t as _t
 import json
 import re
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
@@ -158,6 +161,80 @@ def stop_or_forget_download(model):
     return None
 
 
+def _pull_folder():
+    """The folder where the Ollama of this machine writes its models; None when it is on another one, or in Docker."""
+    try:
+        host = urllib.parse.urlsplit(_m.OLLAMA).hostname or ""
+        if engines.CONTEXT["en_docker"]() or host not in ("127.0.0.1", "localhost", "::1"):
+            return None
+        return engines.CONTEXT["dossier_ollama"]()
+    except (OSError, ValueError):
+        return None
+
+
+# Ollama gives up a piece after a few cuts of its own: asking again resumes where it stopped.
+RE_CUT = re.compile(
+    r"max retries exceeded|unexpected eof|\beof\b|connection (?:reset|refused|aborted)|timeout|timed out", re.I
+)
+PAUSES_PULL = (5, 15, 60, 120)
+
+
+def _pull(model, sleeper=time.sleep):
+    """Have Ollama download `model`, asking again after a cut of the network as long as something comes in between."""
+    seen, tries = {"bytes": {}, "checked": set()}, 0
+    folder = _pull_folder()
+    while True:
+        before = sum(seen["bytes"].values())
+        try:
+            return _pull_once(model, folder, seen)
+        except (RuntimeError, OSError) as error:
+            if isinstance(error, (disk_room.NoRoom, urllib.error.HTTPError)) or not RE_CUT.search(str(error)):
+                raise
+            received = sum(seen["bytes"].values())
+            if not received:
+                raise  # nothing ever came: Ollama is off, or the library does not answer
+            tries = 0 if received > before else tries
+            if tries >= len(PAUSES_PULL):
+                raise
+            PULLS[model]["texte"] = _t("connexion coupée : je reprends dans {} s").format(PAUSES_PULL[tries])
+            for _second in range(PAUSES_PULL[tries]):
+                if PULLS[model].get("arret"):
+                    raise _Stopped() from None
+                sleeper(1)
+            tries += 1
+
+
+def _pull_once(model, folder, seen):
+    req = urllib.request.Request(
+        _m.OLLAMA + "/api/pull",
+        data=json.dumps({"model": model, "stream": True}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=3600) as r:
+        for raw in r:
+            try:
+                event = json.loads(raw.decode("utf-8"))
+            except ValueError:
+                continue
+            if event.get("error"):
+                raise RuntimeError(event["error"])
+            piece, done, total = event.get("digest"), int(event.get("completed") or 0), int(event.get("total") or 0)
+            if piece and total:
+                seen["bytes"][piece] = max(done, seen["bytes"].get(piece, 0))
+                if piece not in seen["checked"]:
+                    seen["checked"].add(piece)
+                    disk_room.require(folder, total - done)
+            if PULLS[model].get("arret"):
+                raise _Stopped()  # leaving the stream closes it: Ollama stops the pull and keeps what it has
+            PULLS[model].update(
+                {
+                    "texte": event.get("status", ""),
+                    "fait": event.get("completed", PULLS[model]["fait"]),
+                    "total": event.get("total", PULLS[model]["total"]),
+                }
+            )
+
+
 def install_model(model):
     """Start downloading a model in the background and return its progress entry (PULLS[model])."""
     offline.require_online("télécharger un modèle")
@@ -200,28 +277,7 @@ def install_model(model):
                 agent.current_engine().download_from_ollama(model, progress)
                 PULLS[model].update({"statut": "termine", "fin": time.time()})
                 return
-            req = urllib.request.Request(
-                _m.OLLAMA + "/api/pull",
-                data=json.dumps({"model": model, "stream": True}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(req, timeout=3600) as r:
-                for raw in r:
-                    try:
-                        event = json.loads(raw.decode("utf-8"))
-                    except ValueError:
-                        continue
-                    if event.get("error"):
-                        raise RuntimeError(event["error"])
-                    if PULLS[model].get("arret"):
-                        raise _Stopped()  # leaving the stream closes it: Ollama stops the pull and keeps what it has
-                    PULLS[model].update(
-                        {
-                            "texte": event.get("status", ""),
-                            "fait": event.get("completed", PULLS[model]["fait"]),
-                            "total": event.get("total", PULLS[model]["total"]),
-                        }
-                    )
+            _pull(model)
             PULLS[model].update({"statut": "termine", "fin": time.time()})
         except _Stopped:
             PULLS[model].update({"statut": "arrete", "texte": _t("Téléchargement arrêté.")})
@@ -239,6 +295,19 @@ def install_model(model):
                             "Ollama ne retrouve plus son fichier d'identité (id_ed25519, dans son dossier .ollama : il a été supprimé ou déplacé). Il le recrée à son démarrage : redémarre Ollama, puis réessaie."
                         ),
                     }
+                )
+            elif disk_room.is_full(error):
+                PULLS[model].update(
+                    {
+                        "statut": "erreur",
+                        "texte": _t(
+                            "Le disque des modèles est plein : le téléchargement s'est arrêté. Libère de la place, puis relance-le : il reprend où il s'est arrêté."
+                        ),
+                    }
+                )
+            elif ollama_client.needs_newer(text):
+                PULLS[model].update(
+                    {"statut": "erreur", "aide": "mettre_a_jour", "texte": ollama_client.newer_needed(model)}
                 )
             elif "does not exist" in text.lower() or "requires mlx" in text.lower() or "mlx runtime" in text.lower():
                 if "mlx" in text.lower():

@@ -103,6 +103,14 @@ def detailed_update(dire=print, erreur=None, capturer=False, revenir_a=None):
                 if verified
                 else _t("⚠ Cette publication n'a pas de SHA256SUMS.txt : la roue n'a pas pu être vérifiée.")
             )
+        needed = locked_requirements.python_too_old(source)
+        if needed:
+            erreur(
+                _t(
+                    "✘ La nouvelle version de Lutin demande Python {} ou plus récent, et celle-ci tourne avec Python {}. Ta version reste en place et continue de fonctionner. Sous Windows, relance l'installateur de Lutin (il apporte son Python) ; ailleurs, installe Python {} puis relance le script d'installation : https://github.com/Slater-proj/lutin/releases"
+                ).format(needed, "{}.{}".format(*sys.version_info[:2]), needed)
+            )
+            return 1, before, None
         code = 0
         requirements = locked_requirements.of_wheel(source)
         if requirements:

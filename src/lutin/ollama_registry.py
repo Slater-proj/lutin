@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-from . import ollama_client, ollama_shared_models, updates
+from . import disk_room, ollama_client, ollama_shared_models, updates
 from .i18n import t as _t
 
 HOST = "registry.ollama.ai"
@@ -81,6 +81,14 @@ def _chunks(manifest):
     return result
 
 
+def _missing(destination, size):
+    """The bytes of a piece still to come: what an interrupted download left is not taken twice."""
+    for path in (destination, destination.with_name(destination.name + ".part")):
+        if path.is_file():
+            return max(0, size - path.stat().st_size)
+    return size
+
+
 def download(model, dossier, progression=None, http=updates.http_get, recuperer=ollama_client.download_file):
     """Download `modele` into `dossier` (Ollama's layout). progression(text, done, total). Returns the folder.
 
@@ -104,6 +112,12 @@ def download(model, dossier, progression=None, http=updates.http_get, recuperer=
     pieces = _chunks(manifest)
     total = sum(size for _, size, _ in pieces)
     already = 0
+    try:
+        disk_room.require(
+            dossier, sum(_missing(dossier / "blobs" / ("sha256-" + one), size) for one, size, _ in pieces)
+        )
+    except disk_room.NoRoom as error:
+        raise RegistryError(str(error)) from error
     for digest, size, _type in pieces:
         destination = dossier / "blobs" / ("sha256-" + digest)
         if destination.is_file() and destination.stat().st_size == size:

@@ -376,7 +376,7 @@ class OllamaSource(CatalogueSource):
                         tag,
                         tag,
                         size_gb=gb,
-                        approximate=True,
+                        approximate=size not in (item.get("go") or {}),
                         fit=item["evaluations"].get(size) if gb else None,
                         installed=tag in installed,
                         summary=item["description"],

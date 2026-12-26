@@ -6,6 +6,7 @@ download nothing.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -13,7 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import model_info, offline
+from . import disk_room, model_info, offline
 from .i18n import t as _t
 
 DEFAULT_URL = "http://127.0.0.1:11434"
@@ -21,6 +22,26 @@ URL_DOWNLOAD_WINDOWS = "https://ollama.com/download/OllamaSetup.exe"
 COMMAND_LINUX = "curl -fsSL https://ollama.com/install.sh | sh"
 # The publisher name in the Authenticode signature of the Windows installer.
 EXPECTED_PUBLISHER = "ollama"
+
+
+# The library refuses a model made for a later Ollama (HTTP 412), or the engine does not know its architecture.
+RE_NEWER_NEEDED = re.compile(
+    r"requires a newer version of ollama|incompatible with your version of ollama|not supported by your version of ollama"
+    r"|(?:unknown|unsupported) model architecture",
+    re.IGNORECASE,
+)
+
+
+def needs_newer(detail):
+    """Is this error of Ollama a model published for a version later than the one installed?"""
+    return bool(RE_NEWER_NEEDED.search(str(detail or "")))
+
+
+def newer_needed(model):
+    """What to say then: the model is fine, the engine is what must follow; Lutin itself has nothing to update."""
+    return _t(
+        "« {} » demande une version d'Ollama plus récente que la tienne. Mets Ollama à jour (Modèles › Moteurs), puis réessaie. Si Ollama est déjà à jour, télécharge ce modèle à nouveau : son fichier a peut-être changé."
+    ).format(model)
 
 
 class OllamaError(RuntimeError):
@@ -138,6 +159,8 @@ class Ollama:
                     except ValueError:
                         continue
                     if event.get("error"):
+                        if needs_newer(event["error"]):
+                            raise OllamaError(newer_needed(model))
                         raise OllamaError(event["error"])
                     if progression:
                         progression(event.get("status", ""), event.get("completed") or 0, event.get("total") or 0)
@@ -215,24 +238,62 @@ def start_server(exe, variables, systeme, launcher=subprocess.Popen):
     return launcher([exe, "serve"], **options)
 
 
+# A connection that drops: how long to wait before each new attempt. The count starts again each time something came in,
+# since a model of 100 GB meets more cuts in a night than a small file does in a year.
+PAUSES_LONG = (3, 8, 30, 60, 120)
+LONG = 200_000_000  # from this many bytes received, the network is given the time to come back
+
+
+def _total_said(headers):
+    """The whole size a refusal of the range gives ("Content-Range: bytes */1234"), or None."""
+    found = re.search(r"/(\d+)\s*$", str(headers.get("Content-Range") or "") if headers else "")
+    return int(found.group(1)) if found else None
+
+
 def download_file(
-    url, destination, progression=None, opener=urllib.request.urlopen, taille_min=50_000_000, pauses=(3, 8)
+    url,
+    destination,
+    progression=None,
+    opener=urllib.request.urlopen,
+    taille_min=50_000_000,
+    pauses=(3, 8),
+    sleeper=None,
 ):
-    """Download `url` to `destination` (a .part file renamed at the end, resumed if interrupted). HTTPS only."""
+    """Download `url` to `destination` (a .part file renamed at the end, resumed if interrupted). HTTPS only.
+
+    A file that has changed on the server since the download began is taken again from its start (its `ETag` is kept
+    beside the part), a connection closed before the end is not taken for the end, and nothing starts without the room
+    for it on the disk."""
     if not url.startswith("https://"):
         raise OllamaError(_t("téléchargement refusé : adresse non sécurisée"))
     offline.guard(url)
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     part = destination.with_suffix(destination.suffix + ".part")
+    mark = destination.with_suffix(destination.suffix + ".etag")
+
+    def held():
+        return part.stat().st_size if part.is_file() else 0
+
+    def forget():
+        part.unlink(missing_ok=True)
+        mark.unlink(missing_ok=True)
 
     def attempt():
         # Each attempt resumes where the previous one stopped.
-        already = part.stat().st_size if part.is_file() else 0
+        already = held()
         request = urllib.request.Request(url, headers={"Range": f"bytes={already}-"} if already else {})
         with opener(request, timeout=60) as response:
             resumed = already and getattr(response, "status", 200) == 206
-            total = int(response.headers.get("Content-Length") or 0) + (already if resumed else 0)
+            version = str(response.headers.get("ETag") or "")
+            if resumed and version and mark.is_file() and mark.read_text(encoding="utf-8") != version:
+                forget()
+                raise _Changed()
+            length = int(response.headers.get("Content-Length") or 0)
+            total = length + (already if resumed else 0)
+            disk_room.require(part.parent, length - (0 if resumed else already))
+            if version:
+                mark.write_text(version, encoding="utf-8")
             with open(part, "ab" if resumed else "wb") as stream:
                 done = already if resumed else 0
                 while True:
@@ -243,25 +304,56 @@ def download_file(
                     done += len(block)
                     if progression:
                         progression(_t("téléchargement"), done, total)
+            if length and done < total:
+                raise ConnectionError(_t("la connexion s'est fermée avant la fin"))
 
-    # GitHub sometimes cuts or is slow: three attempts (3 s, 8 s) before asking the user to start again.
-    for pause in (*pauses, None):
+    tries, restarts = 0, 0
+    while True:
+        before = held()
         try:
             attempt()
             break
+        except disk_room.NoRoom as error:
+            raise OllamaError(str(error)) from error
+        except _Changed:
+            restarts += 1
+            if restarts > 2:
+                raise OllamaError(_t("le fichier change sur le serveur pendant le téléchargement : réessaie")) from None
         except (OSError, urllib.error.URLError) as error:
-            if pause is None:
+            if disk_room.is_full(error):
+                raise OllamaError(
+                    _t(
+                        "Le disque {} est plein : le téléchargement s'est arrêté. Libère de la place, puis relance-le : il reprend où il s'est arrêté."
+                    ).format(destination.anchor)
+                ) from error
+            if getattr(error, "code", None) == 416 and before:
+                # The part holds everything already (stopped just before the end), or is longer than the file.
+                if _total_said(error.headers) == before:
+                    break
+                forget()
+                restarts += 1
+                if restarts <= 2:
+                    continue
+            tries = 0 if held() > before else tries
+            waits = PAUSES_LONG if held() >= LONG else pauses
+            if tries >= len(waits):
                 raise OllamaError(
                     _t("téléchargement interrompu (relance la commande : il reprend où il s'est arrêté) : {}").format(
                         error
                     )
                 ) from error
-            time.sleep(pause)
-    if part.stat().st_size < taille_min:
-        part.unlink(missing_ok=True)
+            (sleeper or time.sleep)(waits[tries])
+            tries += 1
+    if held() < taille_min:
+        forget()
         raise OllamaError(_t("fichier téléchargé trop petit : abandon"))
     part.replace(destination)
+    mark.unlink(missing_ok=True)
     return destination
+
+
+class _Changed(Exception):
+    """The file on the server is no longer the one whose part is on the disk."""
 
 
 def check_signature_windows(path, launcher):

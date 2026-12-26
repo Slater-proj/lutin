@@ -193,7 +193,7 @@ def download_catalogue(url, cache, http=http_get):
     if status != 200 or len(body) > MAX_SIZE:
         return "echec"
     try:
-        cat.validate(json.loads(body.decode("utf-8")))
+        cat.readable(json.loads(body.decode("utf-8")))
     except (ValueError, cat.CatalogError):
         # an invalid catalogue is never applied
         return "echec"

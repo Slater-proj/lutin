@@ -217,7 +217,9 @@ BY_CLASS = {
     "lutin.otlp_export.Refused": SECURITY,  # the export is not allowed now (by its code: off, offline, address)
     "lutin.openai_endpoint.Refused": VALIDATION,  # a request to the OpenAI-compatible endpoint, refused in OpenAI's shape
     "lutin.server.openai_api._CallerGone": CANCEL,  # the caller of the endpoint closed its connection
+    "lutin.disk_room.NoRoom": DEPENDENCY,  # the disk cannot hold the download: the message says what is missing
     "lutin.ollama_client.OllamaError": DEPENDENCY,
+    "lutin.ollama_client._Changed": TRANSPORT,  # internal: caught by download_file, which starts the file again
     "lutin.ollama_registry.RegistryError": PROVIDER,
     "lutin.qr.TooLong": VALIDATION,
     "lutin.recipes.RecipeError": VALIDATION,
