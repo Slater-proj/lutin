@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseInline } from "./markdown";
-import { fileOfLink, filesOf, isNamed } from "./named_files";
+import { cutAtFiles, fileOfLink, filesOf, isNamed } from "./named_files";
 import { sourceIds } from "./sources";
 import type { Block } from "./turn";
 
@@ -22,6 +22,19 @@ describe("the files an answer names", () => {
     const files = filesOf([tool("game/index.html"), tool("lost.js", "Erreur : introuvable"), tool("", "ok", [{ id: "1", name: "report.pdf", size: 1, path: "C:\\work\\report.pdf" }])]);
     expect(["game/index.html", "index.html", "./game/index.html", "game\\index.html", "report.pdf"].every((one) => isNamed(one, files))).toBe(true);
     expect(["lost.js", "other.html", "npm run build"].some((one) => isNamed(one, files))).toBe(false);
+  });
+
+  it("finds them in a sentence without any mark", () => {
+    const files = filesOf([tool("game/index.html")]);
+    expect(cutAtFiles("Open game/index.html, then index.html.", files)).toEqual([
+      { text: "Open ", file: false },
+      { text: "game/index.html", file: true },
+      { text: ", then ", file: false },
+      { text: "index.html", file: true },
+      { text: ".", file: false },
+    ]);
+    for (const other of ["See other.html and version 1.2.", ""]) expect(cutAtFiles(other, files)).toEqual([{ text: other, file: false }]);
+    expect(cutAtFiles("index.html", undefined)).toEqual([{ text: "index.html", file: false }]);
   });
 
   it("does not take a file:// address for a source of the answer", () => {

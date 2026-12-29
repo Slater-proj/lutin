@@ -4,7 +4,7 @@
   import Icon from "./Icon.svelte";
   import { parseMarkdown, type Block, type Inline } from "../lib/markdown";
   import { sentenceBefore, siteOf, type WebSource } from "../lib/web_sources";
-  import { isNamed } from "../lib/named_files";
+  import { cutAtFiles, isNamed } from "../lib/named_files";
   import { worthOpening } from "../lib/creations";
   import { isDiagram } from "../lib/diagram";
   import Code from "./Code.svelte";
@@ -32,9 +32,9 @@
   }
 </script>
 
-{#snippet inline(nodes: Inline[])}
+{#snippet inline(nodes: Inline[], linked = false)}
   <!-- On one line on purpose: a line break between two pieces would become a space inside a word. -->
-  {#each nodes as node, index (index)}{#if node.kind === "text"}{node.text}{:else if node.kind === "code"}{#if onfile && isNamed(node.text, files)}<button type="button" class="named" title={t("thread.open_file", node.text)} onclick={() => onfile(node.text)}><code>{node.text}</code></button>{:else}<code>{node.text}</code>{/if}{:else if node.kind === "file"}{#if onfile}<button type="button" class="named" title={t("thread.open_file", node.path)} onclick={() => onfile(node.path)}>{@render plainly(node.children)}</button>{:else}<span title={node.path}>{@render plainly(node.children)}</span>{/if}{:else if node.kind === "strong"}<strong>{@render inline(node.children)}</strong>{:else if node.kind === "em"}<em>{@render inline(node.children)}</em>{:else if node.kind === "link"}<a href={node.href} target="_blank" rel="noopener noreferrer">{@render inline(node.children)}</a>{:else if node.kind === "math"}<Formula source={node.text} display={node.display} />{:else if node.kind === "cite"}{#if oncite && node.numbers.some((n) => cites?.has(n))}<span class="cites">{#each node.numbers as n, at (at)}{@const page = cites?.get(n)}{#if page}<button type="button" class="cite" title={page.title || siteOf(page.url)} aria-label={t("sources.cite", n, page.title || siteOf(page.url))} onclick={(event) => openCite(event, page)}>{n}</button>{/if}{/each}</span>{:else}{node.text}{/if}{/if}{/each}
+  {#each nodes as node, index (index)}{#if node.kind === "text"}{#if onfile && !linked}{#each cutAtFiles(node.text, files) as part, at (at)}{#if part.file}<button type="button" class="named" title={t("thread.open_file", part.text)} onclick={() => onfile(part.text)}>{part.text}</button>{:else}{part.text}{/if}{/each}{:else}{node.text}{/if}{:else if node.kind === "code"}{#if onfile && !linked && isNamed(node.text, files)}<button type="button" class="named" title={t("thread.open_file", node.text)} onclick={() => onfile(node.text)}><code>{node.text}</code></button>{:else}<code>{node.text}</code>{/if}{:else if node.kind === "file"}{#if onfile}<button type="button" class="named" title={t("thread.open_file", node.path)} onclick={() => onfile(node.path)}>{@render plainly(node.children)}</button>{:else}<span title={node.path}>{@render plainly(node.children)}</span>{/if}{:else if node.kind === "strong"}<strong>{@render inline(node.children, linked)}</strong>{:else if node.kind === "em"}<em>{@render inline(node.children, linked)}</em>{:else if node.kind === "link"}<a href={node.href} target="_blank" rel="noopener noreferrer">{@render inline(node.children, true)}</a>{:else if node.kind === "math"}<Formula source={node.text} display={node.display} />{:else if node.kind === "cite"}{#if oncite && node.numbers.some((n) => cites?.has(n))}<span class="cites">{#each node.numbers as n, at (at)}{@const page = cites?.get(n)}{#if page}<button type="button" class="cite" title={page.title || siteOf(page.url)} aria-label={t("sources.cite", n, page.title || siteOf(page.url))} onclick={(event) => openCite(event, page)}>{n}</button>{/if}{/each}</span>{:else}{node.text}{/if}{/if}{/each}
 {/snippet}
 
 {#snippet plainly(nodes: Inline[])}

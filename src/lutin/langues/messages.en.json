@@ -4265,5 +4265,4 @@
 "le code importe « {} » par son nom seul : un navigateur ne sait pas où le trouver. Donne l'adresse complète du fichier, ou une « importmap ».": "the code imports “{}” by its bare name: a browser does not know where to find it. Give the full address of the file, or an “importmap”.",
 "le code cherche l'élément « {} » (getElementById) et aucun élément de la page ne porte cet identifiant.": "the code looks for the element “{}” (getElementById) and no element of the page has this identifier.",
 "« {} » n'est pas dans le dossier de travail de cette conversation.": "“{}” is not in the working folder of this conversation.",
-" Dans ta réponse, écris `{}` : Lutin en fait un lien qui l'ouvre.": " In your answer, write `{}`: Lutin makes it a link that opens it."
 }

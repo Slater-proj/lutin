@@ -35,3 +35,19 @@ export function filesOf(blocks: Iterable<Block>, into: Set<string> = new Set()):
 
 /** True when a piece of code of an answer is one of these files. */
 export const isNamed = (text: string, files: ReadonlySet<string> | undefined): boolean => !!files?.has(plain(text.trim()));
+
+const WORD = /[^\s"'`«»()[\]{}<>*,;|]+\.[A-Za-z0-9]{1,6}(?![A-Za-z0-9])/g;
+
+/** A sentence cut around the files it names: a model often writes « open game/index.html » without any mark. */
+export function cutAtFiles(text: string, files: ReadonlySet<string> | undefined): { text: string; file: boolean }[] {
+  const cut: { text: string; file: boolean }[] = [];
+  let from = 0;
+  for (const found of files?.size ? text.matchAll(WORD) : []) {
+    if (!isNamed(found[0], files)) continue;
+    if (found.index > from) cut.push({ text: text.slice(from, found.index), file: false });
+    cut.push({ text: found[0], file: true });
+    from = found.index + found[0].length;
+  }
+  if (from < text.length || !cut.length) cut.push({ text: text.slice(from), file: false });
+  return cut;
+}

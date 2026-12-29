@@ -198,7 +198,6 @@ def write_and_check(f, texte, eol, ctx, message):
         # modified existed already
         ctx["fichiers_joints"].append(str(f))
         message += _t(" Chemin complet : {}.").format(f)
-        message += _t(" Dans ta réponse, écris `{}` : Lutin en fait un lien qui l'ouvre.").format(rel(f))
     record_after(ctx, f)
     # the plan will be rebuilt on the next turn
     _m.PLAN["valide"] = False
