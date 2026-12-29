@@ -9,8 +9,8 @@ from pathlib import Path
 from unittest import mock
 
 import context  # noqa: F401
-from lutin import app_context, core, page_preview
-from lutin.agent import loop
+from lutin import app_context, core, page_player
+from lutin.agent import loop, page_rounds
 from lutin.tools import page_check, paths, syntax_check, writing
 
 
@@ -102,26 +102,43 @@ class WhatTheModelIsTold(InAFolder):
 
     def test_the_browser_only_opens_for_a_person_who_lets_commands_run(self):
         page = self.page("<p>x</p>")
-        with (
-            mock.patch.object(page_preview, "browser", lambda: ["browser"]),
-            mock.patch.object(
-                page_preview, "screenshot", return_value=(b"", "", "", ["Uncaught TypeError: x", "ok"])
-            ) as shot,
-        ):
+        seen = page_player.Seen(errors=["TypeError: x"], keys=("KeyA",))
+        with mock.patch.object(page_player, "play", return_value=seen) as play:
             tools = {"apercu_page"}
             self.assertEqual(page_check.last_look({page_check.PAGES: [page], "outils_autorises": tools}), [])
-            shot.assert_not_called()
+            play.assert_not_called()
             ctx = {page_check.PAGES: [page], "outils_autorises": tools, "auto_commandes": True}
-            self.assertEqual(page_check.last_look(ctx), [("index.html", ["Uncaught TypeError: x"])])
+            ((name, told),) = page_check.last_look(ctx)
+            self.assertEqual((name, len(told)), ("index.html", 1))
+            self.assertIn("TypeError: x", told[0])
+            self.assertIn("KeyA", page_check.reminder([(name, told)], ctx[page_check.LOOK]))
             self.assertEqual(page_check.last_look(dict(ctx, essai=True, **{page_check.PAGES: [page]})), [])
+
+    def test_a_page_the_browser_cannot_open_is_not_a_page_that_is_broken(self):
+        ctx = {page_check.PAGES: [self.page("<p>x</p>")], "outils_autorises": {"apercu_page"}, "auto_commandes": True}
+        with mock.patch.object(page_player, "play", side_effect=page_player.PlayerError("no browser")):
+            self.assertEqual(page_check.last_look(ctx), [])
+        self.assertNotIn(page_check.LOOK, ctx)
+
+    def test_what_is_left_undone_counts_only_in_what_was_asked_for(self):
+        page = self.page(
+            "<script>// TODO: collisions\nfunction score() { }\nfunction noop() {}\n/* la physique, à implémenter */\n"
+            "// TODO list of the person\nconst text = 'TODO: x';</script>"
+        )
+        self.assertEqual(page_check.problems(page), [], "a project may hold such notes")
+        ((told),) = page_check.problems(page, finished=True)
+        for word in ("collisions", "score() { }", "à implémenter"):
+            self.assertIn(word, told)
+        for word in ("noop", "list of the person", "x »"):
+            self.assertNotIn(word, told)
 
 
 class BeforeTheAnswer(InAFolder):
-    """The loop: a page that does not work goes back to the model, twice at most, then the person is told."""
+    """The loop: a page that does not work goes back to the model, a few times at most, then the person is told."""
 
-    def answers(self, bodies):
+    def answers(self, bodies, request="Make a page.", **more):
         page, told, events = self.root / "index.html", [], []
-        conv = {"id": "page-1", "messages": [{"role": "user", "content": "Make a page."}]}
+        conv = {"id": "page-1", "messages": [{"role": "user", "content": request}]}
 
         def call_model(conv, r, emit, ctx, stop, body, msgs, tools, caps, flat):
             told.append(str(msgs))
@@ -130,7 +147,7 @@ class BeforeTheAnswer(InAFolder):
             return True, False, "It is done.", "", []
 
         with mock.patch.object(loop, "_call_model", call_model):
-            loop.agent_loop(conv, dict(core.settings()), events.append, {"conv": conv}, threading.Event())
+            loop.agent_loop(conv, dict(core.settings()), events.append, {"conv": conv, **more}, threading.Event())
         return told, [e["texte"] for e in events if e.get("type") == "info"]
 
     BROKEN, GOOD = "<script>new THREE.Scene();</script>", "<p>Hello</p>"
@@ -143,8 +160,45 @@ class BeforeTheAnswer(InAFolder):
 
     def test_a_page_never_repaired_is_said_to_the_person(self):
         told, said = self.answers([self.BROKEN])
-        self.assertEqual(len(told), 1 + loop.PAGE_LOOKS)
+        self.assertEqual(len(told), 1 + page_rounds.REPAIRS)
         self.assertIn("a encore un problème", said[-1])
+
+    def test_a_creation_that_works_is_finished_once_and_never_left_broken(self):
+        game = "<canvas></canvas><script>play();function play(){return 1}</script>"
+        look = page_player.Seen(canvas=True, moves=True, keys=("Space",))
+        with mock.patch.object(page_player, "play", return_value=look):
+            told, said = self.answers([game, game + "<!-- nicer -->"], "Make a pinball game.", auto_commandes=True)
+            self.assertEqual(len(told), 2, "one more look at a page that works, not two")
+            self.assertIn("Pour un jeu", told[0], "the bar is said beside the request")
+            self.assertIn("Space", told[1], "what was seen is said")
+            told, said = self.answers([game, self.BROKEN], "Make a pinball game.", auto_commandes=True)
+        self.assertEqual((self.root / "index.html").read_text(encoding="utf-8"), game, "the version that worked")
+        self.assertIn("remis la version", said[-1])
+
+    def test_an_ordinary_page_is_not_sent_back_when_it_works(self):
+        with mock.patch.object(page_player, "play", return_value=page_player.Seen()):
+            told, _said = self.answers([self.GOOD], "Write the notes of the meeting.", auto_commandes=True)
+        self.assertEqual(len(told), 1)
+
+    def test_what_was_said_stays_at_its_place_while_the_model_repairs(self):
+        conv = {"id": "c", "messages": [{"role": "user", "content": "q"}]}
+        rounds = page_rounds.PageRounds(conv, {"modele": "m"}, lambda _e: None, {})
+        rounds._say("done", "broken: line 3", None)
+        conv["messages"] += [
+            {"role": "assistant", "content": "", "tool_calls": [{}]},
+            {"role": "tool", "content": "ok"},
+        ]
+        messages = [{"role": "system", "content": "s"}, *conv["messages"]]
+        self.assertEqual(
+            [m["content"] for m in rounds.add_to(messages)], ["s", "q", "done", "broken: line 3", "", "ok"]
+        )
+
+    def test_the_picture_goes_only_to_a_model_that_sees(self):
+        conv = {"id": "c", "messages": []}
+        for caps, seen in ((["vision"], True), (["tools"], False), (None, False)):
+            rounds = page_rounds.PageRounds(conv, {"modele": "m"}, lambda _e: None, {})
+            rounds._say("done", "x", caps, "0" * 20 + ".png")
+            self.assertEqual("images" in rounds.said[0][1][1], seen)
 
 
 class Errors(InAFolder):

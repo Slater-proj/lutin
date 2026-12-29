@@ -914,6 +914,15 @@
   "test_outbound": [
    "security"
   ],
+  "test_creation_brief": [
+   "unit"
+  ],
+  "test_model_advice": [
+   "unit"
+  ],
+  "test_page_player": [
+   "unit"
+  ],
   "test_page_check": [
    "unit"
   ],

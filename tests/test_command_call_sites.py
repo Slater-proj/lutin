@@ -126,6 +126,11 @@ LISTED = {
     ("ollama_client.py", "install_windows"): (2, "default argument and a guard: Ollama's signed installer"),
     ("ollama_process.py", "start_ollama"): (1, "ollama serve"),
     ("ollama_process.py", "stop_ollama"): (2, "taskkill / pkill on ollama"),
+    ("page_player.py", "play"): (
+        1,
+        "the installed browser, headless, on a page of the project given as a file: URI once it runs; the model gives no "
+        "option, and the page reaches nobody but the public libraries",
+    ),
     ("page_preview.py", "_launch"): (
         1,
         "the installed browser, headless; the model picks the page, after approval, and address() makes it an "

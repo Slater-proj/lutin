@@ -18,6 +18,8 @@ from .. import thinking
 from .. import turn_state
 from .. import web
 from .. import prompt_layout
+from .. import creation_brief
+from .. import model_advice
 from ..tools import page_check
 from ..i18n import t as _t
 import types
@@ -58,9 +60,7 @@ from .summaries import rephrase_search
 from .turn import timestamp
 from .model_call import UNFINISHED, _call_model, stamped
 from . import brief
-
-
-PAGE_LOOKS = 2  # times a page that does not work is given back to the model before its answer is kept
+from .page_rounds import PageRounds
 
 
 def _last_request(conv):
@@ -226,7 +226,10 @@ def _prepare_loop(conv, r, emit, ctx):
                     ),
                 }
             )
+    asked = "" if _nothing_to_make(r, ctx) else creation_brief.kind(last_request)
+    ctx[page_check.CREATION] = asked
     return types.SimpleNamespace(
+        creation=creation_brief.instruction(asked),
         max_rounds=max_rounds,
         tools=tools,
         system=system,
@@ -258,7 +261,14 @@ def with_secret_instruction(history, since):
     return told
 
 
-def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
+def _nothing_to_make(r, ctx):
+    """True for a turn that writes no page: no writing tool, a dry run, a mission (it has its own instructions), a plan."""
+    return bool(
+        "ecrire" not in ctx["outils_autorises"] or r.get("essai_a_blanc") or r.get("_mission") or ctx.get("etape_plan")
+    )
+
+
+def _step_messages(conv, r, emit, p, step_index, last_round, false_claim, pages=None):
     """The messages of ONE step: instructions, summary, history, then what only holds for this step.
 
     The directive, the sheet, the excerpts and the recalls go just before the last question. What only holds for this
@@ -315,7 +325,7 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
         history[last_user] = dict(
             history[last_user], content=(history[last_user].get("content") or "") + "\n\n[" + directive + "]"
         )
-    asked_of_all = answer_style.reminder(r)
+    asked_of_all = "\n\n".join(text for text in (p.creation, answer_style.reminder(r)) if text)
     if asked_of_all and last_user >= 0:
         history = list(history)
         history[last_user] = dict(
@@ -323,6 +333,8 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
         )
     # Just BEFORE the last question: everything before it is identical from one answer to the next (engine cache).
     msgs += prompt_layout.before_last_question(list(history), prompt_layout.turn_block(sheet, excerpts, recall_text))
+    if pages is not None:
+        pages.add_to(msgs)
     # No more tools: the model must answer with what it found.
     if last_round:
         msgs.append(
@@ -377,15 +389,17 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
         # In the step's list: new attempts keep it.
         msgs[:] = with_text_tools(msgs, tools)
     if thinks:
-        msgs[:] = with_thoughts(msgs)
+        msgs[:] = with_thoughts(msgs, model_advice.of(r["modele"]).keeps_thoughts)
     context_report = {}
+    # Something to make deserves the long reflection: gpt-oss thinks half as much when nothing is asked.
+    effort = r.get("_effort") or ("high" if ctx.get(page_check.CREATION) else "")
     body = {
         "model": r["modele"],
         "messages": adjust_context(msgs, r["num_ctx"], 1.0, tools, context_report),
         "stream": True,
         "options": options,
         "think": thinks,
-        **({"effort": r["_effort"]} if thinks and r.get("_effort") else {}),
+        **({"effort": effort} if thinks and effort else {}),
     }
     # "Discussion" mode: no tools, so nothing to send or to report.
     if not last_round and tools:
@@ -456,12 +470,12 @@ def agent_loop(conv, r, emit, ctx, stop):
     # Text of a model that claims to have written a file without doing it (corrected only once per request).
     false_claim = None
     claim_corrected = False
-    page_looks = 0
+    pages = PageRounds(conv, r, emit, ctx)
     unread_calls = 0
     for step_index in range(max_rounds):
         turn_state.phase(conv["id"], turn_state.CONTEXT, step=step_index)
         last_round = step_index == max_rounds - 1 or force_end
-        msgs = _step_messages(conv, r, emit, p, step_index, last_round, false_claim)
+        msgs = _step_messages(conv, r, emit, p, step_index, last_round, false_claim, pages)
         false_claim = None
         body, caps, flat = _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round)
         turn_state.phase(conv["id"], turn_state.MODEL, r["modele"])
@@ -591,29 +605,8 @@ def agent_loop(conv, r, emit, ctx, stop):
                 }
             )
             continue
-        broken = page_check.last_look(ctx) if not calls and not r.get("_mission") else []
-        if broken and page_looks < PAGE_LOOKS and not last_round:
-            page_looks += 1
-            false_claim = (content or _t("(réponse vide)"), page_check.reminder(broken))
-            observatory.record("relance", conv["id"], motif="page qui ne marche pas", modele=r["modele"])
-            emit(
-                {
-                    "type": "info",
-                    "texte": _t(
-                        "J'ai vérifié la page « {} » : elle ne marche pas encore. Je demande au modèle de la corriger."
-                    ).format(broken[0][0]),
-                    "quiet": _t("La page ne marche pas encore : je la fais corriger…"),
-                }
-            )
+        if not calls and pages.goes_on(content, caps, last_round):
             continue
-        if broken:
-            # The person is not left to find it: what is still wrong is said under the answer.
-            emit(
-                {
-                    "type": "info",
-                    "texte": _t("La page « {} » a encore un problème : {}").format(broken[0][0], broken[0][1][0]),
-                }
-            )
         if not calls:
             message["content"] = web.with_sources(content, ctx, last_request)
             if at_its_longest:

@@ -121,6 +121,7 @@ def screenshot(url, largeur=1200, hauteur=800, navigateur_=None):
             *nav,
             "--headless=new",
             "--disable-gpu",
+            "--enable-unsafe-swiftshader",  # drawings in 3D without a graphics card: without it they all fail
             "--no-first-run",
             "--disable-extensions",
             "--hide-scrollbars",

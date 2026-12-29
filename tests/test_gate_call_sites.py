@@ -120,6 +120,8 @@ LISTED = {
     ("openai_engine.py", "OpenAIEngine._get_json"): (1, "what the server says of itself"),
     ("openai_engine.py", "OpenAIEngine._listening"): (1, "is the port open? nothing is sent"),
     ("openai_engine.py", "OpenAIEngine._open"): (1, "model: an engine, called by the gate"),
+    ("page_player.py", "_Socket.__init__"): (1, "the browser Lutin has just started, on this machine: its own orders"),
+    ("page_player.py", "_tab"): (1, "the browser Lutin has just started, on this machine: the list of its tabs"),
     ("providers/base.py", "OnlineEngine"): (1, "model: an engine, called by the gate; its other paths list its models"),
     ("providers/prices.py", "refresh"): (
         1,

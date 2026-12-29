@@ -2,18 +2,22 @@
 
 Two looks. The first reads the text, at each write: a library used without being loaded (`THREE is not defined`), a file
 the page asks for and that is not there, what a browser refuses to a page opened by a double-click. The second is taken
-before the answer « it works »: the pages of the turn are read again, and opened in the browser without a window when the
-person lets commands run without asking (`page_preview`), so that the errors of the console go back to the model.
+before the answer « it works »: the pages of the turn are read again, and played in the browser without a window when the
+person lets commands run without asking (`page_player`), so that what happened goes back to the model. `agent/page_rounds.py`
+decides what the model does of it.
 """
 
 import re
 import urllib.parse
 
 from .. import app_context as _context
-from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 
-PAGES = "pages_written"  # in the turn's context: the pages written or touched, since the last look
+# In the turn's context:
+PAGES = "pages_written"  # the pages written or touched, since the last look
+CREATION = "creation"  # what the person asked to make (`creation_brief.kind`): "game", "thing" or ""
+LOOK = "page_look"  # what was seen of the last page played: {"page", "facts", "picture"}
+GOOD = "page_good"  # the files of the last version that worked: {path: bytes}
 MAX_PAGES = 3
 MAX_LINES = 8
 MAX_READ = 1_500_000
@@ -54,6 +58,15 @@ COMMENT = re.compile(r"/\*.*?\*/|(?<![:\"'])//[^\n]*", re.S)
 STRING = re.compile(r'"(?:\\.|[^"\\\n])*"' + r"|'(?:\\.|[^'\\\n])*'")
 IMPORTED = re.compile(r"""(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']""")
 BY_ID = re.compile(r"""\bgetElementById\(\s*["']([\w-]+)["']\s*\)\.""")
+# What a model leaves when it does not finish: a note to itself, or a function with nothing inside. Looked for only in what
+# the person asked to make: their own project may hold such notes for good reasons.
+LEFT = re.compile(
+    r"\b(?:TODO|FIXME)\b(?!\s*(?:s\b|list|item|app))|\b(?:à|a) (?:implémenter|implementer|compléter|completer|faire plus tard)\b|"
+    r"\b(?:to be implemented|not implemented|implement (?:this|here|later)|your code here|placeholder(?! (?:text|attribute|colou?r))|(?:rest|reste) (?:of the|du) code|"
+    r"simplifi(?:é|ed) (?:pour|for)|en vrai,? il faudrait|would go here|goes here)\b",
+    re.I,
+)
+EMPTY = re.compile(r"\bfunction\s+([\w$]+)\s*\([^)]*\)\s*\{\s*\}")
 FETCHED = re.compile(r"""\b(?:fetch|\.load|\.open\(\s*["']GET["']\s*,)\s*\(?\s*["'`]([^"'`$]+?)["'`]""")
 
 
@@ -102,9 +115,19 @@ def _uses(name, code):
     return not re.search(made + "|" + destructured + r"|\btypeof\s+" + re.escape(name) + r"\b", code)
 
 
-def problems(page, text=None):
+def _unfinished(codes):
+    """What the model left undone in the code of a creation: its notes to itself and its empty functions."""
+    left = []
+    for code in codes:
+        notes = [" ".join(note.strip("/* \n").split()) for note in COMMENT.findall(code) if LEFT.search(note)]
+        left += [f"« {note[:90]} »" for note in notes]
+        left += [name + "() { }" for name in EMPTY.findall(COMMENT.sub(" ", code)) if name.lower() != "noop"]
+    return list(dict.fromkeys(left))
+
+
+def problems(page, text=None, finished=False):
     """What keeps this page from working when it is opened by a double-click, one sentence each; [] when nothing is
-    seen."""
+    seen. `finished`: what is not written yet counts too."""
     text = _read(page) if text is None else text
     found, sources, codes, modules, mapped = [], [], [], [], False
     without_comments = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
@@ -133,6 +156,11 @@ def problems(page, text=None):
                 missing.append(address)
         elif target.suffix.lower() in (".js", ".mjs") and address in sources:
             codes.append(_read(target))
+    undone = _unfinished(codes) if finished else []
+    if undone:
+        found.append(
+            _t("le code n'est pas fini, écris vraiment ces parties : {}").format(", ".join(undone[:MAX_LINES]))
+        )
     if missing:
         found.append(
             _t("la page demande {} : ce fichier n'existe pas dans le dossier.").format(
@@ -211,7 +239,7 @@ def noted(path, text, ctx):
         kept += [p for p in pages if p not in kept]
     lines = []
     for page in pages:
-        seen = problems(page, text if page == path else None)
+        seen = problems(page, text if page == path else None, bool(ctx and ctx.get(CREATION)))
         if seen:
             name = page.relative_to(_context.root()).as_posix()
             lines.append(_t("⚠ {} ne marchera pas telle quelle :").format(name))
@@ -219,16 +247,32 @@ def noted(path, text, ctx):
     return "\n" + "\n".join(lines) if lines else ""
 
 
-def _in_browser(page):
-    """The errors of the console when the page is opened in the browser without a window; [] when it cannot be."""
-    from .. import page_preview
+def _files(page):
+    """The page and the scripts and styles of the project it loads: what makes one version of it."""
+    text = _read(page)
+    named = [m.group(1) for s in SCRIPT.finditer(text) if (m := SOURCE.search(s.group("attrs")))] + LINKED.findall(text)
+    beside = [(page.parent / local).resolve() for local in map(_local, named) if local]
+    kept = [page, *(f for f in beside if f.suffix.lower() in (".js", ".mjs", ".css") and _inside(f) and f.is_file())]
+    return {f: f.read_bytes() for f in dict.fromkeys(kept)}
 
-    if not page_preview.browser():
-        return []
+
+def _played(page, ctx, known):
+    """What the browser says of this page once it is opened, started and its keys pressed; [] when it cannot be."""
+    from .. import images, page_player
+
+    code = "\n".join(_read(f) for f in _files(page) if f != page)
     try:
-        return page_preview.errors_of(page.as_uri())
-    except _m.ToolError:
+        seen = page_player.play(page.as_uri(), code)
+    except (page_player.PlayerError, OSError):
         return []
+    seen.missing = [name for name in seen.missing if name not in known]
+    look = {"page": page.relative_to(_context.root()).as_posix(), "facts": page_player.facts(seen)}
+    try:
+        look["picture"] = images.save(seen.shot)
+    except (ValueError, OSError):  # no picture: the words are enough
+        look["picture"] = ""
+    ctx[LOOK] = look
+    return page_player.problems(seen, ctx.get(CREATION) == "game")
 
 
 def last_look(ctx):
@@ -236,21 +280,63 @@ def last_look(ctx):
     pages = [p for p in ctx.pop(PAGES, []) if p.is_file()][:MAX_PAGES]
     if ctx.get("essai"):
         return []
+    # Opening a page runs the code the model wrote: only for a person who lets commands run without asking.
+    plays = ctx.get("auto_commandes") and "apercu_page" in (ctx.get("outils_autorises") or ())
     found = []
     for page in pages:
-        seen = problems(page)
-        # Opening a page runs the code the model wrote: only for a person who lets commands run without asking.
-        if not seen and ctx.get("auto_commandes") and "apercu_page" in (ctx.get("outils_autorises") or ()):
-            seen = _in_browser(page)
+        seen = problems(page, finished=bool(ctx.get(CREATION)))
+        if plays:
+            seen += _played(page, ctx, "\n".join(seen))
         if seen:
             found.append((page.relative_to(_context.root()).as_posix(), seen[:MAX_LINES]))
+        elif plays and LOOK in ctx:
+            ctx[GOOD] = _files(page)
     return found
 
 
-def reminder(found):
+def put_back(ctx):
+    """Write again the version that worked, when the page is broken since: True when something was put back."""
+    from .backups import back_up, record_after
+
+    changed = [(f, content) for f, content in (ctx.pop(GOOD, None) or {}).items() if not _same(f, content)]
+    for file, content in changed:
+        back_up(file, ctx)
+        file.write_bytes(content)
+        record_after(ctx, file)
+    return bool(changed)
+
+
+def _same(file, content):
+    try:
+        return file.read_bytes() == content
+    except OSError:
+        return False
+
+
+def _seen_by_lutin(look):
+    return (
+        "\nCe que Lutin a vu en ouvrant et en essayant la page : {}.".format(look["facts"]) if look.get("facts") else ""
+    )
+
+
+def improvement(look):
+    """What is said to the model about a creation that works: what was seen, and what is left to do before the answer."""
+    return (
+        "Lutin a ouvert et essayé « {} » : aucune erreur, elle marche.".format(look["page"])
+        + _seen_by_lutin(look)
+        + "\nMaintenant, relis ta liste de départ et la demande comme une personne exigeante. Qu'est-ce qui manque, "
+        "qu'est-ce qui est pauvre à l'œil, qu'est-ce qui serait pénible en jouant ou en l'utilisant ? Ajoute ce qui manque et "
+        "améliore les deux ou trois points les plus visibles, avec tes outils, sans casser ce qui marche. Si tout y est déjà "
+        "et que c'est beau, ne touche à rien. Puis donne ta réponse finale, courte, à la personne : ce que fait la page et "
+        "comment s'en servir."
+    )
+
+
+def reminder(found, look=None):
     """What is said to the model: the pages that do not work, and what to do before it answers."""
     return (
         "Avant de répondre, Lutin a vérifié la page que tu viens d'écrire : elle ne marche pas encore.\n"
         + "\n".join("{} :\n{}".format(name, "\n".join("- " + s for s in seen)) for name, seen in found)
+        + _seen_by_lutin(look or {})
         + "\nCorrige-la maintenant avec tes outils, puis réponds. Si tu ne peux pas la corriger, dis-le clairement : ne dis pas que c'est corrigé."
     )
