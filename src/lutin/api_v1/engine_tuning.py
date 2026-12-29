@@ -31,6 +31,7 @@ ENGINE_SETTINGS = {
     "cpu_moe_layers": "n_cpu_moe",
     "ngram_speculation": "speculation_ngram",
     "planned_placement": "placement_planifie",
+    "expert_search": "recherche_experts",
     "pinned_version": "version_epinglee",
     "cache_type": "type_cache",
     "flash_attention": "attention_flash",
@@ -100,6 +101,8 @@ def _engine_settings_view(engine):
             "cache_refused": bool(advanced.get("cache_refuse")),
             "planned_placement": bool(advanced.get("placement_planifie", True)),
             "planned_placement_possible": bool(advanced.get("placement_planifie_possible")),
+            "expert_search": advanced.get("recherche_experts") or "safe",
+            "expert_search_possible": bool(advanced.get("recherche_experts_possible")),
             "ngram_speculation": bool(advanced.get("speculation_ngram", True)),
             "ngram_speculation_possible": bool(advanced.get("speculation_ngram_possible")),
         },
@@ -128,7 +131,8 @@ def engine_settings(request):
 def change_engine_settings(request):
     """Any of `url`, `key`, `variant` (auto, cuda, vulkan, cpu, metal), `router`, `models_kept` (1 to 8),
     `cpu_moe_layers` (0 to 512), `pinned_version`
-    (« b6500 », "" to follow the latest), `planned_placement` (true: the model goes where the planner says), `install_folder`, `models_folder`, `server`, `colibri_model`, `colibri_port`,
+    (« b6500 », "" to follow the latest), `planned_placement` (true: the model goes where the planner says),
+    `expert_search` (safe, fast: how a Qwen 4 larger than an NVIDIA card finds its experts on Windows), `install_folder`, `models_folder`, `server`, `colibri_model`, `colibri_port`,
     `lmstudio_port`,
     `exllamav3_port`, `cache_type` (auto, f16, q8_0, q4_0: how the conversation is kept in memory), `flash_attention`
     (auto, on, off); an empty value goes back to the default. A llama.cpp setting stops its server: it counts from the

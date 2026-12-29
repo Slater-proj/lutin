@@ -327,14 +327,20 @@ def automatic_loading(aide):
 
 # Where the cache of experts looks for them: on the card itself, or from the processor. On Windows with an NVIDIA card, a
 # Qwen 4 answered differently with the first (llama.cpp #34508: one word in twenty, broken code), and it is the faster of
-# the two by a fifth. Until it is settled there, the sure one.
+# the two by a fifth. Until it is settled there, the sure one, unless the person chose the other (`recherche_experts`).
 SEARCH_ON_CARD = "LLAMA_MOE_CACHE_IN_GRAPH"
+EXPERT_SEARCH = ("safe", "fast")
 
 
-def careful_cache(options, architecture, windows, environment):
+def careful_cache(options, architecture, windows, environment, choice="safe"):
     """The variables added to the start of a model whose cached experts may answer wrongly: {} for all the others, and
-    when the person set it themselves."""
-    concerned = windows and ("--moe-cache-fit", None) in options and str(architecture or "").startswith("qwen4")
+    when the person set it themselves or chose the fast way."""
+    concerned = (
+        choice != "fast"
+        and windows
+        and ("--moe-cache-fit", None) in options
+        and str(architecture or "").startswith("qwen4")
+    )
     return {SEARCH_ON_CARD: "0"} if concerned and SEARCH_ON_CARD not in environment else {}
 
 

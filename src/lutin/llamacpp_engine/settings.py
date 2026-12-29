@@ -52,6 +52,14 @@ def configure_advanced(moteur, data):
             section_data.pop("placement_planifie", None)  # on by default
         else:
             section_data["placement_planifie"] = False
+    if "recherche_experts" in data:
+        choice = str(data["recherche_experts"] or "safe")
+        if choice not in command_line.EXPERT_SEARCH:
+            raise EngineError(_t("Choisis « sûr » ou « rapide » pour Qwen 4 sous Windows."))
+        if choice == "safe":
+            section_data.pop("recherche_experts", None)  # the default
+        else:
+            section_data["recherche_experts"] = choice
     if "type_cache" in data or "attention_flash" in data:
         kind = str(data.get("type_cache", section_data.get("type_cache") or "") or "")
         attention = str(data.get("attention_flash", section_data.get("attention_flash") or "") or "")
@@ -326,6 +334,7 @@ def apply_settings(mo, data):
                 "version_epinglee",
                 "speculation_ngram",
                 "placement_planifie",
+                "recherche_experts",
                 "type_cache",
                 "attention_flash",
             )
@@ -373,6 +382,11 @@ def settings_view(moteur):
             "cache_refuse": bool(SERVER.get("cache_8_refuse")),
             "placement_planifie": section_data.get("placement_planifie", True) is not False,
             "placement_planifie_possible": mo.option_available("--fit-target"),
+            "recherche_experts": section_data.get("recherche_experts", "safe"),
+            # the choice only means something where the fault is: Windows, an NVIDIA card, a cache of experts
+            "recherche_experts_possible": os.name == "nt"
+            and "cuda" in (section_data.get("variante_installee"), section_data.get("variante"))
+            and mo.option_available("--moe-cache-fit"),
             "speculation_ngram": section_data.get("speculation_ngram", True) is not False,
             "speculation_ngram_possible": bool(
                 mo.server_ready() and command_line.ngram_speculation(command_line.server_help(mo.server_ready()))

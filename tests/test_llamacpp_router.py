@@ -593,6 +593,17 @@ class ClesEtReglages(Base):
         self.assertEqual(careful(cached, "gpt-oss", True, {}), {})
         self.assertEqual(careful([("--fit", "on")], "qwen4exp", True, {}), {}, "no cache of experts")
         self.assertEqual(careful(cached, "qwen4exp", True, {ml.command_line.SEARCH_ON_CARD: "1"}), {}, "chosen by hand")
+        self.assertEqual(careful(cached, "qwen4exp", True, {}, "fast"), {}, "chosen in the settings")
+
+    def test_the_way_to_look_for_the_experts_is_a_choice_that_is_read_back(self):
+        read = lambda: ml.settings_view("llamacpp")["avance"]["recherche_experts"]  # noqa: E731
+        self.assertEqual(read(), "safe")
+        ml.configure_advanced("llamacpp", {"recherche_experts": "fast"})
+        self.assertEqual(read(), "fast")
+        ml.configure_advanced("llamacpp", {"recherche_experts": "safe"})
+        self.assertNotIn("recherche_experts", ml.read_config()["llamacpp"], "safe is the default: nothing stored")
+        with self.assertRaises(ValueError):
+            ml.configure_advanced("llamacpp", {"recherche_experts": "quick"})
 
     def planned_launch(self, plan):
         from lutin import fit_assistant

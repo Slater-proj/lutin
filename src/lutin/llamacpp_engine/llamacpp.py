@@ -808,6 +808,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
                         gguf_header.layers_and_experts(model_file).get("architecture"),
                         os.name == "nt" and variant == "cuda",
                         os.environ,
+                        self.config().get("recherche_experts", "safe"),
                     )
                     if careful:
                         environment = dict(environment or os.environ, **careful)
