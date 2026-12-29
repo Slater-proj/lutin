@@ -4,6 +4,7 @@
 // formulas between « $ », « $$ », « \( \) » and « \[ \] » (their LaTeX is read by lib/math.ts).
 // An answer is parsed again at each piece that arrives, so an unfinished construct (an open code fence, a half-written table) must still give a tree.
 
+import { fileOfLink } from "./named_files";
 import { citation } from "./web_sources";
 
 export type Inline =
@@ -12,6 +13,7 @@ export type Inline =
   | { kind: "strong"; children: Inline[] }
   | { kind: "em"; children: Inline[] }
   | { kind: "link"; href: string; children: Inline[] }
+  | { kind: "file"; path: string; children: Inline[] } // a file of this machine: opened by the server, never followed by the browser (lib/named_files.ts)
   | { kind: "cite"; text: string; numbers: number[] } // « [2] »: a source of the answer when that number has one (lib/web_sources.ts), else its text
   | { kind: "math"; text: string; display: boolean }; // a formula in LaTeX (lib/math.ts); display: on its own line
 
@@ -272,6 +274,12 @@ export function parseInline(text: string): Inline[] {
       if (link && SAFE_LINK.test(link[2])) {
         flush();
         out.push({ kind: "link", href: link[2], children: parseInline(link[1]) });
+        i += link[0].length;
+        continue;
+      }
+      if (link && fileOfLink(link[2])) {
+        flush();
+        out.push({ kind: "file", path: link[2], children: parseInline(link[1]) });
         i += link[0].length;
         continue;
       }

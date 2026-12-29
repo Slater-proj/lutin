@@ -6,6 +6,7 @@ folders is never read nor deleted. The system's « open » is replaced: no appli
 
 import http.client
 import json
+import shutil
 import unittest
 from unittest import mock
 
@@ -127,6 +128,45 @@ class Produced(unittest.TestCase):
             self.assertEqual((status, answer["error"]["code"]), (409, "cannot_open"), "a machine without a screen")
         self.assertEqual(len(launched), 1)
 
+    def test_a_file_an_answer_names_is_opened_from_the_folder_of_the_conversation_only(self):
+        path, launched = self.base + "/open-named", []
+        page = A.ROOT / "game" / "index.html"
+        page.parent.mkdir()
+        page.write_text("<p>x</p>", encoding="utf-8")
+        script = page.with_name("game.js")
+        script.write_text("1", encoding="utf-8")
+        self.addCleanup(shutil.rmtree, page.parent, True)
+        with (
+            mock.patch.object(produced_files, "_launch", launched.append),
+            mock.patch.object(produced_files, "opening_possible", lambda: True),
+        ):
+            for named in (
+                "game/index.html",
+                "game\\index.html",
+                page.as_uri(),
+                "file:///share/work/game/index.html#top",
+            ):
+                self.assertEqual(send("POST", path, V.OWNER, {"path": named})[:2], (200, {"opened": "file"}), named)
+            self.assertEqual(launched, [page.resolve()] * 4)
+            self.assertEqual(send("POST", path, V.OWNER, {"path": "game/game.js"})[:2], (200, {"opened": "folder"}))
+            self.assertEqual(launched[4:], [page.parent.resolve()], "a script is shown in its folder, never run")
+            for refused in ("nowhere.html", "../config.json", "file:///etc/passwd", (V._TEMP / "config.json").as_uri()):
+                status, answer, _ = send("POST", path, V.OWNER, {"path": refused})
+                self.assertEqual((status, answer["error"]["code"]), (409, "cannot_open"), refused)
+            self.assertEqual(send("POST", path, V.OWNER, {"path": ""})[0], 400)
+            self.assertEqual(send("POST", path, V.DEVICE, {"path": "game/index.html"})[0], 403)
+            self.assertEqual(len(launched), 5)
+
+    def test_a_reflection_left_in_an_old_answer_is_read_apart(self):
+        stored = A.conv_read(self.conversation)
+        stored["messages"] += [
+            {"role": "assistant", "content": "[THINK]one[/THINK][THINK]one[/THINK]The answer."},
+            {"role": "assistant", "content": "Plain.", "reflexion": "two"},
+        ]
+        A.conv_write_as_is(stored)
+        shown = send("GET", self.base, V.OWNER)[1]["messages"][-2:]
+        self.assertEqual([(m["content"], m["reflexion"]) for m in shown], [("The answer.", "one"), ("Plain.", "two")])
+
     def test_a_produced_file_is_deleted_from_the_conversation_and_the_disk(self):
         path = "{}/files/{}".format(self.base, self.entry["id"])
         self.assertEqual(send("DELETE", path, V.DEVICE)[0], 403)
@@ -173,6 +213,7 @@ class Produced(unittest.TestCase):
         self.assertEqual(table[("GET", "/api/v1/conversations/{id}/files/{file}")], api_v1.READ)
         for key in (
             ("POST", "/api/v1/conversations/{id}/files/{file}/open"),
+            ("POST", "/api/v1/conversations/{id}/open-named"),
             ("DELETE", "/api/v1/conversations/{id}/files/{file}"),
             ("DELETE", "/api/v1/conversations/{id}/media/{image}"),
         ):

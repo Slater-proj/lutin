@@ -32,6 +32,9 @@
   import ToolCheck from "./ToolCheck.svelte";
   import { sourcesOfAnswer, toolChips, webRef, type SourceRef } from "../lib/sources";
   import CreationCard from "./CreationCard.svelte";
+  import { filesOf } from "../lib/named_files";
+  import { api, ApiError } from "../lib/api";
+  import { conversationPath } from "../lib/place";
   import { argumentLines, askedForm } from "../lib/readable";
   import { kindOfCode, madeBy, type CreationKind } from "../lib/creations";
   import SourceChips from "./SourceChips.svelte";
@@ -155,6 +158,22 @@
     setTimeout(() => (copied = copied === index ? -1 : copied), 2000);
   }
 
+  // The files the tools of this conversation read or wrote: named in an answer, they open from it.
+  const files = $derived(filesOf([...items.flatMap((item) => (item.role === "assistant" ? item.blocks : [])), ...(live?.blocks ?? [])]));
+  let notOpened = $state("");
+  let forget: ReturnType<typeof setTimeout> | undefined;
+
+  async function openNamed(path: string): Promise<void> {
+    notOpened = "";
+    clearTimeout(forget);
+    try {
+      await api("POST", `${conversationPath(machine, conversation)}/open-named`, { path });
+    } catch (cause) {
+      notOpened = cause instanceof ApiError && cause.message ? cause.message : t("error.generic", String(cause));
+      forget = setTimeout(() => (notOpened = ""), 8000);
+    }
+  }
+
   const lastAnswer = $derived(items.map((item) => item.role).lastIndexOf("assistant"));
   const when = (at: string | undefined): string => (at ? formatMoment(at, language()) : "");
 
@@ -211,7 +230,7 @@
 {#snippet blocksView(blocks: Block[], settled: boolean, writing: boolean)}
   {#each blocks as block, index (index)}
     {#if block.kind === "text"}
-      <Markdown source={block.text} fresh={writing} cites={webSources(blocks)} oncite={onsource ? (page, sentence) => onsource(webRef(page, sentence)) : undefined} onbeside={onbeside ? (language, text) => { const found = kindOfCode(language, text); onbeside(found.kind, found.language, text); } : undefined} />
+      <Markdown source={block.text} fresh={writing} {files} onfile={canOpen && conversation ? openNamed : undefined} cites={webSources(blocks)} oncite={onsource ? (page, sentence) => onsource(webRef(page, sentence)) : undefined} onbeside={onbeside ? (language, text) => { const found = kindOfCode(language, text); onbeside(found.kind, found.language, text); } : undefined} />
     {:else if block.kind === "thinking"}
       <details class="aside unfold">
         <summary>{t("chat.thinking")}</summary>
@@ -365,8 +384,24 @@
     </li>
   {/if}
 </ol>
+{#if notOpened}<p class="not-opened" role="alert">{notOpened}</p>{/if}
 
 <style>
+  /* A file that could not be opened: said where one is looking, above the message box, then gone. */
+  .not-opened {
+    position: sticky;
+    bottom: var(--space-3);
+    z-index: 2;
+    align-self: center;
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-2, none);
+  }
+
   .versions {
     display: inline-flex;
     align-items: center;

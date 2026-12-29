@@ -161,6 +161,52 @@ def open_item(ident, file_id):
     return {"ok": True}
 
 
+def named_in(ident, address):
+    """The file of a working folder that an answer names, whatever the way it was written: a path of the project, a full
+    path, a `file://` address (a model often writes one of its own making, `file:///share/…` for a network folder).
+
+    Raise ValueError when it is not there or lies outside the working folders: a link never opens anything else.
+    """
+    from urllib.parse import unquote
+
+    from . import workspaces
+
+    text = str(address or "").strip()
+    if text.lower().startswith("file:"):
+        text = unquote(text[5:])
+    text = text.replace("\\", "/").split("#")[0].split("?")[0].strip()
+    parts = [part for part in text.split("/") if part and part != "."]
+    if not parts or ".." in parts or "\0" in text:
+        raise ValueError(_t("Fichier introuvable."))
+    config = _m.read_config()
+    conv = _m.conv_read(ident)
+    workspace = workspaces.by_id(config, conv["travail"]) if conv.get("travail") else None
+    workspace = workspace or workspaces.active(config)
+    folder = Path(workspace["chemin"]) if workspace else _context.root()
+    # From the whole path to its last part: the first that exists in the folder of the conversation is the one meant.
+    for start in range(len(parts)):
+        tail = parts[start:]
+        if ":" in tail[0]:
+            continue
+        try:
+            if (folder / Path(*tail)).is_file():
+                return check({"chemin": str(folder / Path(*tail))})
+        except OSError:
+            continue
+    raise ValueError(_t("« {} » n'est pas dans le dossier de travail de cette conversation.").format(parts[-1]))
+
+
+def open_named(ident, address):
+    """Open the file an answer names: a document or a page with its application, anything else shown in its folder.
+    Return "file" or "folder"."""
+    p = named_in(ident, address)
+    if p.suffix.lower() in OPENABLE:
+        _launch(p)
+        return "file"
+    _launch(p.parent)
+    return "folder"
+
+
 def _launch(p):
     """Open a file with the system's default application. Raise ValueError if the system refuses."""
     try:

@@ -23,7 +23,7 @@ export const SOURCE_TOOLS = new Set(["carte", "rappeler", "lire_source", "sous_q
 export const MAX_CHIPS = 8;
 
 // What the server accepts (source_reading.parse): not glued to a word before it, and the punctuation of a sentence after it is not part of it.
-const CANDIDATE = /(?<![\w/:])(?:conv|part|file):[^\s,;\]]+/g;
+const CANDIDATE = /(?<![\w/:])(?:conv|part|file):(?!\/\/)[^\s,;\]]+/g;
 const TRAILING = /[.:!?)»"'`*]+$/;
 
 function valid(id: string): boolean {

@@ -130,6 +130,25 @@ def open_produced_file(request):
     return {"opened": True}
 
 
+@route("POST", "/conversations/{id}/open-named", CONFIGURATOR)
+def open_named_file(request):
+    """`{"path"}`: a file an answer names (a path of the project, a full path or a `file://` address), looked for in the
+    folder of the conversation only, then opened by this machine's system; a type that does not open is shown in its
+    folder. `{opened: "file"|"folder"}`. 409 `cannot_open` otherwise."""
+    identifier, path = request.params["id"], request.body.get("path")
+    if set(request.body) != {"path"} or not isinstance(path, str) or not path.strip() or len(path) > 2000:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path"))
+    _read(identifier)
+    if not produced_files.opening_possible():
+        raise ApiError(
+            409, "cannot_open", _t("Ce système ne peut pas ouvrir de fichier (pas d'écran) : télécharge-le plutôt.")
+        )
+    try:
+        return {"opened": produced_files.open_named(identifier, path)}
+    except ValueError as refused:
+        raise ApiError(409, "cannot_open", str(refused)) from None
+
+
 @route("DELETE", "/conversations/{id}/files/{file}", CONFIGURATOR)
 def delete_produced_file(request):
     """Removes the file from the conversation and deletes it from the disk (when it is still inside the allowed
