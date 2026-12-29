@@ -129,7 +129,7 @@ SETTINGS = {
     "docker_network": ("docker_reseau", "boolean"),
     "num_ctx": ("num_ctx", "integer"),
     "num_predict": ("num_predict", "integer"),
-    "temperature": ("temperature", "number"),
+    "temperature": ("temperature", "number?"),
     "top_p": ("top_p", "number?"),
     "top_k": ("top_k", "number?"),
     "min_p": ("min_p", "number?"),

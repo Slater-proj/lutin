@@ -89,14 +89,24 @@ NOT_SENT = (
 )
 # What a model thought at a step of the turn that is going on, given back to it with the calls it made: the models that
 # think between two tools are trained so (their templates read it), and without it they begin again at every step, make
-# the same edit twice and go round in circles. Those of the earlier turns are not sent, as their makers ask.
+# the same edit twice and go round in circles. Those of the earlier turns are sent only to the models whose makers ask for
+# them (`model_advice.Advice.keeps_thoughts`): Gemma and gpt-oss ask for the opposite.
 THOUGHT = "thinking"
 THOUGHT_MAX = 6000  # characters of one step; the end of a reflection says what was decided
 
 
-def with_thoughts(messages):
-    """The same messages; those the model wrote since the last question carry what it thought then."""
+def with_thoughts(messages, every_turn=False):
+    """The same messages; those the model wrote since the last question carry what it thought then.
+
+    `every_turn`: those of the earlier questions too, for the models whose makers ask for it (`model_advice`)."""
     last = max((i for i, m in enumerate(messages) if m.get("role") == "user" and not m.get(ADDED)), default=-1)
+    if every_turn:
+        return [
+            dict(m, **{THOUGHT: str(m["reflexion"])[-THOUGHT_MAX:]})
+            if m.get("role") == "assistant" and m.get("reflexion")
+            else m
+            for m in messages
+        ]
     return [
         dict(m, **{THOUGHT: str(m["reflexion"])[-THOUGHT_MAX:]})
         if i > last and m.get("role") == "assistant" and m.get("tool_calls") and m.get("reflexion")

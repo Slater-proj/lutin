@@ -255,7 +255,14 @@ def _attempt_body(call, attempt):
             messages=adjust_context(call.base_messages, call.r["num_ctx"], 0.7**attempt, call.tools)
             + _reminder_message(call),
             options=dict(
-                body["options"], temperature=0.3, **({"repeat_penalty": 1.15} if call.retry_repetition else {})
+                body["options"],
+                # A careful model calls its tools better; one that repeats itself needs the opposite: the colder it is, the
+                # surer it takes the same words again.
+                **(
+                    {"temperature": max(0.6, body["options"].get("temperature") or 0), "repeat_penalty": 1.15}
+                    if call.retry_repetition
+                    else {"temperature": 0.3}
+                ),
             ),
             think=False if (call.retry_empty or call.retry_repetition) else body["think"],
         )

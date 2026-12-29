@@ -12,7 +12,7 @@ from typing import ClassVar
 
 import test_engine as T  # the fake engine, its temporary folders and a server (imported as a module: its tests do not run here)
 
-from lutin import answer_style, archive, backup, openai_engine, progress_sheet
+from lutin import answer_style, archive, backup, model_advice, openai_engine, progress_sheet
 from lutin.agent import ollama
 
 A = T.A
@@ -67,7 +67,9 @@ class ConversationStyle(unittest.TestCase):
         T.RECUES.clear()
         plain = self.answer(other)
         self.assertNotIn("as a sailor", json.dumps(plain["messages"]))
-        self.assertEqual(plain["options"]["temperature"], A.settings()["temperature"])
+        self.assertIsNone(A.settings()["temperature"], "left to Lutin")
+        advised = model_advice.temperature(plain["model"], plain["think"])
+        self.assertEqual(plain["options"]["temperature"], advised, "the one the maker of the model advises")
         self.assertNotIn("stop", plain["options"])
 
     def test_the_model_of_a_conversation_answers_it_only(self):

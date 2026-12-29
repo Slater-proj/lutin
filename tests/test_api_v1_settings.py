@@ -104,7 +104,7 @@ class Settings(unittest.TestCase):
                 answer["disabled_tools"],
                 answer["models_by_engine"],
             ),
-            (0.6, True, None, None, [], {}),
+            (None, True, None, None, [], {}),
         )
         self.assertEqual((answer["engine"], answer["max_steps"], answer["tool_command_timeout_s"]), ("ollama", 14, 240))
 
@@ -286,7 +286,7 @@ class Settings(unittest.TestCase):
         )
         refused = (
             ({"web": "yes"}, "web", "boolean"),
-            ({"temperature": True}, "temperature", "number"),
+            ({"temperature": True}, "temperature", "number or null"),
             ({"max_steps": 1.5}, "max_steps", "integer"),
             ({"top_p": "x"}, "top_p", "number or null"),
             ({"cluster": 1}, "cluster", "boolean or null"),

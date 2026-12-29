@@ -6,6 +6,7 @@ Read by `core.settings()` and re-exported by `core` under the same names.
 
 import os
 
+from . import model_advice
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 REMINDER_CHOICES = ("scenario", "toujours", "jamais")
@@ -76,17 +77,11 @@ def clean_sampling(r):
 
 
 def sampling_profile(model, reflechit):
-    """Sampling settings the publishers recommend for the model family (check the card of your exact model).
+    """Sampling settings the publishers recommend for the model family (`model_advice`), without the temperature.
 
-    Fewer loops and drifts than with the temperature alone. Qwen: thinking -> top_p 0.95; no thinking -> top_p 0.8.
-    Gemma: top_k 64, top_p 0.95.
+    Fewer loops and drifts than with the temperature alone.
     """
-    m = str(model).lower()
-    if "qwen" in m:
-        return {"top_p": 0.95 if reflechit else 0.8, "top_k": 20, "min_p": 0.0}
-    if "gemma" in m:
-        return {"top_p": 0.95, "top_k": 64, "min_p": 0.0}
-    return {}
+    return model_advice.numbers(model, reflechit)
 
 
 def model_options(r, temperature, **extra):
@@ -95,6 +90,8 @@ def model_options(r, temperature, **extra):
     One single set of values, otherwise Ollama reloads the model between two requests (slow, and it may run out of
     memory).
     """
+    if temperature is None:  # left to Lutin: `sampling_options` gives the one of a model that thinks
+        temperature = model_advice.temperature(r["modele"], False)
     options = {"num_ctx": r["num_ctx"], "temperature": temperature}
     if r.get("num_thread"):
         options["num_thread"] = r["num_thread"]
@@ -113,6 +110,8 @@ def model_options(r, temperature, **extra):
 def sampling_options(r, reflechit):
     """The model profile, then the values the user set by hand on top of it, then those of the style of this conversation."""
     options = sampling_profile(r["modele"], reflechit)
+    if r.get("temperature") is None:
+        options["temperature"] = model_advice.temperature(r["modele"], reflechit)
     for key in SAMPLING_BOUNDS:
         if r.get(key) is not None:
             options[key] = r[key]

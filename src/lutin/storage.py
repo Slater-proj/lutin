@@ -91,6 +91,21 @@ def save_settings(new_settings):
             traces.forget_level()
 
 
+# Every settings file written before 3.0 holds this number, chosen by nobody. As a number it reads as « left to Lutin »;
+# the person's own 0.6 is written as text, which the older versions read too.
+OLD_TEMPERATURE = 0.6
+
+
+def read_temperature(value):
+    """The temperature of the settings, None when it is left to Lutin (the one the maker of the model advises)."""
+    if value in (None, "") or (value == OLD_TEMPERATURE and not isinstance(value, str)):
+        return None
+    try:
+        return max(0.0, min(2.0, float(value)))
+    except (TypeError, ValueError):
+        return None
+
+
 def _save_settings(new_settings):
     from . import tool_settings
 
@@ -162,6 +177,8 @@ def _save_settings(new_settings):
         raise ValueError(
             _t("« {} » est un modèle de recherche, pas de discussion : choisis un autre modèle.").format(r["modele"])
         )
+    if r["temperature"] == OLD_TEMPERATURE:
+        r["temperature"] = str(OLD_TEMPERATURE)
     r["num_ctx"] = max(4096, min(131072, int(r["num_ctx"])))
     r["num_predict"] = max(0, min(32768, int(r.get("num_predict", 0))))
     r["tours_max"] = max(4, min(40, int(r.get("tours_max", 14))))

@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import engines, message_order, model_info
+from . import engines, message_order, model_advice, model_info
 from .i18n import t as _t
 
 
@@ -190,6 +190,12 @@ def _loads(text):
         return json.loads(text)
     except RecursionError as error:
         raise ValueError("JSON nested too deep") from error
+
+
+def _efforts(props):
+    """The efforts of reflection a recent llama-server says its model takes (`/props`, `reasoning_effort_levels`)."""
+    levels = props.get("reasoning_effort_levels")
+    return tuple(level for level in levels if isinstance(level, str)) if isinstance(levels, list) else ()
 
 
 def _dict(value):
@@ -632,7 +638,7 @@ class OpenAIEngine(engines.Engine):
                 bool(props),
             )
             self.__dict__.setdefault("_template_ways", {})[model] = {
-                "efforts": model_info.accepted_efforts(template),
+                "efforts": _efforts(props) or model_info.accepted_efforts(template),
                 "one_call": "single tool-call" in template
                 or _dict(props.get("chat_template_caps")).get("supports_parallel_tool_calls") is False,
             }
@@ -661,9 +667,12 @@ class OpenAIEngine(engines.Engine):
         always, effort, refused, _ = self._template_facts(str(body.get("model") or ""))
         accepted = self._template_way(str(body.get("model") or "")).get("efforts") or ()
         if body.get("think") is not False:
-            if accepted and wanted not in accepted:
-                wanted = "high" if "high" in accepted else ""  # Mistral thinks only when asked for « high »
-            return dict(body, reasoning_effort=wanted) if effort and wanted and wanted not in refused else body
+            if not effort:
+                return body
+            if accepted and "none" in accepted:
+                wanted = wanted or "high"  # Mistral thinks only when asked to
+            wanted = model_advice.effort(wanted, accepted, refused)
+            return dict(body, reasoning_effort=wanted) if wanted else body
         if not always:
             return body
         options = dict(body.get("options") or {})

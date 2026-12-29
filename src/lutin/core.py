@@ -92,7 +92,7 @@ DEFAULT_SETTINGS = {
     "modele": _SETTINGS.default_model,
     "avance": False,
     "num_ctx": 24576,
-    "temperature": 0.6,
+    "temperature": None,  # None = the one the maker of the model advises (`model_advice`)
     "reflexion": False,
     "auto_ecriture": False,
     "auto_commandes": False,
@@ -342,6 +342,7 @@ from .storage import (  # noqa: F401, E402  (moved to storage.py: core re-export
     conv_rename,
     conv_delete,
     skill_description,
+    read_temperature,
     write_atomic,
     write_memory,
     write_skill,
@@ -379,7 +380,7 @@ def settings():
     # not rewritten.
     r["memoire_longue"] = "fichier"
     r["num_ctx"] = max(4096, min(131072, int(r["num_ctx"])))
-    r["temperature"] = max(0.0, min(2.0, float(r["temperature"])))
+    r["temperature"] = read_temperature(r["temperature"])
     r["num_predict"] = max(0, min(32768, int(r.get("num_predict", 0))))
     r["tours_max"] = max(4, min(40, int(r.get("tours_max", 14))))
     r["avance"] = bool(r.get("avance"))
