@@ -39,6 +39,24 @@ Un modèle qui ne tient pas, ou à peine, est signalé **avant** le chargement :
 
 Le résultat est affiché par `lutin models` et à l'installation guidée. Tu peux toujours choisir autre chose dans l'onglet Modèles.
 
+## Tirer le meilleur d'un gros modèle
+
+- **Sa taille ne dit pas ce qu'il vaut.** Mistral Small 4 (119 milliards) obtient 0 % à Terminal-Bench 4.1 sans aucune compression, quand Qwen 4
+  (35 milliards) obtient 21 %, tous deux mesurés par Artificial Analysis en décembre 2026. Pour du code, un jeu ou une page, prends d'abord un modèle récent,
+  ensuite un gros. Avec 24 Go sur la carte et 32 Go de mémoire : Qwen 4 35B, ou Qwen 3.8 27B entièrement sur la carte. Avec 64 Go de mémoire, les plus gros commencent à mériter un essai.
+- **Les réglages de son éditeur.** La température et les autres nombres qui choisissent les mots sont ceux de la fiche de chaque modèle, avec et sans
+  réflexion (`src/lutin/model_advice.py`). La case « Créativité » reste vide tant que tu laisses faire Lutin ; un nombre que tu écris passe avant, un style aussi.
+- **Ce qu'il a pensé avant** est rendu aux modèles dont l'éditeur le demande (Qwen 4, Qwen 3.8, Mistral, GLM, MiniMax), pas aux autres (Gemma, gpt-oss).
+- **Où il va** : avec llama.cpp et une carte NVIDIA, ce qui sert à chaque mot est sur la carte, les experts attendent dans la mémoire, et les plus demandés
+  sont copiés sur la carte. Un modèle qui tient entièrement sur la carte démarre comme avant, sans rien de tout cela.
+- **Sous Windows, ferme ce qui utilise la carte.** Le pilote NVIDIA ne dit pas à un programme ce que les autres occupent ; Lutin le compte et laisse la place.
+  La mémoire qu'ils prennent reste une partie du modèle qui va plus lentement.
+- **La mémoire à sa vraie vitesse** : beaucoup de PC font tourner la leur moins vite que ce qui est écrit dessus, tant qu'un profil (XMP ou EXPO) n'est pas
+  choisi dans le BIOS. Des mesures publiées passent de 10 à 24 mots par seconde sur un gros modèle, rien que pour cela.
+- **Pour une création** (« fais-moi un flipper »), Lutin demande un résultat fini, donne une fenêtre plus longue quand le modèle garde sa vitesse, puis ouvre
+  la page, la lance, appuie sur ses touches et raconte au modèle ce qui s'est passé. L'ouvrir exécute le code écrit par le modèle, dans un navigateur
+  sans fenêtre qui ne joint aucune adresse sauf les bibliothèques publiques : seulement si tu laisses les commandes se lancer sans demander.
+
 ## Sans carte graphique, ou avec une carte intégrée seulement
 
 Une carte graphique n'est **pas obligatoire**, dans Docker comme ailleurs : sans elle, Ollama utilise le processeur et la RAM.

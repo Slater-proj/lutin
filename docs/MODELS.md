@@ -39,6 +39,24 @@ A model that does not fit, or barely, is flagged **before** loading: in the bann
 
 The result is shown by `lutin models` and in the guided installation. You can always choose something else in the Models tab.
 
+## Getting the best of a large model
+
+- **Its size does not say what it is worth.** Mistral Small 4 (119 billion) has 0 % on Terminal-Bench 4.1 without any compression, where Qwen 4
+  (35 billion) has 21 %, both measured by Artificial Analysis in December 2026. For code, a game or a page, take a recent model first, a large one
+  second. With 24 GB on the card and 32 GB of memory: Qwen 4 35B, or Qwen 3.8 27B whole on the card. With 64 GB of memory, larger ones begin to be worth a try.
+- **Its maker's numbers.** The temperature and the other numbers that choose the words are those of the card of each model, with and without
+  reflection (`src/lutin/model_advice.py`). The box « Creativity » is empty as long as you leave it to Lutin; a number you type wins, and so does a style.
+- **What it thought before** goes back to the models whose makers ask for it (Qwen 4, Qwen 3.8, Mistral, GLM, MiniMax), not to the others (Gemma, gpt-oss).
+- **Where it goes**: with llama.cpp and an NVIDIA card, what serves each word is on the card, the experts wait in the memory, and the ones asked most
+  often are copied to the card. A model that fits on the card whole starts as before, without any of this.
+- **On Windows, close what uses the card.** The NVIDIA driver does not tell a program what the others hold; Lutin counts it and leaves the room. The
+  memory they take is still a part of the model that goes slower.
+- **The memory at its real speed**: many PCs run theirs slower than what is written on it until a profile (XMP or EXPO) is chosen in the BIOS. Published
+  measures go from 10 to 24 words a second on a large model for that alone.
+- **For something to make** (« make me a pinball »), Lutin asks for a finished result, gives a longer window when the model keeps its speed, then opens the
+  page, starts it, presses its keys and tells the model what happened. Opening it runs the code the model wrote, in a browser without a window that
+  reaches no address but the public libraries: only when you let commands run without asking.
+
 ## Without a graphics card, or with integrated graphics only
 
 A graphics card is **not required**, in Docker or elsewhere: without one, Ollama uses the processor and the RAM.

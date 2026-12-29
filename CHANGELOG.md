@@ -178,10 +178,15 @@ first point below is why.
 
 **What the assistant makes works, or it says so**
 
+- **A game, a page or an application is asked for finished**: « make me a pinball » gave a skeleton, whatever the model. What is expected is now said
+  beside the request, the model thinks longer and has more room when it keeps its speed.
+- **A page the model wrote in its answer is saved**, with the same approval as any file, instead of being asked for again from the start.
+- **Lutin plays the game before it is called ready** (when you let commands run without asking): it opens the page in a browser without a window, starts it,
+  presses its keys, compares the pictures and tells the model what happened, with the picture for a model that sees. Four repairs at most, then one round
+  to finish what works; if that breaks it, the version that worked is put back. The page reaches no address but the public libraries.
 - **A page is checked before the assistant says that it is done**: a library used and never loaded, a file named and not there, an element the script
-  looks for and the page does not have, code a browser refuses after a double click. What is found goes back to the model, twice at most; when it is
-  still wrong, the line under the answer says what. When you let commands run without asking, the page is also opened in a browser without a window,
-  to read its errors.
+  looks for and the page does not have, code a browser refuses after a double click. What is found goes back to the model, and stays under its eyes until
+  the repair is done; when it is still wrong, the line under the answer says what.
 - **A syntax error comes with the lines around it**, in Python, JSON and JavaScript: the model corrects the right place at the first attempt.
 - **The files named in an answer are links**, by their name or in a sentence: one click opens them.
 - **A file another program holds at that instant** is tried again, then said in plain words.
@@ -194,8 +199,19 @@ first point below is why.
   stored are shown right too, and are not rewritten. The reflection no longer disappears when the page is opened again.
 - **A short sentence written over and over is stopped early**, after a few hundred characters instead of several thousand.
 
+**Each model at its best**
+
+- **The numbers of its maker**: every model ran at the same temperature, and only Qwen and Gemma had the rest of their maker's advice. **Changed**: the
+  temperature is now chosen by Lutin for each model, unless you typed one.
+- **A length of reflection a model does not know** becomes the nearest one it takes, instead of an error; and what it thought at the earlier questions goes
+  back to the models whose makers ask for it.
+- **A large model that is weak at code says so** when you ask it for a game or a page, with the one that does better.
+
 **Large models over the card, the memory and the disk** (llama.cpp)
 
+- **On Windows, the room the other programs take on the card is really left**: the NVIDIA driver hides it from the engine, which filled the card beyond what
+  it has, and a large model could become ten times slower.
+- **Qwen 4 on Windows looks for its experts the sure way**: the fast one writes broken code there (llama.cpp #34508), at the cost of about a fifth of the speed.
 - **The experts are kept in a memory the card reads fast**: Lutin forced a way to load the file that made it slow; llama.cpp now chooses when it can. Two
   processors stay free beside it.
 - **« Optimise » measures who computes the experts that are not on the card**, the processor or the card: which is faster depends on the machine.
