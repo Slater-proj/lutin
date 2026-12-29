@@ -26,6 +26,18 @@ class WhatIsAskedFor(unittest.TestCase):
         ):
             self.assertEqual(creation_brief.kind(request), "thing", request)
 
+    def test_a_program(self):
+        for request in (
+            "écris-moi un script qui renomme mes photos",
+            "Crée un petit bot Discord",
+            "build me a command line tool to sort files",
+            "Fais un jeu de snake en Python",
+            "Code une application de stock avec Flask",
+        ):
+            self.assertEqual(creation_brief.kind(request), "program", request)
+        self.assertEqual(creation_brief.kind("Fais un jeu en HTML et typescript"), "game", "a page all the same")
+        self.assertNotIn(".html", creation_brief.instruction("program"))
+
     def test_everything_else(self):
         for request in (
             "corrige le jeu, la balle traverse les murs",
@@ -34,6 +46,7 @@ class WhatIsAskedFor(unittest.TestCase):
             "fix the page I made",
             "résume ce document",
             "écris un mail à mon propriétaire",
+            "écris un article sur les outils de jardin",
             "",
             None,
         ):

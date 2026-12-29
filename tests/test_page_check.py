@@ -10,7 +10,7 @@ from unittest import mock
 
 import context  # noqa: F401
 from lutin import app_context, core, page_player
-from lutin.agent import loop, page_rounds
+from lutin.agent import closing_rounds, loop
 from lutin.tools import page_check, paths, syntax_check, writing
 
 
@@ -100,14 +100,14 @@ class WhatTheModelIsTold(InAFolder):
         self.assertIn("THREE", page_check.reminder(found))
         self.assertEqual(page_check.last_look(ctx), [], "nothing was written since")
 
-    def test_the_browser_only_opens_for_a_person_who_lets_commands_run(self):
+    def test_every_page_is_played_unless_the_person_took_the_tool_away(self):
         page = self.page("<p>x</p>")
         seen = page_player.Seen(errors=["TypeError: x"], keys=("KeyA",))
         with mock.patch.object(page_player, "play", return_value=seen) as play:
             tools = {"apercu_page"}
-            self.assertEqual(page_check.last_look({page_check.PAGES: [page], "outils_autorises": tools}), [])
+            self.assertEqual(page_check.last_look({page_check.PAGES: [page], "outils_autorises": {"ecrire"}}), [])
             play.assert_not_called()
-            ctx = {page_check.PAGES: [page], "outils_autorises": tools, "auto_commandes": True}
+            ctx = {page_check.PAGES: [page], "outils_autorises": tools}
             ((name, told),) = page_check.last_look(ctx)
             self.assertEqual((name, len(told)), ("index.html", 1))
             self.assertIn("TypeError: x", told[0])
@@ -115,7 +115,7 @@ class WhatTheModelIsTold(InAFolder):
             self.assertEqual(page_check.last_look(dict(ctx, essai=True, **{page_check.PAGES: [page]})), [])
 
     def test_a_page_the_browser_cannot_open_is_not_a_page_that_is_broken(self):
-        ctx = {page_check.PAGES: [self.page("<p>x</p>")], "outils_autorises": {"apercu_page"}, "auto_commandes": True}
+        ctx = {page_check.PAGES: [self.page("<p>x</p>")], "outils_autorises": {"apercu_page"}}
         with mock.patch.object(page_player, "play", side_effect=page_player.PlayerError("no browser")):
             self.assertEqual(page_check.last_look(ctx), [])
         self.assertNotIn(page_check.LOOK, ctx)
@@ -160,18 +160,18 @@ class BeforeTheAnswer(InAFolder):
 
     def test_a_page_never_repaired_is_said_to_the_person(self):
         told, said = self.answers([self.BROKEN])
-        self.assertEqual(len(told), 1 + page_rounds.REPAIRS)
+        self.assertEqual(len(told), 1 + closing_rounds.REPAIRS)
         self.assertIn("a encore un problème", said[-1])
 
     def test_a_creation_that_works_is_finished_once_and_never_left_broken(self):
         game = "<canvas></canvas><script>play();function play(){return 1}</script>"
         look = page_player.Seen(canvas=True, moves=True, keys=("Space",))
         with mock.patch.object(page_player, "play", return_value=look):
-            told, said = self.answers([game, game + "<!-- nicer -->"], "Make a pinball game.", auto_commandes=True)
+            told, said = self.answers([game, game + "<!-- nicer -->"], "Make a pinball game.")
             self.assertEqual(len(told), 2, "one more look at a page that works, not two")
             self.assertIn("Pour un jeu", told[0], "the bar is said beside the request")
             self.assertIn("Space", told[1], "what was seen is said")
-            told, said = self.answers([game, self.BROKEN], "Make a pinball game.", auto_commandes=True)
+            told, said = self.answers([game, self.BROKEN], "Make a pinball game.")
         self.assertEqual((self.root / "index.html").read_text(encoding="utf-8"), game, "the version that worked")
         self.assertIn("remis la version", said[-1])
 
@@ -193,7 +193,8 @@ class BeforeTheAnswer(InAFolder):
                 mock.patch.object(fit_assistant, "roomier_window", lambda *_a: 65536),
                 mock.patch.object(loop, "fit_window"),
             ):
-                loop._room_to_create(conv, r, lambda _e: None)
+                loop._room_to_work(conv, r, lambda _e: None)
+                loop.ROOMY.clear()
             self.assertEqual(r["num_ctx"], expected, request)
 
     def test_a_page_written_in_the_answer_is_saved_not_asked_again(self):
@@ -220,12 +221,12 @@ class BeforeTheAnswer(InAFolder):
 
     def test_an_ordinary_page_is_not_sent_back_when_it_works(self):
         with mock.patch.object(page_player, "play", return_value=page_player.Seen()):
-            told, _said = self.answers([self.GOOD], "Write the notes of the meeting.", auto_commandes=True)
+            told, _said = self.answers([self.GOOD], "Write the notes of the meeting.")
         self.assertEqual(len(told), 1)
 
     def test_what_was_said_stays_at_its_place_while_the_model_repairs(self):
         conv = {"id": "c", "messages": [{"role": "user", "content": "q"}]}
-        rounds = page_rounds.PageRounds(conv, {"modele": "m"}, lambda _e: None, {})
+        rounds = closing_rounds.ClosingRounds(conv, {"modele": "m"}, lambda _e: None, {})
         rounds._say("done", "broken: line 3", None)
         conv["messages"] += [
             {"role": "assistant", "content": "", "tool_calls": [{}]},
@@ -233,13 +234,14 @@ class BeforeTheAnswer(InAFolder):
         ]
         messages = [{"role": "system", "content": "s"}, *conv["messages"]]
         self.assertEqual(
-            [m["content"] for m in rounds.add_to(messages)], ["s", "q", "done", "broken: line 3", "", "ok"]
+            [m["content"] for m in rounds.add_to(messages)],
+            ["s", "q", "done", "broken: line 3" + closing_rounds.UNSEEN, "", "ok"],
         )
 
     def test_the_picture_goes_only_to_a_model_that_sees(self):
         conv = {"id": "c", "messages": []}
         for caps, seen in ((["vision"], True), (["tools"], False), (None, False)):
-            rounds = page_rounds.PageRounds(conv, {"modele": "m"}, lambda _e: None, {})
+            rounds = closing_rounds.ClosingRounds(conv, {"modele": "m"}, lambda _e: None, {})
             rounds._say("done", "x", caps, "0" * 20 + ".png")
             self.assertEqual("images" in rounds.said[0][1][1], seen)
 

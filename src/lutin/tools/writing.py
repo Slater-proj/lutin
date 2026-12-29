@@ -11,6 +11,7 @@ from .backups import back_up, record_after, undo_note
 from .page_check import noted
 from .paths import rel, safe_path
 from .syntax_check import CHECK_DONE, check_syntax
+from .work_check import wrote
 
 
 WRITE_RETRIES = (0.2, 0.6, 1.5)  # seconds before each new attempt when the system refuses the file
@@ -199,6 +200,7 @@ def write_and_check(f, texte, eol, ctx, message):
         ctx["fichiers_joints"].append(str(f))
         message += _t(" Chemin complet : {}.").format(f)
     record_after(ctx, f)
+    wrote(ctx, f)
     # the plan will be rebuilt on the next turn
     _m.PLAN["valide"] = False
     error = check_syntax(f, texte.replace("\r\n", "\n"))

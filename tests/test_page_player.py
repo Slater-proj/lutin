@@ -4,12 +4,14 @@ browser is installed, real small games it must judge right.
 The real part never leaves the machine: the pages load nothing and the browser is told to reach nobody."""
 
 import http.server
+import os
 import struct
 import tempfile
 import threading
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import context  # noqa: F401
 import numpy
@@ -96,6 +98,11 @@ b.onclick = () => { on = true; }; onkeydown = (e) => { if (e.code === "KeyM") le
 
 @unittest.skipUnless(page_preview.browser(), "no browser is installed here")
 class RealPages(unittest.TestCase):
+    def setUp(self):
+        real = mock.patch.dict(os.environ, {"LUTIN_TESTS_BROWSER": "1"})  # anywhere else, a test opens no browser
+        real.start()
+        self.addCleanup(real.stop)
+
     def play(self, body):
         with tempfile.TemporaryDirectory() as folder:
             page = Path(folder) / "index.html"

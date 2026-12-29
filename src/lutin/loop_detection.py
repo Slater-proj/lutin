@@ -139,6 +139,8 @@ class Guard:
         self.dernier = {}
         # Tool -> how many of its calls in a row ended with an error.
         self.erreurs = {}
+        # Calls that gave something new: a turn that learns nothing any more does not go on by itself.
+        self.learnt = 0
         self.abandon = False
         # Why the turn is brought to an end: "same_call" or "errors".
         self.raison = ""
@@ -214,6 +216,8 @@ class Guard:
             return
         key = fingerprint(nom, args)
         signature = hash(str(resultat))
+        if self.dernier.get(key) != signature and not str(resultat).startswith(NO_CHANGE):
+            self.learnt += 1
         self.vus[key] = self.vus.get(key, 0) + 1 if self.dernier.get(key) == signature else 1
         self.dernier[key] = signature
         if self.vus[key] >= self.seuils.call_stop:

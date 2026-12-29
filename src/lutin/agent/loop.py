@@ -21,9 +21,10 @@ from .. import prompt_layout
 from .. import creation_brief
 from .. import fit_assistant
 from .. import model_advice
-from ..tools import page_check
+from ..tools import page_check, work_check
 from ..i18n import t as _t
 import types
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .prompts import (
@@ -61,7 +62,7 @@ from .summaries import rephrase_search
 from .turn import timestamp
 from .model_call import UNFINISHED, _call_model, stamped
 from . import brief
-from .page_rounds import PageRounds
+from .closing_rounds import ClosingRounds
 
 
 def _last_request(conv):
@@ -234,7 +235,7 @@ def _prepare_loop(conv, r, emit, ctx):
             {
                 "type": "info",
                 "texte": _t(
-                    "Ce modèle est grand mais faible en code, même sans compression : pour un jeu ou une page, Qwen 4 (35 milliards) réussit bien mieux, et plus vite. J'essaie quand même."
+                    "Ce modèle est grand mais faible en code, même sans compression : pour ce genre de demande, Qwen 4 (35 milliards) réussit bien mieux, et plus vite. J'essaie quand même."
                 ),
             }
         )
@@ -271,21 +272,42 @@ def with_secret_instruction(history, since):
     return told
 
 
-def _room_to_create(conv, r, emit):
-    """A longer window for a conversation where something is made: a whole game, the thoughts before it and its repairs do
-    not fit in the usual one. Only when the window is the one Lutin chose, and when the model keeps its place and its
-    speed (`fit_assistant.roomier_window`). The same for all the turns of the conversation: the engine loads it once."""
+# (engine, model) -> the longer window it was given. Every conversation keeps it from then on: two windows for one model
+# would have the engine load it again each time the person goes from one conversation to the other.
+ROOMY = {}
+WORK_TOOLS = {"ecrire", "modifier", "modifier_plusieurs", "executer"}
+
+
+def _works(conv):
+    """True for a conversation where something is made or changed: asked for, or already going on."""
+    return any(
+        creation_brief.kind(m.get("content"))
+        if m.get("role") == "user"
+        else any((call.get("function") or {}).get("name") in WORK_TOOLS for call in m.get("tool_calls") or ())
+        for m in conv["messages"]
+    )
+
+
+def _room_to_work(conv, r, emit):
+    """A longer window for a conversation where something is made: a program, the thoughts before it, its files read again
+    and its repairs do not fit in the usual one. Only when the window is the one Lutin chose, and when the model keeps its
+    place and its speed (`fit_assistant.roomier_window`)."""
     asked = int(r.get("_num_ctx_asked") or r["num_ctx"])
     if asked != _m.DEFAULT_SETTINGS["num_ctx"] or r.get("machine") or r.get("_mission"):
         return
-    if not any(creation_brief.kind(m.get("content")) for m in conv["messages"] if m.get("role") == "user"):
-        return
-    try:
-        window = fit_assistant.roomier_window(agent.current_engine(r), r["modele"], asked)
-    except Exception as error:  # noqa: BLE001  (an estimate must never prevent answering)
-        _m.log_event(f"Fenêtre d'une création : {error!r}")
-        return
+    engine = agent.current_engine(r)
+    key = (getattr(engine, "id", ""), r["modele"])
+    window = ROOMY.get(key, asked)
+    if window == asked:
+        if not _works(conv):
+            return
+        try:
+            window = fit_assistant.roomier_window(engine, r["modele"], asked)
+        except Exception as error:  # noqa: BLE001  (an estimate must never prevent answering)
+            _m.log_event(f"Fenêtre de travail : {error!r}")
+            return
     if window > asked:
+        ROOMY[key] = window
         r["num_ctx"] = r["_num_ctx_asked"] = window
         fit_window(r, emit, conv.get("id"))
 
@@ -297,7 +319,7 @@ def _nothing_to_make(r, ctx):
     )
 
 
-def _step_messages(conv, r, emit, p, step_index, last_round, false_claim, pages=None):
+def _step_messages(conv, r, emit, p, step_index, last_round, false_claim, closing=None):
     """The messages of ONE step: instructions, summary, history, then what only holds for this step.
 
     The directive, the sheet, the excerpts and the recalls go just before the last question. What only holds for this
@@ -362,8 +384,8 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim, pages=
         )
     # Just BEFORE the last question: everything before it is identical from one answer to the next (engine cache).
     msgs += prompt_layout.before_last_question(list(history), prompt_layout.turn_block(sheet, excerpts, recall_text))
-    if pages is not None:
-        pages.add_to(msgs)
+    if closing is not None:
+        closing.add_to(msgs)
     # No more tools: the model must answer with what it found.
     if last_round:
         msgs.append(
@@ -488,24 +510,56 @@ def agent_loop(conv, r, emit, ctx, stop):
         continuation.answer(conv, r, emit, ctx, stop)  # the rest of the last answer, added to it
         return
     _choose_model(conv, r, emit, _last_request(conv))
-    _room_to_create(conv, r, emit)
+    _room_to_work(conv, r, emit)
     p = _prepare_loop(conv, r, emit, ctx)
-    max_rounds, tools, last_request, guard, force_end = (
-        p.max_rounds,
-        p.tools,
-        p.last_request,
-        p.guard,
-        p.force_end,
-    )
+    closing = ClosingRounds(conv, r, emit, ctx)
+    try:
+        _steps(conv, r, emit, ctx, stop, p, closing)
+    except _m.TurnStopped:
+        closing.interrupted()
+        raise
+
+
+# A turn whose number of steps was left to Lutin goes on by itself while it advances, up to this many steps.
+STEPS_AT_MOST = 200
+
+
+class _Steps:
+    """How many steps this turn may take. A number the person chose is a limit; the usual one is only the moment to look
+    whether the work advances: a large project is not stopped in its middle to be told « continue »."""
+
+    def __init__(self, r, ctx, guard, limit):
+        self.block, self.limit = limit, limit
+        self.free = limit == _m.DEFAULT_SETTINGS["tours_max"] and not r.get("_mission")
+        self.ctx, self.guard, self.before = ctx, guard, 0
+
+    def last(self, index):
+        """True when step `index` must be the last one; a turn that advances is given another block of steps."""
+        if index < self.limit - 1:
+            return False
+        done = work_check.progress(self.ctx) + self.guard.learnt
+        advances = done - self.before >= self.block // 3
+        if self.free and advances and not self.guard.abandon and self.limit < STEPS_AT_MOST:
+            self.before, self.limit = done, self.limit + self.block
+            return False
+        return True
+
+
+def _steps(conv, r, emit, ctx, stop, p, closing):
+    """The steps of a turn, until the answer."""
+    tools, last_request, guard, force_end = p.tools, p.last_request, p.guard, p.force_end
     # Text of a model that claims to have written a file without doing it (corrected only once per request).
     false_claim = None
     claim_corrected = False
-    pages = PageRounds(conv, r, emit, ctx)
     unread_calls = 0
-    for step_index in range(max_rounds):
+    steps = _Steps(r, ctx, guard, p.max_rounds)
+    for step_index in range(STEPS_AT_MOST + p.max_rounds):
+        if step_index >= steps.limit:
+            _stopped_at_the_limit(emit)
+            break
         turn_state.phase(conv["id"], turn_state.CONTEXT, step=step_index)
-        last_round = step_index == max_rounds - 1 or force_end
-        msgs = _step_messages(conv, r, emit, p, step_index, last_round, false_claim, pages)
+        last_round = force_end or steps.last(step_index)
+        msgs = _step_messages(conv, r, emit, p, step_index, last_round, false_claim, closing)
         false_claim = None
         body, caps, flat = _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round)
         turn_state.phase(conv["id"], turn_state.MODEL, r["modele"])
@@ -533,15 +587,7 @@ def agent_loop(conv, r, emit, ctx, stop):
             )
             break
         if not calls and content and ("tools" in body or ctx.get("outils_texte")):
-            # What the model read: the documents joined to the messages it was sent (a call they hold is a quotation), and
-            # the tool results since the user's last request (files, web pages), whole even when they were sent shortened.
-            received = [str(m.get("content") or "") for m in msgs if m.get("role") in ("user", "tool")]
-            for earlier in reversed(conv["messages"]):
-                if earlier.get("role") == "user":
-                    break
-                if earlier.get("role") == "tool":
-                    received.append(str(earlier.get("content") or ""))
-            calls, clean_content = extract_text_calls(content, ctx["outils_autorises"], " ".join(received))
+            calls, clean_content = extract_text_calls(content, ctx["outils_autorises"], _received(conv, msgs))
             if calls:
                 content = clean_content
                 # A model with no announced tools calls in text: that is the rule for it, not a deviation to report.
@@ -555,22 +601,8 @@ def agent_loop(conv, r, emit, ctx, stop):
                             "quiet": "",
                         }
                     )
-        if not calls and not last_round and ctx.get(page_check.CREATION):
-            # The page asked for, written in the answer: saved by the same tool, with the same approval.
-            page = creation_brief.page_in(content)
-            if page:
-                name, code, content = page
-                path = produced_files.path_for(conv, name)
-                calls = [{"function": {"name": "ecrire", "arguments": {"chemin": path, "contenu": code}}}]
-                emit(
-                    {
-                        "type": "info",
-                        "texte": _t("Le modèle a écrit la page dans sa réponse : je l'enregistre dans « {} ».").format(
-                            path
-                        ),
-                        "quiet": _t("J'enregistre la page…"),
-                    }
-                )
+        if not calls and not last_round and "ecrire" in ctx["outils_autorises"]:
+            calls, content = _written_in_the_answer(conv, ctx, content, emit, msgs)
         if not calls and raw_call_at(content) is not None:
             # A call nobody could read (or asked when there is no tool any more): never shown, never kept.
             content, held = without_raw_calls(content), ""
@@ -651,7 +683,7 @@ def agent_loop(conv, r, emit, ctx, stop):
                 }
             )
             continue
-        if not calls and pages.goes_on(content, caps, last_round):
+        if not calls and closing.goes_on(content, caps, last_round):
             continue
         if not calls:
             message["content"] = web.with_sources(content, ctx, last_request)
@@ -704,10 +736,59 @@ def agent_loop(conv, r, emit, ctx, stop):
                     }
                 )
             continue
-    else:
-        emit(
-            {
-                "type": "info",
-                "texte": _t("Beaucoup d'étapes d'outils dans ce tour : écris « continue » pour que je poursuive."),
-            }
-        )
+
+
+def _received(conv, msgs):
+    """What the model read, as one text: the documents joined to the messages it was sent (what they hold is a quotation, not
+    its own words), and the tool results since the user's last request (files, web pages), whole even when they were sent
+    shortened."""
+    received = [str(m.get("content") or "") for m in msgs if m.get("role") in ("user", "tool")]
+    for earlier in reversed(conv["messages"]):
+        if earlier.get("role") == "user":
+            break
+        if earlier.get("role") == "tool":
+            received.append(str(earlier.get("content") or ""))
+    return " ".join(received)
+
+
+def _written_in_the_answer(conv, ctx, content, emit, msgs):
+    """(calls, the rest of the answer): the files written in plain sight are saved by the same tool, with the same approval."""
+    files, rest = creation_brief.files_in(content)
+    asked = ctx.get(page_check.CREATION)
+    if not files and asked:
+        page = creation_brief.page_in(content)
+        if page:
+            files, rest = [page[:2]], page[2]
+    read = _received(conv, msgs) if files else ""
+    if not files or any(code.strip() in read for _path, code in files):
+        return [], content  # nothing written, or a file it quotes: a document must not have itself saved
+    # a page made for the conversation goes with what the conversation produced; the code of a project stays in the project
+    paths = [
+        produced_files.path_for(conv, path) if asked in ("game", "thing") and "/" not in path else path
+        for path, _code in files
+    ]
+    emit(
+        {
+            "type": "info",
+            "texte": _t("Le modèle a écrit {} dans sa réponse : je l'enregistre.").format(
+                ", ".join(f"« {path} »" for path in paths)
+            ),
+            "quiet": _t("J'enregistre ce que le modèle a écrit…"),
+        }
+    )
+    return [
+        {"function": {"name": "ecrire", "arguments": {"chemin": path, "contenu": code}}}
+        for path, (_path, code) in zip(paths, files, strict=True)
+    ], rest
+
+
+def _stopped_at_the_limit(emit):
+    emit(
+        {
+            "type": "info",
+            "texte": _t("Beaucoup d'étapes d'outils dans ce tour : écris « continue » pour que je poursuive."),
+        }
+    )
+
+
+_context.register(__name__, ROOMY)

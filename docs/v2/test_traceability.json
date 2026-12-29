@@ -923,6 +923,9 @@
   "test_page_player": [
    "unit"
   ],
+  "test_closing_rounds": [
+   "unit"
+  ],
   "test_page_check": [
    "unit"
   ],

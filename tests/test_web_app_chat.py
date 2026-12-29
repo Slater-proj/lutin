@@ -393,6 +393,7 @@ class Chat(unittest.TestCase):
         T.SCENARIO[:] = [
             [T.appel_outil("modifier", chemin="appli/moteur/code.py", ancien="return 1", nouveau="return 2")],
             [{"content": "Changed it."}],
+            [{"content": "Changed it."}],  # it was told that nobody ran the code
         ]
         self.write("Change the file and keep it")
         p.evaluer("document.querySelector('.composer button[type=submit]').click()")

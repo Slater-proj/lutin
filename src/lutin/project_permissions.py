@@ -168,6 +168,17 @@ def proposals(root) -> list[str]:
         found += ["cargo test", "cargo build"]
     if _read(folder / "go.mod"):
         found += ["go test ./...", "go build ./..."]
+    if _read(folder / "pom.xml"):
+        found.append("mvn test")
+    if any(_read(folder / name) for name in ("build.gradle", "build.gradle.kts")):
+        found.append("gradle test")
+    try:
+        if any(folder.glob("*.sln")) or any(folder.glob("*.csproj")):
+            found += ["dotnet test", "dotnet build"]
+        if "pytest" not in found and any((folder / "tests").glob("test_*.py")):
+            found.append("python -m unittest discover -s tests")
+    except OSError:
+        pass
     return found
 
 

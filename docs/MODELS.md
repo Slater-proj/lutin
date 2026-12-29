@@ -53,9 +53,12 @@ The result is shown by `lutin models` and in the guided installation. You can al
   memory they take is still a part of the model that goes slower.
 - **The memory at its real speed**: many PCs run theirs slower than what is written on it until a profile (XMP or EXPO) is chosen in the BIOS. Published
   measures go from 10 to 24 words a second on a large model for that alone.
-- **For something to make** (« make me a pinball »), Lutin asks for a finished result, gives a longer window when the model keeps its speed, then opens the
-  page, starts it, presses its keys and tells the model what happened. Opening it runs the code the model wrote, in a browser without a window that
-  reaches no address but the public libraries: only when you let commands run without asking.
+- **Qwen 4 larger than the card, on Windows**: « Safe » (the start) or « Fast » in Models › Engines › llama.cpp. The fast way is about a fifth quicker, and
+  sometimes picks a wrong word there.
+- **Whatever you ask to be made**, a page, a script or a change in a large project, the model works in rounds: write, try, read what happens, correct. Lutin
+  opens a page and presses its keys itself; for any other code, the model runs the tests or the program, with your approval. It goes on by itself while the
+  work moves forward, with a longer window when it keeps its speed.
+- **A page is opened in a browser without a window**, in its own sandbox, that reaches no address but the public libraries.
 
 ## Without a graphics card, or with integrated graphics only
 

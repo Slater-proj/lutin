@@ -1017,10 +1017,10 @@ class Assistant(unittest.TestCase):
     def test_last_forced_step_keeps_the_question(self):
         """Review of step 7: at the last step, the added message "You have enough information..." was taken for the question to keep; on a small
         window, the resize then removed the real question before the tool results, and the model had to conclude without knowing on what."""
-        A.save_settings({"num_ctx": 4096, "mode": "polyvalent", "reflexion": False, "tours_max": 14})
+        A.save_settings({"num_ctx": 4096, "mode": "polyvalent", "reflexion": False, "tours_max": 13})
         names = [
-            f"journal-{i:02d}.txt" for i in range(13)
-        ]  # thirteen reads: the last of the fourteen steps is forced, without tools
+            f"journal-{i:02d}.txt" for i in range(12)
+        ]  # twelve reads: the last of the thirteen steps, a limit the person chose, is forced, without tools
         for n in names:
             (PROJET / n).write_text(
                 "\n".join(f"{n} ligne {i:05d} rien à signaler" for i in range(900)), encoding="utf-8"
@@ -1959,7 +1959,9 @@ class Assistant(unittest.TestCase):
         )
 
     def test_last_turn_without_tools(self):
-        dossiers = [PROJET / "docs" / ("sous%d" % i) for i in range(A.MAX_TURNS - 1)]
+        limit = 13  # chosen by the person: the usual number is no limit while the work advances
+        regler({"tours_max": limit})
+        dossiers = [PROJET / "docs" / ("sous%d" % i) for i in range(limit - 1)]
         for d in dossiers:
             d.mkdir(
                 parents=True, exist_ok=True
@@ -1967,10 +1969,11 @@ class Assistant(unittest.TestCase):
         try:
             ev = chat(
                 "Fais le tour",
-                reponses=[[appel_outil("lister", dossier="docs/sous%d" % i)] for i in range(A.MAX_TURNS - 1)]
+                reponses=[[appel_outil("lister", dossier="docs/sous%d" % i)] for i in range(limit - 1)]
                 + [[{"content": "Synthèse finale."}]],
             )  # calls that vary: this is not a loop
         finally:
+            regler({"tours_max": 14})
             for d in dossiers:
                 d.rmdir()
         self.assertEqual(texte_de(ev), "Synthèse finale.")

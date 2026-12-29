@@ -178,12 +178,22 @@ first point below is why.
 
 **What the assistant makes works, or it says so**
 
+- **It tries what it writes, whatever the project**: before it says that a program is done, Lutin tells it when a file does not parse, when its last
+  command failed, or when nothing was run since the last change, with the commands the project has (`npm test`, `cargo test`, `dotnet test`…). It corrects
+  and tries again. The commands stay its own, with your approval; an honest « I could not try it » is kept.
+- **A large piece of work goes on by itself**: a request stopped after 14 steps to ask you to write « continue ». It now goes on while it moves forward,
+  and until its own list of tasks is finished. A number of steps you chose is still a limit.
+- **Long files are written in plain sight** in the answer, and saved by Lutin with the usual approval: putting code inside a call meant escaping every
+  quote, and models spent most of their time on it. A file quoted from a document is never saved this way.
+- **A folder that is not there yet is said so**, with what is around it, instead of an error that sent the model looking elsewhere.
+
 - **A game, a page or an application is asked for finished**: « make me a pinball » gave a skeleton, whatever the model. What is expected is now said
   beside the request, the model thinks longer and has more room when it keeps its speed.
 - **A page the model wrote in its answer is saved**, with the same approval as any file, instead of being asked for again from the start.
-- **Lutin plays the game before it is called ready** (when you let commands run without asking): it opens the page in a browser without a window, starts it,
+- **Lutin plays the game before it is called ready**: it opens the page in a browser without a window, starts it,
   presses its keys, compares the pictures and tells the model what happened, with the picture for a model that sees. Four repairs at most, then one round
-  to finish what works; if that breaks it, the version that worked is put back. The page reaches no address but the public libraries.
+  to finish what works; if that breaks it, the version that worked is put back. The page reaches no address but the
+  public libraries, and the browser keeps its own sandbox; the tool « Preview a page » turned off, no page is opened. You can use the page while it is finished.
 - **A page is checked before the assistant says that it is done**: a library used and never loaded, a file named and not there, an element the script
   looks for and the page does not have, code a browser refuses after a double click. What is found goes back to the model, and stays under its eyes until
   the repair is done; when it is still wrong, the line under the answer says what.
@@ -211,7 +221,8 @@ first point below is why.
 
 - **On Windows, the room the other programs take on the card is really left**: the NVIDIA driver hides it from the engine, which filled the card beyond what
   it has, and a large model could become ten times slower.
-- **Qwen 4 on Windows looks for its experts the sure way**: the fast one writes broken code there (llama.cpp #34508), at the cost of about a fifth of the speed.
+- **Qwen 4 on Windows looks for its experts the sure way**: the fast one writes broken code there (llama.cpp #34508), at the cost of about a fifth of the speed. **You choose**, « Safe » or
+  « Fast », in Models › Engines › llama.cpp.
 - **The experts are kept in a memory the card reads fast**: Lutin forced a way to load the file that made it slow; llama.cpp now chooses when it can. Two
   processors stay free beside it.
 - **« Optimise » measures who computes the experts that are not on the card**, the processor or the card: which is faster depends on the machine.

@@ -72,7 +72,7 @@ def instruction(mode):
     """The prompt paragraph that tells the model in which mode it works."""
     if mode == "technique":
         return _t(
-            "Mode TRAVAIL : tu aides à comprendre, modifier et tester les fichiers du dossier de travail. Lis avant de modifier, fais de petits changements, lance les tests après s'il y en a, et dis clairement ce qui est vérifié ou non."
+            "Mode TRAVAIL : tu aides à comprendre, modifier et tester les fichiers du dossier de travail. Lis avant de modifier. Fais tout ce qui est demandé et rien d'autre ; pour un grand travail, avance étape par étape avec « taches » et va jusqu'au bout sans demander si tu dois continuer. Après un changement, lance les tests ou essaie-le, lis le résultat, corrige et recommence. Dis clairement ce qui est vérifié ou non."
         )
     if mode == "scenario":
         return _t(
@@ -91,5 +91,5 @@ def instruction(mode):
             "Mode DISCUSSION : tu converses sans outils. Réponds directement et simplement ; si l'utilisateur veut que tu lises ou modifies des fichiers, dis-lui de passer dans un autre mode."
         )
     return _t(
-        "Mode POLYVALENT : tu es un assistant généraliste. Tu réponds aux questions, tu aides à rédiger, à analyser, à programmer et à organiser. Quand une question touche aux fichiers du dossier de travail, lis-les avant de répondre ; ne modifie rien sans nécessité, et dis clairement ce qui est vérifié ou non."
+        "Mode POLYVALENT : tu es un assistant généraliste. Tu réponds aux questions, tu aides à rédiger, à analyser, à programmer et à organiser. Quand une question touche aux fichiers du dossier de travail, lis-les avant de répondre ; ne modifie rien sans nécessité. Ce que tu écris, essaie-le quand c'est possible, corrige, et dis clairement ce qui est vérifié ou non."
     )

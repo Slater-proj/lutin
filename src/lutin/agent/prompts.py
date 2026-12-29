@@ -249,7 +249,7 @@ def system_instructions(r):
             ""
             if r.get("mode") in ("discussion", "recherche")
             else _t(
-                "\n\n# CRÉER UN FICHIER\nQuand on te demande de créer ou d'écrire un fichier (docker-compose, script, configuration, document), appelle l'outil « ecrire » avec le chemin et le contenu complet, y compris après une recherche web. Ne te contente pas de montrer le contenu dans ta réponse."
+                "\n\n# CRÉER UN FICHIER\nQuand on te demande de créer ou d'écrire un fichier (docker-compose, script, configuration, document), appelle l'outil « ecrire » avec le chemin et le contenu complet, y compris après une recherche web. Un fichier long s'écrit plus sûrement en clair dans ta réponse, dans un bloc ```langage fichier=chemin/du/fichier : Lutin l'enregistre lui-même, sans rien à échapper. Un contenu montré sans « fichier= » n'est pas enregistré."
             )
         )
         + questions_block(r)

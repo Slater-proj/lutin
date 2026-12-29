@@ -1,29 +1,37 @@
-"""The rounds after a model says that its page is ready: Lutin looks at it, says what it saw, and the model goes on.
+"""The rounds after a model says that it is done: Lutin looks at the work, says what it saw, and the model goes on.
 
-A page that does not work goes back to the model, `REPAIRS` times at most, with the facts (the error and its line, the key
-that does nothing). A creation that works goes back once, to be compared with what was asked: that is where a plain game
-becomes a good one. If that last work breaks it, the version that worked is put back.
+This is how a careful developer works: write, try, look at what happens, correct, again until it holds. A small or a large
+local model stops at « write »; the difference between a sketch and a result is made here, whatever the project.
 
+- A page is opened and played by Lutin itself (`tools/page_check.py`). One that does not work goes back, `REPAIRS` times at
+  most, with the facts (the error and its line, the key that does nothing). A creation that works goes back once, to be
+  compared with what was asked; the person can already use it meanwhile. If that last work breaks it, or is stopped half
+  way, the version that worked is put back.
+- Any other code is the model's to try (`tools/work_check.py`): a file that does not parse, a command that failed, code
+  written after the last command goes back to it. The commands stay its own calls, with the person's approval.
+- Its own list of tasks, still open, sends it on.
+
+The same remark is never made twice unless something was done in between, so an honest « I could not try it » is kept.
 What was said stays in the request at its place until the answer: a repair takes several steps, and the model must still
 read what is wrong at the third one."""
-
-import time
 
 from .. import images, observatory
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
-from ..tools import page_check
+from ..tools import page_check, work_check
 from .context import ADDED
 
 REPAIRS = 4  # times a page that does not work is given back before the answer is kept
-# Seconds since the request after which a page that works is kept as it is: a slow model would write for an hour more.
-IMPROVE_WITHIN = 15 * 60
+# The answer given before a remark is not shown: without this, « checked, it works » would be all that the person reads.
+UNSEEN = "\n(La personne n'a pas vu ta réponse précédente et ne verra pas ce message : ta dernière réponse doit se suffire à elle-même.)"
+WORK_ROUNDS = 10  # times the rest of the work is given back in one turn, each after something was done
 
 
-class PageRounds:
+class ClosingRounds:
     def __init__(self, conv, r, emit, ctx):
         self.conv, self.r, self.emit, self.ctx = conv, r, emit, ctx
-        self.repairs, self.improved, self.start = 0, False, time.monotonic()
+        self.repairs, self.improved = 0, False
+        self.rounds, self.told_at = 0, {}  # remark -> what had been done when it was made
         self.said = []  # (how many messages the conversation held then, the pair of messages)
 
     def add_to(self, messages):
@@ -42,7 +50,7 @@ class PageRounds:
                     {"role": "assistant", "content": answer or _t("(réponse vide)"), ADDED: True},
                     {
                         "role": "user",
-                        "content": text,
+                        "content": text + UNSEEN,
                         ADDED: True,
                         **({"images": [picture], images.CURRENT: True} if sees else {}),
                     },
@@ -73,6 +81,8 @@ class PageRounds:
         if broken:
             self._keep_the_best(broken)
             return False
+        if self._work_goes_on(answer, caps, last_round):
+            return True
         if not self._worth_improving(look, last_round):
             return False
         self.improved = True
@@ -82,21 +92,42 @@ class PageRounds:
             {
                 "type": "info",
                 "texte": _t(
-                    "J'ai essayé la page « {} » : elle marche. Je demande au modèle de la comparer à ta demande et de la finir."
+                    "J'ai essayé la page « {} » : elle marche, tu peux déjà l'ouvrir. Je demande au modèle de la comparer à ta demande et de la finir."
                 ).format(look["page"]),
                 "quiet": _t("La page marche : je la fais finir…"),
             }
         )
         return True
 
+    def _work_goes_on(self, answer, caps, last_round):
+        """The work that is not a page: its syntax, its last command, the code nobody ran, the tasks left."""
+        if last_round or self.rounds >= WORK_ROUNDS or self.ctx.get("etape_plan"):
+            return False
+        done = work_check.progress(self.ctx)
+        can_run = "executer" in (self.ctx.get("outils_autorises") or ())
+        for kind, text in (
+            ("work", work_check.last_look(self.ctx, can_run)),
+            ("tasks", work_check.tasks_left(self.conv, self.ctx)),
+        ):
+            if not text or self.told_at.get(kind, -1) >= done:
+                continue
+            self.rounds += 1
+            self.told_at[kind] = done
+            self._say(answer, text, caps)
+            observatory.record("relance", self.conv["id"], motif="travail pas fini", modele=self.r["modele"])
+            line = work_check.said_to_the_person(kind)
+            self.emit({"type": "info", "texte": line, "quiet": line})
+            return True
+        return False
+
+    def interrupted(self):
+        """The person stopped the turn: a page that worked is not left half changed."""
+        touched = [page for page in self.ctx.get(page_check.PAGES) or () if page.is_file()]
+        if any(page_check.problems(page, finished=True) for page in touched):
+            page_check.put_back(self.ctx)
+
     def _worth_improving(self, look, last_round):
-        return bool(
-            look.get("facts")
-            and self.ctx.get(page_check.CREATION)
-            and not self.improved
-            and not last_round
-            and time.monotonic() - self.start < IMPROVE_WITHIN
-        )
+        return bool(look.get("facts") and self.ctx.get(page_check.CREATION) and not self.improved and not last_round)
 
     def _keep_the_best(self, broken):
         name, problem = broken[0][0], broken[0][1][0]

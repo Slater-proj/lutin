@@ -2,9 +2,13 @@
 
 Two looks. The first reads the text, at each write: a library used without being loaded (`THREE is not defined`), a file
 the page asks for and that is not there, what a browser refuses to a page opened by a double-click. The second is taken
-before the answer « it works »: the pages of the turn are read again, and played in the browser without a window when the
-person lets commands run without asking (`page_player`), so that what happened goes back to the model. `agent/page_rounds.py`
-decides what the model does of it.
+before the answer « it works »: the pages of the turn are read again, and played in a browser without a window
+(`page_player`), so that what happened goes back to the model. `agent/closing_rounds.py` decides what the model does of it.
+
+Playing a page needs no approval: it runs in the browser's own sandbox, with a profile thrown away after, and reaches no
+address but the public libraries, not even this machine. That is far less than the double-click that follows. Where the
+browser has no sandbox (the administrator of a container), the person must let commands run without asking. Who does not want
+it turns the tool `apercu_page` off.
 """
 
 import re
@@ -280,8 +284,11 @@ def last_look(ctx):
     pages = [p for p in ctx.pop(PAGES, []) if p.is_file()][:MAX_PAGES]
     if ctx.get("essai"):
         return []
-    # Opening a page runs the code the model wrote: only for a person who lets commands run without asking.
-    plays = ctx.get("auto_commandes") and "apercu_page" in (ctx.get("outils_autorises") or ())
+    from .. import page_player
+
+    plays = "apercu_page" in (ctx.get("outils_autorises") or ()) and (
+        page_player.sandboxed() or bool(ctx.get("auto_commandes"))
+    )
     found = []
     for page in pages:
         seen = problems(page, finished=bool(ctx.get(CREATION)))

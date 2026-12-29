@@ -53,9 +53,12 @@ Le résultat est affiché par `lutin models` et à l'installation guidée. Tu pe
   La mémoire qu'ils prennent reste une partie du modèle qui va plus lentement.
 - **La mémoire à sa vraie vitesse** : beaucoup de PC font tourner la leur moins vite que ce qui est écrit dessus, tant qu'un profil (XMP ou EXPO) n'est pas
   choisi dans le BIOS. Des mesures publiées passent de 10 à 24 mots par seconde sur un gros modèle, rien que pour cela.
-- **Pour une création** (« fais-moi un flipper »), Lutin demande un résultat fini, donne une fenêtre plus longue quand le modèle garde sa vitesse, puis ouvre
-  la page, la lance, appuie sur ses touches et raconte au modèle ce qui s'est passé. L'ouvrir exécute le code écrit par le modèle, dans un navigateur
-  sans fenêtre qui ne joint aucune adresse sauf les bibliothèques publiques : seulement si tu laisses les commandes se lancer sans demander.
+- **Qwen 4 plus grand que la carte, sous Windows** : « Sûr » (au départ) ou « Rapide » dans Modèles › Moteurs › llama.cpp. Le rapide va environ un cinquième
+  plus vite, et s'y trompe parfois de mot.
+- **Quoi que tu demandes de faire**, une page, un script ou un changement dans un grand projet, le modèle travaille par tours : écrire, essayer, lire ce qui
+  se passe, corriger. Lutin ouvre une page et appuie sur ses touches lui-même ; pour tout autre code, le modèle lance les tests ou le programme, avec ton
+  accord. Il continue tout seul tant que le travail avance, avec une fenêtre plus longue quand il garde sa vitesse.
+- **Une page est ouverte dans un navigateur sans fenêtre**, dans son bac à sable, qui ne joint aucune adresse sauf les bibliothèques publiques.
 
 ## Sans carte graphique, ou avec une carte intégrée seulement
 

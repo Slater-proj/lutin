@@ -162,6 +162,7 @@ class LayoutPage(unittest.TestCase):
                 for name in ("a.py", "b.py", "c.py")
             ],
             [{"content": "Three files changed."}],
+            [{"content": "Three files changed."}],  # it was told that nobody ran the code
         ]
         self.open("chat")
         p.attendre("!!document.querySelector('#message')")
