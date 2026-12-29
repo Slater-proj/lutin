@@ -131,7 +131,7 @@
    "options": {
     "min_p": 0.0,
     "num_ctx": 24576,
-    "temperature": 0.6,
+    "temperature": 0.7,
     "top_k": 20,
     "top_p": 0.8
    },
@@ -182,7 +182,7 @@
    "options": {
     "min_p": 0.0,
     "num_ctx": 24576,
-    "temperature": 0.6,
+    "temperature": 0.7,
     "top_k": 20,
     "top_p": 0.8
    },
@@ -241,7 +241,7 @@
    "options": {
     "min_p": 0.0,
     "num_ctx": 24576,
-    "temperature": 0.6,
+    "temperature": 0.7,
     "top_k": 20,
     "top_p": 0.8
    },
@@ -319,7 +319,7 @@
    "options": {
     "min_p": 0.0,
     "num_ctx": 24576,
-    "temperature": 0.6,
+    "temperature": 0.7,
     "top_k": 20,
     "top_p": 0.8
    },

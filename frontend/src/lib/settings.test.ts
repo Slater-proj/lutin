@@ -46,7 +46,8 @@ describe("settings", () => {
 
   it("takes an empty box as « chosen by Lutin » only where that is allowed", () => {
     expect(parseTyped(field("top_p"), "")).toEqual({ ok: true, value: null });
-    expect(parseTyped(field("temperature"), " ")).toEqual({ ok: false, error: "number" });
+    expect(parseTyped(field("temperature"), " ")).toEqual({ ok: true, value: null });
+    expect(parseTyped(field("max_steps"), " ").ok).toBe(false);
   });
 
   it("turns lines into a list, without empty lines or spaces around", () => {
