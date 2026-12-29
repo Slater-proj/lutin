@@ -13,7 +13,7 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-from . import updates
+from . import model_trust, updates
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -28,6 +28,9 @@ LIGHT_B = 4
 CACHE_DURATION = 15 * 60
 CAPABILITIES = ("tools", "vision", "thinking", "embedding", "audio", "cloud")
 RE_BLOCK = re.compile(r'<li\s[^>]*>\s*<a href="/library/([A-Za-z0-9._-]+)"(.*?)</a>\s*</li>', re.S)
+# The models of the community (« owner/name »), listed only for the ones without refusals: the library has none.
+RE_COMMUNITY = re.compile(r'<li\s[^>]*>\s*<a href="/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)"(.*?)</a>\s*</li>', re.S)
+RE_NOTHING = re.compile(r'data-result-count="0"')  # the site answers, and has no model for these words
 # The next page is given to the page's own script only, by its number; the first one is what a browser gets.
 NEXT_PAGE = {"HX-Request": "true"}
 RE_SIZE = re.compile(r"^(\d+(?:\.\d+)?[bm]|e\d+b|\d+x\d+(?:\.\d+)?b)$", re.I)
@@ -55,13 +58,16 @@ def text_of(fragment):
     return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", fragment))).strip()
 
 
-def parse(page):
+def parse(page, community=False):
     """The models of a results page: [{nom, description, capacites, tailles, maj, telechargements}].
 
-    An unrecognisable page gives an empty list.
+    `community`: those people published under their own name, too. An unrecognisable page gives an empty list.
     """
     models = []
-    for name, body in RE_BLOCK.findall(page or ""):
+    found = RE_BLOCK.findall(page or "")
+    if community:
+        found += [(name, body) for name, body in RE_COMMUNITY.findall(page or "") if not name.startswith("library/")]
+    for name, body in found:
         # "5m" means 5 minutes ago, not 5 million parameters.
         without_age = re.sub(r'<span[^>]*title="Updated[^>]*>.*?</span>', "", body, flags=re.S)
         labels = [text_of(s) for s in re.findall(r"<span[^>]*>(.*?)</span>", without_age, re.S)]
@@ -143,8 +149,11 @@ def _find_sizes(modeles, http):
             list(pool.map(complete, modeles))
 
 
-def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.time, categorie="", leger=False):
-    """{modeles, suite} for a search (empty = everything).
+def search(
+    terme="", ordre="newest", page=1, http=updates.http_get, now=time.time, categorie="", leger=False, uncensored=False
+):
+    """{modeles, suite} for a search (empty = everything). `uncensored`: only the models without refusals, those of the
+    community included.
 
     Raises OSError if the site does not answer (or in offline mode).
     """
@@ -157,7 +166,7 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.tim
         # By date, a word brings the copies of everyone first and none of the library: the first page would be empty.
         ordre = "popular"
     page = max(1, min(int(page or 1), 20))
-    key = (terme, ordre, page, categorie, bool(leger))
+    key = (terme, ordre, page, categorie, bool(leger), bool(uncensored))
     cached = CACHE.get(key)
     if cached and now() - cached[0] < CACHE_DURATION:
         return cached[1]
@@ -172,7 +181,7 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.tim
     if status != 200:
         raise OSError(_t("ollama.com a répondu {}.").format(status))
     page_html = body.decode("utf-8", "replace")
-    found = parse(page_html)
+    found = parse(page_html, community=uncensored)
     seen = set()
     # A same page does not repeat a model.
     unique = [m for m in found if not (m["nom"] in seen or seen.add(m["nom"]))]
@@ -181,6 +190,7 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.tim
         m
         for m in unique
         if compatible_with(m["nom"])
+        and (not uncensored or model_trust.uncensored(m["nom"]))
         and (categorie == "embedding" or "embedding" not in m["capacites"])
         and not ("cloud" in m["capacites"] and not m["tailles"])
     ]
@@ -189,16 +199,16 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.tim
         # At least one size that fits a modest machine.
         kept = [m for m in kept if any(0 < billions(t) <= LIGHT_B for t in m["tailles"])]
     for m in kept:
-        m["lien"] = "https://ollama.com/library/" + m["nom"]
+        m["lien"] = "https://ollama.com/" + ("" if "/" in m["nom"] else "library/") + m["nom"]
     result = {
         "modeles": kept,
         "suite": 'data-has-more="true"' in page_html or f"page={page + 1}" in page_html,
     }
-    earlier = CACHE.get((terme, ordre, page - 1, categorie, bool(leger)))
+    earlier = CACHE.get((terme, ordre, page - 1, categorie, bool(leger), bool(uncensored)))
     if earlier and [m["nom"] for m in earlier[1]["modeles"]] == [m["nom"] for m in kept]:
         # The site no longer turns its pages the way Lutin asks: better an end than the same models for ever.
         result = {"modeles": [], "suite": False}
-    if not found and page == 1:
+    if not found and page == 1 and not RE_NOTHING.search(page_html):
         raise OSError(
             _t(
                 "La liste d'ollama.com n'a pas pu être lue (le site a peut-être changé). Tu peux toujours installer un modèle par son nom."

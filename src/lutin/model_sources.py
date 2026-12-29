@@ -24,6 +24,7 @@ from .core_proxy import lazy_core as _m  # core imports this module back: see co
 from . import engines
 from . import model_catalog
 from . import model_fit
+from . import model_trust
 from . import offline
 from .i18n import t as _t
 from .managed_models import NotChosen  # one error for « not the engine in use », whoever raises it
@@ -179,15 +180,16 @@ class ModelSource:
         """The models already on this engine, as entries."""
         raise NotImplementedError
 
-    def recommended(self):
-        """The models recommended for this machine, as entries (none by default)."""
+    def recommended(self, uncensored=False):
+        """The models recommended for this machine, as entries (none by default). `uncensored`: only those without
+        refusals."""
         return []
 
-    def search(self, words="", page=1, order="recent", community=False, capability=""):
+    def search(self, words="", page=1, order="recent", community=False, capability="", uncensored=False):
         """`{models, more}` for a search.
 
         `order` (recent, popular) and `community` are read by the managed servers, `capability` (tools, vision,
-        thinking) by Ollama and the catalogue.
+        thinking) by Ollama and the catalogue. `uncensored`: only the models whose refusals were removed.
         """
         return {"models": [], "more": False}
 
@@ -220,16 +222,21 @@ class ModelSource:
             raise NotChosen(_t("{} n'est pas le moteur choisi.").format(self.engine.name))
 
 
+def _without_refusals(model):
+    """A model of the catalogue whose refusals were removed, by its name or the name of its repository."""
+    return model_trust.uncensored(model["id"] + " " + model.get("depot", ""))
+
+
 class CatalogueSource(ModelSource):
     """Ollama and llama.cpp: the curated catalogue of Lutin (Ollama tags, which both can run), then the open library of
     the engine."""
 
-    def _catalogue(self, installed):
+    def _catalogue(self, installed, uncensored=False):
         from . import fit_assistant, model_compat
 
         profile = model_fit.ready_profile()
         for model in _m._CATALOGUE["modeles"]:
-            if model.get("avance"):
+            if not _without_refusals(model) if uncensored else model.get("avance"):
                 continue
             verdict = model_compat.evaluate(model, self.engine, installed)
             if model.get("hors_ollama") and not verdict["compatible"]:
@@ -274,14 +281,18 @@ class CatalogueSource(ModelSource):
         """What is loaded with this model and counts in its memory, as options of the judge."""
         return {}
 
-    def recommended(self):
+    def recommended(self, uncensored=False):
         from . import fit_assistant, model_compat
 
         profile = model_fit.ready_profile()
         if profile is None:
             return []
         installed = set(self.engine.models().get("installes", []))
-        chosen = model_compat.roles_for(profile, _m._CATALOGUE, self.engine, installed, True)
+        catalogue = _m._CATALOGUE
+        if uncensored:
+            only = [dict(model, avance=False) for model in catalogue["modeles"] if _without_refusals(model)]
+            catalogue = dict(catalogue, modeles=only)
+        chosen = model_compat.roles_for(profile, catalogue, self.engine, installed, True)
         seen, out = set(), []
         for role in ("polyvalent", "rapide", "creatif", "code", "vision"):
             choice = chosen.get(role)
@@ -289,15 +300,21 @@ class CatalogueSource(ModelSource):
                 seen.add(choice.id)
                 offered = fit_assistant.offer(self.engine, choice.modele, profile, installed)
                 out.append(self._offered(choice.modele, offered))
+        if uncensored:
+            # a few of them take every role: the others that run well here are shown too
+            for model, verdict, offered in self._catalogue(installed, True):
+                well = (offered["fit"] or {}).get("niveau") in ("ideal", "bien")
+                if model["id"] not in seen and verdict["compatible"] and well:
+                    out.append(self._offered(model, offered))
         return sorted(out, key=lambda item: -(item["size_gb"] or 0))[:RECOMMENDED]
 
-    def search(self, words="", page=1, order="recent", community=False, capability=""):
+    def search(self, words="", page=1, order="recent", community=False, capability="", uncensored=False):
         words = str(words or "").strip().lower()
         installed = set(self.engine.models().get("installes", []))
         found = []
         # The catalogue is one page: what Lutin knows and recommends, before the open library.
         if int(page) == 1:
-            for model, verdict, offered in self._catalogue(installed):
+            for model, verdict, offered in self._catalogue(installed, uncensored):
                 if words and words not in (model["id"] + " " + model["nom"] + " " + model.get("phrase", "")).lower():
                     continue
                 if capability and CAPABILITIES[capability] not in model.get("capacites", []):
@@ -311,7 +328,7 @@ class CatalogueSource(ModelSource):
         more = False
         is_offline = offline.is_active() or engines.CONTEXT["hors_ligne"]()
         # Offline: the catalogue only, nothing asked of ollama.com or Hugging Face.
-        library = None if is_offline else self._library(words, page, installed, order, capability)
+        library = None if is_offline else self._library(words, page, installed, order, capability, uncensored)
         if library is not None:
             # A model of the catalogue is not given again by the library.
             listed = {model["id"] for model in found}
@@ -319,7 +336,7 @@ class CatalogueSource(ModelSource):
             more = library["more"]
         return {"models": found, "more": more}
 
-    def _library(self, words, page, installed, order, capability):
+    def _library(self, words, page, installed, order, capability, uncensored=False):
         return None
 
     def remove(self, name):
@@ -358,12 +375,17 @@ class CatalogueSource(ModelSource):
 class OllamaSource(CatalogueSource):
     """Ollama: its tags, with the precision variants read from ollama.com."""
 
-    def _library(self, words, page, installed, order, capability):
+    def _library(self, words, page, installed, order, capability, uncensored=False):
         from . import expert_share, model_discovery
 
-        found = model_discovery.search(
-            words[:100], "popular" if order == "popular" else "newest", page, categorie=capability
-        )
+        def ask(term, **only):
+            by = "popular" if order == "popular" else "newest"
+            return model_discovery.search(term[:100], by, page, categorie=capability, **only)
+
+        if uncensored:
+            found = model_trust.search_uncensored(words, lambda term: ask(term, uncensored=True))
+        else:
+            found = ask(words)
         judge = _judge(self.engine)
         out = []
         for item in expert_share.judged(
@@ -429,11 +451,16 @@ class LlamaCppSource(CatalogueSource):
         draft = self.engine.draft_bytes(name, int(_m.settings().get("num_ctx") or 8192))
         return {"draft": draft} if draft else {}
 
-    def _library(self, words, page, installed, order, capability):
+    def _library(self, words, page, installed, order, capability, uncensored=False):
         # Hugging Face is searched for words; without them the catalogue above is the list.
-        if not words or int(page) > 1:
+        if not (words or uncensored) or int(page) > 1:
             return None
-        found = self.engine.search_models(words)
+        if uncensored:
+            found = model_trust.search_uncensored(
+                words, lambda term: {"modeles": self.engine.search_models(term), "suite": False}
+            )["modeles"]
+        else:
+            found = self.engine.search_models(words)
         return {
             "models": [
                 entry(
@@ -519,7 +546,7 @@ class ManagedSource(ModelSource):
             for item in seen["modeles"]
         ]
 
-    def recommended(self):
+    def recommended(self, uncensored=False):
         return [
             entry(
                 item["id"],
@@ -530,11 +557,14 @@ class ManagedSource(ModelSource):
                 installed=item["installe"],
                 can=self._can(),
             )
-            for item in self._managed().recommended(self.engine.id)
+            for item in self._managed().recommended(self.engine.id, **({"uncensored": True} if uncensored else {}))
         ]
 
-    def search(self, words="", page=1, order="recent", community=False, capability=""):
-        found = self._managed().catalog(self.engine.id, str(words or "")[:100], ORDERS[order], bool(community), page)
+    def search(self, words="", page=1, order="recent", community=False, capability="", uncensored=False):
+        only = {"uncensored": True} if uncensored else {}
+        found = self._managed().catalog(
+            self.engine.id, str(words or "")[:100], ORDERS[order], bool(community), page, **only
+        )
         return {"models": [self._listed(item) for item in found["modeles"]], "more": bool(found.get("suite"))}
 
     def _listed(self, item):

@@ -40,12 +40,13 @@ export interface SearchOptions {
   order?: "recent" | "popular";
   community?: boolean;
   capability?: string;
+  uncensored?: boolean; // only the models whose refusals were removed
 }
 
 const base = (engine: string): string => `/engines/${encodeURIComponent(engine)}/models`;
 
 export const installedPath = (engine: string): string => base(engine);
-export const recommendedPath = (engine: string): string => `${base(engine)}/recommended`;
+export const recommendedPath = (engine: string, uncensored = false): string => `${base(engine)}/recommended${uncensored ? "?uncensored=1" : ""}`;
 export const variantsPath = (engine: string, ref: string): string => `${base(engine)}/variants?ref=${encodeURIComponent(ref)}`;
 export const downloadPath = (engine: string): string => `${base(engine)}/downloads`;
 export const checkPath = (engine: string): string => `${base(engine)}/check`;
@@ -57,6 +58,7 @@ export function searchPath(engine: string, options: SearchOptions): string {
   if (options.order && options.order !== "recent") query.set("order", options.order);
   if (options.community) query.set("community", "1");
   if (options.capability) query.set("capability", options.capability);
+  if (options.uncensored) query.set("uncensored", "1");
   return `${base(engine)}/search?${query.toString()}`;
 }
 
@@ -77,12 +79,6 @@ export const downloadLabel = (ref: string, revision: string): string => ref + (r
 export function shortName(repo: string): string {
   const name = repo.includes("/") ? repo.slice(repo.indexOf("/") + 1) : repo;
   return name.replace(/[-_.]?gguf$/i, "") || name;
-}
-
-/** The words sent to ollama.com: with « uncensored » ticked, the word that the site's uncensored models carry in their name or description. */
-export function libraryQuery(words: string, uncensored: boolean): string {
-  const typed = words.trim();
-  return uncensored ? (typed ? typed + " uncensored" : "uncensored") : typed;
 }
 
 /** The models to show: all of them, or (« suited to my machine ») those that are not too big, the tight ones included. */

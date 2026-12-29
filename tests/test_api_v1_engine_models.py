@@ -19,6 +19,7 @@ from lutin import (
     model_discovery,
     model_fit,
     model_sources,
+    model_trust,
     model_variants,
 )  # noqa: E402
 
@@ -258,6 +259,14 @@ class Ollama(InUse):
         self.assertEqual([m["id"] for m in answer["models"]], ["qwen3:14b", "qwen3:4b"])
         self.assertEqual(answer["models"][0]["fit"], {"level": "good", "text": "Fits."})
 
+    def test_the_recommended_models_without_refusals_only_when_asked(self):
+        with mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()):
+            usual = [m["id"] for m in get("/engines/ollama/models/recommended")[1]["models"]]
+            free = [m["id"] for m in get("/engines/ollama/models/recommended?uncensored=1")[1]["models"]]
+        self.assertTrue(usual and not any(model_trust.uncensored(name) for name in usual), usual)
+        self.assertTrue(free and all(model_trust.uncensored(name) for name in free), free)
+        self.assertLessEqual(len(free), model_sources.RECOMMENDED)
+
     def test_the_recommended_models_are_described_in_the_language_of_the_person(self):
         """The catalogue is written in French: the card of a recommended model must not stay in French in English (first-start story of
         tests/test_web_app_scenarios.py)."""
@@ -313,6 +322,38 @@ class LlamaCpp(InUse):
             [(v["revision"], v["size_gb"]) for v in answer["variants"]],
             [("Model-Q4_K_M.gguf", 4.9), ("Model-Q8_0.gguf", 8.5)],
         )
+
+    def test_a_server_started_without_lutin_is_said_instead_of_nothing_fits(self):
+        engine = engines.ENGINES["llamacpp"]
+        self.assertIs(get("/engines/llamacpp/models/recommended")[1]["outside"], False)
+        with mock.patch.object(engine, "is_external", lambda: True):
+            self.assertIs(get("/engines/llamacpp/models/recommended")[1]["outside"], True)
+
+    def test_only_the_models_without_refusals_when_the_person_asks_for_them(self):
+        asked = []
+
+        def library(words):
+            asked.append(words)
+            if "heretic" in words:
+                raise ValueError("Hugging Face does not answer")
+            return [
+                {"id": "owner/Model-GGUF", "telechargements": 99, "likes": 1},
+                {"id": "owner/Model-Uncensored-GGUF", "telechargements": 5, "likes": 1},
+                {"id": "other/Model-abliterated-GGUF", "telechargements": 50, "likes": 1},
+            ]
+
+        with mock.patch.object(engines.ENGINES["llamacpp"], "search_models", library):
+            names = [m["id"] for m in get("/engines/llamacpp/models/search?q=model&uncensored=1")[1]["models"]]
+            self.assertEqual(names, ["other/Model-abliterated-GGUF", "owner/Model-Uncensored-GGUF"])
+            self.assertEqual(asked, ["model uncensored", "model abliterated", "model heretic"])
+            answer = get("/engines/llamacpp/models/search?uncensored=1")[1]["models"]
+            self.assertTrue(answer and all(model_trust.uncensored(m["id"]) for m in answer), "the catalogue too")
+            self.assertGreater(len(answer), 5)
+            asked.clear()
+            get("/engines/llamacpp/models/search?q=mistral+heretic&uncensored=1")
+            self.assertEqual(asked, ["mistral heretic"], "the words already say it")
+        with mock.patch.object(engines.ENGINES["llamacpp"], "search_models", side_effect=ValueError("away")):
+            self.assertNotEqual(get("/engines/llamacpp/models/search?q=zzzz&uncensored=1")[0], 200)
 
     def test_a_file_of_a_repository_is_downloaded_as_a_task_and_a_repository_alone_is_refused(self):
         tasks = []

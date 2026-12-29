@@ -58,6 +58,25 @@ class Discovery(unittest.TestCase):
 
     def test_unreadable_page_gives_an_empty_list_not_an_error(self):
         self.assertEqual(model_discovery.parse("<html>rien</html>"), [])
+
+    def test_the_models_of_the_community_only_for_the_ones_without_refusals(self):
+        def card(address, name):
+            return f'<li class="a"><a href="{address}" class="b"><h2>{name}</h2><p>x</p><span>8b</span></a></li>'
+
+        page = (
+            card("/library/qwen3", "qwen3")
+            + card("/owner/qwen3-abliterated", "owner/qwen3-abliterated")
+            + card("/owner/qwen3-tuned", "owner/qwen3-tuned")
+        )
+        self.assertEqual([m["nom"] for m in model_discovery.parse(page)], ["qwen3"])
+        model_discovery.CACHE.clear()
+        found = model_discovery.search("qwen", http=lambda *a: (200, {}, page.encode()), uncensored=True)["modeles"]
+        self.assertEqual([(m["nom"], m["tailles"]) for m in found], [("owner/qwen3-abliterated", ["8b"])])
+        self.assertEqual(found[0]["lien"], "https://ollama.com/owner/qwen3-abliterated")
+        nothing = b'<div data-result-count="0" data-has-more="false"></div>'
+        self.assertEqual(model_discovery.search("zz", http=lambda *a: (200, {}, nothing))["modeles"], [])
+        with self.assertRaises(OSError):
+            model_discovery.search("zy", http=lambda *a: (200, {}, b"<html>changed</html>"))
         self.assertEqual(model_discovery.parse(None), [])
 
     def test_search_filters_caches_and_parameters(self):

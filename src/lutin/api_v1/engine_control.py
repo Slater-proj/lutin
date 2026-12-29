@@ -70,26 +70,29 @@ def engine_models_recommended(request):
     """What this machine runs well with this engine, the largest first, at most five, each with the precision to take
     and its exact size. Can be empty
     (nothing fits, or the engine manages its models itself). `detecting`: the machine is not measured yet, the list
-    comes a few seconds later.
+    comes a few seconds later. `outside`: this llama.cpp was started by someone else and reached by its address, Lutin can
+    put no model there. `?uncensored=1`: only models whose refusals were removed (never offered otherwise).
     Before, that case was an empty list the page took for « nothing fits » (maintainer, ExLlamaV3, 2026-11-22)."""
     engine, source = _source(request)
+    uncensored = request.query.get("uncensored") == "1"
     models = _source_list(
-        source.recommended
+        lambda: source.recommended(uncensored)
     )  # not the engine in use (409) and a catalogue that cannot be read (502) are said first
     detecting = (
         not models and _model_fit.ready_profile() is None
     )  # the machine is being measured (the first visit starts it): the page asks again
-    return {"engine": engine.id, "models": models, "detecting": detecting}
+    outside = engine.id == _engines.LLAMACPP and engine.is_external()
+    return {"engine": engine.id, "models": models, "detecting": detecting, "outside": outside}
 
 
 @route("GET", "/engines/{id}/models/search", SESSION)
 def engine_models_search(request):
-    """`?q=&page=1&order=recent|popular&community=1&capability=tools|vision|thinking`: the models of the source of this
+    """`?q=&page=1&order=recent|popular&community=1&capability=tools|vision|thinking&uncensored=1`: the models of the source of this
     engine (the catalogue of Lutin, then the library of the engine: ollama.com,
     Hugging Face), each judged for this machine; `more` when another page follows. Without `q`, what the source offers
     first. `order` and `community` (all the
     authors, not only the official ones) are read by the servers Lutin manages (ExLlamaV3, LM Studio); `capability` by
-    Ollama (its catalogue and ollama.com)."""
+    Ollama (its catalogue and ollama.com); `uncensored` (only the models whose refusals were removed) by all of them."""
     engine, source = _source(request)
     query = request.query
     try:
@@ -114,8 +117,9 @@ def engine_models_search(request):
                 "capability", ", ".join(_model_sources.CAPABILITIES)
             ),
         )
+    community, uncensored = query.get("community") == "1", query.get("uncensored") == "1"
     found = _source_list(
-        lambda: source.search(query.get("q", "")[:100], page, order, query.get("community") == "1", capability)
+        lambda: source.search(query.get("q", "")[:100], page, order, community, capability, uncensored)
     )
     return {"engine": engine.id, "models": found["models"], "more": found["more"]}
 
@@ -387,7 +391,24 @@ def _activity_items():
     are read where they are kept; one that ended is kept a moment (`engines.END_RESULT_S`, `END_ERROR_S`) so that
     nothing disappears without saying how it ended."""
     items = []
-    now = time.time()
+    for source in (
+        _engine_items,
+        _pull_items,
+        _comfyui_items,
+        _copy_items,
+        _update_items,
+        # what one request does, from any screen
+        lambda: [dict(one, target="", stop="") for one in _operations.items()],
+    ):
+        try:
+            items.extend(source())
+        except Exception as error:  # noqa: BLE001 - one source that fails must not hide the downloads of the others
+            _m.log_event(f"Barre d'activité : une source n'a pas pu être lue ({error!r})")
+    return items
+
+
+def _engine_items():
+    items = []
     names = {engine.id: engine.name for engine in _engines.entries()}
     ended = {end["id"]: end for end in _engines.recent_ends()}
     for identifier, task in _engines.all_tasks().items():
@@ -431,6 +452,11 @@ def _activity_items():
             items.append(
                 _item(ident, "engine", name, action, state, end["texte"], finished_at=end["fin"], target=target)
             )
+    return items
+
+
+def _pull_items():
+    items, now = [], time.time()
     for name, stored in sorted(_m.PULLS.items()):
         ident, status, text = "model:" + name, stored.get("statut"), stored.get("texte")
         if status == "en cours":
@@ -453,19 +479,14 @@ def _activity_items():
             items.append(_item(ident, "model", name, "download", "failed", text, target=name))
         elif status == "termine" and now - (stored.get("fin") or 0) < _engines.END_RESULT_S:
             items.append(_item(ident, "model", name, "download", "done", finished_at=stored["fin"], target=name))
-    items.extend(_background_items())
-    items.extend(dict(one, target="", stop="") for one in _operations.items())  # what one request does, from any screen
     return items
 
 
-def _background_items():
-    """The long background tasks of the programs Lutin drives besides the engines: a model downloaded into ComfyUI, the
-    copy of the models of Ollama to another folder, the update of Lutin itself.
-    Running ones are listed; a failure stays until it is closed (as for the downloads of Ollama); one that ended well
-    says so for a moment when it knows when it ended."""
-    from .. import access as _access
+# The long background tasks of the programs Lutin drives besides the engines. Running ones are listed; a failure stays
+# until it is closed (as for the downloads of Ollama); one that ended well says so for a moment when it knows when.
+def _comfyui_items():
+    """A model downloaded into ComfyUI."""
     from .. import addons_comfyui as _comfyui
-    from .. import locations as _locations
 
     items = []
     download = _comfyui.DOWNLOAD
@@ -478,6 +499,14 @@ def _background_items():
         items.append(_item("comfyui:download", "comfyui", name, "download", "failed", download["erreur"]))
     elif download["etat"] == "fini" and time.time() - (download.get("fin") or 0) < _engines.END_RESULT_S:
         items.append(_item("comfyui:download", "comfyui", name, "download", "done", finished_at=download["fin"]))
+    return items
+
+
+def _copy_items():
+    """The copy of the models of Ollama to another folder."""
+    from .. import locations as _locations
+
+    items = []
     copy = _locations.COPY
     if copy["etat"] in ("en cours", "erreur"):
         running = copy["etat"] == "en cours"
@@ -493,6 +522,14 @@ def _background_items():
                 copy["total"],
             )
         )
+    return items
+
+
+def _update_items():
+    """The update of Lutin itself."""
+    from .. import access as _access
+
+    items = []
     update = _access.UPDATE
     state = {"en cours": "running", "erreur": "failed", "redemarrage": "running"}.get(update["etat"])
     if state:

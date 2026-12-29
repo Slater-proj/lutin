@@ -16,6 +16,7 @@ from . import engines as _engines
 from . import exllamav3_catalog as _exl_cat
 from . import lmstudio_catalog as _lms_cat
 from . import model_fit as _fit
+from . import model_trust
 from .i18n import t as _t
 
 KINDS = ("exllamav3", "lmstudio", "colibri")
@@ -191,13 +192,20 @@ def models(kind, current_model):
     }
 
 
-def catalog(kind, words="", order="recent", community=False, page=1):
-    """{modeles, suite}: the catalogue, each model judged here and with the revisions already on disk."""
+def catalog(kind, words="", order="recent", community=False, page=1, uncensored=False):
+    """{modeles, suite}: the catalogue, each model judged here and with the revisions already on disk. `uncensored`:
+    only the models without refusals, of all the authors (the official ones publish none)."""
     server = _require(kind)
     installed, _, _, search, _ = _on_disk(kind, server)
     if kind == "colibri":
-        return colibri_catalog(server, installed, words)
-    found = search(words, order, community, page)
+        found = colibri_catalog(server, installed, words)
+        if uncensored:
+            found = dict(found, modeles=[m for m in found["modeles"] if model_trust.uncensored(m["id"])])
+        return found
+    if uncensored:
+        found = model_trust.search_uncensored(words, lambda term: search(term, order, True, page))
+    else:
+        found = search(words, order, community, page)
     judge, on_disk = _judge(kind), {}
     for entry in installed:
         on_disk.setdefault(entry.get("depot", "") or entry["nom"], []).append(entry.get("revision") or "main")
@@ -277,7 +285,7 @@ RECOMMENDED_CANDIDATES = 10
 GOOD = ("ideal", "bien")
 
 
-def recommended(kind):
+def recommended(kind, uncensored=False):
     """The models this machine runs well, one line each with the quantisation to take.
 
     Returns `[{id, nom, revision, go, adequation, installe}]`, the largest first, at most `RECOMMENDED`.
@@ -292,7 +300,9 @@ def recommended(kind):
         fitting = [
             m
             for m in colibri_catalog(server, installed, "")["modeles"]
-            if m["adequation"]["niveau"] in GOOD and not m["installes"]
+            if m["adequation"]["niveau"] in GOOD
+            and not m["installes"]
+            and (not uncensored or model_trust.uncensored(m["id"]))
         ]
         return [
             {
@@ -307,7 +317,11 @@ def recommended(kind):
         ]
     judge = _judge(kind)
     candidates = []
-    for m in search("", "populaire", False, 1)["modeles"][: RECOMMENDED_CANDIDATES * 2]:
+    if uncensored:
+        listed = model_trust.search_uncensored("", lambda term: search(term, "populaire", True, 1))
+    else:
+        listed = search("", "populaire", False, 1)
+    for m in listed["modeles"][: RECOMMENDED_CANDIDATES * 2]:
         verdict = judge(m["estimation_go"], **_beyond_size(kind, server, m["id"])) if m.get("estimation_go") else None
         if verdict is not None and verdict["niveau"] != "trop_gros":
             candidates.append(m)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, libraryQuery, recommendedPath, removePath, searchPath, shortName, sizesShown, variantsPath } from "./library";
+import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, recommendedPath, removePath, searchPath, shortName, sizesShown, variantsPath } from "./library";
 
 describe("paths", () => {
   it("encode the engine, the words and the repository", () => {
@@ -48,10 +48,11 @@ describe("shortName", () => {
 });
 
 describe("the Ollama library filters", () => {
-  it("adds the word the uncensored models carry, alone or after the typed words", () => {
-    expect(libraryQuery("  qwen ", false)).toBe("qwen");
-    expect(libraryQuery("", true)).toBe("uncensored");
-    expect(libraryQuery("qwen", true)).toBe("qwen uncensored");
+  it("asks the server for the uncensored models only when the box is ticked", () => {
+    expect(searchPath("llamacpp", { words: "qwen", uncensored: true })).toBe("/engines/llamacpp/models/search?q=qwen&page=1&uncensored=1");
+    expect(searchPath("llamacpp", { words: "qwen", uncensored: false })).toBe("/engines/llamacpp/models/search?q=qwen&page=1");
+    expect(recommendedPath("ollama", true)).toBe("/engines/ollama/models/recommended?uncensored=1");
+    expect(recommendedPath("ollama")).toBe("/engines/ollama/models/recommended");
   });
 
   it("keeps the tight sizes and hides the too big ones only when asked", () => {

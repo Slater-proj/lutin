@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  // « Uncensored only » holds for the recommended models and for the search: ticked in one, it is in the other.
+  const choice = $state({ uncensored: false });
+</script>
+
 <script lang="ts">
   // The models of the engine in use, the same page for every engine (ADR 0020, stage 3), in three parts: « recommended » (what this machine runs well,
   // at most five), « search » (the source of the engine: the catalogue of Lutin then ollama.com or Hugging Face, or the catalogue of the server Lutin
@@ -8,7 +13,7 @@
   import { onDestroy, untrack, type Snippet } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { readName } from "../lib/model_card";
-  import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, libraryQuery, recommendedPath, removePath, searchPath, sizesShown, variantsPath, type Entry } from "../lib/library";
+  import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, recommendedPath, removePath, searchPath, sizesShown, variantsPath, type Entry } from "../lib/library";
   import { language, t, type MessageKey } from "../lib/messages";
   import { byUse } from "../lib/model_card";
   import AddModelFile from "./AddModelFile.svelte";
@@ -55,6 +60,7 @@
   let loaded = $state(""); // the model in the memory of this machine now, when the engine can say it
   let recommended = $state<Entry[] | null>(null); // null while it is looked for
   let recommendedProblem = $state("");
+  let outside = $state(false); // a llama.cpp started without Lutin: no model can be put there
   let detecting = $state(false); // the machine is being measured: the recommendations come a few seconds later
   let detectTries = 0;
   let recommendedSeq = 0; // the answer to an earlier question is dropped: it would replace the right one
@@ -67,7 +73,6 @@
   let order = $state<"recent" | "popular">("recent");
   let community = $state(false);
   let capability = $state("");
-  let uncensored = $state(false);
   let fitsHere = $state(true);
   let variants = $state<Record<string, Entry[]>>({});
   let proposals = $state<Entry[] | null>(null);
@@ -166,9 +171,10 @@
     const seq = ++recommendedSeq;
     recommendedProblem = "";
     try {
-      const answer = await api<{ models: Entry[]; detecting?: boolean }>("GET", recommendedPath(engine));
+      const answer = await api<{ models: Entry[]; detecting?: boolean; outside?: boolean }>("GET", recommendedPath(engine, choice.uncensored));
       if (seq !== recommendedSeq) return;
       detecting = !!answer.detecting && detectTries < 20; // about a minute at most: a machine that cannot be measured then says « nothing fits »
+      outside = !!answer.outside;
       recommended = detecting ? null : answer.models;
       if (detecting) {
         detectTries += 1;
@@ -218,7 +224,8 @@
     try {
       const ordered = engine === "ollama" || (managed && engine !== "colibri");
       const path = searchPath(engine, {
-        words: engine === "ollama" ? libraryQuery(words, uncensored) : words,
+        words,
+        uncensored: choice.uncensored,
         page: next,
         order: ordered ? order : undefined,
         community: managed && community,
@@ -365,6 +372,8 @@
       <p class="muted">{t("models.cat.unmanaged")}</p>
     {:else}
       <p class="muted">{t("emodels.recommended_help")}</p>
+      <p class="line"><label><input type="checkbox" class="uncensored" bind:checked={choice.uncensored} onchange={() => ((recommended = null), (detectTries = 0))} /> {t("emodels.uncensored")}</label></p>
+      {#if choice.uncensored}<p class="muted">{t("emodels.uncensored_help")}</p>{/if}
       <MachineSummary compact bind:reserveOpen onchanged={() => ((revised += 1), void loadRecommended())} />
       {#if detecting}
         <p class="muted" role="status">{t("emodels.detecting")}</p>
@@ -373,7 +382,7 @@
       {:else if recommendedProblem}
         <p class="problem" role="alert">{recommendedProblem}</p>
       {:else if recommended.length === 0}
-        <p class="muted">{t("emodels.recommended_none")}</p>
+        <p class="muted">{t(outside ? "emodels.recommended_outside" : choice.uncensored ? "emodels.uncensored_none" : "emodels.recommended_none")}</p>
       {:else}
         <ul class="cards" class:beside={openedKey.startsWith("recommended:")} style:--count={recommended.length}>
           {#each recommended as entry (entryKey(entry))}{@render offered(entry, "recommended:")}{/each}
@@ -409,9 +418,9 @@
               <option value="thinking">{t("emodels.cap.thinking")}</option>
             </select>
           </label>
-          <label><input type="checkbox" bind:checked={uncensored} /> {t("emodels.uncensored")}</label>
         {/if}
         {#if managed && engine !== "colibri"}<label><input type="checkbox" bind:checked={community} /> {t("emodels.community")}</label>{/if}
+        <label class="tick" title={t("emodels.uncensored_help")}><input type="checkbox" bind:checked={choice.uncensored} onchange={() => void search()} /> {t("emodels.uncensored")}</label>
         <button type="submit" class="button">{t("emodels.search")}</button>
       </form>
       {#if searching}<p class="muted" role="status">{t("emodels.searching")}</p>{/if}
@@ -562,6 +571,14 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  .tick {
+    display: flex;
+    align-items: center;
+    align-self: end;
+    gap: var(--space-2);
+    min-height: var(--target); /* on the line of the field and the button beside it */
   }
 
   .field {

@@ -31,6 +31,35 @@ def uncensored(model) -> bool:
     return bool(_UNCENSORED.search(str(model or "")))
 
 
+# What their authors write in the name: a library is asked for each of these words, none of them finds them all.
+SEARCH_WORDS = ("uncensored", "abliterated", "heretic")
+
+
+def search_uncensored(words, ask):
+    """`{modeles, suite}`: only the models without refusals that a library has for `words`.
+
+    `ask(words)` asks the library and answers in that same shape, each model with an `id` or a `nom`. The most
+    downloaded first when the library counts them. An answer that fails is left out as long as another one came."""
+    words = str(words or "").strip()
+    terms = [words] if uncensored(words) else [(words + " " + one).strip() for one in SEARCH_WORDS]
+    found, more, failed = {}, False, None
+    for term in terms:
+        try:
+            answer = ask(term)
+        except (ValueError, OSError) as error:
+            failed = failed or error
+            continue
+        more = more or bool(answer.get("suite"))
+        for model in answer["modeles"]:
+            name = model.get("id") or model.get("nom") or ""
+            if uncensored(name):
+                found.setdefault(name, model)
+    if failed and not found:
+        raise failed
+    models = sorted(found.values(), key=lambda model: -(model.get("telechargements") or 0))
+    return {"modeles": models, "suite": more}
+
+
 def _stored():
     """The file: a dict, empty when there is none yet, or None when it cannot be read (damaged)."""
     path = _m.DATA / FILE
