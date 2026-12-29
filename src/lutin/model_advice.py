@@ -63,8 +63,21 @@ _NONE = Advice({}, {})
 
 def of(model) -> Advice:
     """The advice for this model, from its name (`qwen4:35b`, `unsloth/Qwen4-35B-A3B-GGUF`, `Qwen3.8-27B-Q4_K_M`)."""
-    name = re.sub(r"[\s_.:/\\]+", "-", str(model or "").lower())
+    name = _plain(model)
     return next((advice for pattern, advice in FAMILIES if re.search(pattern, name)), _NONE)
+
+
+# Large models that write code badly even whole: 0 % on Terminal-Bench 4.1 for Mistral Small 4 (119 billion), where Qwen 4
+# (35 billion) has 21 %, both measured by Artificial Analysis (December 2026). Its size makes people expect the opposite.
+WEAK_AT_CODE = re.compile(r"mistral-small-4")
+
+
+def weak_at_code(model) -> bool:
+    return bool(WEAK_AT_CODE.search(_plain(model)))
+
+
+def _plain(model):
+    return re.sub(r"[\s_.:/\\]+", "-", str(model or "").lower())
 
 
 def numbers(model, thinks) -> dict:

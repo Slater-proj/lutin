@@ -175,6 +175,27 @@ class BeforeTheAnswer(InAFolder):
         self.assertEqual((self.root / "index.html").read_text(encoding="utf-8"), game, "the version that worked")
         self.assertIn("remis la version", said[-1])
 
+    def test_a_creation_gets_a_longer_window_unless_the_person_chose_theirs(self):
+        from lutin import fit_assistant
+
+        usual = core.DEFAULT_SETTINGS["num_ctx"]
+        for request, chosen, expected in (
+            ("Make a pinball game.", usual, 65536),
+            ("Make a pinball game.", 8192, 8192),
+            ("What time is it?", usual, usual),
+        ):
+            r = {"num_ctx": chosen, "modele": "m"}
+            conv = {
+                "id": "c",
+                "messages": [{"role": "user", "content": request}, {"role": "user", "content": "thanks"}],
+            }
+            with (
+                mock.patch.object(fit_assistant, "roomier_window", lambda *_a: 65536),
+                mock.patch.object(loop, "fit_window"),
+            ):
+                loop._room_to_create(conv, r, lambda _e: None)
+            self.assertEqual(r["num_ctx"], expected, request)
+
     def test_an_ordinary_page_is_not_sent_back_when_it_works(self):
         with mock.patch.object(page_player, "play", return_value=page_player.Seen()):
             told, _said = self.answers([self.GOOD], "Write the notes of the meeting.", auto_commandes=True)

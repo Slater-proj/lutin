@@ -19,6 +19,7 @@ from .. import turn_state
 from .. import web
 from .. import prompt_layout
 from .. import creation_brief
+from .. import fit_assistant
 from .. import model_advice
 from ..tools import page_check
 from ..i18n import t as _t
@@ -228,6 +229,15 @@ def _prepare_loop(conv, r, emit, ctx):
             )
     asked = "" if _nothing_to_make(r, ctx) else creation_brief.kind(last_request)
     ctx[page_check.CREATION] = asked
+    if asked and model_advice.weak_at_code(r["modele"]):
+        emit(
+            {
+                "type": "info",
+                "texte": _t(
+                    "Ce modèle est grand mais faible en code, même sans compression : pour un jeu ou une page, Qwen 4 (35 milliards) réussit bien mieux, et plus vite. J'essaie quand même."
+                ),
+            }
+        )
     return types.SimpleNamespace(
         creation=creation_brief.instruction(asked),
         max_rounds=max_rounds,
@@ -259,6 +269,25 @@ def with_secret_instruction(history, since):
                 message, content=(message.get("content") or "") + "\n\n[" + turn_secrets.instruction() + "]"
             )
     return told
+
+
+def _room_to_create(conv, r, emit):
+    """A longer window for a conversation where something is made: a whole game, the thoughts before it and its repairs do
+    not fit in the usual one. Only when the window is the one Lutin chose, and when the model keeps its place and its
+    speed (`fit_assistant.roomier_window`). The same for all the turns of the conversation: the engine loads it once."""
+    asked = int(r.get("_num_ctx_asked") or r["num_ctx"])
+    if asked != _m.DEFAULT_SETTINGS["num_ctx"] or r.get("machine") or r.get("_mission"):
+        return
+    if not any(creation_brief.kind(m.get("content")) for m in conv["messages"] if m.get("role") == "user"):
+        return
+    try:
+        window = fit_assistant.roomier_window(agent.current_engine(r), r["modele"], asked)
+    except Exception as error:  # noqa: BLE001  (an estimate must never prevent answering)
+        _m.log_event(f"Fenêtre d'une création : {error!r}")
+        return
+    if window > asked:
+        r["num_ctx"] = r["_num_ctx_asked"] = window
+        fit_window(r, emit, conv.get("id"))
 
 
 def _nothing_to_make(r, ctx):
@@ -459,6 +488,7 @@ def agent_loop(conv, r, emit, ctx, stop):
         continuation.answer(conv, r, emit, ctx, stop)  # the rest of the last answer, added to it
         return
     _choose_model(conv, r, emit, _last_request(conv))
+    _room_to_create(conv, r, emit)
     p = _prepare_loop(conv, r, emit, ctx)
     max_rounds, tools, last_request, guard, force_end = (
         p.max_rounds,

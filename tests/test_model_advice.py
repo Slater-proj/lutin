@@ -38,6 +38,13 @@ class TheFamily(unittest.TestCase):
         self.assertEqual(model_advice.numbers("qwen4:35b", True)["top_k"], 20)
 
 
+class Honesty(unittest.TestCase):
+    def test_a_large_model_that_writes_code_badly_is_named(self):
+        self.assertTrue(model_advice.weak_at_code("Mistral-Small-4-119B-2603-UD-IQ3_XXS"))
+        for name in ("mistral-small3.2:24b", "qwen4:35b", "NemoChonk-Nano-95B-A7B-Preview", None):
+            self.assertFalse(model_advice.weak_at_code(name), name)
+
+
 class TheEffort(unittest.TestCase):
     def test_the_nearest_one_the_model_takes(self):
         for wanted, accepted, refused, expected in (

@@ -251,6 +251,27 @@ class Files(Known):
         self.addCleanup(settings(reserve_vram_go=0))
         self.assertEqual(fit_assistant.launch_plan(LLAMACPP, self.path, 8192)["margin"], fit_assistant.MARGIN_LEAST)
 
+    def test_a_larger_window_only_where_the_model_keeps_its_place(self):
+        def plans(**by_window):
+            def plan(_engine, _name, context):
+                whole, speed = by_window.get(f"c{context}", (True, 40))
+                return {"context": context, "whole_on_card": whole, "level": "great", "speed": (speed, speed * 1.2)}
+
+            return mock.patch.object(fit_assistant, "plan_of_installed", plan)
+
+        for given, expected in (
+            ({}, 65536),
+            ({"c65536": (False, 40)}, 49152),
+            ({"c65536": (True, 30)}, 49152),
+            ({"c65536": (False, 9), "c49152": (False, 9), "c32768": (False, 9)}, 24576),
+        ):
+            with plans(**given):
+                self.assertEqual(fit_assistant.roomier_window(LLAMACPP, "m", 24576), expected, given)
+        with plans():
+            self.assertEqual(fit_assistant.roomier_window(LLAMACPP, "m", 131072), 131072)
+        with mock.patch.object(fit_assistant, "plan_of_installed", lambda *_a: None):
+            self.assertEqual(fit_assistant.roomier_window(LLAMACPP, "m", 24576), 24576)
+
     def test_on_windows_the_card_hides_what_the_other_programs_hold(self):
         """llama.cpp is told « 8 GB are taken » by nobody there: the room to leave says it, less what Windows holds back."""
         self.addCleanup(settings(reserve_vram_go=0))

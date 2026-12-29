@@ -577,6 +577,32 @@ def plan_of_installed(engine, name, context, conversations=1):
     return _plan(engine, facts, _settled(on), profile, context=context, insist=True, **uncorrected)
 
 
+ROOMIER = (65536, 49152, 32768)  # the windows tried for something long to write, the largest first
+SLOWER_AT_MOST = 0.9  # of the usual speed
+
+
+def roomier_window(engine, name, context):
+    """The largest window this model may have here without leaving its place: `context` when none is, or nothing is known.
+
+    A larger one that would push a part of the model off the card, or slow it down, is worth less than it costs."""
+    usual = plan_of_installed(engine, name, context)
+    if not usual or not usual["speed"]:
+        return context
+    for wanted in ROOMIER:
+        if wanted <= context:
+            break
+        plan = plan_of_installed(engine, name, wanted)
+        if (
+            plan
+            and plan["speed"]
+            and plan["context"] == wanted
+            and (plan["whole_on_card"], plan["level"]) == (usual["whole_on_card"], usual["level"])
+            and sum(plan["speed"]) >= SLOWER_AT_MOST * sum(usual["speed"])
+        ):
+            return wanted
+    return context
+
+
 def engine_loaded(engine):
     """True when this engine holds a model now, or cannot say: the memory it takes would be counted twice."""
     try:
