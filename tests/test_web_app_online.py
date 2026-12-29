@@ -20,6 +20,7 @@ from unittest import mock
 import test_engine as T  # the fake engine of this machine and a server at the " this machine " level
 
 import cdp  # noqa: E402
+import temp_folders  # noqa: E402
 from lutin import attachments, engines, locality, offline, outbound_log, outbound_policy, web_app  # noqa: E402
 from lutin.agent import long_reading  # noqa: E402
 from lutin.providers import IDS, budget, prices  # noqa: E402
@@ -74,7 +75,7 @@ class Online(unittest.TestCase):
 
     def forget(self):
         for name in (budget.FILE, budget.SPENDING, prices.TYPED_FILE, outbound_policy.FILE):
-            (T.A.DATA / name).unlink(missing_ok=True)
+            temp_folders.removed(T.A.DATA / name)
         outbound_log.clear()
         for ident in IDS:
             engines.ENGINES[ident].set_key("")

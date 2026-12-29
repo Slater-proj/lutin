@@ -17,6 +17,7 @@ from unittest import mock
 import test_engine as T
 
 import cdp  # noqa: E402
+import temp_folders  # noqa: E402
 import test_optional_engines as Fake  # the module, not its classes: its tests do not run here
 from lutin import engines, model_fit, optional_engines, web_app  # noqa: E402
 from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402
@@ -58,7 +59,7 @@ class OptionalEnginesPage(unittest.TestCase):
         settings = T.A.DATA / "reglages.json"
         before = settings.read_text(encoding="utf-8") if settings.exists() else None
         self.addCleanup(
-            lambda: settings.unlink(missing_ok=True) if before is None else settings.write_text(before, "utf-8")
+            lambda: temp_folders.removed(settings) if before is None else settings.write_text(before, "utf-8")
         )
 
     def js(self, expression):

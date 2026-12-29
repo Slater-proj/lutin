@@ -7,6 +7,7 @@ import contextlib
 import shutil
 import sys
 import tempfile
+import time
 
 _CREATED = []
 _mkdtemp = tempfile.mkdtemp
@@ -31,3 +32,15 @@ def _remove_created():
 
 
 atexit.register(_remove_created)
+
+
+def removed(path):
+    """Delete a file a page still open may be reading at this instant: Windows refuses until that reading is over."""
+    end = time.monotonic() + 5
+    while True:
+        try:
+            return path.unlink(missing_ok=True)
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.05)
