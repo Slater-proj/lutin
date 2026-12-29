@@ -2,7 +2,7 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc3`, published on 2026-12-26)
+## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc4`, published on 2026-12-26)
 
 What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
 
@@ -173,6 +173,41 @@ first point below is why.
   the time of a small one to start, and copied to a memory that could not hold it instead of staying on the disk.
 - **A longer silence is allowed before the first word** of a very large model, by its weight, instead of a quarter of an hour for all; Stop always works.
 - **A connection closed before the end is no longer taken for the end**, and a file replaced on the server is never mixed with the part already here.
+
+### Since 3.0.0rc4
+
+**What the assistant makes works, or it says so**
+
+- **A page is checked before the assistant says that it is done**: a library used and never loaded, a file named and not there, an element the script
+  looks for and the page does not have, code a browser refuses after a double click. What is found goes back to the model, twice at most; when it is
+  still wrong, the line under the answer says what. When you let commands run without asking, the page is also opened in a browser without a window,
+  to read its errors.
+- **A syntax error comes with the lines around it**, in Python, JSON and JavaScript: the model corrects the right place at the first attempt.
+- **The files named in an answer are links**, by their name or in a sentence: one click opens them.
+- **A file another program holds at that instant** is tried again, then said in plain words.
+
+**A model that thinks goes forward**
+
+- **What it thought at a step is given back to it at the next one**, within the same request, as its makers ask: it began again at every step, made the
+  same edit twice and went round in circles. Nothing of it goes to an online provider.
+- **No more `[THINK]` in an answer**: a model that thinks several times in a row has each of its reflections in its own block; the conversations already
+  stored are shown right too, and are not rewritten. The reflection no longer disappears when the page is opened again.
+- **A short sentence written over and over is stopped early**, after a few hundred characters instead of several thousand.
+
+**Large models over the card, the memory and the disk** (llama.cpp)
+
+- **The experts are kept in a memory the card reads fast**: Lutin forced a way to load the file that made it slow; llama.cpp now chooses when it can. Two
+  processors stay free beside it.
+- **« Optimise » measures who computes the experts that are not on the card**, the processor or the card: which is faster depends on the machine.
+- **The announced speed is closer to the real one**: the link between the memory and the card counts, and each ordinary answer corrects the next forecasts.
+
+**Models**
+
+- **« Uncensored only »**, a box in the recommended models and in the search, for every engine. The one of Ollama never found anything: those models are
+  published by other people than the ones Lutin was reading.
+- **The banner of the downloads is at the very top of the window**, on every screen, the first launch included, and appears at once. One source that
+  fails no longer hides the others.
+- **A llama.cpp started outside Lutin** is said on the page of the recommended models, which said that nothing fitted the machine.
 
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 

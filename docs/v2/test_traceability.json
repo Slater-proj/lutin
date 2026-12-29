@@ -914,6 +914,9 @@
   "test_outbound": [
    "security"
   ],
+  "test_page_check": [
+   "unit"
+  ],
   "test_page_layout": [
    "API"
   ],
