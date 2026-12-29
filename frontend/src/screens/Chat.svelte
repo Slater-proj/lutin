@@ -1389,7 +1389,7 @@
         {#if deep && !where}<DeepNote bind:depth offline={!!status?.offline || options?.web === false} />{/if}
         {#if !where && !online && placeNote(place)}<PlaceNote why={placeNote(place) as Exclude<PlaceView["why"], "">} nowhere={place?.first === "nowhere"} />{/if}
         <ComposerPanels {editing} suggested={slash.list} marked={slash.at} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands} option={slash.list.length ? "slash-" + slash.at : ""} answering={whoAnswers} conversation={where + "/" + (conversation?.id ?? "")}>
+        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands} option={slash.list.length ? "slash-" + slash.at : ""} answering={whoAnswers} conversation={where + "/" + (conversation?.id ?? conversationOf(location.hash) ?? "")}>
           {#snippet controls()}
             {#if options}
               <ModeChoice {options} models={modelList.choices?.local ?? []} online={!!online} styled={!where} onchange={changeOptions} />
