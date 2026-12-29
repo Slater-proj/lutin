@@ -196,6 +196,28 @@ class BeforeTheAnswer(InAFolder):
                 loop._room_to_create(conv, r, lambda _e: None)
             self.assertEqual(r["num_ctx"], expected, request)
 
+    def test_a_page_written_in_the_answer_is_saved_not_asked_again(self):
+        page, asked, rounds = "<!doctype html><html>" + "<p>x</p>" * 100 + "</html>", [], []
+
+        def call_model(*_a):
+            rounds.append(1)
+            return True, False, f"Here it is.\n```html\n{page}\n```" if len(rounds) == 1 else "It is done.", "", []
+
+        def run_calls(conv, _r, _emit, _ctx, _stop, calls, *_a):
+            asked.extend(calls)
+            conv["messages"].append({"role": "tool", "tool_name": "ecrire", "content": "ok"})
+
+        conv = {"id": "", "messages": [{"role": "user", "content": "Make a snake game."}]}
+        with (
+            mock.patch.object(loop, "_call_model", call_model),
+            mock.patch.object(loop, "_run_calls", run_calls),
+            mock.patch.object(core, "conv_write"),
+        ):
+            loop.agent_loop(conv, dict(core.settings()), lambda _e: None, {"conv": conv}, threading.Event())
+        self.assertEqual(len(rounds), 2)
+        self.assertEqual(asked[0]["function"]["arguments"], {"chemin": "index.html", "contenu": page + "\n"})
+        self.assertEqual(conv["messages"][1]["content"], "Here it is.", "the code is not kept twice")
+
     def test_an_ordinary_page_is_not_sent_back_when_it_works(self):
         with mock.patch.object(page_player, "play", return_value=page_player.Seen()):
             told, _said = self.answers([self.GOOD], "Write the notes of the meeting.", auto_commandes=True)

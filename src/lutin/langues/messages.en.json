@@ -4285,5 +4285,7 @@
 "J'ai essayé la page « {} » : elle marche. Je demande au modèle de la comparer à ta demande et de la finir.": "I tried the page “{}”: it works. I am asking the model to compare it with your request and to finish it.",
 "La page marche : je la fais finir…": "The page works: I am having it finished…",
 "La dernière retouche de la page « {} » l'avait cassée : j'ai remis la version qui marchait.": "The last change to the page “{}” had broken it: I put back the version that worked.",
-"Ce modèle est grand mais faible en code, même sans compression : pour un jeu ou une page, Qwen 4 (35 milliards) réussit bien mieux, et plus vite. J'essaie quand même.": "This model is large but weak at code, even uncompressed: for a game or a page, Qwen 4 (35 billion) does much better, and faster. I am trying anyway."
+"Ce modèle est grand mais faible en code, même sans compression : pour un jeu ou une page, Qwen 4 (35 milliards) réussit bien mieux, et plus vite. J'essaie quand même.": "This model is large but weak at code, even uncompressed: for a game or a page, Qwen 4 (35 billion) does much better, and faster. I am trying anyway.",
+"Le modèle a écrit la page dans sa réponse : je l'enregistre dans « {} ».": "The model wrote the page in its answer: I am saving it in “{}”.",
+"J'enregistre la page…": "Saving the page…"
 }

@@ -555,6 +555,22 @@ def agent_loop(conv, r, emit, ctx, stop):
                             "quiet": "",
                         }
                     )
+        if not calls and not last_round and ctx.get(page_check.CREATION):
+            # The page asked for, written in the answer: saved by the same tool, with the same approval.
+            page = creation_brief.page_in(content)
+            if page:
+                name, code, content = page
+                path = produced_files.path_for(conv, name)
+                calls = [{"function": {"name": "ecrire", "arguments": {"chemin": path, "contenu": code}}}]
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t("Le modèle a écrit la page dans sa réponse : je l'enregistre dans « {} ».").format(
+                            path
+                        ),
+                        "quiet": _t("J'enregistre la page…"),
+                    }
+                )
         if not calls and raw_call_at(content) is not None:
             # A call nobody could read (or asked when there is no tool any more): never shown, never kept.
             content, held = without_raw_calls(content), ""

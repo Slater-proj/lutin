@@ -63,6 +63,23 @@ def kind(request):
     return "game" if GAME.search(text) else "thing" if THING.search(text) else ""
 
 
+_BLOCK = re.compile(r"```(?:html?)?[ \t]*\r?\n(\s*(?:<!doctype html|<html)\b.*?</html>\s*)(?:```|\Z)", re.S | re.I)
+_NAME = re.compile(r"(?<![\w./\\-])([\w-]{1,60}\.html?)\b", re.I)
+WHOLE_PAGE = 600  # characters: below, it is an example in an explanation
+
+
+def page_in(answer):
+    """(name, page, the rest of the answer) when a model wrote the whole page in its answer instead of saving it; None
+    otherwise. Long code is easier to write so than inside a call, and some models always do: after a quarter of an hour of
+    writing, being asked to begin again in a call is the worst answer to it."""
+    found = max(_BLOCK.finditer(str(answer or "")), key=lambda block: len(block.group(1)), default=None)
+    if found is None or len(found.group(1)) < WHOLE_PAGE:
+        return None
+    rest = (answer[: found.start()].rstrip() + "\n\n" + answer[found.end() :].lstrip()).strip()
+    named = _NAME.search(rest)
+    return named.group(1) if named else "index.html", found.group(1).strip() + "\n", rest
+
+
 def instruction(asked):
     """What is added to the request, "" for anything that is not a creation."""
     return BRIEF + (FOR_A_GAME if asked == "game" else "") + "]" if asked else ""

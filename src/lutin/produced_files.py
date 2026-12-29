@@ -455,6 +455,18 @@ def folder_of_conversation(ident, titre="", creer=False):
     return folder
 
 
+def path_for(conv, name):
+    """Where a file made for this conversation goes, from the folder of the project; its name alone without a conversation."""
+    ident = (conv or {}).get("id", "")
+    if ident:
+        try:
+            folder = folder_of_conversation(ident, conv.get("titre", ""))
+            return (folder / name).relative_to(_context.root()).as_posix()
+        except ValueError:
+            pass
+    return name
+
+
 def instruction_folder(conv):
     """Tell the model where to put what it produces FOR this conversation.
 

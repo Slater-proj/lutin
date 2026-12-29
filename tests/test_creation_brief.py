@@ -48,5 +48,25 @@ class WhatIsAskedFor(unittest.TestCase):
             self.assertTrue(text.startswith("[") and text.endswith("]"), "set apart from the person's words")
 
 
+class APageInTheAnswer(unittest.TestCase):
+    PAGE = "<!DOCTYPE html>\n<html><body>" + "<p>x</p>" * 100 + "</body></html>"
+
+    def test_it_is_found_with_its_name(self):
+        name, page, rest = creation_brief.page_in(f"Voici flipper.html :\n```html\n{self.PAGE}\n```\nAmuse-toi bien.")
+        self.assertEqual((name, page), ("flipper.html", self.PAGE + "\n"))
+        self.assertEqual(rest, "Voici flipper.html :\n\nAmuse-toi bien.")
+        self.assertEqual(creation_brief.page_in(f"```html\n{self.PAGE}")[0], "index.html", "the fence never closed")
+
+    def test_what_is_not_a_whole_page_is_left_in_the_answer(self):
+        for answer in (
+            "",
+            None,
+            "```html\n<!doctype html><html></html>\n```",
+            f"```html\n{self.PAGE[:-7]}\n```",
+            "```js\n" + "x();" * 400 + "\n```",
+        ):
+            self.assertIsNone(creation_brief.page_in(answer), answer)
+
+
 if __name__ == "__main__":
     unittest.main()
