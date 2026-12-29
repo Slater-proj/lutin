@@ -461,7 +461,8 @@ class Repetition(Base):
         second = engine.bodies[1]
         self.assertEqual(second["messages"][-1], {"role": "user", "content": prompts.REPETITION_REMINDER})
         self.assertIs(second["think"], False)
-        self.assertEqual(second["options"], {"temperature": 0.3, "repeat_penalty": 1.15})
+        # never a lower temperature: the makers of these models say that it is what makes them repeat themselves
+        self.assertEqual(second["options"], {"temperature": 0.7, "repeat_penalty": 1.15})
         self.assertIn(
             "Le modèle répète les mêmes phrases : je l'arrête et je relance sans réflexion, avec une pénalité de répétition.",
             self.kinds(events, "info"),

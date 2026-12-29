@@ -16,6 +16,7 @@ from . import archive
 from . import embeddings
 from . import text_extraction
 from . import modes
+from . import project_index  # with the rest: threads that met it first at the same time broke its import
 from . import provenance, recall_cache, recall_meaning
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
@@ -745,8 +746,6 @@ def recall_tool(query, count=5, conv_id="", ici=False):
         )
         passages = passages[:count]
     else:
-        from . import project_index
-
         # the files of the project's folder (setting index_fichiers_projet, after M-7), taken in turn with the rest
         files, pending = project_index.recall_passages(conv_id, query, count)
         from . import projects

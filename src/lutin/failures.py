@@ -188,6 +188,7 @@ BY_CLASS = {
     "lutin.memory_doctor.BackupFailed": PERSISTENCE,
     "lutin.cron.CronError": VALIDATION,
     "lutin.skill_draft.DraftError": VALIDATION,
+    "lutin.page_player.PlayerError": DEPENDENCY,  # the browser that plays a page: missing, or closed
     "lutin.trajectory.ConsentRequired": PERMISSION,
     "lutin.trajectory.Refused": SECURITY,
     "lutin.followed_jobs.JobError": VALIDATION,

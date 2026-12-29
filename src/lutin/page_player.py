@@ -49,7 +49,7 @@ BEGIN = (
 )
 # What a page listens to when nothing is read in its code.
 USUAL_KEYS = ("Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter")
-CODES = {
+KEY_CODES = {
     "Space": (" ", 32),
     "Enter": ("Enter", 13),
     "ArrowLeft": ("ArrowLeft", 37),
@@ -257,7 +257,7 @@ class _Tab:
         return (answer.get("result") or {}).get("value")
 
     def press(self, code):
-        key, number = CODES.get(code) or (code[-1].lower(), ord(code[-1]))
+        key, number = KEY_CODES.get(code) or (code[-1].lower(), ord(code[-1]))
         same = {"key": key, "code": code, "windowsVirtualKeyCode": number}
         self.order("Input.dispatchKeyEvent", type="keyDown", **same, **({"text": key} if len(key) == 1 else {}))
         self.wait(0.12)
@@ -427,11 +427,18 @@ def _tab(port, end, reachable):
     raise PlayerError(_t("Le navigateur ne s'est pas ouvert."))
 
 
+def sandboxed():
+    """True when the browser keeps its own sandbox: not for the system's administrator (a container), who must turn it off."""
+    return not (hasattr(os, "geteuid") and os.geteuid() == 0)
+
+
 def play(address, code="", browser=None, reachable=LIBRARIES):
     """Open the page at this address, start it, press its keys. `code`: the text of its own scripts, to know its keys.
     `reachable`: the hosts it may load from. PlayerError when it could not be looked at."""
     from . import page_preview
 
+    if os.environ.get("LUTIN_TESTS") and not os.environ.get("LUTIN_TESTS_BROWSER"):
+        raise PlayerError("a test that writes a page opens no browser")
     program = browser or page_preview.browser()
     if not program:
         raise PlayerError(_t("Aucun navigateur n'est installé."))
@@ -451,7 +458,7 @@ def play(address, code="", browser=None, reachable=LIBRARIES):
         "--host-resolver-rules=" + rules,
         "--user-data-dir=" + str(folder / "profile"),
         "--window-size=%d,%d" % SIZE,
-        *(["--no-sandbox"] if hasattr(os, "geteuid") and os.geteuid() == 0 else []),
+        *([] if sandboxed() else ["--no-sandbox"]),
         "about:blank",
     ]
     seen, process, tab = Seen(), None, None
