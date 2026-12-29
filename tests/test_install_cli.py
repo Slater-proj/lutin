@@ -19,6 +19,10 @@ import context  # noqa: F401
 from lutin import model_catalog, terminal_chat, cli, client, config, setup_wizard, hardware, updates, ollama_client
 from lutin.hardware import Disk, Gpu, Profile
 
+# The core keeps the database of the folder it is first loaded with: one of its own, not the one a test deletes at its end.
+with mock.patch.dict(os.environ, {"LUTIN_HOME": tempfile.mkdtemp(prefix="lutin-install-")}):
+    from lutin import core  # noqa: F401
+
 PULLS, INSTALLES = [], {}
 
 
