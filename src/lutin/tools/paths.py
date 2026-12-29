@@ -21,7 +21,7 @@ def safe_path(rel, ecriture=False):
     """
     rel = str(rel or ".").replace("\\", "/").strip()
     root = _context.root()  # the folder of the turn that calls (F-3a), read once
-    p = (root / rel).resolve()
+    p = (root / _without_project_name(root, rel, ecriture)).resolve()
     if p != root and root not in p.parents:
         raise _m.ToolError(
             _t("Chemin refusé : en dehors du projet (« {} »).").format(rel) + path_hint(), category=failures.SECURITY
@@ -72,6 +72,23 @@ def safe_path(rel, ecriture=False):
     ):
         raise _m.ToolError(_t("Fichier binaire refusé en écriture."), category=failures.VALIDATION)
     return p
+
+
+def _without_project_name(root, rel, writing):
+    """`rel` without the project's own name in front of it, when that is plainly what the model meant.
+
+    A model reads « the project is called notes » and writes `notes/page.html` for the `page.html` at its root: a second
+    copy was then created in `notes/notes/`. The name is only removed when the file (or, to write a new one, its folder)
+    is there without it and not with it: a package named after its project keeps its folder.
+    """
+    first, _, rest = rel.removeprefix("./").partition("/")
+    if not rest or first.lower() != root.name.lower():
+        return rel
+    with_name, without = root / first / rest, root / rest
+    if with_name.exists() or (writing and (root / first).exists()):
+        return rel
+    known = without.exists() or (writing and without.parent != root and without.parent.is_dir())
+    return rest if known else rel
 
 
 # Lutin's running code: the package this module belongs to (`src/lutin` in a checkout, `site-packages/lutin` installed)

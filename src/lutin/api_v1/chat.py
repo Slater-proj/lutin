@@ -22,6 +22,7 @@ from .. import prompt_library
 from .. import rewind as _rewind
 from .. import produced_files
 from .. import storage
+from .. import thinking
 from .. import turn_runner
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
@@ -55,7 +56,7 @@ def _conversation(stored):
         "pinned": bool(stored.get("epingle")),
         "temporary": bool(stored.get("temporaire")),
         "summary": stored.get("resume", ""),
-        "messages": stored.get("messages", []),
+        "messages": [thinking.cleaned(message) for message in stored.get("messages", [])],
         "context": {"used": int(tokens["utilise"]), "total": int(tokens.get("total") or 0)}
         if tokens.get("utilise")
         else None,

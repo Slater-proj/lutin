@@ -51,6 +51,7 @@ export interface StoredMessage {
   role: "system" | "user" | "assistant" | "tool";
   content?: string;
   thinking?: string;
+  reflexion?: string; // what the model thought before this answer, under the name it is stored with
   tool_name?: string;
   images?: string[]; // identifiers of the images sent with this message
   pieces?: { id: string; nom: string }[]; // the documents sent with it

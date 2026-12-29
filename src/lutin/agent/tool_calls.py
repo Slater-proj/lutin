@@ -707,7 +707,7 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                 _m.record_action(ctx, name, args, "déjà fait (" + repeated + ")")
                 result = (
                     _t(
-                        "Déjà fait dans ce tour (action {}) : rien n'a été refait. Résultat de la première fois :"
+                        "Déjà fait dans ce tour (action {}) : le fichier contient déjà ce changement, rien n'a été refait. S'il reste une erreur, elle est ailleurs : relis les lignes concernées avant de changer autre chose. Résultat de la première fois :"
                     ).format(repeated)
                     + "\n"
                     + str(earlier["result"])

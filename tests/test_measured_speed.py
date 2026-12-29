@@ -65,6 +65,31 @@ class Correction(Known):
         self.measured(DENSE, 0.5, {"tok_s": 50.0, "on_card": True})
         self.assertEqual(measured_speed.correction("ollama")["calibration"], measured_speed.LEAST)
 
+    def test_the_ordinary_answers_correct_it_too_until_a_real_measure(self):
+        (A.DATA / measured_speed.SEEN).unlink(missing_ok=True)
+        self.addCleanup((A.DATA / measured_speed.SEEN).unlink, True)
+        with mock.patch.object(measured_speed, "predict", return_value={"tok_s": 40.0, "on_card": False}):
+            measured_speed.saw(OLLAMA, LARGE, 90.0, measured_speed.SEEN_LEAST - 1, 8192)
+            self.assertIsNone(measured_speed.of_model("ollama", LARGE), "too short to say anything")
+            for speed in (16.0, 14.0, 80.0):
+                measured_speed.saw(OLLAMA, LARGE, speed, 400, 8192)
+        self.assertEqual(
+            measured_speed.of_model("ollama", LARGE)["speed"], 16.0, "the middle one: a wild one is nothing"
+        )
+        self.assertEqual(measured_speed.correction("ollama"), {"calibration": 1.0, "calibration_spread": 0.4})
+        self.assertEqual(measured_speed.correction("llamacpp")["calibration_spread"], 1.0)
+        self.measured(LARGE, 20.0, {"tok_s": 40.0, "on_card": False})
+        self.assertEqual(measured_speed.correction("ollama")["calibration_spread"], 0.5, "the measure asked for wins")
+
+    def test_a_damaged_file_of_ordinary_answers_stops_nothing(self):
+        file = A.DATA / measured_speed.SEEN
+        self.addCleanup(file.unlink, True)
+        for text in ("[]", "{", '{"ollama|x": 3, "ollama|y": {"last": ["a", null]}}'):
+            file.write_text(text, encoding="utf-8")
+            self.assertIsNone(measured_speed.of_model("ollama", "x"), text)
+            measured_speed.saw(OLLAMA, "x", 12.0, 400, 8192)
+            self.assertEqual(measured_speed.of_model("ollama", "x")["speed"], 12.0)
+
     def test_a_measure_written_in_the_same_clock_tick_as_the_one_before_counts(self):
         file = A.DATA / engine_metrics.FILE
         with mock.patch.object(engine_metrics, "MAX", 1):  # the two files have the same size

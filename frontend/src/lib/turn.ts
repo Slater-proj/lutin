@@ -184,7 +184,8 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
       const blocks = blocksOfAnswer();
       const item = items[items.length - 1];
       if (message.sent_to && item.role === "assistant") item.sent = farthest(item.sent, message.sent_to);
-      if (message.thinking) blocks.push({ kind: "thinking", text: message.thinking });
+      const thought = message.thinking ?? message.reflexion;
+      if (thought) blocks.push({ kind: "thinking", text: thought });
       const said = withoutRawCalls(message.content ?? "");
       if (said) blocks.push({ kind: "text", text: said });
       else if (message.content) blocks.push({ kind: "notice", text: t("chat.action_not_run") }); // kept by an earlier version: a call that nobody ran

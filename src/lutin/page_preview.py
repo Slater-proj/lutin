@@ -162,6 +162,15 @@ def screenshot(url, largeur=1200, hauteur=800, navigateur_=None):
     return png, html.unescape(text), html.unescape(title.group(1).strip()) if title else "", console[:15]
 
 
+def _is_error(line):
+    return bool(re.search(r"Uncaught|Error|erreur|Failed|refused|blocked|404|not defined", line, re.I))
+
+
+def errors_of(url):
+    """The errors the browser reports when it opens this address; [] when there are none."""
+    return [line for line in screenshot(url)[3] if _is_error(line)]
+
+
 def tool_preview(cible, largeur, hauteur, ctx, navigateur_=None):
     """The « apercu_page » tool.
 
@@ -185,7 +194,7 @@ def tool_preview(cible, largeur, hauteur, ctx, navigateur_=None):
     png, text, title, console = screenshot(url, largeur, hauteur, navigateur_)
     ident = images.save(png)
     ctx.setdefault("medias", []).append(ident)
-    errors = [c for c in console if re.search(r"Uncaught|Error|erreur|Failed|refused|404|not defined", c, re.I)]
+    errors = [c for c in console if _is_error(c)]
     lines = [
         t(
             "Capture faite ({}×{}) et montrée à l'utilisateur dans la conversation. Tu ne vois pas l'image : appuie-toi sur ce texte."

@@ -6,13 +6,20 @@ this machine, and it corrects the predictions of the other models of that engine
 spread over several memories are corrected apart: what slows them is not the same.
 
 A measured model needs no prediction: its own figure is shown. Everything stays on this machine.
+
+The ordinary answers are a measure too: a model never measured on the Measures screen shows the middle of its last ones
+(`saw`), and corrects the predictions in the same way. A large model was promised twice what it gave, answer after answer,
+because only that screen was read.
 """
 
+import json
 import statistics
+import threading
+import time
 from pathlib import Path
 
 from . import app_context as _context
-from . import engine_metrics
+from . import engine_metrics, storage
 from .i18n import t as _t
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
@@ -40,9 +47,56 @@ def _measures():
     return _read["measures"]
 
 
+SEEN = "turn_speeds.json"
+SEEN_LEAST = 60  # tokens of an answer whose pace says something
+SEEN_KEPT = 9  # the last answers kept per model: the middle one follows an update within a few answers
+SEEN_MODELS = 60
+_seen_lock = threading.Lock()
+
+
+def saw(engine, model, tok_s, tokens, context):
+    """Keep the pace of an answer this engine of this machine has just written."""
+    if not _positive(tok_s) or tokens < SEEN_LEAST:
+        return
+    path = Path(_m.DATA) / SEEN
+    with _seen_lock:
+        stored = storage.read_json(path, None)
+        stored = stored if isinstance(stored, dict) else {}
+        key = engine.id + "|" + str(model)
+        one = stored.pop(key, None)
+        one = one if isinstance(one, dict) and isinstance(one.get("last"), list) else {"last": []}
+        if not one.get("prevu"):
+            one["prevu"], one["machine"] = predict(engine, model, context), today()
+        one["last"] = [*(v for v in one["last"] if _positive(v)), round(float(tok_s), 1)][-SEEN_KEPT:]
+        one["date"] = time.strftime("%Y-%m-%d %H:%M")
+        stored[key] = one  # the last used at the end: the oldest leave first
+        _m.write_atomic(path, json.dumps(dict(list(stored.items())[-SEEN_MODELS:]), ensure_ascii=False))
+
+
+def _seen_ones(engine_id):
+    """{model: the middle of its last ordinary answers, in the shape of a measure}."""
+    stored = storage.read_json(Path(_m.DATA) / SEEN, None)
+    out = {}
+    for key, one in (stored if isinstance(stored, dict) else {}).items():
+        engine, _, model = str(key).partition("|")
+        last = [v for v in one.get("last", []) if _positive(v)] if isinstance(one, dict) else []
+        if engine == engine_id and model and last:
+            out[model] = {
+                "modele": model,
+                "moteur": engine,
+                "ok": True,
+                "tok_s": round(statistics.median(last), 1),
+                "date": one.get("date", ""),
+                "machine": one.get("machine"),
+                "prevu": one.get("prevu"),
+                "ordinary": True,
+            }
+    return out
+
+
 def _last_ones(engine_id):
-    """{model: its last successful measure on this engine}."""
-    return {
+    """{model: its last successful measure on this engine}; without one, its last ordinary answers."""
+    return _seen_ones(engine_id) | {
         one["modele"]: one
         for one in _measures()
         if one.get("moteur") == engine_id and one.get("modele") and one.get("ok") and _positive(one.get("tok_s"))

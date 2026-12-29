@@ -39,6 +39,29 @@ class Truncations(unittest.TestCase):
         A.bound_context(short)
         self.assertEqual(A.CUTS, {}, "la mention disparaît quand le fichier tient de nouveau")
 
+    def test_what_was_thought_goes_back_within_the_turn_only_and_leaves_first(self):
+        step = {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "lire", "arguments": {}}}]}
+        msgs = [
+            {"role": "user", "content": "Before"},
+            dict(step, reflexion="An earlier turn."),
+            {"role": "tool", "content": "x"},
+            {"role": "assistant", "content": "Done."},
+            {"role": "user", "content": "Now"},
+            dict(step, reflexion="I decide " + "x" * 9000 + " the ball."),
+            {"role": "tool", "content": "x"},
+        ]
+        given = agent.context.with_thoughts(msgs)
+        self.assertEqual([i for i, m in enumerate(given) if m.get("thinking")], [5])
+        self.assertTrue(given[5]["thinking"].endswith(" the ball."))
+        self.assertLessEqual(len(given[5]["thinking"]), agent.context.THOUGHT_MAX)
+        self.assertNotIn("thinking", msgs[5], "the stored conversation is left as it is")
+        roomy = agent.adjust_context([dict(m) for m in given], 100_000, 1.0, [])
+        self.assertIn("the ball.", str(roomy))
+        self.assertNotIn("An earlier turn.", str(roomy))
+        tight = agent.adjust_context([dict(m) for m in given], 1500, 1.0, [])
+        self.assertNotIn("the ball.", str(tight))
+        self.assertIn("Now", str(tight))
+
     def test_long_memory_says_what_is_not_reread_within_budget(self):
         long = (
             "# Mémoire\n\n## Décisions\n- FIXE\n"

@@ -79,7 +79,11 @@ def one_call_each(messages):
                 output.append(message)
             continue
         for rank, call in enumerate(calls):
-            output.append(dict(message, tool_calls=[call], content=message.get("content") or "" if rank == 0 else ""))
+            one = dict(message, tool_calls=[call])
+            if rank:  # what was said and thought before the calls is said once
+                one["content"] = ""
+                one.pop("reasoning_content", None)
+            output.append(one)
             if call.get("id") in results:
                 output.append(results[call["id"]])
                 moved.add(call["id"])

@@ -72,10 +72,43 @@ def active_sheet(conv, r, room=None):
     return estimate(msgs) >= int(min(int(r["num_ctx"] * PRUNE_THRESHOLD), room) * SHEET_START_SHARE)
 
 
+# What a stored message carries for Lutin or for the page: the model never receives it, and it takes no room.
+NOT_SENT = (
+    "epingle",  # the marking is ours
+    "ts",  # the timestamp serves the page
+    "reflexion",  # the thinking recorded for display; what goes back to the model is `THOUGHT`
+    "medias",
+    "medias_fichiers",
+    "fichiers_joints",
+    "alerte_secret",  # the line shown to the person about a secret: the model gets its own instruction (ADR 0037)
+    "sent_to",  # where an answer was produced
+    "unfinished",  # whether it was stopped before its end: the page says it, the text shows it
+    "versions",  # the other versions of a request (lutin.answer_versions)
+    "edited",
+    "tour",  # the turn that changed files after this request (lutin.rewind)
+)
+# What a model thought at a step of the turn that is going on, given back to it with the calls it made: the models that
+# think between two tools are trained so (their templates read it), and without it they begin again at every step, make
+# the same edit twice and go round in circles. Those of the earlier turns are not sent, as their makers ask.
+THOUGHT = "thinking"
+THOUGHT_MAX = 6000  # characters of one step; the end of a reflection says what was decided
+
+
+def with_thoughts(messages):
+    """The same messages; those the model wrote since the last question carry what it thought then."""
+    last = max((i for i, m in enumerate(messages) if m.get("role") == "user" and not m.get(ADDED)), default=-1)
+    return [
+        dict(m, **{THOUGHT: str(m["reflexion"])[-THOUGHT_MAX:]})
+        if i > last and m.get("role") == "assistant" and m.get("tool_calls") and m.get("reflexion")
+        else m
+        for i, m in enumerate(messages)
+    ]
+
+
 def estimate(messages):
     """Estimate the size of messages in tokens (about three characters a token, 800 tokens an image)."""
     return (
-        sum(len(json.dumps(m, ensure_ascii=False)) for m in messages)
+        sum(len(json.dumps({k: v for k, v in m.items() if k not in NOT_SENT}, ensure_ascii=False)) for m in messages)
         + 2400 * sum(len(m.get("images") or ()) for m in messages)
     ) // 3
 
@@ -344,6 +377,11 @@ def adjust_context(msgs, num_ctx, factor=1.0, tools=None, report=None):
     def size():
         return estimate(msgs)
 
+    # 0) What the model thought at the earlier steps goes first, the oldest before the others.
+    for m in msgs:
+        if size() <= budget:
+            break
+        m.pop(THOUGHT, None)
     # 1) Old tool results are shortened (the two most recent stay whole).
     tool_indexes = [i for i, m in enumerate(msgs) if m["role"] == "tool"]
     for i in tool_indexes[:-2]:
@@ -389,26 +427,8 @@ def adjust_context(msgs, num_ctx, factor=1.0, tools=None, report=None):
         else:
             break
     for m in msgs:
-        # The marking is ours: Ollama does not receive it.
-        m.pop("epingle", None)
-        # The timestamp too: it serves the page, not the model.
-        m.pop("ts", None)
-        # And the thinking recorded for display.
-        m.pop("reflexion", None)
-        m.pop("medias", None)
-        m.pop("medias_fichiers", None)
-        m.pop("fichiers_joints", None)
-        # The line shown to the person about a secret: the model gets its own instruction (ADR 0037).
-        m.pop("alerte_secret", None)
-        # Where an answer was produced: for the person.
-        m.pop("sent_to", None)
-        # And whether it was stopped before its end: the page says it, the text shows it.
-        m.pop("unfinished", None)
-        # The other versions of a request (lutin.answer_versions).
-        m.pop("versions", None)
-        m.pop("edited", None)
-        # The turn that changed files after this request (lutin.rewind).
-        m.pop("tour", None)
+        for name in NOT_SENT:
+            m.pop(name, None)
         m.pop(ADDED, None)
         # What is written at the end of a message (the task list) is written here, once the room is settled: a cut
         # result does not take it away.

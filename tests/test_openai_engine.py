@@ -170,6 +170,24 @@ class Translation(unittest.TestCase):
             s["messages"][4]["role"], "user", "un résultat sans appel devient du texte (le serveur le refuserait)"
         )
 
+    def test_what_a_model_thought_goes_back_to_a_local_server_only(self):
+        call = {"function": {"name": "lire", "arguments": {}}}
+        body = {
+            "model": "m",
+            "messages": [
+                {"role": "user", "content": "Read a"},
+                {"role": "assistant", "content": "", "thinking": "I read it first.", "tool_calls": [call, call]},
+                {"role": "tool", "content": "x"},
+                {"role": "tool", "content": "x"},
+            ],
+        }
+        local = openai_engine.to_openai(body, gabarit=True)["messages"]
+        self.assertEqual(local[1]["reasoning_content"], "I read it first.")
+        apart = openai_engine.to_openai(body, gabarit=True, one_call=True)["messages"]
+        self.assertEqual(next(m for m in apart if m["role"] == "assistant")["reasoning_content"], "I read it first.")
+        self.assertEqual(str(apart).count("I read it first."), 1, "said once, not at each call")
+        self.assertNotIn("I read it first.", str(openai_engine.to_openai(body)["messages"]))
+
     def test_badly_closed_arguments_and_formats(self):
         self.assertEqual(openai_engine.arguments_json('{"a": 1'), {"a": 1})
         self.assertEqual(openai_engine.arguments_json('{"a": 1,}'), {"a": 1})

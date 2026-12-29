@@ -90,6 +90,8 @@ def to_openai(body, gabarit=False, extras=False, one_call=False, strict=None):
                     }
                 )
             messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": calls})
+            if gabarit and message.get("thinking"):
+                messages[-1]["reasoning_content"] = message["thinking"]  # the template of the model reads it, or not
         elif role == "tool":
             if pending:
                 ident, _ = pending.pop(0)

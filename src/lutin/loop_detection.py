@@ -61,12 +61,33 @@ REPEAT_MIN_LENGTH = 2500
 CONSECUTIVE_CHECKS = 2
 
 
+# A short block written this many times in a row, without anything between: a loop, long before the length above.
+BLOCK_REPEATS = 4
+BLOCK_MIN, BLOCK_MAX = 40, 600
+BLOCK_TOTAL = 700  # characters repeated in all: under that, it is too early to judge
+BLOCK_WORDS = 6  # different words in it: the rows of a table or of a level of a game are not sentences
+
+
+def repeated_block(text):
+    """True when the text ends with the same sentences written `BLOCK_REPEATS` times one after the other."""
+    end = text[-BLOCK_MIN:]
+    before = text.rfind(end, 0, len(text) - 1)
+    period = len(text) - len(end) - before
+    if before < 0 or not BLOCK_MIN <= period <= BLOCK_MAX or len(text) < period * BLOCK_REPEATS:
+        return False
+    block = text[-period:]
+    times = max(BLOCK_REPEATS, -(-BLOCK_TOTAL // period))
+    return text.endswith(block * times) and len(useful_words(block)) >= BLOCK_WORDS
+
+
 def repeated_text(texte):
     """True if the end of the text (reflection or answer) was already written several times word for word above.
 
     The model is stuck in a generation loop. This is not a defect of Lutin: small models, especially when reflecting,
     can start repeating the same sentence; they must be stopped, they do not get out alone."""
     text = re.sub(r"\s+", " ", texte or "").strip()
+    if repeated_block(text):
+        return True
     if len(text) < REPEAT_MIN_LENGTH:
         return False
     ending = text[-REPEAT_WINDOW:]

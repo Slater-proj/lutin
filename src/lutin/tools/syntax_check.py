@@ -38,10 +38,22 @@ def check_syntax(f, texte):
     except SyntaxError as error:
         return "ligne {} : {}{}".format(
             error.lineno, error.msg, (_t(" — « ") + error.text.strip()[:100] + " »") if error.text else ""
-        )
+        ) + (around(texte, error.lineno) if error.lineno else "")
+    except json.JSONDecodeError as error:
+        return f"JSON invalide : {error}" + around(texte, error.lineno)
     except ValueError as error:
         return ("JSON invalide : {}" if suffix == ".json" else _t("Fichier illisible par Python : {}")).format(error)
     return ""
+
+
+def around(texte, number, before=6, after=3):
+    """The numbered lines around an error, so that the model corrects what is there and not what it remembers."""
+    lines = texte.split("\n")
+    number = max(1, min(len(lines), int(number or 1)))
+    shown = range(max(1, number - before), min(len(lines), number + after) + 1)
+    return "\n" + "\n".join(
+        "{} {:>4} | {}".format(">" if n == number else " ", n, lines[n - 1].rstrip()[:200]) for n in shown
+    )
 
 
 def check_js(f, texte, suffixe):
@@ -83,7 +95,9 @@ def check_js(f, texte, suffixe):
             m = re.search(r":(\d+)\s*\n", stderr_text)
             line_number = (int(m.group(1)) + first_line - 1) if m else first_line
             detail = next((line.strip() for line in stderr_text.splitlines() if "Error" in line), "erreur JavaScript")
-            return _t("JavaScript, vers la ligne {} : {}").format(line_number, detail[:160])
+            return _t("JavaScript, vers la ligne {} : {}").format(line_number, detail[:160]) + around(
+                texte, line_number
+            )
     CHECK_DONE[rel(f)] = True
     return ""
 

@@ -14,9 +14,11 @@ from .. import progress_sheet
 from .. import answer_style
 from .. import tool_grammar
 from .. import turn_secrets
+from .. import thinking
 from .. import turn_state
 from .. import web
 from .. import prompt_layout
+from ..tools import page_check
 from ..i18n import t as _t
 import types
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -44,6 +46,7 @@ from .context import (
     CUTS_TOLD,
     TOLD,
     adjust_context,
+    with_thoughts,
     announce_reduction,
     apply_window,
     fit_window,
@@ -55,6 +58,9 @@ from .summaries import rephrase_search
 from .turn import timestamp
 from .model_call import UNFINISHED, _call_model, stamped
 from . import brief
+
+
+PAGE_LOOKS = 2  # times a page that does not work is given back to the model before its answer is kept
 
 
 def _last_request(conv):
@@ -289,7 +295,7 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
     last_user = max((i for i, m in enumerate(conv["messages"]) if m.get("role") == "user"), default=-1)
     # The text of attached files is added here, never in the saved conversation.
     history = attachments.for_model(
-        conv["messages"],
+        [thinking.cleaned(m) for m in conv["messages"]],
         attachments.character_budget(r["num_ctx"]),
         depuis=last_user if last_user >= 0 else None,
         hears=speech.heard_by(r) if any(m.get("pieces") for m in conv["messages"]) else False,
@@ -370,6 +376,8 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
     if text_tools and msgs and msgs[0].get("role") == "system":
         # In the step's list: new attempts keep it.
         msgs[:] = with_text_tools(msgs, tools)
+    if thinks:
+        msgs[:] = with_thoughts(msgs)
     context_report = {}
     body = {
         "model": r["modele"],
@@ -448,6 +456,7 @@ def agent_loop(conv, r, emit, ctx, stop):
     # Text of a model that claims to have written a file without doing it (corrected only once per request).
     false_claim = None
     claim_corrected = False
+    page_looks = 0
     unread_calls = 0
     for step_index in range(max_rounds):
         turn_state.phase(conv["id"], turn_state.CONTEXT, step=step_index)
@@ -534,7 +543,7 @@ def agent_loop(conv, r, emit, ctx, stop):
                 )
         message = {"role": "assistant", "content": content}
         if reasoning.strip():
-            # Kept to display the conversation (collapsible block); the model never receives it.
+            # Kept to display the conversation (collapsible block), and given back within this turn (`with_thoughts`).
             message["reflexion"] = reasoning.strip()[:20000]
         if calls:
             message["tool_calls"] = calls
@@ -582,6 +591,29 @@ def agent_loop(conv, r, emit, ctx, stop):
                 }
             )
             continue
+        broken = page_check.last_look(ctx) if not calls and not r.get("_mission") else []
+        if broken and page_looks < PAGE_LOOKS and not last_round:
+            page_looks += 1
+            false_claim = (content or _t("(réponse vide)"), page_check.reminder(broken))
+            observatory.record("relance", conv["id"], motif="page qui ne marche pas", modele=r["modele"])
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t(
+                        "J'ai vérifié la page « {} » : elle ne marche pas encore. Je demande au modèle de la corriger."
+                    ).format(broken[0][0]),
+                    "quiet": _t("La page ne marche pas encore : je la fais corriger…"),
+                }
+            )
+            continue
+        if broken:
+            # The person is not left to find it: what is still wrong is said under the answer.
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t("La page « {} » a encore un problème : {}").format(broken[0][0], broken[0][1][0]),
+                }
+            )
         if not calls:
             message["content"] = web.with_sources(content, ctx, last_request)
             if at_its_longest:

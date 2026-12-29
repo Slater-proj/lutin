@@ -53,6 +53,27 @@ class Stream(unittest.TestCase):
             read_all(["  \n<reasoning>a</reasoning>b"]), ("a", "b"), "des espaces avant la balise ne la cachent pas"
         )
 
+    def test_a_model_that_thinks_several_times_leaves_no_mark_in_its_answer(self):
+        text = "[/THINK][THINK]One.[/THINK]\n[THINK]Two.[/THINK]Here it is.[THINK]Three.[/THINK] Done."
+        for size in (1, 2, 3, 5, 8, 1000):
+            thought, answer = read_all(split_chunks(text, size))
+            self.assertEqual(answer, "Here it is. Done.", size)
+            self.assertEqual([p for p in ("One.", "Two.", "Three.") if p in thought], ["One.", "Two.", "Three."], size)
+
+    def test_the_marks_in_a_piece_of_code_are_left_alone(self):
+        for text in ("Mistral writes `[THINK]` first.", "```\n[THINK]x[/THINK]\n```", "A <think> in a sentence."):
+            for size in (1, 4, 1000):
+                self.assertEqual(read_all(split_chunks(text, size)), ("", text), size)
+
+    def test_an_answer_stored_with_the_marks_is_read_without_them(self):
+        stored = {"role": "assistant", "content": "[/THINK][THINK]Later.[/THINK]Yes.", "reflexion": "First."}
+        self.assertEqual(
+            thinking.cleaned(stored), {"role": "assistant", "content": "Yes.", "reflexion": "First.\n\nLater."}
+        )
+        self.assertIn("[THINK]", stored["content"], "the conversation of the person is not rewritten")
+        for same in ({"role": "user", "content": "[THINK]x[/THINK]"}, {"role": "assistant", "content": "I think so."}):
+            self.assertIs(thinking.cleaned(same), same)
+
     def test_a_text_without_tag_passes_through_with_no_useless_wait(self):
         splitter = thinking.Splitter()
         self.assertEqual(splitter.alimenter("Bonjour, "), [("texte", "Bonjour, ")])

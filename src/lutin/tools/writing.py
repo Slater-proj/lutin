@@ -1,13 +1,19 @@
 """Writing tools: write a text file without damaging its encoding or line endings, create a document (Markdown, PDF,
 Word...), and the common back-up, write and check step."""
 
+import time
+
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import skill_versions
+from .. import failures, skill_versions
 from ..i18n import t as _t
 from .approvals import difference, refusal
 from .backups import back_up, record_after, undo_note
+from .page_check import noted
 from .paths import rel, safe_path
 from .syntax_check import CHECK_DONE, check_syntax
+
+
+WRITE_RETRIES = (0.2, 0.6, 1.5)  # seconds before each new attempt when the system refuses the file
 
 
 def read_exact(f):
@@ -35,7 +41,21 @@ def write_exact(f, texte, eol):
     texte = texte.replace("\r\n", "\n")
     if eol == "\r\n":
         texte = texte.replace("\n", "\r\n")
-    f.write_bytes(texte.encode("utf-8"))
+    content = texte.encode("utf-8")
+    for wait in (*WRITE_RETRIES, None):
+        try:
+            f.write_bytes(content)
+            return
+        except PermissionError as error:
+            # an antivirus, an editor or a network drive holds the file for a moment
+            if wait is None:
+                raise _m.ToolError(
+                    _t(
+                        "{} n'a pas pu être écrit : le système refuse l'accès (fichier en lecture seule, ouvert dans un autre programme, ou droits du dossier). Rien n'a été changé. N'écris pas une copie ailleurs : dis à l'utilisateur de fermer le programme qui l'utilise ou de vérifier les droits, puis de te redemander."
+                    ).format(rel(f)),
+                    category=failures.PERMISSION,
+                ) from error
+            time.sleep(wait)
 
 
 def write_tool(path, contenu, ctx):
@@ -178,6 +198,7 @@ def write_and_check(f, texte, eol, ctx, message):
         # modified existed already
         ctx["fichiers_joints"].append(str(f))
         message += _t(" Chemin complet : {}.").format(f)
+        message += _t(" Dans ta réponse, écris `{}` : Lutin en fait un lien qui l'ouvre.").format(rel(f))
     record_after(ctx, f)
     # the plan will be rebuilt on the next turn
     _m.PLAN["valide"] = False
@@ -187,10 +208,11 @@ def write_and_check(f, texte, eol, ctx, message):
         return _t(
             "{}{}\n⚠ ERREUR DE SYNTAXE : {}\nLe fichier est écrit tel quel : corrige-la maintenant avec « modifier » avant de continuer."
         ).format(message, backup_note, error)
-    return "{}{}{}".format(
+    return "{}{}{}{}".format(
         message,
         backup_note,
         _t("\nVérification : syntaxe correcte.")
         if f.suffix.lower() in (".py", ".json", ".js", ".html") and CHECK_DONE.get(rel(f))
         else "",
+        noted(f, texte.replace("\r\n", "\n"), ctx),
     )

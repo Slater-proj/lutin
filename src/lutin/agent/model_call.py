@@ -2,6 +2,7 @@
 template without tools, video memory, crash, malformed call, repetition)."""
 
 from .. import loop_detection
+from .. import measured_speed
 from .. import network_words
 from .. import observatory
 from .. import engines
@@ -42,7 +43,7 @@ from .engine import (
     short_of_video_memory,
     step_up,
 )
-from .context import adjust_context, compute_speed
+from .context import THOUGHT, adjust_context, compute_speed
 from .tool_calls import CallVeil, without_raw_calls
 from .turn import timestamp
 
@@ -258,6 +259,12 @@ def _attempt_body(call, attempt):
             ),
             think=False if (call.retry_empty or call.retry_repetition) else body["think"],
         )
+        if not attempt_body["think"]:
+            # Asked not to think: what it thought before would only call for more of it.
+            attempt_body["messages"] = [
+                {name: value for name, value in message.items() if name != THOUGHT}
+                for message in attempt_body["messages"]
+            ]
     if call.flat:
         attempt_body = flatten_without_tools(attempt_body)
     if call.retry_empty and attempt >= 2 and "tools" in attempt_body:
@@ -400,7 +407,19 @@ def _record_figures(call, current, event):
         )
         if speed:
             conv["vitesse"] = speed
+            _keep_pace(r, speed)
             emit(dict(speed, type="vitesse"))
+
+
+def _keep_pace(r, speed):
+    """What an answer of a model of this machine really gives corrects what Lutin predicts (`measured_speed.saw`)."""
+    engine = agent.current_engine(r)
+    if r.get("machine") or engine.id not in (engines.OLLAMA, engines.LLAMACPP, *engines.MANAGED_SERVERS):
+        return
+    try:
+        measured_speed.saw(engine, r["modele"], speed["ecriture"], speed["jetons"], int(r["num_ctx"]))
+    except Exception as error:  # noqa: BLE001 — a figure that is not kept never costs an answer
+        _m.log_event(f"Vitesse de la réponse non gardée : {error!r}")
 
 
 def _warn_if_short_of_card(call):
