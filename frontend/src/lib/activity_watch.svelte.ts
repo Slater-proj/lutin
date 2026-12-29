@@ -1,10 +1,11 @@
 // The one reading of GET /activity, shared by the banner at the top (ActivityBar.svelte) and the card of each model (ModelCard.svelte): both say the same
 // thing at the same time. It reads slowly while nothing runs, quickly while something does, and at once after any action of the person: a download is
-// seen the moment it starts, not six seconds later (maintainer, 2026-12-25).
+// seen the moment it starts (maintainer, 2026-12-25).
 import { closeKey, nextDelay, sampled, speedOf, type ActivityItem, type Sample } from "./activity";
 import { api } from "./api";
 
 const SOON_MS = 300;
+const LATER_MS = [1200, 2500]; // a download the server prepares for a moment before it starts it
 
 /** `ended` counts what stopped running: a list of models reads itself again when it changes. */
 export const activity = $state<{ items: ActivityItem[]; speeds: Record<string, number>; stopping: string[]; ended: number }>({ items: [], speeds: {}, stopping: [], ended: 0 });
@@ -48,9 +49,13 @@ async function read(): Promise<void> {
   if (watching) timer = setTimeout(() => void read(), again ? SOON_MS : nextDelay(activity.items));
 }
 
+let later: ReturnType<typeof setTimeout>[] = [];
+
 function soon(): void {
   clearTimeout(timer);
   timer = setTimeout(() => void read(), SOON_MS);
+  later.forEach(clearTimeout);
+  later = LATER_MS.map((wait) => setTimeout(() => void read(), wait));
 }
 
 /** Follows the activity as long as the shell is there. Returns what ends it. */
@@ -62,6 +67,7 @@ export function watchActivity(): () => void {
   return () => {
     watching = false;
     clearTimeout(timer);
+    later.forEach(clearTimeout);
     removeEventListener("lutin-acted", soon);
     document.removeEventListener("visibilitychange", soon);
   };

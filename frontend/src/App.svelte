@@ -163,6 +163,9 @@
   });
 </script>
 
+<!-- What is being downloaded or installed is said at the very top, above everything, from the first screen on: the installation guide too. -->
+<div class="window">
+<ActivityBar />
 {#if setupNeeded === null}
   <p class="loading" role="status">{t("setup.engine_looking")}</p>
 {:else if setupNeeded}
@@ -175,7 +178,6 @@
   <TopBar {status} {theme} {nodeWaiting} onproblem={(message) => (problem = message)} ontheme={changeTheme} />
   <main id="main" tabindex="-1">
     {#if stalePage.refused}<ReloadNotice message={t("page.stale")} />{:else if problem}<p class="banner" role="alert">{problem}</p>{/if}
-    <ActivityBar />
     <LutinBanners {status} onchanged={refreshStatus} />
     <DataMigrationBanner {status} />
     {#if showsShellNote(status, area)}
@@ -196,8 +198,20 @@
   </main>
 </div>
 {/if}
+</div>
 
 <style>
+  .window {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .window > :global(:not(.activity, .skip)) {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
   .loading {
     padding: var(--space-6);
     color: var(--color-text-muted);

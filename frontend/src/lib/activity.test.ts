@@ -87,6 +87,6 @@ describe("nextDelay", () => {
   it("asks quickly while something runs and slowly when nothing does", () => {
     expect(nextDelay([item()])).toBe(1500);
     expect(nextDelay([item({ state: "done", finished_at: 1 })])).toBe(4000);
-    expect(nextDelay([])).toBe(6000);
+    expect(nextDelay([])).toBe(3000);
   });
 });

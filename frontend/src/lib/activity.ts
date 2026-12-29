@@ -111,5 +111,5 @@ export function closeKey(item: ActivityItem): string {
 
 /** How soon to ask again: quickly while something runs, slowly otherwise (the answer is cheap, but nothing needs a second-by-second watch when nothing happens). */
 export function nextDelay(items: ActivityItem[]): number {
-  return items.some((item) => item.state === "running") ? 1500 : items.length ? 4000 : 6000;
+  return items.some((item) => item.state === "running") ? 1500 : items.length ? 4000 : 3000;
 }
