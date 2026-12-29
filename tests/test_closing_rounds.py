@@ -225,6 +225,20 @@ class FilesInTheAnswer(InAFolder):
 
 
 class Around(InAFolder):
+    def test_a_long_reflection_only_where_it_is_not_an_hour(self):
+        r = {"modele": "m", "num_ctx": 8192}
+        for known, guessed, fast in (
+            ({"speed": 40}, None, True),
+            ({"speed": 6}, {"tok_s": 40}, False),
+            (None, {"tok_s": 6}, False),
+            (None, None, True),
+        ):
+            with (
+                mock.patch.object(loop.measured_speed, "of_model", lambda *_a, known=known: known),
+                mock.patch.object(loop.measured_speed, "predict", lambda *_a, guessed=guessed: guessed),
+            ):
+                self.assertEqual(loop._writes_fast(r), fast, (known, guessed))
+
     def test_what_gives_something_new(self):
         guard = loop_detection.Guard()
         for result in ("a", "a", "b", "Erreur : x"):

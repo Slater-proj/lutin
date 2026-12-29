@@ -20,6 +20,7 @@ from .. import web
 from .. import prompt_layout
 from .. import creation_brief
 from .. import fit_assistant
+from .. import measured_speed
 from .. import model_advice
 from ..tools import page_check, work_check
 from ..i18n import t as _t
@@ -404,6 +405,21 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim, closin
     return prompt_layout.attach_tail(msgs, _m.text_tasks(conv))
 
 
+FAST = 15  # words (tokens) a second under which a long reflection keeps the person waiting too long
+
+
+def _writes_fast(r):
+    """True when this model writes at a good pace here, by its last answers, or by the estimate before the first one."""
+    engine = agent.current_engine(r)
+    try:
+        known = measured_speed.of_model(engine.id, r["modele"]) or {}
+        speed = known.get("speed") or (measured_speed.predict(engine, r["modele"], r["num_ctx"]) or {}).get("tok_s")
+    except Exception as error:  # noqa: BLE001  (an estimate must never prevent answering)
+        _m.log_event(f"Vitesse du modèle : {error!r}")
+        return True
+    return speed is None or speed >= FAST
+
+
 def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
     """The request of a step: options, what the model can do (thinking, images, tools), the context fitted to the
     window.
@@ -442,8 +458,9 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
     if thinks:
         msgs[:] = with_thoughts(msgs, model_advice.of(r["modele"]).keeps_thoughts)
     context_report = {}
-    # Something to make deserves the long reflection: gpt-oss thinks half as much when nothing is asked.
-    effort = r.get("_effort") or ("high" if ctx.get(page_check.CREATION) else "")
+    # Something to make deserves the long reflection, where it takes minutes and not an hour: the work is tried afterwards
+    # anyway, and that is worth more than the thoughts before it.
+    effort = r.get("_effort") or ("high" if thinks and ctx.get(page_check.CREATION) and _writes_fast(r) else "")
     body = {
         "model": r["modele"],
         "messages": adjust_context(msgs, r["num_ctx"], 1.0, tools, context_report),
