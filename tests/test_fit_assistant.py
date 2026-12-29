@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import gguf_files
@@ -249,6 +250,29 @@ class Files(Known):
         self.assertEqual(fit_assistant.launch_plan(LLAMACPP, self.path, 8192)["margin"], fit_assistant.MARGIN_FLOOR)
         self.addCleanup(settings(reserve_vram_go=0))
         self.assertEqual(fit_assistant.launch_plan(LLAMACPP, self.path, 8192)["margin"], fit_assistant.MARGIN_LEAST)
+
+    def test_on_windows_the_card_hides_what_the_other_programs_hold(self):
+        """llama.cpp is told « 8 GB are taken » by nobody there: the room to leave says it, less what Windows holds back."""
+        self.addCleanup(settings(reserve_vram_go=0))
+        cuda = SimpleNamespace(id="llamacpp", config=lambda: {"variante_installee": "cuda"})
+        usual = fit_assistant.launch_plan(LLAMACPP, self.path, 8192)["margin"]
+        for overflow, taken, expected in (
+            (True, 8 * GIB, usual + 7 * GIB),
+            (True, GIB // 2, usual),
+            (False, 8 * GIB, usual),
+        ):
+            facts = dict(fit_assistant.machine(), silent_overflow=overflow)
+            with (
+                mock.patch.object(fit_assistant, "machine", lambda *_a, facts=facts: facts),
+                mock.patch.object(fit_assistant, "taken_now", lambda _cards, _known, taken=taken: taken),
+                mock.patch.object(fit_assistant, "_options", lambda _e: {"expert_cache": False}),
+                mock.patch.object(
+                    fit_assistant, "_plan", lambda *_a, real=fit_assistant._plan, **k: real(LLAMACPP, *_a[1:], **k)
+                ),
+            ):
+                self.assertEqual(
+                    fit_assistant.launch_plan(cuda, self.path, 8192)["margin"], expected, (overflow, taken)
+                )
 
     def site(self, answers):
         def get(address, headers, timeout, taille_max):

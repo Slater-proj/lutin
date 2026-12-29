@@ -25,6 +25,7 @@ from . import (
     engines,
     gguf_model,
     gguf_parts,
+    hardware,
     machine_probe,
     measured_speed,
     model_fit,
@@ -655,6 +656,31 @@ def _for_now(plan, facts, on, margin):
     return dict(plan, margin=margin, mapped=mapped, mixture=bool(facts["bytes"]["experts"]), layers=facts["layers"])
 
 
+# On Windows an NVIDIA card does not tell a program what the others hold: it answers « the whole card, less a reserve »
+# (llama.cpp #35752: a model eighteen times slower once its pages go back and forth). The reserve is above a gigabyte on
+# the cards where it was read; counted low here, so that a little too much room is left rather than too little.
+HIDDEN_BY_WINDOWS = 1 << 30
+
+
+def _through_cuda(engine):
+    try:
+        return engine.config().get("variante_installee") == "cuda"
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def taken_now(cards, known):
+    """The bytes the open programs hold on the NVIDIA cards at this moment; `known`, a minute old, when they do not say."""
+    if os.environ.get("LUTIN_TESTS"):
+        return known  # the tests ask nothing of the machine that runs them
+    said = machine_probe.parse_nvidia(
+        hardware.launch(["nvidia-smi", "--query-gpu=" + machine_probe.NVIDIA_FIELDS, "--format=csv,noheader,nounits"])
+    )
+    if len(said) != len(cards) or any(card["vram_free"] is None for card in said):
+        return known
+    return sum(card["vram_total"] - card["vram_free"] for card in said)
+
+
 def launch_plan(engine, path, context, projector=0, conversations=1, draft=0):
     """The plan for starting the file at `path` now, or None when it cannot be made (the launch is then the usual one).
 
@@ -672,6 +698,8 @@ def launch_plan(engine, path, context, projector=0, conversations=1, draft=0):
     taken = sum(card["vram_total"] - card["vram_free"] for card in cards if card["vram_free"] is not None)
     kept = reserve(on)["vram"]
     margin = max(MARGIN_LEAST, min(kept, MARGIN_FLOOR), kept - taken)
+    if on["silent_overflow"] and _through_cuda(engine):
+        margin = max(margin, margin + taken_now(cards, taken) - HIDDEN_BY_WINDOWS)
     return _for_now(dict(plan, expert_cache=_options(engine)["expert_cache"]), facts, on, margin)
 
 

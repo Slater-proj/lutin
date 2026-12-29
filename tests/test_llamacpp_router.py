@@ -585,6 +585,15 @@ class ClesEtReglages(Base):
         self.assertEqual(spare(["--fit", "on"], 16), ["--fit", "on"])
         self.assertEqual(spare(["--threads", "2"], 2), ["--threads", "2"])
 
+    def test_the_experts_of_a_qwen_4_are_looked_for_the_sure_way_on_windows(self):
+        careful, cached = ml.command_line.careful_cache, [("--fit", "on"), ("--moe-cache-fit", None)]
+        sure = {ml.command_line.SEARCH_ON_CARD: "0"}
+        self.assertEqual(careful(cached, "qwen4exp", True, {}), sure)
+        self.assertEqual(careful(cached, "qwen4exp", False, {}), {}, "seen on Windows only")
+        self.assertEqual(careful(cached, "gpt-oss", True, {}), {})
+        self.assertEqual(careful([("--fit", "on")], "qwen4exp", True, {}), {}, "no cache of experts")
+        self.assertEqual(careful(cached, "qwen4exp", True, {ml.command_line.SEARCH_ON_CARD: "1"}), {}, "chosen by hand")
+
     def planned_launch(self, plan):
         from lutin import fit_assistant
 

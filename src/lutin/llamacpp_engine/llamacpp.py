@@ -803,6 +803,14 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
                     machine_args, fitted = command_line.without_fit(machine_args), True
                     if ("--moe-cache-fit", None) in planned:
                         machine_args = command_line.spare_threads(machine_args, os.cpu_count())
+                    careful = command_line.careful_cache(
+                        planned,
+                        gguf_header.layers_and_experts(model_file).get("architecture"),
+                        os.name == "nt" and variant == "cuda",
+                        os.environ,
+                    )
+                    if careful:
+                        environment = dict(environment or os.environ, **careful)
                     for option, value in planned:
                         command += [option] if value is None else [option, value]
                 command += machine_args
