@@ -2834,10 +2834,14 @@ class Chat(unittest.TestCase):
             p.evaluer("window.innerHeight") + 1,
             "the page itself does not scroll",
         )
-        self.assertEqual(
-            p.evaluer("document.querySelector('.rail').getBoundingClientRect().height"),
+        # What is downloaded or installed is said above everything: the navigation then has all the rest of the height.
+        bar = "(document.querySelector('.window > .activity')?.getBoundingClientRect().height ?? 0)"
+        self.assertAlmostEqual(
+            p.evaluer("document.querySelector('.rail').getBoundingClientRect().height + " + bar),
             p.evaluer("window.innerHeight"),
-            "the navigation is as tall as the window",
+            delta=0.5,
+            msg="the navigation is as tall as the window: "
+            + str(p.evaluer("document.querySelector('.window > .activity')?.innerText")),
         )
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
