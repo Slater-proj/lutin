@@ -345,6 +345,7 @@ def _sweep_view():
         return {
             "batch": entry.get("ubatch"),
             "guess_ahead": bool(entry.get("mtp")),
+            "cpu_share": entry.get("partage"),
             "draft": entry.get("brouillon") or "",
         }
 
@@ -384,7 +385,7 @@ def _sweep_view():
 def llamacpp_sweep_state(request):
     """« Optimise »: the search of the options of one model on llama.cpp (how much is read at once, the words guessed ahead).
     `state` (idle, running, done, stopped), the `model`, the `seconds` spent of `budget_s`, each trial (`batch`,
-    `guess_ahead`, `draft`, the small model that guesses the words, `writing` and `reading` in tokens/s, `least_free` bytes, `error`, `kept`), what is proposed (`best`, with
+    `guess_ahead`, `cpu_share`, the share of the experts missing from the card that the processor computes, `draft`, the small model that guesses the words, `writing` and `reading` in tokens/s, `least_free` bytes, `error`, `kept`), what is proposed (`best`, with
     `before` and `after`), the `advice` in words, and the options `kept` per model
     (`in_use`: false in router mode, or when the server refused to start with them)."""
     return _sweep_view()

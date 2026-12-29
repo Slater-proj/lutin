@@ -326,6 +326,18 @@ class Speed(unittest.TestCase):
         self.assertEqual(without[0], with_it[0])
         self.assertGreater(with_it[1], without[1])
 
+    def test_a_missing_expert_waits_for_the_link_to_the_card(self):
+        """A model over two memories was promised twice its pace: an expert sent to the card goes at the pace of the link."""
+        on = machine(24, 64)
+        fast, slow = (dict(on, cards=[dict(on["cards"][0], link_speed=link)]) for link in (60e9, 6e9))
+        facts = model(2.0, 40.0)
+        self.assertGreater(planned(facts, fast)["speed"][0], planned(facts, slow)["speed"][0])
+        self.assertGreater(planned(facts, fast)["speed"][1], planned(facts, slow)["speed"][1])
+        computed_there = [planned(facts, link, expert_cache=False)["speed"] for link in (fast, slow)]
+        self.assertEqual(
+            *computed_there, "without the cache the processor computes them: nothing goes through the link"
+        )
+
     def test_a_careful_default_is_said(self):
         self.assertFalse(planned(MODELS["dense 8B"], MACHINES["large"])["estimated"])
         on = machine(24, 64)

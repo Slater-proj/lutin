@@ -6,9 +6,12 @@ speed, by how much depends on the card, the memory and the model, and the wrong 
 - **the size of what is read at once** (`--ubatch-size`, 512 by default). Larger, a long text is often read much faster, and
   more of the card is taken: a model that filled it then overflows;
 - **the words the model guesses ahead** (`--spec-type draft-mtp`), only for a model whose file holds the layers trained for
-  it (`nextn_predict_layers`). The text stays the same; whether it is faster is not certain.
+  it (`nextn_predict_layers`). The text stays the same; whether it is faster is not certain;
+- **the experts the processor computes itself** (`--moe-cache-cpu-share`), for a mixture of experts too big for the card:
+  those the card does not hold are sent to it, or computed where they are. Which is faster depends on the memory and on the
+  link to the card, and llama.cpp does not choose it.
 
-A third belongs to the person: **a smaller model that guesses the next words** (`--spec-draft-model`), chosen among the
+Another belongs to the person: **a smaller model that guesses the next words** (`--spec-draft-model`), chosen among the
 installed ones that cut a text into the same words. It can be kept as it is, or measured first (`start` with `draft`): it
 then stays only if the answers come faster.
 
@@ -38,6 +41,10 @@ DRAFT_SHARE = 0.5
 DRAFT_WORDS = 16  # the most words guessed at once that may be asked
 _NAME = re.compile(r"^[^\r\n]{1,200}$")
 BATCHES = (1024, 2048)
+SHARES = (
+    0.5,
+    0.95,
+)  # of the experts the card does not hold, how many the processor computes: those llama.cpp's own script tries
 SETTING = "mesures"  # config section of llama.cpp: {model: {"ubatch", "mtp", "brouillon", "brouillon_max", ...}}
 
 
@@ -47,6 +54,8 @@ def clean(entry):
     kept = {}
     if entry.get("ubatch") in BATCHES:
         kept["ubatch"] = entry["ubatch"]
+    if entry.get("partage") in SHARES:
+        kept["partage"] = entry["partage"]
     if entry.get("mtp") is True:
         kept["mtp"] = True
     draft, most = entry.get("brouillon"), entry.get("brouillon_max")
@@ -165,7 +174,11 @@ def check(engine, model):
     if not gguf_parts.is_model_file(path.name):
         raise tuning.TuningError(_t("« {} » n'est pas un modèle que llama-server peut lancer.").format(model))
     help_text = command_line.server_help(exe)
-    changes = [{"ubatch": size} for size in BATCHES] if "--ubatch-size" in help_text else []
+    if experts_cached(engine, path):
+        # llama.cpp then chooses how much is read at once itself, from the memory left: only the share is to be measured
+        changes = [{"partage": share} for share in SHARES] if "--moe-cache-cpu-share" in help_text else []
+    else:
+        changes = [{"ubatch": size} for size in BATCHES] if "--ubatch-size" in help_text else []
     if command_line.lists_type(help_text, command_line.MTP_TYPE) and gguf_header.guesses_ahead(path):
         changes.append({"mtp": True})
     draft = (options_kept(engine).get(model) or {}).get("brouillon")
@@ -174,6 +187,19 @@ def check(engine, model):
     if not changes:
         raise tuning.TuningError(_t("Cette version de llama-server n'a rien à régler pour ce modèle : mets-la à jour."))
     return changes
+
+
+def experts_cached(engine, path):
+    """Does this model start with its experts in the memory and the busiest ones on the card (`--moe-cache-fit`)?"""
+    from . import fit_assistant
+
+    if engine.config().get("placement_planifie", True) is False or not engine.expert_cache_possible():
+        return False
+    try:
+        plan = fit_assistant.launch_plan(engine, path, WINDOW)
+    except Exception:  # noqa: BLE001 — no plan: the usual start, which has no cache
+        return False
+    return bool(plan and plan["expert_cache"] and plan["ram"]["experts"] and plan["vram"]["overhead"])
 
 
 def _draft_change(options):
@@ -255,7 +281,7 @@ def better(change, now, before):
     read = now["lecture"] / before["lecture"] if now["lecture"] and before["lecture"] else None
     if change.get("brouillon"):
         return write >= GAIN and (read is None or read >= DRAFT_LOSS)
-    if "mtp" in change:
+    if "mtp" in change or "partage" in change:
         return write >= GAIN and (read is None or read >= LOSS)
     return read is not None and read >= GAIN and write >= LOSS
 

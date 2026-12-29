@@ -213,6 +213,8 @@ def _speed(facts, placed, machine, card_speed, expert_cache, calibration):
     if machine["unified"]:
         memory_speed = card_speed
     vram, ram = placed["vram"], placed["ram"]
+    links = [card["link_speed"] for card in machine["cards"] if not card["integrated"] and card.get("link_speed")]
+    link = 0 if machine["unified"] else min(links, default=0)
     experts = facts["bytes"]["experts"]
     used = facts["experts_used"] / facts["experts"] if facts["experts"] and facts["experts_used"] else 1.0
     asked = experts * min(1.0, used)
@@ -228,11 +230,16 @@ def _speed(facts, placed, machine, card_speed, expert_cache, calibration):
             on_card, in_ram = on_card + gained, max(0.0, in_ram - gained)
         elsewhere = max(0.0, 1 - on_card - in_ram) if experts else 0.0
         trips = facts["layers"] * (1 - on_card) if experts and card_speed and not machine["unified"] else 0
+        # Experts cached on the card: one that is missing is sent to it, at the speed of the link, not of the memory. Half
+        # of it when their memory is not locked in place (what does not fit in the half of the memory that can be).
+        waiting = memory_speed * MEMORY_SHARE
+        if expert_cache and link and vram["overhead"] and ram["experts"]:
+            waiting = min(waiting, link if best else link / 2)
         read = 0.0 if best else 1.0
         seconds = facts["layers"] * LAYER_TIME[0 if best else 1] + trips * TRIP_TIME[0 if best else 1]
         if card_speed:
             seconds += (vram["dense"] + read * vram["conversation"] + asked * on_card) / (card_speed * CARD_SHARE)
-        seconds += (dense_ram + read * ram["conversation"] + asked * in_ram) / (memory_speed * MEMORY_SHARE)
+        seconds += (dense_ram + read * ram["conversation"]) / (memory_speed * MEMORY_SHARE) + asked * in_ram / waiting
         seconds += asked * elsewhere / (disk_speed * DISK_SHARE)
         speeds.append(calibration / seconds if seconds else 0.0)
     return speeds[0], speeds[1]

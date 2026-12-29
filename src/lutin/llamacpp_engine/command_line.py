@@ -225,6 +225,8 @@ def with_measured(command, options, aide, draft=None, draft_layers=None):
     chosen = {}
     if options.get("ubatch") and "--ubatch-size" in aide:
         chosen["--ubatch-size"] = str(options["ubatch"])
+    if options.get("partage") and "--moe-cache-cpu-share" in aide:
+        chosen["--moe-cache-cpu-share"] = str(options["partage"])
     if options.get("mtp") and lists_type(aide, MTP_TYPE):
         chosen["--spec-type"] = MTP_TYPE
     names = draft_names(aide) if draft else None
@@ -305,14 +307,31 @@ def planned(aide, plan, margin, step=AS_PLANNED):
     if cached and step == AS_PLANNED and "--moe-cache-fit" in aide:
         # The experts wait in the memory, the ones asked most often are kept on the card. llama.cpp then chooses how
         # the file is read too, from the free memory alone: told when what Windows can promise is what is short.
+        # « auto » and not « mmap »: both leave the experts in their file, but with « auto » the card takes them from a
+        # memory locked in place, at the full speed of the link; asked for « mmap », it is refused that (docs/moe-cache.md
+        # of llama.cpp), and a large model answered about twice slower.
         options.append(("--moe-cache-fit", None))
         if mapped and "--load-mode" in aide:
-            options.append(("--load-mode", "mmap"))
+            options.append(("--load-mode", "auto" if automatic_loading(aide) else "mmap"))
     elif not disk["experts"] and not disk["lazy"] and not mapped:
         # Nothing stays on the disk: the file is not mapped, or its pages would fill the memory a second time.
         loaded = without_projector(aide)
         options += [(loaded[0], loaded[1] if len(loaded) > 1 else None)] if loaded else []
     return options
+
+
+def automatic_loading(aide):
+    """True when this llama-server has a loading mode it chooses itself (`--load-mode auto`)."""
+    return "- auto" in aide.partition("--load-mode ")[2][:400]
+
+
+def spare_threads(machine, processors):
+    """`machine` (the machine settings) with two processors left free when the experts are cached on the card: the search
+    of the cache then runs on the card itself, instead of going back to the processor at each layer."""
+    if "--threads" not in machine or not processors or processors < 4:
+        return machine
+    at = machine.index("--threads") + 1
+    return [*machine[:at], str(min(int(machine[at]), processors - 2)), *machine[at + 1 :]]
 
 
 def without_fit(machine):

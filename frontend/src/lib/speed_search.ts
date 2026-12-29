@@ -10,6 +10,7 @@ export interface Figures {
 export interface Options {
   batch: number | null; // tokens read at once; null: the usual 512
   guess_ahead: boolean;
+  cpu_share?: number | null; // of the experts the card does not hold, the share the processor computes itself
   draft?: string; // the helper model that guesses the next words, "" for none
 }
 
@@ -29,7 +30,7 @@ export interface Search {
 
 /** The options in words. */
 export function optionsName(options: Options): string {
-  const said = [...(options.batch ? [t("search.batch", options.batch)] : []), ...(options.guess_ahead ? [t("search.ahead")] : []), ...(options.draft ? [t("search.draft", options.draft)] : [])];
+  const said = [...(options.batch ? [t("search.batch", options.batch)] : []), ...(options.cpu_share ? [t("search.share", Math.round(options.cpu_share * 100))] : []), ...(options.guess_ahead ? [t("search.ahead")] : []), ...(options.draft ? [t("search.draft", options.draft)] : [])];
   const name = said.join(" + ") || t("search.usual");
   return name[0].toUpperCase() + name.slice(1);
 }

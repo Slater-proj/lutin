@@ -34,8 +34,23 @@ class Options(unittest.TestCase):
 
     def test_only_known_values_are_kept(self):
         self.assertEqual(sweep.clean({"ubatch": 2048, "mtp": True, "x": 1}), {"ubatch": 2048, "mtp": True})
-        for wrong in (None, [], {"ubatch": "2048; rm"}, {"ubatch": 7}, {"mtp": "yes"}):
+        self.assertEqual(sweep.clean({"partage": 0.5}), {"partage": 0.5})
+        for wrong in (
+            {"partage": 0.7},
+            {"partage": "0.5 --host"},
+            None,
+            [],
+            {"ubatch": "2048; rm"},
+            {"ubatch": 7},
+            {"mtp": "yes"},
+        ):
             self.assertEqual(sweep.clean(wrong), {}, wrong)
+
+    def test_the_share_of_the_experts_is_asked_only_of_a_server_that_knows_it(self):
+        usual = ["llama-server", "--moe-cache-fit", "-c", "8192"]
+        known = command_line.with_measured(usual, {"partage": 0.95}, HELP + "\n--moe-cache-cpu-share F")
+        self.assertEqual(known, [*usual, "--moe-cache-cpu-share", "0.95"])
+        self.assertEqual(command_line.with_measured(usual, {"partage": 0.95}, HELP), usual)
 
     def test_a_change_must_gain_on_what_it_is_for_and_lose_nothing_elsewhere(self):
         before = {"ecriture": 20.0, "lecture": 400}
@@ -96,6 +111,29 @@ class Sweep(S.Search):
         self.assertIn("lu 1,8 fois plus vite", state["conseil"])
         self.assertIsNone(llamacpp.SERVER["essai_moe"], "the engine is given back")
         self.assertEqual(sweep.options_kept(self.engine), {}, "nothing is applied by itself")
+
+    def test_a_mixture_of_experts_over_two_memories_has_its_share_measured(self):
+        with (
+            mock.patch.object(command_line, "server_help", lambda exe: HELP + "\n--moe-cache-cpu-share F"),
+            mock.patch.object(sweep, "experts_cached", lambda engine, path: True),
+            mock.patch.object(
+                sweep,
+                "_figures",
+                lambda engine, name, options: {
+                    "ecriture": {0.5: 21.0, 0.95: 12.0}.get(options.get("partage"), 15.0),
+                    "lecture": 500,
+                    "ram_libre": 9,
+                    "vram_libre": 5,
+                },
+            ),
+        ):
+            sweep.start(self.engine, "dense", lambda: False)
+            end = time.monotonic() + 20
+            while tuning.running() and time.monotonic() < end:
+                time.sleep(0.02)
+        state = tuning.view()
+        self.assertEqual([t["options"] for t in state["essais"]], [{}, {"partage": 0.5}, {"partage": 0.95}])
+        self.assertEqual(state["meilleur"]["options"], {"partage": 0.5})
 
     def test_a_model_that_guesses_ahead_tries_it_too(self):
         state, asked = self.run_with(

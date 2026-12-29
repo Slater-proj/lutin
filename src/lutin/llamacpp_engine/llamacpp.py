@@ -801,6 +801,8 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
                         planned = command_line.cautious(help_text, step, header.get("layers", 0), mixture, plan)
                 if planned:
                     machine_args, fitted = command_line.without_fit(machine_args), True
+                    if ("--moe-cache-fit", None) in planned:
+                        machine_args = command_line.spare_threads(machine_args, os.cpu_count())
                     for option, value in planned:
                         command += [option] if value is None else [option, value]
                 command += machine_args

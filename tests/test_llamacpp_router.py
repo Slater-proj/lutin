@@ -569,6 +569,22 @@ class ClesEtReglages(Base):
         )
         self.assertEqual(ml.command_line.planned(self.HELP_FIT, None, 0), [], "no plan")
 
+    def test_the_cached_experts_of_a_file_kept_on_the_disk_may_still_be_locked_in_memory(self):
+        """Asked for « mmap », llama.cpp leaves the experts in a memory the card reads slowly; its own choice does not."""
+        listed = self.HELP_FIT.replace("--load-mode", "--load-mode mode loading mode (default: auto)\n - auto: mmap,")
+        plan = dict(self.plan(experts_ram=5, experts_disk=5, cache=True), mapped=True)
+        self.assertIn(("--load-mode", "auto"), ml.command_line.planned(listed, plan, 0))
+        self.assertIn(("--load-mode", "mmap"), ml.command_line.planned(self.HELP_FIT, plan, 0), "an older build")
+        careful = ml.command_line.planned(listed, plan, 0, ml.command_line.CAREFUL)
+        self.assertNotIn(("--moe-cache-fit", None), careful)
+
+    def test_two_processors_stay_free_beside_the_cache_of_experts(self):
+        spare = ml.command_line.spare_threads
+        self.assertEqual(spare(["--threads", "16", "--fit", "on"], 16), ["--threads", "14", "--fit", "on"])
+        self.assertEqual(spare(["--threads", "8"], 16), ["--threads", "8"], "already free")
+        self.assertEqual(spare(["--fit", "on"], 16), ["--fit", "on"])
+        self.assertEqual(spare(["--threads", "2"], 2), ["--threads", "2"])
+
     def planned_launch(self, plan):
         from lutin import fit_assistant
 
