@@ -95,6 +95,19 @@ class APageInTheAnswer(unittest.TestCase):
             self.assertEqual(creation_brief.kind(request), "", request)
 
 
+class AFileWhoseNameIsUnderTheFence(unittest.TestCase):
+    def test_it_is_a_file_with_that_name(self):
+        for line in ("file=flipper.html", "<!-- filename=flipper.html -->", "fichier=flipper.html"):
+            with self.subTest(line=line):
+                found = creation_brief.files_in(f"Voici :\n```html\n{line}\n<p>un</p>\n```\n")
+                self.assertEqual([entry[:2] for entry in found[0]], [("flipper.html", "<p>un</p>\n")])
+
+    def test_a_line_of_the_file_stays_one(self):
+        for language, line in (("python", "path=data.json"), ("html", 'file="flipper.html"'), ("ini", "file=log.txt")):
+            with self.subTest(line=line):
+                self.assertFalse((creation_brief.files_in(f"```{language}\n{line}\nsuite\n```") or [[]])[0])
+
+
 class WithoutTheInternet(unittest.TestCase):
     def test_a_page_made_offline_asks_for_no_address(self):
         for strict in (True, False):

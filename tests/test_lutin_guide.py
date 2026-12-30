@@ -54,6 +54,16 @@ class TheGuide(unittest.TestCase):
             self.assertFalse(lutin_guide.about_lutin(text), text)
 
 
+class WhatAModelIsToldOfLutin(unittest.TestCase):
+    def test_a_question_about_the_memory_comes_with_the_real_setting(self):
+        said = lutin_guide.facts("non mais tu dois pas te decharger via lutin au bout d'un moment ?")
+        self.assertIn("keep_alive_min", said)
+        self.assertIn("#/machines/health", said)
+
+    def test_another_request_brings_nothing(self):
+        self.assertEqual(lutin_guide.facts("Écris un jeu de flipper"), "")
+
+
 class TheTool(unittest.TestCase):
     def setUp(self):
         self.shown = []

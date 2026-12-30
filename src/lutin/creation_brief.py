@@ -151,6 +151,28 @@ def page_in(answer):
 _FILE = re.compile(
     r"^(`{3,})[\w+#.-]*[ \t]+(?:fichier|file|path|chemin)[ \t]*=[ \t]*[\"']?([^\s\"'`]+)[\"']?[ \t]*$", re.I
 )
+# Some models put the name under the fence (« ```html », then « file=flipper.html »): the file was then never saved, and its
+# name stayed as the first line of the page. Only without quotes nor spaces, and with the ending of that language: in a script
+# or a settings file, `path=…` is a line of the file.
+_BELOW = re.compile(
+    r"^(?P<fence>`{3,})(?P<language>[\w+#.-]+)[ \t]*\n[ \t]*(?:#|//|<!--|/\*)?[ \t]*(?:fichier|file|filename|path|chemin)="
+    r"(?P<name>[^\s\"'`=]+\.(?P<ending>\w{1,8}))[ \t]*(?:-->|\*/)?[ \t]*$",
+    re.I | re.M,
+)
+_ENDINGS = {
+    "html": "html htm", "css": "css", "javascript": "js mjs cjs", "js": "js mjs cjs", "jsx": "jsx js", "typescript": "ts",
+    "ts": "ts", "tsx": "tsx", "python": "py", "py": "py", "json": "json", "yaml": "yaml yml", "yml": "yaml yml", "xml": "xml svg",
+    "svg": "svg", "markdown": "md", "md": "md", "java": "java", "kotlin": "kt", "c": "c h", "cpp": "cpp cc h hpp", "c++": "cpp cc h hpp",
+    "csharp": "cs", "cs": "cs", "go": "go", "rust": "rs", "rs": "rs", "php": "php", "ruby": "rb", "rb": "rb", "sql": "sql",
+    "svelte": "svelte", "vue": "vue", "swift": "swift", "lua": "lua",
+}  # fmt: skip
+
+
+def _name_beside(found):
+    known = found["ending"].lower() in _ENDINGS.get(found["language"].lower(), "").split()
+    return f"{found['fence']}{found['language']} fichier={found['name']}" if known else found.group()
+
+
 FILES_AT_ONCE = 40
 _FENCE = re.compile(r"^(`{3,})([^`\n]*)$")
 _DOCUMENTS = (".md", ".mdx", ".markdown", ".rst")
@@ -165,7 +187,7 @@ def files_in(answer):
     text = str(answer or "")
     if "```" not in text:
         return [], text, []
-    lines = text.replace("\r\n", "\n").split("\n")
+    lines = _BELOW.sub(_name_beside, text.replace("\r\n", "\n")).split("\n")
     found = []  # (path, content, its first line, the line after its last one, sure by its four accents)
     path, fence, inside, start = "", "", False, 0
     document = ""  # the document just closed by three accents: the next fence says whether it really ended there

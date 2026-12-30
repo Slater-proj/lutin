@@ -67,8 +67,21 @@ SCREENS = (
 )
 ABOUT = re.compile(
     r"\blutin\b|\br[ée]glages?\b|\bparam[èe]tres? (?:de|du|dans|à)\b|\bfen[êe]tre de contexte\b|\bcontext (?:window|size|length)\b"
-    r"|\btaille du contexte\b|\bnum_ctx\b|\b(?:d[ée]charge[rz]?|unload)\b.{0,30}\b(?:mod[èe]le|model)\b|\byour settings\b",
+    r"|\btaille du contexte\b|\bnum_ctx\b|\b(?:d[ée]charge[rz]?|unload)\b.{0,30}\b(?:mod[èe]le|model)\b|\byour settings\b"
+    r"|\b(?:te |t')d[ée]charge[rzs]?\b|\bunload yourself\b"
+    r"|\b(?:tu|you|mod[èe]le|model)\b[^.?!\n]{0,30}\b(?:toujours|encore|still) (?:charg[ée]e?|loaded|(?:en|in) (?:m[ée]moire|memory|vram|ram))\b",
     re.IGNORECASE,
+)
+
+
+# Words that say nothing of the setting wanted, and others than its own for the one that is wanted most.
+EMPTY = re.compile(
+    r"(?:lutin|les|des|une|est|sont|pas|que|qui|quoi|pour|dans|avec|sur|sans|mon|mes|ton|tes|son|ses|"
+    r"mais|dois|doit|bout|moment|non|oui|peux|peut|via|comment|quand|plus|tout|tous|the|you|your|and|"
+    r"for|with|does|how|what|when|this|that|toujours|encore|still|normalement|faire|fait)"
+)
+UNLOAD = re.compile(
+    r"d[ée]charg|\bunload|\btimeout\b|\b(?:en|in) (?:m[ée]moire|memory|vram|ram)\b|\blib[ée]r", re.IGNORECASE
 )
 
 
@@ -91,6 +104,20 @@ def _now(name):
 def about_lutin(text):
     """Does this request talk about Lutin itself?"""
     return bool(ABOUT.search(str(text or "")[:4000]))
+
+
+def facts(text):
+    """What a question about Lutin needs to be answered right, before the model says anything: the settings and the screens its
+    words name, as they are now. Without it, a model asked whether it leaves the memory says what it believes of itself. « » when
+    the request speaks of something else."""
+    if not about_lutin(text):
+        return ""
+    found, screens = [_line(name) for name, _points in search(text)[:3]], _screens(text)
+    if not found and not screens:
+        return ""
+    return _t(
+        "[À propos de Lutin, le programme qui te fait tourner (vrai maintenant, réponds avec cela) :\n{}\nQuand la personne parle de « toi » en mémoire, il s'agit du modèle chargé dans la carte ou la mémoire vive de sa machine, pas de l'historique.]"
+    ).format("\n".join([*found, *([_t("Écrans utiles : {}").format(" ; ".join(screens))] if screens else [])]))
 
 
 # --------------------------------------------------------------------------- what Lutin offers by itself
@@ -215,20 +242,24 @@ def _fold(text):
     return "".join(c for c in unicodedata.normalize("NFD", str(text or "")) if not unicodedata.combining(c)).lower()
 
 
+def _wanted(words):
+    return [word[:6] for word in re.findall(r"\w{3,}", _fold(words)) if not EMPTY.fullmatch(word)]
+
+
 def search(words):
     """The settings whose name or explanation holds these words, the best first: `[(name, points)]`."""
-    wanted = [word[:6] for word in re.findall(r"\w{3,}", _fold(words))]
-    found = []
+    wanted = _wanted(words)
+    found = [("keep_alive_min", 100)] if UNLOAD.search(str(words)) else []
     for name, entry in settings().items():
         title, body = _fold(" ".join([name, entry["fr"][0], entry["en"][0]])), _fold(entry["fr"][1] + entry["en"][1])
-        points = sum(3 * (word in title) + (word in body) for word in wanted)
-        if points:
+        points = sum(3 * (" " + word in " " + title) + (" " + word in " " + body) for word in wanted)
+        if points and name not in [known for known, _points in found[:1]]:
             found.append((name, points))
     return sorted(found, key=lambda pair: (-pair[1], pair[0]))[:FOUND_MAX]
 
 
 def _screens(words):
-    wanted = [word[:6] for word in re.findall(r"\w{3,}", _fold(words))]
+    wanted = _wanted(words)
     return [
         f"{english if i18n.language() == 'en' else french} ({address})"
         for address, french, english, about in SCREENS

@@ -762,14 +762,15 @@ def _handle_error(call, attempt, error):
     is_http = isinstance(error, urllib.error.HTTPError)
     if is_http:
         try:
-            detail = error.read().decode("utf-8", "replace")[:300]
+            # a provider's error is JSON: cut short, it could no longer be read, and the person got its brackets
+            detail = error.read().decode("utf-8", "replace")[: 4000 if answers_online(r) else 300]
         finally:
             error.close()
     else:
         detail = str(error)[:300]
     _m.log_event(
-        "Ollama ({}, essai {}) : {}".format(
-            f"HTTP {error.code}" if is_http else type(error).__name__, attempt + 1, detail
+        "{} ({}, essai {}) : {}".format(
+            engine_name(call.r), f"HTTP {error.code}" if is_http else type(error).__name__, attempt + 1, detail
         )
     )
     if is_http and call.body.get("grammar") and RE_GRAMMAR.search(detail):
@@ -1081,9 +1082,9 @@ def _report_online_failure(call, error, is_http, detail, engine_label):
     elif category == failures.RATE_LIMIT or code == 529 or "overloaded" in detail.lower():
         text = _t("{} a trop de demandes en ce moment, ou tu as atteint la limite de ton compte.").format(engine_label)
     elif is_http or isinstance(error, RuntimeError):
-        text = _t("{} a répondu une erreur : {}").format(engine_label, _provider_words(detail))
+        text = _t("{} a répondu une erreur : {}").format(engine_label, _provider_words(detail)[:500])
     else:
-        text = _t("{} ne répond pas : {}.").format(engine_label, _plain_detail(error, detail))
+        text = _t("{} ne répond pas : {}.").format(engine_label, _plain_detail(error, detail)[:500])
     call.emit(
         {
             "type": "erreur",
@@ -1104,7 +1105,8 @@ def _provider_words(detail):
         said = said.get("error", said)
         return str(said["message"] if isinstance(said, dict) else said)
     except (ValueError, KeyError, AttributeError, TypeError):
-        return detail
+        cut = re.search(r'"message"\s*:\s*"((?:[^"\\]|\\.)+)', str(detail))  # an error cut short is no longer JSON
+        return cut.group(1).replace('\\"', '"').replace("\\n", " ") if cut else detail
 
 
 def _plain_detail(error, detail):

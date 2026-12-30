@@ -144,6 +144,11 @@ class MistralEngine(ChatCompletions):
         return [found[name] for name in sorted(found)]
 
 
+# Google's own word for a call it did not make: one of a local model earlier in the conversation, or the one Lutin makes for a
+# file written in plain sight. Without it, the whole conversation is refused (« missing a thought_signature »).
+UNSIGNED_CALL = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
 class GeminiEngine(ChatCompletions):
     """Gemini, by Google. A tool call comes with a signature (`extra_content`) that must come back with it."""
 
@@ -156,6 +161,15 @@ class GeminiEngine(ChatCompletions):
     signed_calls = True
     _OTHER = re.compile(r"image|tts|audio|live|embedding|aqa|robotics|computer-use|veo|lyria|imagen")
 
+    def wire(self, method, body):
+        sent = super().wire(method, body)
+        for message in sent.get("messages") or ():
+            calls = message.get("tool_calls") or ()
+            # of several calls asked at once, only the first is signed
+            if calls and not _signature(calls[0]):
+                calls[0]["extra_content"] = {**(calls[0].get("extra_content") or {}), **UNSIGNED_CALL}
+        return sent
+
     def _read_list(self):
         from . import prices
 
@@ -166,6 +180,11 @@ class GeminiEngine(ChatCompletions):
             for name in names
             if name.startswith("gemini-") and not self._OTHER.search(name)
         ]
+
+
+def _signature(call):
+    google = (call.get("extra_content") or {}).get("google")
+    return google.get("thought_signature") if isinstance(google, dict) else None
 
 
 def _without_vectors(record):

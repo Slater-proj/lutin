@@ -719,6 +719,17 @@ class TheOthers(Base):
         self.assertEqual(
             self.wire("gemini", "m", messages=messages)["messages"][0]["tool_calls"][0]["extra_content"], extra
         )
+        # a call it did not make (a local model, or the file Lutin saves from the answer) says so: without a word, 400
+        mine = {"function": {"name": "ecrire", "arguments": {"chemin": "a.html"}}}
+        later = [*messages, {"role": "assistant", "content": "", "tool_calls": [mine, mine]}, *[{"role": "tool"}] * 2]
+        first, foreign = [one for one in self.wire("gemini", "m", messages=later)["messages"] if one.get("tool_calls")]
+        self.assertEqual(first["tool_calls"][0]["extra_content"], extra)
+        self.assertEqual(
+            foreign["tool_calls"][0]["extra_content"],
+            {"google": {"thought_signature": "skip_thought_signature_validator"}},
+        )
+        self.assertNotIn("extra_content", foreign["tool_calls"][1])
+        self.assertNotIn("extra_content", mine)  # the stored conversation is left alone
         sent = self.wire("mistral", "m", messages=messages)["messages"]  # it opens with a message of the person
         [other] = [call for message in sent for call in message.get("tool_calls", [])]
         self.assertNotIn("extra_content", other)

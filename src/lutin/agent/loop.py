@@ -19,6 +19,7 @@ from .. import turn_state
 from .. import web
 from .. import prompt_layout
 from .. import creation_brief
+from .. import lutin_guide
 from .. import measured_speed
 from .. import model_advice
 from ..tools import page_check, work_check
@@ -175,6 +176,8 @@ def _prepare_loop(conv, r, emit, ctx):
             recall_text, recall_sources = _m.automatic_recalls(conv, r, documents_room)
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Rappels automatiques impossibles : {error!r}")
+    about = lutin_guide.facts(last_request)  # settings as they are, for a question about Lutin itself
+    recall_text = "\n\n".join(part for part in (about, recall_text) if part)
     if recall_sources:
         emit(
             {
