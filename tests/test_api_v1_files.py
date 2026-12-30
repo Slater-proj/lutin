@@ -90,6 +90,7 @@ class Images(unittest.TestCase):
                 ("GET", "/api/v1/machines/{id}/attachments/{attachment}"),
                 ("GET", "/api/v1/machines/{id}/conversations/{conversation}/files/{file}"),
                 ("GET", "/api/v1/machines/{id}/images/{image}"),
+                ("GET", "/api/v1/projects/{id}/folder/download"),  # a download too, under the guard of the file tools
             ],
         )
 

@@ -123,13 +123,13 @@ class TheFolderFollowsTheTitle(unittest.TestCase):
         outside = Path(tempfile.mkdtemp(prefix="lutin-out-")).resolve()
         (outside / "secret.txt").write_text("s", encoding="utf-8")
         try:
-            (self.root / "conversations" / "piege-zzzzzz").symlink_to(outside, target_is_directory=True)
+            (self.root / "conversations" / "piege-ab12cd").symlink_to(outside, target_is_directory=True)
         except OSError:
             self.skipTest("this account may not make links")
         with self.assertRaises(m.ToolError):
-            m.safe_path("conversations/autre-zzzzzz/secret.txt")
+            m.safe_path("conversations/autre-ab12cd/secret.txt")
         with self.assertRaises(ValueError):
-            produced_files.named_in(self.conv["id"], "conversations/autre-zzzzzz/secret.txt")
+            produced_files.named_in(self.conv["id"], "conversations/autre-ab12cd/secret.txt")
 
 
 if __name__ == "__main__":

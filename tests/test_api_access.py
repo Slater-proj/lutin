@@ -50,6 +50,7 @@ OPEN_TO_NOBODY = {
     ("POST", "/api/noeud/appairer"): (400, 403),  # another machine exchanging a code: no code, no token
     ("GET", "/"): (200,),  # the sign-in page (see test_the_page_itself_is_the_sign_in_page)
     ("GET", "/index.html"): (200,),
+    ("GET", "/connexion"): (200,),  # the same page, for a device already paired that has a new code
     ("GET", "/manifest.webmanifest"): (
         200,
     ),  # what a phone needs to offer « add to home screen »: a name and icons, nothing of the user's
@@ -150,6 +151,9 @@ class Nobody(unittest.TestCase):
         status, page = request("GET", "/")
         self.assertEqual(status, 200)
         self.assertNotIn(A.TOKEN, page, "the page token is only in the page given to a signed-in device")
+        self.assertNotIn(
+            A.TOKEN, request("GET", "/connexion", {"Cookie": DEVICE["Cookie"]})[1], "nor in this one, ever"
+        )
         self.assertIn(A.TOKEN, request("GET", "/", {"Cookie": DEVICE["Cookie"]})[1])
 
 
