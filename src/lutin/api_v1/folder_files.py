@@ -12,6 +12,7 @@ import urllib.parse
 from .. import folder_files as _files
 from .. import produced_files
 from ..i18n import t as _t
+from .configuration import in_front
 from .routing import _m, ApiError, Binary, CONFIGURATOR, READ, SESSION, route
 
 _STATUS = {"not_found": 404, "exists": 409, "changed": 409}
@@ -33,11 +34,6 @@ def _body(request, **wanted):
     ):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(wanted)))
     return [body.get(name, False) for name in wanted]
-
-
-def _in_front(request):
-    """Is the browser on the machine of Lutin, with a screen? Elsewhere, « open » would open a window nobody sees."""
-    return bool(request.handler._strict_configurator() and produced_files.opening_possible())
 
 
 @route("GET", "/conversations/{id}/place", SESSION)
@@ -63,7 +59,7 @@ def folder_listing(request):
     else:
         seen = _do(_files.listing, project, request.query.get("path", ""), request.query.get("q", ""))
     root = _do(_files.root_of, project)
-    return {**seen, "full_path": str(root / seen["path"]), "can_open": _in_front(request)}
+    return {**seen, "full_path": str(root / seen["path"]), "can_open": in_front(request)}
 
 
 @route("GET", "/projects/{id}/folder/text", SESSION)

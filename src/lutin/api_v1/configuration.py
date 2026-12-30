@@ -53,6 +53,12 @@ def _turns_view():
     return turns
 
 
+def in_front(request):
+    """Is the browser on the machine of Lutin, with a screen? Elsewhere, « open » would open a window nobody sees. It only says
+    what to show: the routes that open declare their right."""
+    return bool(request.handler._strict_configurator() and produced_files.opening_possible())
+
+
 @route("GET", "/status", SESSION)
 def status(request):
     """What the page needs to draw itself: who is asking, which engine and model answer, what is running. Deliberately
@@ -93,9 +99,7 @@ def status(request):
         "automatic": bool(settings.get("routage")),  # a model is chosen for each question
         "installed_models": list(state["installes"]),
         "workspace": {"path": str(_context.root())},
-        "can_open_files": bool(
-            request.handler._strict_configurator() and produced_files.opening_possible()
-        ),  # « Open » asks this machine's system to open a file
+        "can_open_files": in_front(request),  # « Open » asks this machine's system to open a file
         "active_turns": sorted(_m.ACTIVE_TURNS),
         # Where each running turn is: running, waiting_approval, stalled or cancelled, and in which part of the loop
         # (turn_state.py).
