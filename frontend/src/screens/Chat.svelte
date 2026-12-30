@@ -384,10 +384,6 @@
     if (status?.engine.running) untrack(() => { if (modelList.failed || modelList.models?.running === false) void modelList.loadModels().catch(() => undefined); });
   });
   $effect(() => {
-    tabMark.writing = live !== null && liveAt ? liveAt.id : null;
-    return () => (tabMark.writing = null);
-  });
-  $effect(() => {
     onlineNow.name = online?.name ?? "";
     return () => (onlineNow.name = "");
   });
@@ -900,6 +896,7 @@
       const began = Date.now();
       if (!goesOn) pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
       live = newTurn();
+      tabMark.writing = id; // until this answer ends, wherever the person goes: the server may not have listed it yet when they leave the Chat
       setTimeout(() => void modelList.readLoaded(), 1000); // the turn has started on the server: the pill says « loading » at once when the model is not there
       // The pieces of the answer are drawn once per frame (lib/frame_batch.ts), not one by one.
       const frames = batched<TurnEvent>((events) => {
@@ -933,6 +930,7 @@
         pending = null;
         live = null;
         liveAt = null;
+        if (tabMark.writing === id) tabMark.writing = null;
         sending = false;
         if (document.hidden) tabMark.doneUnseen = true; // ended while the person was in another tab
         answerEnded(began, stored?.title ?? "", !!failed);

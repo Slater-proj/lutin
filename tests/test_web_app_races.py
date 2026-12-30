@@ -701,6 +701,22 @@ class Races(unittest.TestCase):
 
     # -- screens that read again by themselves, and devices that only read ------------------------------------------------------------------
 
+    def test_43_the_mark_of_the_tab_stays_when_the_chat_is_left_before_the_server_lists_the_answer(self):
+        """The hourglass follows what the server lists; on a busy machine that list comes late, and the mark went away with the Chat."""
+        p = self.page
+        self.load("#/chat")
+        p.attendre("!!document.querySelector('.welcome')")
+        self.rule("GET", "^/status")
+        T.SCENARIO[:] = [[{"content": "Begun. "}, {"attendre": 4}, {"content": "Ended."}]]
+        self.fill("Write slowly")
+        self.enter()
+        p.attendre("document.title.startsWith('⏳')")
+        p.evaluer("location.hash = '#/settings'")
+        p.attendre("!document.querySelector('#message') && !!document.querySelector('main h1')")
+        self.assertTrue(p.evaluer("document.title.startsWith('⏳')"))
+        self.let_go()
+        p.attendre("!document.title.startsWith('⏳')")
+
     def test_50_a_screen_that_was_left_asks_for_nothing_any_more(self):
         """Left while a reading was on its way, the goals and the tasks set a timer that nothing stopped: one more at each visit."""
         p = self.page
