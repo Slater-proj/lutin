@@ -38,17 +38,17 @@
   <h2 id="mtools-search">{t("mtools.search.title")}</h2>
   <p class="muted">{t("mtools.search.help")}</p>
   <form class="fields" onsubmit={search}>
-    <label for="mtools-words">{t("mtools.s.words")}</label>
-    <input id="mtools-words" type="search" bind:value={words} />
-    <label for="mtools-type">{t("mtools.s.type")}</label>
-    <select id="mtools-type" bind:value={type}>
-      <option value="">{t("mtools.s.any")}</option>
-      {#each TYPES as name (name)}<option value={name}>{t(("mtools.type." + name) as MessageKey)}</option>{/each}
-    </select>
-    <label for="mtools-since">{t("mtools.s.since")}</label>
-    <input id="mtools-since" type="date" bind:value={since} />
-    <label for="mtools-until">{t("mtools.s.until")}</label>
-    <input id="mtools-until" type="date" bind:value={until} />
+    <div class="field"><label for="mtools-words">{t("mtools.s.words")}</label>
+      <input id="mtools-words" type="search" bind:value={words} /></div>
+    <div class="field"><label for="mtools-type">{t("mtools.s.type")}</label>
+      <select id="mtools-type" bind:value={type}>
+        <option value="">{t("mtools.s.any")}</option>
+        {#each TYPES as name (name)}<option value={name}>{t(("mtools.type." + name) as MessageKey)}</option>{/each}
+      </select></div>
+    <div class="field"><label for="mtools-since">{t("mtools.s.since")}</label>
+      <input id="mtools-since" type="date" bind:value={since} /></div>
+    <div class="field"><label for="mtools-until">{t("mtools.s.until")}</label>
+      <input id="mtools-until" type="date" bind:value={until} /></div>
     <button type="submit" class="button" disabled={busy || !words.trim()}>{t("mtools.s.go")}</button>
   </form>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -103,8 +103,20 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    align-items: center;
+    align-items: end;
     margin-top: var(--space-2);
+  }
+
+  .field {
+    display: flex;
+    flex: 1 1 10rem;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .field label {
+    font-size: var(--text-sm);
   }
 
   .hits {

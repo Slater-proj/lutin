@@ -10,6 +10,7 @@
   import AddonPanel from "./AddonPanel.svelte";
   import { language, t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
+  import Icon from "./Icon.svelte";
   import RightsNote from "./RightsNote.svelte";
 
   type Choice = { value: string; label: string };
@@ -119,7 +120,7 @@
             <span class="line">
               <strong>{addon.name}</strong>
               <span class={"badge" + (addon.active ? " on" : "")}>{addon.active ? t("addons.on") : t("addons.off")}</span>
-              <span class="chevron" aria-hidden="true">{opened ? "▾" : "▸"}</span>
+              <span class="chevron" aria-hidden="true"><Icon name="chevron" size={18} /></span>
             </span>
             <span class="description">{addon.description}</span>
           </button>
@@ -221,8 +222,14 @@
   }
 
   .toggle .chevron {
-    margin-left: auto;
+    display: inline-flex;
+    margin-inline-start: auto;
     color: var(--color-text-muted);
+    transition: transform var(--motion-base) var(--ease-standard);
+  }
+
+  .card.opened .chevron {
+    transform: rotate(180deg);
   }
 
   .toggle .description {

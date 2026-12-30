@@ -4,6 +4,7 @@
 // formulas between « $ », « $$ », « \( \) » and « \[ \] » (their LaTeX is read by lib/math.ts).
 // An answer is parsed again at each piece that arrives, so an unfinished construct (an open code fence, a half-written table) must still give a tree.
 
+import { frenchSpaces } from "./messages";
 import { fileOfLink } from "./named_files";
 import { citation } from "./web_sources";
 
@@ -228,7 +229,7 @@ export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];
   let plain = "";
   const flush = (): void => {
-    if (plain) out.push({ kind: "text", text: plain });
+    if (plain) out.push({ kind: "text", text: frenchSpaces(plain) }); // a model writes ordinary spaces: a line began with a lone « » »; what is copied stays as it was written
     plain = "";
   };
   let i = 0;

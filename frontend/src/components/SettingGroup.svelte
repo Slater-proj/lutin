@@ -69,12 +69,12 @@
 
 <Box>
   <section class="group" aria-labelledby={"g-" + group}>
-    <h2 id={"g-" + group}>{t(("settings.g." + group) as MessageKey)}</h2>
+    <div class="head">
+      <h2 id={"g-" + group}>{t(("settings.g." + group) as MessageKey)}</h2>
+      {#if !from}<p class="saved" role="status">{#if settings.saved}✓ {t("settings.saved")} · {settings.saved}{/if}</p>{/if}
+    </div>
     <p class="muted">{t(("settings.gh." + group) as MessageKey)}</p>
-    {#if !from}
-      <p class="saved" role="status">{#if settings.saved}✓ {t("settings.saved")} · {settings.saved}{/if}</p>
-      {#if settings.problem}<p class="problem" role="alert">{settings.problem}</p>{/if}
-    {/if}
+    {#if !from && settings.problem}<p class="problem" role="alert">{settings.problem}</p>{/if}
     {#if settings.values}
       <div class="fields">
         {#each fieldsOf(group) as field (field.name)}{@render row(field)}{/each}
@@ -128,8 +128,17 @@
     color: var(--color-text-muted);
   }
 
+  /* what was kept is said at the end of the title's line: a line of its own left a hole under the title while there is nothing to say */
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+  }
+
   .saved {
-    min-height: 1.5em;
+    margin: 0;
     color: var(--color-accent-text);
     font-size: var(--text-sm);
   }
@@ -137,8 +146,9 @@
   .row {
     display: grid;
     grid-template-columns: 1fr;
+    align-content: start; /* beside a taller row, its label, its field and its help stay together */
     gap: var(--space-1);
-    padding-top: var(--space-3);
+    padding-block: var(--space-3);
     border-top: 1px solid var(--color-border);
   }
 

@@ -9,7 +9,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { RIGHTS, type Right } from "../lib/machines";
-  import { language, t, type MessageKey } from "../lib/messages";
+  import { frenchSpaces, language, t, type MessageKey } from "../lib/messages";
   import { requestPath, SHARES, waiting, type NodeView, type Share } from "../lib/node";
   import { may } from "../lib/rights.svelte";
   import type { Status } from "../lib/types";
@@ -227,7 +227,7 @@
       <div class="row switch">
         <label for="lend-autostart">{t("lend.autostart")}</label>
         <input id="lend-autostart" type="checkbox" role="switch" checked={node.startup.installed} disabled={busy || !node.startup.possible || !may("here")} onchange={(event) => permit({ autostart: event.currentTarget.checked }, event.currentTarget)} aria-describedby="lend-autostart-help" />
-        <p class="help" id="lend-autostart-help">{node.startup.limits}</p>
+        <p class="help" id="lend-autostart-help">{frenchSpaces(node.startup.limits)}</p>
       </div>
     </div>
   {/if}
@@ -309,8 +309,9 @@
   .row {
     display: grid;
     grid-template-columns: 1fr;
+    align-content: start; /* beside a taller row, its label, its switch and its help stay together */
     gap: var(--space-1);
-    padding-top: var(--space-2);
+    padding-block: var(--space-2);
   }
 
   .row.switch {

@@ -138,3 +138,15 @@ describe("lists to tick and the sides of a table", () => {
     expect(parseMarkdown("| a | b |\n|--:|\n| 1 | 2 |")[0]).toMatchObject({ align: ["right", null] });
   });
 });
+
+describe("the spaces of French", () => {
+  const drawn = (text: string): string => parseInline(text).map((piece) => ("text" in piece ? piece.text : "")).join("");
+  it("keep a mark on the line of its word", () => {
+    expect(drawn("il dit « oui » (ligne 3)")).toBe("il dit «\u00a0oui\u00a0» (ligne 3)");
+    expect(drawn("Prêt ? Oui : vas-y !")).toBe("Prêt\u00a0? Oui\u00a0: vas-y\u00a0!");
+  });
+  it("leave English, addresses and code as they are", () => {
+    expect(drawn("Ready? Yes: go! a :b")).toBe("Ready? Yes: go! a :b");
+    expect(drawn("`a « b » ?`")).toBe("a « b » ?");
+  });
+});
