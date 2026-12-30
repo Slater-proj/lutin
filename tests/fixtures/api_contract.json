@@ -15,7 +15,9 @@
    "/app/",
    "/fichier/",
    "/image/",
+   "/open/",
    "/piece/",
+   "/shown/",
    "/v1/"
   ]
  },
