@@ -34,10 +34,13 @@ export function createElsewhere(source: {
     following = controller;
     lost = false;
     let state = newTurn();
+    let over = false;
     rejoined = state;
     void followTurn(conversationPath("", id), (event) => {
       if (following !== controller) return;
-      state = applyEvent(state, event);
+      // Joined as an answer ended, the stream goes on with the next one: it is another answer, not the rest of this one.
+      state = applyEvent(over ? newTurn() : state, event);
+      over = event.type === "end";
       rejoined = { ...state, approval: null };
     }, controller.signal).catch(() => {
       if (following === controller) lost = true; // the watch goes on: the stored conversation is read at the end anyway
@@ -76,6 +79,7 @@ export function createElsewhere(source: {
     const first = await runningElsewhere(id);
     if (first === false) return;
     if (source.conversationId() !== id) return; // another conversation was opened during the question: its own watch decides
+    if (source.writingHere()) return; // a message was sent from here during the question: this page shows its answer already
     if (watcher !== undefined) clearInterval(watcher); // a watch started meanwhile for this same conversation is replaced, never left running
     const begin = (): void => {
       elsewhere = true;
@@ -87,6 +91,7 @@ export function createElsewhere(source: {
       if (source.conversationId() !== id) return stopWatching();
       const running = await runningElsewhere(id);
       if (watcher !== mine) return; // replaced meanwhile
+      if (source.writingHere()) return stopWatching(); // sent from here since: the page shows it already
       if (running === null) return void (away = true); // not known: one lost question is not the end of the answer
       if (running) {
         if (!elsewhere || (lost && away && !source.where())) begin(); // known at last, or its stream was lost with the network

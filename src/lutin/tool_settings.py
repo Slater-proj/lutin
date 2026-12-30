@@ -150,7 +150,11 @@ def check(nouveau):
             )
     for item in nouveau.get("outils_desactives") or []:
         if str(item) not in DISABLEABLE:
-            raise ValueError(_t("Cet outil ne peut pas être coupé : {}").format(str(item)[:40]))
+            raise ValueError(
+                _t("Cet outil ne peut pas être coupé : {}. Ceux qui peuvent l'être : {}.").format(
+                    str(item)[:40], ", ".join(sorted(DISABLEABLE))
+                )
+            )
     for item in nouveau.get("dossiers_ignores_en_plus") or []:
         if not RE_FOLDER.match(str(item).strip()):
             raise ValueError(

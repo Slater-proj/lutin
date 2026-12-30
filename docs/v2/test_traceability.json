@@ -387,6 +387,10 @@
    "security",
    "API"
   ],
+  "test_blocking_lists": [
+   "integration",
+   "API"
+  ],
   "test_calibration": [
    "integration"
   ],
@@ -1456,6 +1460,10 @@
   ],
   "test_web_app_scenarios": [
    "end to end"
+  ],
+  "test_web_app_settings": [
+   "integration",
+   "API"
   ],
   "test_web_app_shell": [
    "end to end"

@@ -17,10 +17,12 @@ const away = async (): Promise<Partial<Status>> => Promise.reject(new Error("no 
 
 describe("an answer written by another page", () => {
   let shown: Conversation[] = [];
-  const watching = createElsewhere({ conversationId: () => "c1", where: () => "", writingHere: () => false, show: (stored) => shown.push(stored), loadList: async () => undefined, onchanged: () => undefined });
+  let here = false;
+  const watching = createElsewhere({ conversationId: () => "c1", where: () => "", writingHere: () => here, show: (stored) => shown.push(stored), loadList: async () => undefined, onchanged: () => undefined });
   beforeEach(() => {
     vi.useFakeTimers();
     shown = [];
+    here = false;
     follows = [];
   });
   afterEach(() => {
@@ -41,6 +43,26 @@ describe("an answer written by another page", () => {
     await vi.advanceTimersByTimeAsync(2100);
     expect(watching.elsewhere).toBe(false);
     expect(shown.length).toBe(1);
+  });
+
+  it("is not glued to the one before it, when it was joined as that one ended", async () => {
+    status = running;
+    await watching.watch("c1");
+    follows[0]!.say({ type: "text", text: "First" } as unknown as TurnEvent);
+    follows[0]!.say({ type: "end", conversation: { id: "c1", title: "" } } as TurnEvent);
+    follows[0]!.say({ type: "text", text: "Second" } as unknown as TurnEvent);
+    expect(JSON.stringify(watching.rejoined?.blocks)).toContain("Second");
+    expect(JSON.stringify(watching.rejoined?.blocks)).not.toContain("First");
+  });
+
+  it("is not followed when this page has sent it meanwhile", async () => {
+    let answer: (value: Partial<Status>) => void = () => undefined;
+    status = () => new Promise((resolve) => (answer = resolve));
+    const asked = watching.watch("c1");
+    here = true;
+    answer(await running());
+    await asked;
+    expect([follows.length, watching.elsewhere]).toEqual([0, false]);
   });
 
   it("is followed again when its stream was lost with the network", async () => {

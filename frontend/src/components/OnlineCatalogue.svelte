@@ -2,6 +2,7 @@
   // The models of one provider: searched, ticked for the menus, with what each can do and costs. A model without a price gets one here: nothing is sent
   // to it before.
   import { api } from "../lib/api";
+  import { held } from "../lib/held";
   import { colon, known, language, t } from "../lib/messages";
   import { amount, dollars, searched, shortTokens, type OnlineModel, type OnlineProvider, type Price } from "../lib/online";
   import { explainError } from "../lib/session_rights";
@@ -90,7 +91,7 @@
         {@const field = `online-${provider.id}-${model.id}`}
         <li data-model={model.id}>
           <div class="line">
-            <input id={field} type="checkbox" role="switch" checked={model.chosen} disabled={!canConfigure || busy} aria-label={t("online.in_menu", model.name)} onchange={(event) => choose(model, event.currentTarget.checked)} />
+            <input id={field} type="checkbox" role="switch" checked={model.chosen} use:held={{ value: model.chosen, busy }} disabled={!canConfigure || busy} aria-label={t("online.in_menu", model.name)} onchange={(event) => choose(model, event.currentTarget.checked)} />
             <div class="about">
               <label for={field}>{model.name}</label>
               {#if model.name !== model.id}<code>{model.id}</code>{/if}

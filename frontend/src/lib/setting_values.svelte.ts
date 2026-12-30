@@ -31,7 +31,11 @@ export function createSettings() {
     }
   }
 
-  async function save(field: Field, value: Value): Promise<void> {
+  // One change after the other: the answer to a first one, come after the second, would show the second as it was before.
+  let turn: Promise<void> = Promise.resolve();
+  const save = (field: Field, value: Value): Promise<void> => (turn = turn.then(() => keep(field, value)));
+
+  async function keep(field: Field, value: Value): Promise<void> {
     try {
       problem = "";
       errors = { ...errors, [field.name]: "" };

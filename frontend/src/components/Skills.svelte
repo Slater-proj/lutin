@@ -5,6 +5,7 @@
   import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { held } from "../lib/held";
   import { language, t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import Learning from "./Learning.svelte";
@@ -176,7 +177,7 @@
                 <button type="button" class="button" disabled={busy || !may()} onclick={() => (deleting = skill.name)}>{t("skills.delete")}</button>
               {/if}
               <button type="button" class="button quiet" disabled={busy} aria-expanded={open === skill.name} onclick={() => showVersions(skill)}>{t("skills.versions")}</button>
-              <label class="lock"><input type="checkbox" checked={skill.locked} disabled={busy || !may()} onchange={(event) => lock(skill, event.currentTarget.checked)} /> {t("skills.locked")}</label>
+              <label class="lock"><input type="checkbox" checked={skill.locked} use:held={{ value: skill.locked, busy }} disabled={busy || !may()} onchange={(event) => lock(skill, event.currentTarget.checked)} /> {t("skills.locked")}</label>
             </div>
             {#if open === skill.name}
               <ol class="versions">

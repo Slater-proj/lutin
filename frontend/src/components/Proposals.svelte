@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatDay } from "../lib/format";
+  import { held } from "../lib/held";
   import { language, t, type MessageKey } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import { settingsPath } from "../lib/settings";
@@ -120,7 +121,7 @@
       <fieldset class="auto">
         <legend>{t("proposals.auto")}</legend>
         {#each KINDS as kind (kind)}
-          <label class="pick"><input type="checkbox" checked={automatic.includes(kind)} disabled={busy || !may()} onchange={(event) => toggle(kind, event.currentTarget.checked)} /> {kindName(kind)}</label>
+          <label class="pick"><input type="checkbox" checked={automatic.includes(kind)} use:held={{ value: automatic.includes(kind), busy }} disabled={busy || !may()} onchange={(event) => toggle(kind, event.currentTarget.checked)} /> {kindName(kind)}</label>
         {/each}
         <p class="muted">{t("proposals.auto_help")}</p>
         <RightsNote />

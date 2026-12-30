@@ -1,20 +1,30 @@
 <script lang="ts">
-  // Settings › General › Display: told by the browser when a long answer is ready (lib/answer_notice.ts).
-  import { noticeState, turnNotice, type NoticeState } from "../lib/answer_notice";
-  import { t } from "../lib/messages";
+  // Settings › General › Display: told when a long answer is ready (lib/answer_notice.ts). The box is the person's choice, always theirs to make; the line
+  // under it says what the browser does with it.
+  import { onMount } from "svelte";
+  import { askBrowser, noticeState, turnNotice, watchBrowser, type NoticeState } from "../lib/answer_notice";
+  import { t, type MessageKey } from "../lib/messages";
 
   let shown = $state<NoticeState>(noticeState());
+  const refresh = (): void => void (shown = noticeState());
 
-  async function change(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
-    const box = event.currentTarget;
-    shown = await turnNotice(box.checked);
-    box.checked = shown === "on"; // the browser may have refused
+  async function ask(): Promise<void> {
+    shown = await askBrowser();
   }
+
+  function change(event: Event & { currentTarget: HTMLInputElement }): void {
+    shown = turnNotice(event.currentTarget.checked);
+    event.currentTarget.checked = shown !== "off"; // a browser that keeps nothing
+    void ask();
+  }
+
+  onMount(() => watchBrowser(refresh));
 </script>
 
-<div class="notice-choice">
-  <label><input type="checkbox" id="answer-notice" checked={shown === "on"} disabled={shown === "blocked" || shown === "unavailable"} aria-describedby="answer-notice-help" onchange={change} />{t("notice.setting")}</label>
-  <p id="answer-notice-help" role="status">{t(shown === "blocked" ? "notice.blocked" : shown === "unavailable" ? "notice.unavailable" : "notice.help")}</p>
+<div class="notice-choice" data-state={shown}>
+  <label><input type="checkbox" id="answer-notice" checked={shown !== "off"} aria-describedby="answer-notice-help" onchange={change} />{t("notice.setting")}</label>
+  <p id="answer-notice-help" role="status">{t((shown === "off" || shown === "on" ? "notice.help" : "notice." + shown) as MessageKey)}</p>
+  {#if shown === "waiting"}<p><button type="button" class="button" onclick={ask}>{t("notice.ask")}</button></p>{/if}
 </div>
 
 <style>

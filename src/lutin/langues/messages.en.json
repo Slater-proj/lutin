@@ -2003,7 +2003,7 @@
 "Régler la recherche web (adresse de SearXNG, clés d'API) est verrouillé depuis cet appareil. Depuis la machine elle-même c'est toujours possible ; en Docker ou depuis un autre appareil, ajoute LUTIN_ADMIN_TOUS=1 (ou ton nom dans LUTIN_ADMINS) au docker-compose, puis redémarre.": "Setting up web search (SearXNG address, API keys) is locked from this device. From the machine itself it is always possible; in Docker or from another device, add LUTIN_ADMIN_TOUS=1 (or your name in LUTIN_ADMINS) to the docker-compose, then restart.",
 "La commande a dépassé {} s et a été arrêtée (avec ses sous-processus).": "The command exceeded {} s and was stopped (with its sub-processes).",
 "« {} » ne peut pas être lancée sans accord : une commande simple seulement (pas d'enchaînement, de chemin hors du projet, ni de programme qui efface, installe ou télécharge).": "« {} » cannot run without approval: a simple command only (no chaining, no path outside the project, no program that deletes, installs or downloads).",
-"Cet outil ne peut pas être coupé : {}": "This tool cannot be turned off: {}",
+"Cet outil ne peut pas être coupé : {}. Ceux qui peuvent l'être : {}.": "This tool cannot be turned off: {}. Those that can be: {}.",
 "Nom de dossier à ignorer invalide : un nom seul, sans chemin ({}).": "Invalid folder name to ignore: a single name, no path ({}).",
 "Trop de variables ou d'en-têtes (30 au plus).": "Too many variables or headers (30 at most).",
 "Nom de variable invalide : {} (lettres, chiffres et _, sans espace).": "Invalid variable name: {} (letters, digits and _, no spaces).",

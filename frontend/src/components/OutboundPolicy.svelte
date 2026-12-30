@@ -2,6 +2,7 @@
   // What one project lets leave this machine, and whether its personal data is replaced on the way: switches kept as soon as they move. Opening the Internet says first what it means and waits for a yes;
   // closing never asks. Drawn in the permissions of a project and in the Log.
   import { api } from "../lib/api";
+  import { held } from "../lib/held";
   import { t } from "../lib/messages";
   import type { Policy } from "../lib/outbound";
   import { explainError } from "../lib/session_rights";
@@ -34,15 +35,15 @@
 
 <div class="policy">
   <div class="line">
-    <input id={id + "-lan"} type="checkbox" role="switch" checked={policy.local_network} disabled={!canConfigure || busy} onchange={(event) => put({ local_network: event.currentTarget.checked })} aria-describedby={id + "-lan-help"} />
+    <input id={id + "-lan"} type="checkbox" role="switch" checked={policy.local_network} use:held={{ value: policy.local_network, busy }} disabled={!canConfigure || busy} onchange={(event) => put({ local_network: event.currentTarget.checked })} aria-describedby={id + "-lan-help"} />
     <div><label for={id + "-lan"}>{t("journal.allow_lan")}</label><p id={id + "-lan-help"}>{t("journal.allow_lan_help")}</p></div>
   </div>
   <div class="line">
-    <input id={id + "-web"} type="checkbox" role="switch" checked={policy.internet} disabled={!canConfigure || busy} onchange={internet} aria-describedby={id + "-web-help"} />
+    <input id={id + "-web"} type="checkbox" role="switch" checked={policy.internet} use:held={{ value: policy.internet, busy }} disabled={!canConfigure || busy} onchange={internet} aria-describedby={id + "-web-help"} />
     <div><label for={id + "-web"}>{t("journal.allow_internet")}</label><p id={id + "-web-help"}>{t("journal.allow_internet_help")}</p></div>
   </div>
   <div class="line">
-    <input id={id + "-hide"} type="checkbox" role="switch" checked={policy.hide_personal ?? true} disabled={!canConfigure || busy} onchange={(event) => put({ hide_personal: event.currentTarget.checked })} aria-describedby={id + "-hide-help"} />
+    <input id={id + "-hide"} type="checkbox" role="switch" checked={policy.hide_personal ?? true} use:held={{ value: policy.hide_personal ?? true, busy }} disabled={!canConfigure || busy} onchange={(event) => put({ hide_personal: event.currentTarget.checked })} aria-describedby={id + "-hide-help"} />
     <div><label for={id + "-hide"}>{t("journal.hide_personal")}</label><p id={id + "-hide-help"}>{t("journal.hide_personal_help")}</p></div>
   </div>
   {#if asking}

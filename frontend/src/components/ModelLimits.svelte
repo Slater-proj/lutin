@@ -5,6 +5,7 @@
   import { onDestroy, untrack } from "svelte";
   import Icon from "./Icon.svelte";
   import { api, ApiError } from "../lib/api";
+  import { held } from "../lib/held";
   import { language, t } from "../lib/messages";
   import { scale, short, type Limits, type Mark } from "../lib/model_limits";
 
@@ -113,7 +114,7 @@
     {/if}
     {#if canConfigure}
       <div class="actions">
-        {#if measure.window}<label><input type="checkbox" checked={!measure.ignored} disabled={busy} onchange={(event) => send({ ignore: !event.currentTarget.checked })} /> {t("limits.follow")}</label>{/if}
+        {#if measure.window}<label><input type="checkbox" checked={!measure.ignored} use:held={{ value: !measure.ignored, busy }} disabled={busy} onchange={(event) => send({ ignore: !event.currentTarget.checked })} /> {t("limits.follow")}</label>{/if}
         {#if wanted !== null && limits && limits.thinking_default !== wanted}<button type="button" class="button" disabled={busy} onclick={() => setThinking(wanted)}>{t(wanted ? "limits.thinking_on" : "limits.thinking_off")}</button>{/if}
       </div>
     {/if}

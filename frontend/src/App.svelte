@@ -76,7 +76,7 @@
   const baseTitle = document.title || "Lutin";
   $effect(() => {
     const running = tabMark.writing === null ? (status?.active_turns ?? []) : [...new Set([...(status?.active_turns ?? []), tabMark.writing])];
-    document.title = tabTitle(baseTitle, running, status?.pending_approvals ?? [], tabMark.doneUnseen);
+    document.title = tabTitle(tabMark.says || baseTitle, running, status?.pending_approvals ?? [], tabMark.doneUnseen || !!tabMark.says);
   });
 
   async function refreshStatus(): Promise<void> {
@@ -124,7 +124,10 @@
     const lively = seenInterval(() => readHealth(), 15000);
     const running = setInterval(() => void refreshStatus(), 5000); // what runs: the tab, the marks of the conversations (the same reading every screen uses)
     const onVisible = (): void => {
-      if (!document.hidden) tabMark.doneUnseen = false;
+      if (!document.hidden) {
+        tabMark.doneUnseen = false;
+        tabMark.says = "";
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
     const onNode = (event: Event): void => {
@@ -212,7 +215,7 @@
     height: 100%;
   }
 
-  .window > :global(:not(.activity, .skip)) {
+  .window > :global(:not(.activity, .cut, .skip)) {
     flex: 1 1 auto;
     min-height: 0;
   }
