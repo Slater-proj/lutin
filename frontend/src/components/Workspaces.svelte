@@ -40,15 +40,13 @@
   }
 
   async function load(): Promise<void> {
-    const [diag, open, made] = await Promise.allSettled([
-      api<Diagnostics>("GET", "/diagnostics"),
-      api<{ workspaces: Ephemeral[] }>("GET", "/ephemeral-workspaces"),
-      api<DockerView>("GET", "/docker-workspaces"),
+    // Each one is shown as it comes: Docker takes a second or two to say that it is not there, and the copies of a project do not wait for it.
+    const answers = await Promise.allSettled([
+      api<Diagnostics>("GET", "/diagnostics").then((answer) => (summary = answer)),
+      api<{ workspaces: Ephemeral[] }>("GET", "/ephemeral-workspaces").then((answer) => (ephemeral = answer.workspaces)),
+      api<DockerView>("GET", "/docker-workspaces").then((answer) => (docker = answer)),
     ]);
-    if (diag.status === "fulfilled") summary = diag.value;
-    if (open.status === "fulfilled") ephemeral = open.value.workspaces;
-    if (made.status === "fulfilled") docker = made.value;
-    const failed = [diag, open, made].find((answer) => answer.status === "rejected");
+    const failed = answers.find((answer) => answer.status === "rejected");
     problem = failed ? explain((failed as PromiseRejectedResult).reason) : "";
   }
 
@@ -225,6 +223,8 @@
         </div>
       {/if}
     {/if}
+  {:else if !problem}
+    <p class="muted">{t("diag.loading")}</p>
   {/if}
 </section>
 
@@ -263,8 +263,11 @@
     color: var(--color-danger);
   }
 
+  .notice:empty {
+    margin-top: calc(-1 * var(--space-2)); /* nothing to say: no hole in its place */
+  }
+
   .notice {
-    min-height: 1.2em;
     color: var(--color-accent-text);
     font-size: var(--text-sm);
   }

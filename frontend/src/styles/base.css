@@ -121,6 +121,27 @@ input[type="file"]:disabled::file-selector-button {
   opacity: 0.6;
 }
 
+/* What is pointed at or pressed answers at once and softly: its colours turn in --motion-fast, and a button gives a little under the finger. At no
+   specificity: a component that moves something of its own keeps its own rule. */
+:where(button, a, summary, select, input) {
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.button {
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
 a.button {
   display: inline-flex;
   align-items: center;
@@ -338,6 +359,37 @@ input[type="checkbox"][role="switch"]:disabled {
 :root[data-hidden] *::before,
 :root[data-hidden] *::after {
   animation-play-state: paused !important;
+}
+
+/* A part of a screen that waits for its first data (lib/settle.ts): out of sight at once, then shown in one go. */
+.settles {
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.settles[data-settling] {
+  opacity: 0;
+  transition: none;
+}
+
+/* The place of a list that is being read: the shape of its cards, so that what follows it does not move much when it comes. */
+.ghosts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+  gap: var(--space-2);
+}
+
+.ghosts i {
+  height: 11rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  animation: ghost-wait var(--motion-working) ease-in-out infinite alternate;
+}
+
+@keyframes ghost-wait {
+  to {
+    opacity: 0.45;
+  }
 }
 
 /* Three dots that breathe: something is being looked for. Shared by the guide, the speed test… */

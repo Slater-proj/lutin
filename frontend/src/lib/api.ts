@@ -1,6 +1,7 @@
 // The only door to the server: /api/v1, never the French routes (ADR 0002). An error always has a code for the program and a message for the person.
 import { readResuming } from "./resume";
 import { refusalText } from "./read_only";
+import { counted } from "./settle";
 import { pageRefused } from "./stale_page.svelte";
 import type { TurnEvent } from "./types";
 
@@ -104,7 +105,8 @@ export function forget(path: string): void {
 }
 
 export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
-  return (await (await send(method, path, body)).json()) as T;
+  const ask = async (): Promise<T> => (await (await send(method, path, body)).json()) as T;
+  return method === "GET" ? counted(ask) : ask(); // what a screen reads as it opens is waited for before it is shown (lib/settle.ts)
 }
 
 /** Like `api`, for a file whose hash covers its exact numbers (a memory export: a 1.0 must stay 1.0, which a round trip through JSON.parse and

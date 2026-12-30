@@ -248,6 +248,15 @@ first point below is why.
   fails no longer hides the others.
 - **A llama.cpp started outside Lutin** is said on the page of the recommended models, which said that nothing fitted the machine.
 
+**The interface no longer moves while it opens**
+
+- **A screen is shown once its first data is there**: its boxes came one after the other and each pushed the next ones down, on some fifteen screens. The
+  wait is a third of a second at most; what takes longer has its place kept.
+- **Another screen, or another part of one, opens at its top** instead of as far down as the last one was read.
+- **The list of the installed models says that it is being read**: it looked empty for a moment.
+- Buttons answer softly to the pointer and to a press, the settings stay aligned from one column to the other, the search in the messages keeps each label
+  with its field, and a French mark or quote never begins a line of an answer. « Animations » in the settings still reduces or stops all of it.
+
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. No release candidate was published: 2.2.0 was tested in the CI

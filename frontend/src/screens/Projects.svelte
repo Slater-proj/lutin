@@ -15,6 +15,7 @@
   import { t } from "../lib/messages";
   import { addressOf, placeOf, type ProjectTab } from "../lib/projects_page";
   import { loadRights, may } from "../lib/rights.svelte";
+  import { settle } from "../lib/settle";
   import type { Project, Projects } from "../lib/types";
 
   let data = $state<Projects | null>(null);
@@ -113,7 +114,7 @@
           </ul>
         </section>
       </div>
-      <div class="content">
+      <div class="content" use:settle={(place.part ?? "") + "/" + (shown?.id ?? "")}>
         <Splitter panel="projects" edge="right" beside label={t("layout.projects")} />
         <a class="back" href="#/projects">← {t("projects.back")}</a>
         {#if place.part === "git" && data.projects.length === 0}

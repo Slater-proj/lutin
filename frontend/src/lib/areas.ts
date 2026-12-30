@@ -37,6 +37,12 @@ export function areaOf(hash: string): AreaId {
   return AREAS.find((area) => area.id === name)?.id ?? "chat";
 }
 
+/** What names the page an address shows: another one starts at its top, the same one (a card of it named further in the address) stays where it is. */
+export function pageOf(hash: string): string {
+  const [area, part = "", which = ""] = segments(hash);
+  return [area, part, ...(area === "projects" ? [which] : [])].join("/");
+}
+
 /** Where the parts of 2.2 are now. The rest of an address (`…/connectors/github`, `…/map/<project>`) is kept. */
 const MOVED: Record<string, string> = {
   "projects/map": "map",

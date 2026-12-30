@@ -472,6 +472,10 @@
     <p class="notice" role="status">{notice}</p>
     {#if engine === "llamacpp" && canConfigure}<AddModelFile onchanged={changedHere} {onstarted} />
     {:else if engine === "ollama" && canConfigure}<p class="muted">{t("mfile.ollama")} <a href="#/models/engines">{t("models.tab_engines")}</a></p>{/if}
+    {#if installed === null && !problem}
+      <p class="visually-hidden" role="status">{t("emodels.installed_loading")}</p>
+      <div class="ghosts" aria-hidden="true"><i></i><i></i><i></i></div>
+    {/if}
     {#if installed && installed.length === 0}<p class="muted">{t("models.none")} {t("emodels.find_more")}</p>{/if}
     {#if installed?.length}
       <!-- By use (maintainer, 2026-11-22: « tri des modèles par usage »), conversation first; one heading per use when there is more than one. -->
@@ -590,6 +594,13 @@
 
   .search {
     align-items: end; /* the fields under their labels, the button and the boxes on the line of the fields */
+  }
+
+  @media (max-width: 720px) {
+    .search > .field,
+    .search > .field > * {
+      width: 100%; /* one under the other: all of the same width, not each of the width of its words */
+    }
   }
 
   .cards {

@@ -1760,6 +1760,7 @@ export const en = {
   "chat.to_bottom": "Go to the end of the conversation",
   "emodels.recommended": "Recommended for this machine",
   "emodels.recommended_help": "Those that run well here, in the precision to take, from the largest to the lightest.",
+  "emodels.installed_loading": "Reading the installed models…",
   "emodels.recommended_loading": "Looking for the models that suit this machine…",
   "emodels.recommended_outside": "This llama.cpp was started outside Lutin: its models are its own, Lutin cannot add any. For Lutin to take care of them, empty the address of the server in the settings of llama.cpp (Models › Engines).",
   "emodels.recommended_none": "Nothing to recommend for now: the machine is not detected yet, or nothing in the catalogue fits it. Search in the Search section.",

@@ -7,7 +7,7 @@
   import Rail from "./components/Rail.svelte";
   import TopBar from "./components/TopBar.svelte";
   import type { Mood } from "./components/LutinFace.svelte";
-  import { areaOf, type AreaId } from "./lib/areas";
+  import { areaOf, pageOf, type AreaId } from "./lib/areas";
   import { moodOf } from "./lib/lutin_mood";
   import { tabTitle } from "./lib/marks";
   import { tabMark } from "./lib/tab_mark.svelte";
@@ -97,7 +97,12 @@
   }
 
   onMount(() => {
+    let page = pageOf(location.hash);
     const onHash = (): void => {
+      if (pageOf(location.hash) !== page) {
+        page = pageOf(location.hash);
+        document.getElementById("main")?.scrollTo(0, 0); // it is one scrolling area for every screen: the next one opened as far down as the last was read
+      }
       area = areaOf(location.hash);
       gallery = inGallery();
     };

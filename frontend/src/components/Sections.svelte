@@ -4,6 +4,7 @@
   // the address, then the chosen one alone with a way back. When a section is chosen, the focus goes to it: on a phone the list is gone.
   import { tick, type Snippet } from "svelte";
   import type { MenuGroup } from "../lib/menu_groups";
+  import { settle } from "../lib/settle";
 
   let { ids, groups, groupLabel, label, base, navLabel, backLabel, chosen, counts = {}, children }: {
     ids: readonly string[];
@@ -34,7 +35,7 @@
   });
 
   $effect(() => {
-    if (seen !== undefined && chosen !== null && chosen !== seen) void tick().then(() => content?.focus()); // not on the first drawing
+    if (seen !== undefined && chosen !== null && chosen !== seen) void tick().then(() => content?.focus({ preventScroll: true })); // not on the first drawing; the shell brings the new part to its top
     seen = chosen;
   });
 </script>
@@ -52,7 +53,7 @@
       </div>
     {/each}
   </nav>
-  <div class="content" bind:this={content} tabindex="-1">
+  <div class="content" bind:this={content} tabindex="-1" use:settle={chosen ?? ids[0]}>
     <a class="back" href={base}>← {backLabel}</a>
     {@render children()}
   </div>

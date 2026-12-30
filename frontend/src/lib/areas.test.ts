@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AREAS, areaOf, canonical } from "./areas";
+import { AREAS, areaOf, canonical, pageOf } from "./areas";
 import { fromLegacy } from "./address";
 import { AGENTS_GROUPS, AUTOMATIONS_GROUPS, EXTENSIONS_GROUPS, flatten, MACHINES_GROUPS, MEMORY_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS } from "./menu_groups";
 
@@ -56,5 +56,17 @@ describe("the areas", () => {
 
   it("are where the bookmarks of before 1.0 lead", () => {
     for (const old of ["#modeles", "#machines", "#reglages", "#memoire", "#sante", "#acces", "#auto"]) expect(canonical(fromLegacy(old) ?? "")).toBeNull();
+  });
+});
+
+describe("the page an address shows", () => {
+  it("changes with the area, the part, and the project", () => {
+    expect(pageOf("#/settings/general")).not.toBe(pageOf("#/settings/data"));
+    expect(pageOf("#/memory")).not.toBe(pageOf("#/models"));
+    expect(pageOf("#/projects/git/one")).not.toBe(pageOf("#/projects/git/two"));
+  });
+
+  it("stays the same for what is named further in it", () => {
+    expect(pageOf("#/extensions/connectors/github")).toBe(pageOf("#/extensions/connectors"));
   });
 });

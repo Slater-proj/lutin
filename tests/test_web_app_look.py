@@ -222,6 +222,22 @@ class Look(unittest.TestCase):
         self.put(".list input[type=search]", "")
         self.clean()
 
+    def test_a_part_opens_at_its_top_and_is_shown_once_it_is_read(self):
+        """One area scrolls for every screen: the next part opened as far down as the last one was read. And a part is out of sight while its first data
+        comes (lib/settle.ts), never for good."""
+        p = self.page
+        p.evaluer("location.hash = '#/settings/safety'")
+        p.attendre(
+            "document.querySelector('.settings .content')?.dataset.settling === undefined && document.querySelectorAll('.settings .content > *').length > 3"
+        )
+        p.evaluer("document.getElementById('main').scrollTo(0, 400)")
+        p.attendre("document.getElementById('main').scrollTop > 100")
+        p.evaluer("location.hash = '#/settings/tools'")
+        p.attendre("document.querySelector('.settings a[aria-current=page]')?.getAttribute('href').endsWith('/tools')")
+        self.assertEqual(p.evaluer("document.getElementById('main').scrollTop"), 0)
+        p.attendre("getComputedStyle(document.querySelector('.settings .content')).opacity === '1'")
+        self.clean()
+
     def test_a_french_mark_stays_on_the_line_of_its_word(self):
         p = self.page
         p.attendre("!!document.querySelector('.welcome h1, .welcome h2')")

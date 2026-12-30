@@ -1762,6 +1762,7 @@ export const fr: Record<keyof typeof en, string> = {
   "chat.to_bottom": "Aller à la fin de la conversation",
   "emodels.recommended": "Recommandés pour cette machine",
   "emodels.recommended_help": "Ceux qui tournent bien ici, dans la précision à prendre, du plus gros au plus léger.",
+  "emodels.installed_loading": "Lecture des modèles installés…",
   "emodels.recommended_loading": "Recherche des modèles qui conviennent à cette machine…",
   "emodels.recommended_outside": "Ce llama.cpp a été lancé en dehors de Lutin : ses modèles sont les siens, Lutin ne peut pas en ajouter. Pour que Lutin s'en occupe, vide l'adresse du serveur dans les réglages de llama.cpp (Modèles › Moteurs).",
   "emodels.recommended_none": "Rien à recommander pour l'instant : la machine n'est pas encore détectée, ou rien dans le catalogue ne lui convient. Cherche dans la rubrique Rechercher.",
