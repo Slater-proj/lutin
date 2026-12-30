@@ -83,9 +83,15 @@ with it at once, even when the map is off.
 
 ## A page for each project (3.0)
 
-**Projects** lists your projects on the left and opens one on the right, with its parts: overview, instructions,
-decisions, skills and connectors, permissions, Git, folder. Looking at a project does not change the one Lutin works in:
+**Projects** lists your projects on the left and opens one on the right, with its parts: overview, conversations,
+files, instructions, decisions, skills and connectors, permissions, Git, folder. Looking at a project does not change the one Lutin works in:
 **Use this project** does.
+
+**Conversations** lists them all, with a search by title and a menu to rename, pin, save or delete. **Files** shows the
+folder: enter a subfolder, search by name, **Open** (a page opens on its own in a tab), **Edit** a text in place, rename,
+download, delete. A deleted file goes to Lutin's trash and comes back in one click. A file changed meanwhile is never
+overwritten without telling you, and a file of keys (`.env`…) is neither opened nor shown. The figures of the overview
+lead to these lists. A read-only device browses and opens, and changes nothing.
 
 In **Projects › a project › Skills and connectors** you choose what this project uses, among the skills of its folder and
 the connectors of this machine. Everything is used unless you set it aside, also what you add later. A skill set aside is
@@ -202,7 +208,12 @@ What a temporary chat does **not** hide: files it writes and commands it runs, w
 
 ## Saving or sharing a conversation
 
-The panel « This conversation » of the Chat has two exports: **Markdown** and **one web page (HTML)**. The page is a single file you can open in any browser or send by mail: the style is inside it, and it has **no script, no picture, no font and nothing fetched** (a Content-Security-Policy in the page says so too). Everything the conversation holds is written as text, never as markup: a message that contains `<script>` shows the characters. Links are kept only when they are http, https or mail links. As in the Markdown export, reasoning and system messages are left out, a tool result is cut at 1,200 characters, and a picture is not included (the page says how many were left out). Formulas are written as they were typed. Both files are saved by your browser: nothing is sent anywhere.
+The button **This conversation**, at the top of the Chat, opens a panel in four parts: **Files** (the folder of the
+conversation, what it wrote elsewhere, and a button to open the folder), **Follow-up** (the plan, the progress sheet, the
+heartbeat), **Keep** (the exports and the handover document) and **Advanced**. The folder of a conversation bears its
+title: renaming one renames the other, and the links follow.
+
+The part **Keep** has two exports: **Markdown** and **one web page (HTML)**. The page is a single file you can open in any browser or send by mail: the style is inside it, and it has **no script, no picture, no font and nothing fetched** (a Content-Security-Policy in the page says so too). Everything the conversation holds is written as text, never as markup: a message that contains `<script>` shows the characters. Links are kept only when they are http, https or mail links. As in the Markdown export, reasoning and system messages are left out, a tool result is cut at 1,200 characters, and a picture is not included (the page says how many were left out). Formulas are written as they were typed. Both files are saved by your browser: nothing is sent anywhere.
 
 ## Exporting a conversation to evaluate Lutin
 
@@ -390,7 +401,7 @@ A small local model forgets a long conversation, or loops (\"shall we act?\" - \
 
 **Comparing models.** In Models › Measures, tick up to 8 models, then **Measure**: the benchmark runs on each, one after the other, and a table puts speed, tools, code, French and instructions side by side. It is an indicator on your machine, not a ranking.
 
-**View, fix or delete the sheet.** In the panel **This conversation** (the conversation's tools), under its progress sheet: **Edit the sheet** lets you fix it line by line, and **Delete the sheet** erases it after confirmation (it is rebuilt as the conversation goes on).
+**View, fix or delete the sheet.** In the panel **This conversation**, part **Follow-up**: **Edit the sheet** lets you fix it line by line, and **Delete the sheet** erases it after confirmation (it is rebuilt as the conversation goes on).
 
 **A plan with checked steps.** The sheet also holds the goal, the constraints, the deliverables, the success criteria and the budgets of the work, and each step of the plan, each criterion and each deliverable is ticked one by one: to do, doing, done or dropped. The model ticks them (`suivi`, mode `cocher`, with the line's number or a piece of its text; ticking a task of its task list ticks the same step), you can tick them yourself, and a plan written again keeps the state of the steps that did not change. The plan is kept in the sheet's file: it survives a restart and a cut of the context. A mission starts from a sheet that already says its goal and its budgets. `GET /api/v1/conversations/{id}/plan` reads it as a structure (`structure`), `PUT .../plan/structure` and `POST .../plan/check` change it (configurator right). What is ticked is what someone said: it is not a verdict, and the progress counts say so.
 

@@ -75,7 +75,7 @@ tests lancent : [SCRIPTING.fr.md](SCRIPTING.fr.md).
 | Niveau | Qui peut joindre Lutin | Protection |
 |---|---|---|
 | 1. Cette machine | toi, sur cet ordinateur | écoute sur `127.0.0.1` seulement ; jeton de page ; nom d'hôte et origine vérifiés |
-| 2. Réseau local | les appareils que tu as appairés | un code d'appairage à 6 chiffres (10 min, 5 essais), une session par appareil, révocable |
+| 2. Réseau local | les appareils que tu as appairés | un code d'appairage à 6 chiffres (10 min, 5 essais), une session par appareil (30 jours sans usage, un an au plus), révocable |
 | 3. Proxy | ce que ton proxy laisse passer | une identité n'est crue que si elle vient de l'adresse du proxy que tu as déclarée |
 
 Les accords automatiques sont décochés par défaut à tous les niveaux et se règlent par conversation : toute personne admise peut les cocher. En mode hors ligne strict, seuls cette machine et son moteur sont joints. Le détail :

@@ -72,7 +72,7 @@ Four doors let a program use Lutin without its page, each documented with exampl
 | Level | Who can reach Lutin | Protection |
 |---|---|---|
 | 1. This machine | you, on this computer | listens on `127.0.0.1` only; page token; host name and origin checked |
-| 2. Local network | the devices you paired | a 6-digit pairing code (10 min, 5 attempts), a session per device you can revoke |
+| 2. Local network | the devices you paired | a 6-digit pairing code (10 min, 5 attempts), a session per device (30 days without use, one year at most) you can revoke |
 | 3. Proxy | what your proxy lets through | an identity is trusted only from the proxy address you declared |
 
 Automatic approvals are unticked by default at every level and set per conversation: whoever is admitted can tick them. In strict offline mode only this machine and its engine are reached. Details:

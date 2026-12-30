@@ -86,9 +86,16 @@ désactivée.
 
 ## Une page par projet (3.0)
 
-**Projets** montre tes projets à gauche et en ouvre un à droite, avec ses parties : aperçu, consignes, décisions,
-skills et connecteurs, permissions, Git, dossier. Regarder un projet ne change pas celui dans lequel Lutin travaille :
+**Projets** montre tes projets à gauche et en ouvre un à droite, avec ses parties : aperçu, conversations, fichiers,
+consignes, décisions, skills et connecteurs, permissions, Git, dossier. Regarder un projet ne change pas celui dans lequel Lutin travaille :
 c'est **Utiliser ce projet** qui le fait.
+
+**Conversations** les montre toutes, avec une recherche par titre et un menu pour renommer, épingler, enregistrer ou
+supprimer. **Fichiers** montre le dossier : entrer dans un sous-dossier, chercher par nom, **Ouvrir** (une page
+s'ouvre seule dans un onglet), **Modifier** un texte sur place, renommer, télécharger, supprimer. Un fichier supprimé
+va dans la corbeille de Lutin et revient d'un clic. Un fichier changé entre-temps n'est jamais écrasé sans te le dire,
+et un fichier de clés (`.env`…) n'est ni ouvert ni montré. Les chiffres de l'aperçu mènent à ces listes. Un appareil
+en lecture seule parcourt et ouvre, sans rien changer.
 
 Dans **Projets › un projet › Skills et connecteurs**, tu choisis ce que ce projet utilise, parmi les skills de son
 dossier et les connecteurs de cette machine. Tout est utilisé sauf ce que tu mets de côté, y compris ce que tu ajouteras
@@ -209,7 +216,12 @@ Ce qu'une conversation temporaire **ne cache pas** : les fichiers qu'elle écrit
 
 ## Enregistrer ou partager une conversation
 
-Le panneau « Cette conversation » du Chat propose deux exports : **Markdown** et **une seule page web (HTML)**. La page est un fichier unique qu'on ouvre dans n'importe quel navigateur ou qu'on envoie par courriel : le style est à l'intérieur, et elle n'a **ni script, ni image, ni police, rien qui se charge** (une Content-Security-Policy dans la page le dit aussi). Tout ce que contient la conversation est écrit comme du texte, jamais comme du balisage : un message qui contient `<script>` montre les caractères. Les liens ne sont gardés que s'ils sont http, https ou de courriel. Comme dans l'export Markdown, le raisonnement et les messages système sont laissés de côté, un résultat d'outil est coupé à 1 200 caractères, et une image n'est pas incluse (la page dit combien ont été laissées de côté). Les formules sont écrites comme elles ont été saisies. Les deux fichiers sont enregistrés par ton navigateur : rien n'est envoyé nulle part.
+Le bouton **Cette conversation**, en haut du Chat, ouvre un panneau en quatre parties : **Fichiers** (le dossier de la
+conversation, ce qu'elle a écrit ailleurs, et de quoi ouvrir le dossier), **Suivi** (le plan, la fiche de suivi, la
+vérification périodique), **Garder** (les exports et le document de passation) et **Avancé**. Le dossier d'une
+conversation porte son titre : la renommer le renomme, et les liens suivent.
+
+La partie **Garder** propose deux exports : **Markdown** et **une seule page web (HTML)**. La page est un fichier unique qu'on ouvre dans n'importe quel navigateur ou qu'on envoie par courriel : le style est à l'intérieur, et elle n'a **ni script, ni image, ni police, rien qui se charge** (une Content-Security-Policy dans la page le dit aussi). Tout ce que contient la conversation est écrit comme du texte, jamais comme du balisage : un message qui contient `<script>` montre les caractères. Les liens ne sont gardés que s'ils sont http, https ou de courriel. Comme dans l'export Markdown, le raisonnement et les messages système sont laissés de côté, un résultat d'outil est coupé à 1 200 caractères, et une image n'est pas incluse (la page dit combien ont été laissées de côté). Les formules sont écrites comme elles ont été saisies. Les deux fichiers sont enregistrés par ton navigateur : rien n'est envoyé nulle part.
 
 ## Exporter une conversation pour évaluer Lutin
 
@@ -398,7 +410,7 @@ Un petit modèle local oublie une longue conversation, ou tourne en boucle (« o
 
 **Comparer des modèles.** Dans Modèles › Mesures, coche jusqu'à 8 modèles, puis **Mesurer** : le banc tourne sur chacun, l'un après l'autre, et un tableau met vitesse, outils, code, français et consignes côte à côte. C'est un indicateur sur ta machine, pas un classement.
 
-**Voir, corriger ou supprimer la fiche.** Dans le panneau **Cette conversation** (les outils de la conversation), sous sa fiche de suivi : **Modifier la fiche** te laisse la corriger ligne par ligne, et **Supprimer la fiche** l'efface après confirmation (elle se refait au fil de la conversation).
+**Voir, corriger ou supprimer la fiche.** Dans le panneau **Cette conversation**, partie **Suivi** : **Modifier la fiche** te laisse la corriger ligne par ligne, et **Supprimer la fiche** l'efface après confirmation (elle se refait au fil de la conversation).
 
 **Un plan aux étapes cochées.** La fiche garde aussi l'objectif, les contraintes, les livrables, les critères de réussite et les budgets du travail, et chaque étape du plan, chaque critère et chaque livrable se coche un par un : à faire, en cours, fait ou abandonné. Le modèle les coche (`suivi`, mode `cocher`, avec le numéro de la ligne ou un bout de son texte ; cocher une tâche de sa liste de tâches coche la même étape), tu peux les cocher toi-même, et un plan réécrit garde l'état des étapes qui n'ont pas changé. Le plan est gardé dans le fichier de la fiche : il survit à un redémarrage et à une coupure du contexte. Une mission part d'une fiche qui dit déjà son objectif et ses budgets. `GET /api/v1/conversations/{id}/plan` le lit comme une structure (`structure`), `PUT .../plan/structure` et `POST .../plan/check` le changent (droit configurateur). Ce qui est coché, c'est ce que quelqu'un a dit : ce n'est pas un verdict, et les compteurs d'avancement le disent.
 

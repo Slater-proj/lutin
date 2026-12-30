@@ -299,7 +299,13 @@ first point below is why.
 - **« Open »** beside every file made or changed, in the answer, on the line of the changes and in the comparison. In a container or from another device,
   the file opens in a tab of the browser, and a page runs there on its own, without anything of Lutin.
 - **One slim line** for the changed files instead of a box: Open, See, Undo, Keep. It goes away once all is kept.
-- **One thing at a time over the field**: a question to answer, then the changed files, then what is only good to know.
+- **One thing at a time over the field**: a question to answer, then the changed files, then what is only good to know. Each can be closed (×), and a plan
+  being followed is one line: the step, « Go on », and nothing to approve.
+- **All the files and all the conversations of a project** in two lists of its page: search, open, edit in place, rename, download, delete and put back.
+  The same list everywhere files are shown.
+- **« This conversation » in four parts**: its files and its folder, what follows the work, what to keep, and the rest.
+- **The folder of a conversation takes its new name**, and its links follow.
+- **A wider conversation on a wide screen**, long code folded in the answer instead of a box that scrolls on its own.
 
 **Memory**
 
@@ -313,6 +319,19 @@ first point below is why.
   question before anything goes online.
 - **Each setting says what it changes**, for speed, memory or safety.
 - **The page asks less often when the server or the browser refuses**, instead of filling the console of the browser with errors.
+
+**From another device, and in Docker**
+
+- **A device stays paired while it is used**: a session ended thirty days after the pairing, in the middle of its use. It now ends after thirty days
+  without use, one year at most.
+- **The first device of a container may write.** **Changed**: the code shown at its start gave reading only, with no way out from the page. A device that
+  only reads now says which command to run and where to type the code (`/connexion`); `lutin devices write <id>` gives the right without a new code.
+
+**Models**
+
+- **Gemini writes files again**: a call made by another model, or by Lutin, is accepted after a change of model (« missing a thought_signature »).
+- **A page whose name stands under its opening fence** is recognised and saved.
+- **The model knows how Lutin runs it**: its engine, when it leaves the memory, and where that is changed.
 
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 
