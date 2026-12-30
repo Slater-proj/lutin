@@ -2475,6 +2475,8 @@ class Assistant(unittest.TestCase):
         known = [{"texte": "a", "etat": "a_faire"}, {"texte": "b", "etat": "fait"}]
         self.assertEqual(A.normalize_tasks(tasks), known)
         self.assertEqual(A.normalize_tasks([{"id": 1, "etat": "fait"}], known), [{"texte": "a", "etat": "fait"}])
+        ticked = [{"description": "a", "fait": True}, {"description": "b", "done": False}]
+        self.assertEqual([t["etat"] for t in A.normalize_tasks(ticked)], ["fait", "a_faire"])
         self.assertEqual(A.normalize_tasks([]), [])
         self.assertRaises(A.ToolError, A.normalize_tasks, [{"x": "a"}])
         ev = chat("Mal", reponses=[[appel_outil("taches", liste=42)], [{"content": "."}]])

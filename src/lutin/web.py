@@ -913,6 +913,7 @@ TASK_SHAPE = '[{"texte": "...", "etat": "a_faire|en_cours|fait"}]'
 # The names models give to the fields of a task when they do not follow those of the tool.
 TASK_TEXT = ("texte", "tache", "titre", "title", "text", "task", "content", "nom", "name", "description")
 TASK_STATE = ("etat", "statut", "status", "state")
+TASK_DONE = ("fait", "faite", "done", "completed", "termine", "terminee")  # a box: true or false
 
 
 def _field(task, names):
@@ -935,7 +936,13 @@ def normalize_tasks(liste, known=()):
     for task in liste[:12]:
         if isinstance(task, dict):
             text = _field(task, TASK_TEXT)
-            state = (_field(task, TASK_STATE) or "a_faire").lower().replace(" ", "_").replace("é", "e")
+            ticked = any(task.get(name) is True or str(task.get(name)).lower() == "true" for name in TASK_DONE)
+            state = (
+                (_field(task, TASK_STATE) or ("fait" if ticked else "a_faire"))
+                .lower()
+                .replace(" ", "_")
+                .replace("é", "e")
+            )
             number = _field(task, ("id", "numero", "number"))
             if not text and number.isdigit() and 0 < int(number) <= len(known):
                 text = known[int(number) - 1]["texte"]
