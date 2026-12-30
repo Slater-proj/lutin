@@ -165,6 +165,9 @@ def load(paths):
 _SAVE_LOCK = threading.Lock()
 
 
+LONG_WAIT = 200  # tries, ten seconds: a file of several gigabytes just written is being read by the antivirus
+
+
 def replace_retrying(tmp, file, attempts=20):
     """os.replace, retried for a moment.
 

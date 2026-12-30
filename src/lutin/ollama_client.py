@@ -15,6 +15,7 @@ import urllib.request
 from pathlib import Path
 
 from . import disk_room, model_info, offline
+from .config import LONG_WAIT, replace_retrying
 from .i18n import t as _t
 
 DEFAULT_URL = "http://127.0.0.1:11434"
@@ -347,7 +348,7 @@ def download_file(
     if held() < taille_min:
         forget()
         raise OllamaError(_t("fichier téléchargé trop petit : abandon"))
-    part.replace(destination)
+    replace_retrying(part, destination, LONG_WAIT)
     mark.unlink(missing_ok=True)
     return destination
 

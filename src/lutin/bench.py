@@ -12,6 +12,7 @@ import re
 import time
 from pathlib import Path
 
+from .config import replace_retrying
 from .ollama_client import OllamaError
 from .i18n import t as _t
 
@@ -483,7 +484,7 @@ def save(path, measure):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(all_measures, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    replace_retrying(tmp, path)
     note_history(path, measure)
 
 

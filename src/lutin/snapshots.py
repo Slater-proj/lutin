@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 from . import fs_guard, trash
+from .config import replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .ephemeral import SKIPPED
 from .ephemeral import _fingerprint as fingerprint  # the same SHA-256 of a file as the ephemeral workspaces
@@ -163,7 +164,7 @@ def take(path, label="", reason="manual", only=None):
             if (blobs / digest).exists():
                 temporary.unlink()
             else:
-                os.replace(temporary, blobs / digest)
+                replace_retrying(temporary, blobs / digest)
             files[relative] = {"sha": digest, "size": (blobs / digest).stat().st_size}
         meta = {
             "id": ident,

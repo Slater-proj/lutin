@@ -33,6 +33,7 @@ from pathlib import Path
 
 from . import bench, engines, provider_retry
 from .i18n import t as _t
+from .config import replace_retrying
 from .ollama_client import OllamaError
 
 VERSION = 1
@@ -708,7 +709,7 @@ def save(path, result):
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix(".tmp")
     temporary.write_bytes(json.dumps(kept, ensure_ascii=False, indent=1).encode("utf-8"))
-    temporary.replace(target)
+    replace_retrying(temporary, target)
 
 
 def export(result):

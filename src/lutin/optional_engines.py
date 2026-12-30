@@ -29,6 +29,7 @@ from pathlib import Path
 
 from . import app_context as _context
 from . import child_env, command_safety, engines, gguf_parts, local_ports, model_fit, process_limits
+from .config import replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -158,7 +159,7 @@ def set_folder(ident, path):
         target.parent.mkdir(parents=True, exist_ok=True)
         partial = target.with_name(target.name + ".tmp")
         partial.write_text(json.dumps({k: v for k, v in kept.items() if v}, ensure_ascii=False), encoding="utf-8")
-        partial.replace(target)
+        replace_retrying(partial, target)
 
 
 def program(folder):

@@ -1,6 +1,8 @@
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 import context  # noqa: F401
 from lutin import security as s
@@ -195,6 +197,27 @@ class Pairing(unittest.TestCase):
         j3 = a.appairer(a.nouveau_pin())
         self.h.t += s.DURATION_SESSION_S + 1
         self.assertFalse(a.valide(j3))
+
+    def test_a_disk_that_refuses_to_be_written_does_not_cut_a_device(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a = Devices(Path(folder) / "appareils.json", clock=self.h)
+            token = a.appairer(a.nouveau_pin())
+            self.h.t += s.SEEN_EVERY_S + 1
+            with mock.patch.object(s, "replace_retrying", side_effect=PermissionError(5, "held")) as written:
+                self.assertTrue(a.valide(token))
+            written.assert_called_once()
+
+    def test_a_page_that_asks_ten_things_at_once_while_a_device_leaves(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a = Devices(Path(folder) / "appareils.json")
+            kept = a.appairer(a.nouveau_pin())
+            others = [a.appairer(a.nouveau_pin()) for _ in range(20)]
+            with ThreadPoolExecutor(10) as pool:
+                seen = [pool.submit(a.valide, kept) for _ in range(200)]
+                gone = [pool.submit(a.replaced, token) for token in others]
+                self.assertTrue(all(answer.result() for answer in seen))
+                self.assertEqual([left.result() for left in gone], [None] * 20)
+            self.assertEqual(len(Devices(Path(folder) / "appareils.json").liste()), 1)
 
     def test_a_device_in_use_stays_paired_and_one_forgotten_does_not(self):
         """Paired 30 days ago and used every day: it must not be cut in the middle of its work."""

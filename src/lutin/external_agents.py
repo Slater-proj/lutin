@@ -32,6 +32,7 @@ from pathlib import Path
 
 from . import app_context as _context
 from . import child_env, command_safety, engines, gate, locality, outbound_log, secret_detector
+from .config import replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 from .providers import budget, prices
@@ -289,7 +290,7 @@ def _put_back(home, work):
         if file.is_file():
             target = work / file.relative_to(aside)
             target.parent.mkdir(parents=True, exist_ok=True)
-            file.replace(target)
+            replace_retrying(file, target)
 
 
 def recover(missions):
@@ -322,7 +323,7 @@ def _set_aside(home, work, program):
         if holds_keys(name) or (program == "aider" and name.lower() in AIDER_SETTINGS):
             target = home / "aside" / relative
             target.parent.mkdir(parents=True, exist_ok=True)
-            (work / relative).replace(target)
+            replace_retrying(work / relative, target)
 
 
 def _model_here():

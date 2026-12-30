@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from . import engine_bench, memory_peak
+from .config import replace_retrying
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -49,7 +50,7 @@ def _write(folder, measurements):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(measurements[-MAX:], ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    replace_retrying(tmp, path)
 
 
 def record(dossier, moteur, model, mesure, mode="rapide", date=None):

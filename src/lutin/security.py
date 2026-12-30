@@ -11,16 +11,20 @@ of 2026-10-31, docs/DECISIONS.md); reading the web always suspends them. The app
 hardline list apply at every level.
 """
 
+import functools
 import hashlib
 import hmac
 import ipaddress
 import json
 import os
 import secrets
+import threading
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .config import replace_retrying
 from .i18n import t as _t
 
 LOCAL, RESEAU, PROXY = "local", "reseau", "proxy"
@@ -256,6 +260,17 @@ def device_name(donne, agent="", sur_la_machine=False):
     return ("Cet ordinateur (" + base + ")") if sur_la_machine else base
 
 
+def _one_at_a_time(method):
+    """One thread at a time in the methods of an object that has a `_lock`."""
+
+    @functools.wraps(method)
+    def held(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return held
+
+
 class Devices:
     """Pairing PIN code and device sessions.
 
@@ -263,6 +278,7 @@ class Devices:
 
     def __init__(self, fichier=None, clock=time.time):
         self.fichier, self.horloge = Path(fichier) if fichier else None, clock
+        self._lock = threading.RLock()  # a page asks several things at once, each on its own thread
         self.pin = self.pin_expire = None
         self.pin_write = False  # does the device paired with the current code get the write right (SECURITY-017)?
         self.echecs, self.bloque_jusqua = 0, 0.0
@@ -289,8 +305,9 @@ class Devices:
             self.fichier.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.fichier.with_suffix(".tmp")
             tmp.write_text(json.dumps(self.sessions, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.fichier)
+            replace_retrying(tmp, self.fichier)
 
+    @_one_at_a_time
     def nouveau_pin(self, write=False):
         """A new pairing PIN, shown on the machine itself (never sent over the network).
 
@@ -301,6 +318,7 @@ class Devices:
         self.echecs = 0
         return self.pin
 
+    @_one_at_a_time
     def appairer(self, pin, device=""):
         """A session token if the PIN is right, None otherwise.
 
@@ -325,6 +343,7 @@ class Devices:
         self._ecrire()
         return token
 
+    @_one_at_a_time
     def valide(self, token):
         """True if `jeton` is a live session; an expired one is dropped."""
         if not token:
@@ -336,19 +355,23 @@ class Devices:
         if now - self._last_use(entry) > DURATION_SESSION_S or now - entry["cree"] > SESSION_MAX_S:
             self.sessions.pop(key, None)
             self._written.pop(key, None)
-            self._ecrire()
+            with suppress(OSError):  # a disk that refuses to be written never turns a request into an error
+                self._ecrire()
             return False
         entry["vu"] = now
         if now - self._written.get(key, 0) > SEEN_EVERY_S:
             self._written[key] = now
-            self._ecrire()  # a restart does not forget that the device is in use
+            with suppress(OSError):
+                self._ecrire()  # a restart does not forget that the device is in use
         return True
 
+    @_one_at_a_time
     def replaced(self, token):
         """The browser that held `token` has just been paired again: its former session ends, it is one device."""
         if token and self.sessions.pop(_digest(token), None) is not None:
             self._ecrire()
 
+    @_one_at_a_time
     def one_writes(self):
         """Is there a device, still paired, that may write?"""
         now = self.horloge()
@@ -359,6 +382,7 @@ class Devices:
             for entry in self.sessions.values()
         )
 
+    @_one_at_a_time
     def read_only(self, token):
         """True if `token` is the session of a device paired without the write right.
 
@@ -366,6 +390,7 @@ class Devices:
         entry = self.sessions.get(_digest(token)) if token else None
         return bool(entry) and entry.get("ecriture", True) is False
 
+    @_one_at_a_time
     def set_write(self, identifiant, write):
         """Give or take back the write right of one device (by the first 10 characters of its id)."""
         found = [entry for key, entry in self.sessions.items() if identifiant and key.startswith(identifiant)]
@@ -375,6 +400,7 @@ class Devices:
             self._ecrire()
         return bool(found)
 
+    @_one_at_a_time
     def liste(self):
         """The paired devices (id, name, creation and last-seen times, write right)."""
         return [
@@ -388,6 +414,7 @@ class Devices:
             for key, entry in self.sessions.items()
         ]
 
+    @_one_at_a_time
     def revoquer(self, identifiant=None):
         """Revoke one device (by the first 10 characters of its id), or all of them."""
         avant = len(self.sessions)

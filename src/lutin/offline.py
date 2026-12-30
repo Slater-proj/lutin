@@ -16,6 +16,7 @@ import sys
 import threading
 from pathlib import Path
 from urllib.parse import urlparse
+from .config import replace_retrying
 from .i18n import t as _t
 from . import app_context as _context
 from . import locality
@@ -72,7 +73,7 @@ def set_mode(value, chemin_config=None):
     config_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = config_path.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(config_path)
+    replace_retrying(tmp, config_path)
     with _lock:
         _cache["mtime"] = None
     return bool(value)

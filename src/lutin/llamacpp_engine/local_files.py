@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .. import gguf_model, gguf_parts, workspaces
 from ..i18n import t as _t
+from ..config import LONG_WAIT, replace_retrying
 from .common import SERVER, EngineError
 from .config_file import read_config, write_config
 
@@ -267,7 +268,7 @@ class LlamaCppLocalFilesMixin:
                         done += len(block)
                         progress(_t("Copie de {}").format(source.name), done, total)
                 shutil.copystat(source, partial)
-                os.replace(partial, target)
+                replace_retrying(partial, target, LONG_WAIT)
             finally:
                 partial.unlink(missing_ok=True)
         self._list_changed()

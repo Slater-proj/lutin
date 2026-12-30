@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 
 from . import disk_room, ollama_client, ollama_shared_models, updates
+from .config import replace_retrying
 from .i18n import t as _t
 
 HOST = "registry.ollama.ai"
@@ -150,7 +151,7 @@ def download(model, dossier, progression=None, http=updates.http_get, recuperer=
     tmp = manifest_path.with_name(manifest_path.name + ".tmp")
     tmp.write_bytes(raw)
     # The manifest last: a model exists for the others only once it is whole.
-    tmp.replace(manifest_path)
+    replace_retrying(tmp, manifest_path)
     return dossier
 
 

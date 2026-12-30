@@ -9,6 +9,7 @@ import json
 import threading
 from pathlib import Path
 
+from .config import replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 FILE = "panneaux.json"
@@ -53,7 +54,9 @@ def _valid(name, width):
 
 def of_device(device):
     """{panel: width} of this device: only what the person changed."""
-    return {name: width for name, width in _read().get(device, {}).items() if name in PANELS and _valid(name, width)}
+    with _lock:  # Windows refuses to replace a file while it is read, and to read it while it is replaced
+        kept = _read().get(device, {})
+    return {name: width for name, width in kept.items() if name in PANELS and _valid(name, width)}
 
 
 def change(device, widths):
@@ -73,5 +76,5 @@ def change(device, widths):
         target.parent.mkdir(parents=True, exist_ok=True)
         partial = target.with_name(target.name + ".tmp")
         partial.write_text(json.dumps(kept), encoding="utf-8")
-        partial.replace(target)
+        replace_retrying(partial, target)
     return of_device(device)

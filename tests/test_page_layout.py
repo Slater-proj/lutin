@@ -1,6 +1,7 @@
 """The width of the panels kept for each device (`lutin.page_layout`, 3.0 C.4): what is kept, for whom, its bounds, and
 the routes."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,6 +28,20 @@ class Layout(unittest.TestCase):
         self.assertEqual(page_layout.of_device("phone"), {"list": 250})
         self.assertEqual(page_layout.change("here", {"list": None}), {"side": 900})
         self.assertEqual(page_layout.of_device("other"), {})
+
+    def test_a_width_is_kept_even_when_the_file_is_being_read_at_that_moment(self):
+        """Windows refuses to replace a file someone reads: the width was lost, without a word."""
+        replace, refused = os.replace, []
+
+        def held_twice(source, target):
+            if len(refused) < 2:
+                refused.append(target)
+                raise PermissionError(5, "held")
+            replace(source, target)
+
+        with mock.patch.object(os, "replace", held_twice):
+            page_layout.change("here", {"list": 320})
+        self.assertEqual((len(refused), page_layout.of_device("here")), (2, {"list": 320}))
 
     def test_a_width_out_of_bounds_or_an_unknown_panel_changes_nothing(self):
         page_layout.change("here", {"list": 320})

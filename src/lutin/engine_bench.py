@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 from . import memory_estimate, engines, gate
+from .config import replace_retrying
 from .i18n import t
 from . import app_context as _context
 
@@ -521,7 +522,7 @@ def save(dossier, resultat):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(everything, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    replace_retrying(tmp, path)
 
 
 def export(resultat):

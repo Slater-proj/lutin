@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 
 from . import fs_guard, git_safe, trash
+from .config import replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -143,7 +144,7 @@ def _write_atomic(path, data):
     tmp = path.with_name(path.name + ".tmp")
     try:
         tmp.write_bytes(data)
-        os.replace(tmp, path)
+        replace_retrying(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             tmp.unlink()
@@ -425,7 +426,7 @@ def _place(source, target):
     """Put `source` at `target` whole or not at all: a temporary name beside the target, then a replace."""
     tmp = target.with_name(f".{target.name}{TMP_SUFFIX}")
     shutil.copy2(source, tmp)
-    os.replace(tmp, target)
+    replace_retrying(tmp, target)
 
 
 def _journal_path(ident):

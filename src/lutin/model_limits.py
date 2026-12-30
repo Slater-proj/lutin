@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import app_context as _context
 from . import engine_bench, engine_metrics, gate
+from .config import replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -96,7 +97,7 @@ def _write(change):
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(path)
+        replace_retrying(tmp, path)
         _read["stamp"] = None
 
 
