@@ -74,7 +74,7 @@ class RelayMixin:
                 403,
                 {
                     "erreur": _t(
-                        "Cette machine n'accepte pas de conversations pilotées à distance : son propriétaire doit cocher « Laisser les machines appairées mener des conversations ici » dans l'Modèles › Autres machines."
+                        "Cette machine n'accepte pas de conversations pilotées à distance : son propriétaire doit cocher « Mener des conversations ici » dans Machines › Prêter cette machine."
                     )
                 },
             )

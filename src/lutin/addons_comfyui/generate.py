@@ -284,7 +284,7 @@ def generate_tool(args, ctx):
     if not wf:
         raise _m.ToolError(
             _t(
-                "Aucun workflow « {} » dans le flux de l'addon ComfyUI : l'utilisateur doit en coller un, ou revenir à la version livrée (Extensions > ComfyUI > Flux…)."
+                "Aucun workflow « {} » dans le flux de l'addon ComfyUI : l'utilisateur doit en coller un, ou revenir à la version livrée (Extensions › ComfyUI › Flux)."
             ).format(key)
         )
     values = parameters(args, stream_config, key)

@@ -120,7 +120,7 @@ class TransportMixin:
                 corps,
                 erreur=str(corps["erreur"])
                 + _t(
-                    " Pour le faire depuis un autre appareil : Accès > Administration à distance (à activer depuis cette machine)."
+                    " Pour le faire depuis un autre appareil : Machines › Appareils et accès › Administration à distance (à activer depuis cette machine)."
                 ),
             )
         if isinstance(corps, dict) and _i18n.language() != "fr":

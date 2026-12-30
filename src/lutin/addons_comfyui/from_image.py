@@ -156,7 +156,7 @@ def starting_from(workflow, values):
     if not drawn or not vae:
         raise _m.ToolError(
             _t(
-                "Le workflow de ce modèle ne sait pas partir d'une image. L'utilisateur peut en coller un qui contient la marque {image} (Extensions > ComfyUI > Flux…)."
+                "Le workflow de ce modèle ne sait pas partir d'une image. L'utilisateur peut en coller un qui contient la marque {image} (Extensions › ComfyUI › Flux)."
             )
         )
     wf["lutin_image"] = {"class_type": "LoadImage", "inputs": {"image": values["image"]}}
@@ -184,7 +184,7 @@ def lent(image):
     entry = Path(folder) / "input" if folder else None
     if entry is None or not Path(folder).is_dir():
         raise _m.ToolError(
-            _t("Pour partir d'une image, l'utilisateur doit indiquer le dossier de ComfyUI (Extensions > ComfyUI).")
+            _t("Pour partir d'une image, l'utilisateur doit indiquer le dossier de ComfyUI (Extensions › ComfyUI).")
         )
     copy = entry / f"lutin-{secrets.token_hex(8)}{Path(image).suffix}"
     try:

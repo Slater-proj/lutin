@@ -73,34 +73,32 @@ class CetteMachine(unittest.TestCase):
 
     def setUp(self):
         self.avant = A.IP_LAN
-        A.IP_LAN = "192.168.1.131"
+        A.IP_LAN = "192.168.1.20"
 
     def tearDown(self):
         A.IP_LAN = self.avant
 
     def test_loopback_and_machine_network_address_are_local(self):
         self.assertTrue(self.handler("127.0.0.1")._local())
-        self.assertTrue(self.handler("192.168.1.131")._local())
+        self.assertTrue(self.handler("192.168.1.20")._local())
 
     def test_another_machine_is_not(self):
         self.assertFalse(self.handler("192.168.1.50")._local())
 
     def test_without_known_network_address_only_loopback_counts(self):
         A.IP_LAN = ""
-        self.assertFalse(self.handler("192.168.1.131")._local())
+        self.assertFalse(self.handler("192.168.1.20")._local())
 
     def test_on_this_machine_with_network_address_as_host_name(self):
-        self.assertTrue(self.handler("192.168.1.131", host="192.168.1.131:8777")._on_this_machine())
+        self.assertTrue(self.handler("192.168.1.20", host="192.168.1.20:8777")._on_this_machine())
         self.assertFalse(
-            self.handler("192.168.1.50", host="192.168.1.131:8777")._on_this_machine(),
+            self.handler("192.168.1.50", host="192.168.1.20:8777")._on_this_machine(),
             "un autre appareil du réseau n'est jamais « cette machine »",
         )
 
     def test_behind_a_relay_is_no_longer_this_machine(self):
         self.assertFalse(
-            self.handler(
-                "192.168.1.131", host="192.168.1.131:8777", **{"X-Forwarded-For": "8.8.8.8"}
-            )._on_this_machine()
+            self.handler("192.168.1.20", host="192.168.1.20:8777", **{"X-Forwarded-For": "8.8.8.8"})._on_this_machine()
         )
 
 

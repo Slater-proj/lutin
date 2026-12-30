@@ -111,7 +111,7 @@ class Ollama:
             if error.code == 404 and model:
                 raise OllamaError(
                     _t(
-                        "Le modèle « {} » n'est pas installé dans Ollama. Installe-le (onglet Modèles, ou en ligne de commande : lutin models install {}) ou choisis-en un déjà installé en haut à gauche."
+                        "Le modèle « {} » n'est pas installé dans Ollama. Installe-le (onglet Modèles, ou en ligne de commande : lutin models install {}) ou choisis-en un déjà installé dans le menu des modèles, sous le champ du message."
                     ).format(model, model)
                 ) from error
             raise OllamaError(

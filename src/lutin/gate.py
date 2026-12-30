@@ -183,7 +183,7 @@ def refusal(place, address, project, name=""):
         )
     else:
         text = _t(
-            "{} est {}, et ce projet garde tout sur cette machine. Pour l'autoriser : Projets › Permissions › Ce qui peut sortir."
+            "{} est {}, et ce projet garde tout sur cette machine. Pour l'autoriser : Projets › un projet › Permissions › Ce qui peut sortir de cette machine."
         )
     return Refused(text.format(label, where), POLICY, place, host, project)
 

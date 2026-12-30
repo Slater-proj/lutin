@@ -266,9 +266,9 @@ def start_speed_test(request):
             raise ApiError(
                 409,
                 "model_missing",
-                _t("Le modèle « {} » n'est pas installé : installe-le ou choisis-en un autre en haut à gauche.").format(
-                    model
-                ),
+                _t(
+                    "Le modèle « {} » n'est pas installé : installe-le ou choisis-en un autre dans le menu des modèles, sous le champ du message."
+                ).format(model),
             )
         SPEED.update(state="running", model=model, tokens_per_second=None, level=None, error="")
 

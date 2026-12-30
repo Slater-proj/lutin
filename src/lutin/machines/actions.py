@@ -37,7 +37,7 @@ def shut_down(ident, annuler=False, opener=None):
         if error.code == 403:
             raise MachineRefused(
                 _t(
-                    "Cette machine n'accepte pas d'être éteinte à distance : son propriétaire doit cocher « Autoriser les machines appairées à l'éteindre » dans l'Modèles › Autres machines."
+                    "Cette machine n'accepte pas d'être éteinte à distance : son propriétaire doit cocher « Éteindre cette machine » dans Machines › Prêter cette machine."
                 )
             ) from None
         raise MachineError(_t("Cette machine a répondu une erreur ({}).").format(error.code)) from None
@@ -102,7 +102,7 @@ def update_remote(ident, opener=None):
         if error.code == 403:
             raise MachineRefused(
                 _t(
-                    "Cette machine n'accepte pas d'être mise à jour à distance : son propriétaire doit cocher « Autoriser les machines appairées à mettre Lutin à jour » dans l'Modèles › Autres machines."
+                    "Cette machine n'accepte pas d'être mise à jour à distance : son propriétaire doit cocher « Mettre Lutin à jour ici » dans Machines › Prêter cette machine."
                 )
             ) from None
         try:

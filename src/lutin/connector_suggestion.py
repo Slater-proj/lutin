@@ -38,6 +38,6 @@ def suggest(connector, ctx, error):
         return _t("« {} » a déjà été proposé pendant ce tour : n'insiste pas.").format(entry["nom"])
     already.add(connector)
     return _t(
-        "Proposition montrée à l'utilisateur : « {} ». Il décide dans Extensions > Boutique > Connecteurs ; rien n'est installé. "
+        "Proposition montrée à l'utilisateur : « {} ». Il décide dans Extensions › Boutique › Connecteurs ; rien n'est installé. "
         "Continue sans ce connecteur et ne dis pas qu'il est branché."
     ).format(entry["nom"])

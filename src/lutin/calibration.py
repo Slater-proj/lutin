@@ -107,9 +107,9 @@ def start(mesure=None):
             raise ValueError(_t("Une mesure est déjà en cours."))
         if model not in _m.ollama_state()["installes"]:
             raise ValueError(
-                _t("Le modèle « {} » n'est pas installé : installe-le ou choisis-en un autre en haut à gauche.").format(
-                    model
-                )
+                _t(
+                    "Le modèle « {} » n'est pas installé : installe-le ou choisis-en un autre dans le menu des modèles, sous le champ du message."
+                ).format(model)
             )
         from .hardware import cpus_available
 
