@@ -44,6 +44,18 @@
     busy = false;
   }
 
+  async function setFree(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
+    const box = event.currentTarget;
+    const free = box.checked;
+    problem = "";
+    try {
+      onchanged(await api<OnlineProvider>("PUT", `/online/providers/${provider.id}/plan`, { free }));
+    } catch (cause) {
+      box.checked = !free;
+      problem = explainError(cause);
+    }
+  }
+
   async function forget(): Promise<void> {
     busy = true;
     problem = "";
@@ -96,6 +108,10 @@
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <p class="done" role="status">{done}</p>
   {#if provider.key}
+    {#if provider.free_plan}
+      <label class="free"><input type="checkbox" checked={!!provider.free} disabled={!canConfigure} aria-describedby={"free-" + provider.id} onchange={setFree} />{t("online.free")}</label>
+      <p id={"free-" + provider.id} class="muted">{t(provider.free ? "online.free_on" : "online.free_help", provider.name)}</p>
+    {/if}
     {#if provider.chosen.length}
       <div class="chosen"><span class="muted">{t("online.chosen")}</span>{#each provider.chosen as model (model)}<span class="chip">{model}</span>{/each}</div>
     {:else}
@@ -114,6 +130,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2) var(--space-3);
+  }
+
+  .free {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--target);
   }
 
   .actions {

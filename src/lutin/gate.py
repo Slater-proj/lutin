@@ -439,6 +439,12 @@ def _leaves(engine, origin, method, body):
     _no_recording(body, place, address_of(engine), origin.project)
     model = str(body.get("model") or "")
     no = refused(engine, origin.project)
+    if place == locality.INTERNET and answer_place.conversation_keeps_here(origin.conversation):
+        text = _t(
+            "Cette conversation reste sur cette machine : rien n'est envoyé à {}. À changer sous le champ du message."
+        )
+        host = locality.host_of(address_of(engine))
+        no = Refused(text.format(getattr(engine, "name", "") or host), LOCAL_ONLY, place, host, origin.project)
     asks = no is not None and no.rule == POLICY and place == locality.INTERNET and origin.project is not None
     if no is not None and not (asks and origin.once):
         if asks and origin.purpose == CONVERSATION and method == "chat_stream":

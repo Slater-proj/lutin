@@ -877,6 +877,9 @@ OPTIONS_CONV = (
     "mission_duree_h",
     "plan_dabord",
     "style",
+    # where this conversation is answered, and by which online model ("" for what was chosen for every conversation)
+    "lieu_reponses",
+    "modele_en_ligne",
 )
 LENGTHS = (0, 512, 1024, 2048, 4096, 8192, 16384, 32768)
 MISSION_DURATIONS = (1, 2, 4, 8, 12, 24, 48, 72)
@@ -912,6 +915,12 @@ def clean_options(raw):
             from . import answer_style
 
             output[k] = answer_style.cleaned(v)
+        elif k == "lieu_reponses":
+            if v == "" or v in answer_place.MODES:
+                output[k] = v
+        elif k == "modele_en_ligne":
+            if isinstance(v, str) and len(v) <= 300 and (v == "" or "|" in v):
+                output[k] = v
         else:
             output[k] = bool(v)
     return output
@@ -969,6 +978,7 @@ def apply_options(r, ident, project=None):
         if k in o:
             r[k] = o[k]
     answer_style.apply(r, o.get("style"))
+    r = answer_place.with_own(r, o)
     if is_temporary(ident):
         # a temporary chat keeps nothing beyond itself: the model is not offered what would (memory notes, progress sheet, tasks)
         r["outils_desactives"] = sorted(set(r.get("outils_desactives") or []) | set(TEMPORARY_WITHOUT_TOOLS))

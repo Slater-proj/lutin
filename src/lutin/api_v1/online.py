@@ -49,6 +49,8 @@ def _view(engine):
         "ready": bool(state["actif"]),
         "detail": state["detail"],
         "chosen": engine.chosen(),
+        "free_plan": engine.free_plan,
+        "free": engine.is_free(),
     }
 
 
@@ -115,6 +117,20 @@ def choose_online_models(request):
     return _view(engine)
 
 
+@route("PUT", "/online/providers/{id}/plan", CONFIGURATOR)
+def set_online_plan(request):
+    """`{"free": true}`: the key of this provider is on its free plan, which bills nothing (`free_plan` says which providers
+    have one). What is sent then costs 0 $, needs no budget and is still counted; the provider keeps its own limits of
+    requests. Answers the provider."""
+    engine, free = _provider(request), request.body.get("free")
+    if set(request.body) != {"free"} or not isinstance(free, bool):
+        raise ApiError(400, "invalid_request", _t("Champ attendu : free."))
+    if free and not engine.free_plan:
+        raise ApiError(400, "invalid_request", _t("{} n'a pas d'offre gratuite.").format(engine.name))
+    engine.set_free(free)
+    return _view(engine)
+
+
 @route("PUT", "/online/prices", CONFIGURATOR)
 def set_online_price(request):
     """`{"engine", "model", "input", "output"}`: the price of a model, in dollars per million tokens, as its maker
@@ -160,8 +176,9 @@ def set_online_budget(request):
 
 @route("GET", "/online/place", SESSION)
 def online_place(request):
-    """Who answers a conversation (`?conversation=id`, or the next one without it): `{mode, first, online, why}`. `mode` is the
-    setting `answer_place`; `first` is `here`, `online`, or `nowhere` (`online_only` and no online model can answer);
+    """Who answers a conversation (`?conversation=id`, or the next one without it): `{mode, first, online, why, everywhere,
+    own}`. `mode` is the place that holds for it: its own option `answer_place` (`own` true), else the setting of that name
+    (`everywhere`). For a conversation that is not made yet, `?place=` and `?model=` say what was chosen in it. `first` is `here`, `online`, or `nowhere` (`online_only` and no online model can answer);
     `online` the online model one message may be sent to, `{engine, name, model}`, or null; `why` what keeps it from
     answering: `offline`, `no_key`, `no_model`, `budget`, `project` (it keeps everything here), or "". Asks no provider."""
     ident = request.query.get("conversation")
@@ -170,11 +187,16 @@ def online_place(request):
             project = gate.of_conversation(_m.conv_read(ident), gate.CONVERSATION).project
         except ValueError:
             raise ApiError(404, "not_found", _t("Conversation inconnue.")) from None
+        own = _m.options_read(ident)
     else:  # its first message gives it the folder in use
         project = None
+        own = {
+            "lieu_reponses": request.query.get("place", "") if request.query.get("place") in answer_place.MODES else "",
+            "modele_en_ligne": request.query.get("model", "")[:300],
+        }
     if not project:
         project = (workspaces.active(_m.read_config()) or {}).get("id") or ""
-    return answer_place.of_project(project)
+    return answer_place.of_project(project, own)
 
 
 def _asked(request):
@@ -260,7 +282,11 @@ def outbound_request(request):
 
 @route("POST", "/outbound/previews/{id}/allow", CONFIGURATOR)
 def allow_outbound_request(request):
-    """Let the conversation of this request send its next turn, once, within ten minutes. The project's policy does not
-    change. Answers `{conversation}`; the page then sends the message again."""
+    """Let the conversation of this request send its next turn, once, within ten minutes; with `{"for": "conversation"}`, all
+    its next turns until Lutin stops or the conversation is told to stay here. The project's policy does not change. Answers
+    `{conversation}`; the page then sends the message again."""
     _preview(request)
-    return {"conversation": outbound_preview.allow_once(request.params["id"])}
+    wanted = request.body.get("for", "once")
+    if set(request.body) - {"for"} or wanted not in ("once", "conversation"):
+        raise ApiError(400, "invalid_request", _t("Champ attendu : for (once ou conversation)."))
+    return {"conversation": outbound_preview.allow(request.params["id"], wanted == "conversation")}

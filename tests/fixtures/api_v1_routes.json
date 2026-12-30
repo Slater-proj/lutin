@@ -1635,6 +1635,11 @@
   "right": "configurator"
  },
  {
+  "method": "PUT",
+  "path": "/api/v1/online/providers/{id}/plan",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/openai-endpoint",
   "right": "session"

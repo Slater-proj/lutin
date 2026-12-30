@@ -8,6 +8,7 @@ import { api } from "./api";
 const SOON_MS = 300;
 const ANSWER_MS = 10_000; // longer than any honest answer: without it, one that never comes would end the watch
 const CUT_AFTER = 3;
+const REST_MS = 60_000; // the longest wait between two readings that fail: each one is a red line in the console of the browser
 const LATER_MS = [1200, 2500]; // a download the server prepares for a moment before it starts it
 
 /** `ended` counts what stopped running: a list of models reads itself again when it changes. */
@@ -65,7 +66,7 @@ async function read(): Promise<void> {
     }
   }
   reading = false;
-  if (watching) timer = setTimeout(() => void read(), again ? SOON_MS : nextDelay(activity.items));
+  if (watching) timer = setTimeout(() => void read(), again ? SOON_MS : missed > CUT_AFTER ? Math.min(REST_MS, nextDelay(activity.items) * 2 ** (missed - CUT_AFTER)) : nextDelay(activity.items));
 }
 
 let later: ReturnType<typeof setTimeout>[] = [];

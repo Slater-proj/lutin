@@ -9,6 +9,7 @@ that never change meaning, and the page of the interface carries a token, so it 
 
 import base64
 import hashlib
+import html
 import json
 
 from .i18n import language as _language
@@ -54,6 +55,14 @@ LOGIN_PAGE = (
 const d=await r.json().catch(()=>({}));if(r.ok)location.reload();else document.getElementById('m').textContent=d.erreur||'Erreur '+r.status;});
 const q=(location.hash.match(/pin=([0-9]{6})/)||[])[1];if(q){document.getElementById('pin').value=q;history.replaceState(null,'',location.pathname);document.querySelector('#f button').click();}</script></main></body></html>"""
 )
+
+
+def message_page(text):
+    """A page that says one thing: what the browser asked for cannot be shown."""
+    return (
+        f'<!doctype html><html lang="{_language()}"><head>{HEAD}<title>Lutin</title><style>{STYLE}</style></head><body><main>'
+        f'<img src="/logo.svg" alt=""><h1>Lutin</h1><p>{html.escape(text)}</p></main></body></html>'
+    )
 
 
 def login_page():

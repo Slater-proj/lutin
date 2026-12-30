@@ -82,6 +82,19 @@ class TheGate(Kept):
         self.assertIsNone(self.refusal(locality.LOCAL_NETWORK))
         self.assertIsNone(self.refusal(locality.THIS_MACHINE))
 
+    def test_a_conversation_that_stays_here_is_kept_here_by_the_gate(self):
+        allowing(self, "open", internet=True)
+        conversation = _m.conv_new()["id"]
+        self.addCleanup(_m.conv_delete, conversation)
+        _m.options_write(conversation, {"lieu_reponses": "local_only"})
+        self.assertTrue(answer_place.conversation_keeps_here(conversation))
+        self.assertFalse(answer_place.conversation_keeps_here(""))
+        claude = engines.ENGINES["anthropic"]
+        origin = gate.Origin("open", gate.CONVERSATION, conversation, once=True)
+        with self.assertRaises(gate.Refused) as caught:
+            gate.chat(claude, {"model": "big", "messages": [], "options": {}}, 5, origin)
+        self.assertEqual(caught.exception.rule, gate.LOCAL_ONLY)
+
     def test_the_other_places_open_no_project(self):
         for place in ("prefer_online", "online_only"):
             self.choose(place)
@@ -112,6 +125,37 @@ class TheRoutes(Kept):
         with mock.patch.object(outbound_policy, "get", lambda _project: {"internet": True}):
             self.assertEqual(self.place(conversation=self.conversation["id"])["first"], "online")
             self.assertEqual(self.place()["first"], "online", "the next conversation too")
+
+    def options(self, **changed):
+        request = Request(None, params={"id": self.conversation["id"]}, query={}, body=changed)
+        return api_v1.update_conversation_options(request)
+
+    def test_a_conversation_says_otherwise_for_itself_alone(self):
+        self.options(answer_place="prefer_online")
+        with mock.patch.object(outbound_policy, "get", lambda _project: {"internet": True}):
+            found = self.place(conversation=self.conversation["id"])
+            self.assertEqual((found["first"], found["own"], found["everywhere"]), ("online", True, "prefer_local"))
+            self.assertEqual((self.place()["first"], self.place()["own"]), ("here", False), "not the next one")
+            self.assertEqual(self.place(place="prefer_online")["first"], "online", "one that is not made yet")
+        self.options(answer_place="")
+        self.assertEqual(self.place(conversation=self.conversation["id"])["own"], False)
+        with self.assertRaises(ApiError):
+            self.options(answer_place="elsewhere")
+
+    def test_a_model_picked_in_a_closed_project_is_asked_about_not_replaced(self):
+        self.options(answer_place="prefer_online")
+        self.assertEqual(self.place(conversation=self.conversation["id"])["first"], "here")
+        self.options(online_model="anthropic|big")
+        found = self.place(conversation=self.conversation["id"])
+        self.assertEqual((found["first"], found["why"]), ("online", "project"))
+
+    def test_only_this_machine_for_everything_holds_for_every_conversation(self):
+        self.options(answer_place="online_only", online_model="anthropic|big")
+        self.choose("local_only")
+        found = self.place(conversation=self.conversation["id"])
+        self.assertEqual(
+            (found["mode"], found["first"], found["online"], found["own"]), ("local_only", "here", None, False)
+        )
 
     def test_an_unknown_conversation(self):
         with self.assertRaises(ApiError) as caught:

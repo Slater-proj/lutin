@@ -79,6 +79,7 @@ class OpenRouterEngine(ChatCompletions):
     base = "https://openrouter.ai/api/v1"
     key_page = "https://openrouter.ai/settings/keys"
     site = "https://openrouter.ai"
+    free_plan = True
     options = ("temperature", "top_p", "top_k", "min_p", "seed")
 
     def _read_list(self):
@@ -105,6 +106,7 @@ class MistralEngine(ChatCompletions):
     base = "https://api.mistral.ai/v1"
     key_page = "https://console.mistral.ai/api-keys"
     site = "https://mistral.ai"
+    free_plan = True
     usage_option = False  # not in its documentation; the last event says what was read all the same
 
     def wire(self, method, body):
@@ -150,6 +152,7 @@ class GeminiEngine(ChatCompletions):
     base = "https://generativelanguage.googleapis.com/v1beta/openai"
     key_page = "https://aistudio.google.com/apikey"
     site = "https://ai.google.dev"
+    free_plan = True
     signed_calls = True
     _OTHER = re.compile(r"image|tts|audio|live|embedding|aqa|robotics|computer-use|veo|lyria|imagen")
 

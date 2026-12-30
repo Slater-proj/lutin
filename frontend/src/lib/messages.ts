@@ -18,6 +18,9 @@ export function frenchSpaces(text: string): string {
   return text.replace(/ (?=[:;!?»%](?![^\s.,;:!?…)\]}»]))/g, "\u00a0").replace(/« /g, "«\u00a0");
 }
 
+/** A text of the server, laid out as the texts of the page are. */
+export const typeset = (text: string): string => (language() === "fr" ? frenchSpaces(text) : text);
+
 /** A number as the language writes it: « 24 576 » and « 54,2 » in French, “24,576” and “54.2” in English. An identifier (a port) is given to the texts as
  *  a string instead. */
 export function formatNumber(value: number, lang: Language = language()): string {

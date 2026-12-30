@@ -5,11 +5,13 @@
   import { pairs, type Side } from "../lib/diff_pairs";
   import Diff from "./Diff.svelte";
   import Icon from "./Icon.svelte";
+  import OpenFile from "./OpenFile.svelte";
   import SidePanel from "./SidePanel.svelte";
 
-  type File = { path: string; diff: string; added: number; removed: number; changed_since: boolean };
-  let { file, place, total, kept, busy, onkeep, onundo, onmove, onclose }: { file: File; place: number; total: number; kept: boolean; busy: boolean; onkeep: () => void; onundo: () => void; onmove: (by: number) => void; onclose: () => void } = $props();
+  type File = { path: string; state: string; diff: string; added: number; removed: number; changed_since: boolean };
+  let { file, conversation, canOpen, place, total, kept, busy, onkeep, onundo, onmove, onclose }: { file: File; conversation: string; canOpen: boolean; place: number; total: number; kept: boolean; busy: boolean; onkeep: () => void; onundo: () => void; onmove: (by: number) => void; onclose: () => void } = $props();
 
+  let problem = $state("");
   const rows = $derived(pairs(file.diff));
 </script>
 
@@ -22,6 +24,7 @@
     {#if kept}<span class="kept"><Icon name="check" size={16} />{t("changes.kept")}</span>
     {:else}<button type="button" class="button primary" disabled={busy} onclick={onkeep}>{t("changes.keep")}</button>{/if}
     <button type="button" class="button" disabled={busy || file.changed_since} onclick={onundo}>{t("changes.undo_one")}</button>
+    {#if file.state !== "deleted"}<OpenFile {conversation} path={file.path} {canOpen} quiet={false} onproblem={(text) => (problem = text)} />{/if}
     <span class="counts"><span class="plus">+{file.added}</span> <span class="minus">−{file.removed}</span></span>
     {#if file.changed_since}<span class="since">{t("changes.changed_since")}</span>{/if}
     {#if total > 1}
@@ -31,6 +34,7 @@
       </span>
     {/if}
   </div>
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="region" aria-label={t("changes.compare_region", file.path)}>
     <div class="two">
@@ -52,6 +56,11 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  .problem {
+    margin: 0;
+    color: var(--color-danger);
   }
 
   .moves {

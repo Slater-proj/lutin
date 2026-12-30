@@ -187,11 +187,24 @@ class Door(Level):
     def test_every_address_asks_the_right_it_declares(self):
         samples = {
             admission.PAGE: ("/", "/app/"),
-            admission.SESSION: ("/app/assets/a.js", "/app/diagram.html", "/image/a", "/piece/a", "/fichier/a/b"),
+            admission.SESSION: (
+                "/app/assets/a.js",
+                "/app/diagram.html",
+                "/image/a",
+                "/piece/a",
+                "/fichier/a/b",
+                "/open/01234567?path=a",
+            ),
             admission.NODE: ("/api/noeud/etat", "/api/noeud/chat", "/api/noeud/partage", "/api/noeud/maj"),
             admission.LEAD: ("/api/noeud/relais/api/chat",),
             admission.ENDPOINT: ("/v1/models", "/v1/chat/completions"),
-            admission.PUBLIC: ("/api/appairer", "/api/noeud/appairer", "/logo.svg", "/icone-512.png"),
+            admission.PUBLIC: (
+                "/api/appairer",
+                "/api/noeud/appairer",
+                "/logo.svg",
+                "/icone-512.png",
+                "/shown/" + "k" * 24 + "/a.html",
+            ),
         }
         self.assertEqual(set(samples), set(admission.RIGHTS))
         seen = set()

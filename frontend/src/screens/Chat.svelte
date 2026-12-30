@@ -35,12 +35,14 @@
   import type { MenuLine } from "../components/Menu.svelte";
   import { onlineNow } from "../lib/online_now.svelte";
   import ModelChoice from "../components/ModelChoice.svelte";
-  import { keepHere, keptHere, otherPlace, placeNote, startsWith, type PlaceView } from "../lib/answer_place";
+  import { nextPlace, otherPlace, picked, placeNote, type PlaceView } from "../lib/answer_place";
   import OtherPlace from "../components/OtherPlace.svelte";
   import ResearchCard from "../components/ResearchCard.svelte";
   import type { Depth, Research } from "../lib/research";
   import PlaceNote from "../components/PlaceNote.svelte";
-  import { keepChoice, keptChoice, offered, parseOnline, type Advice, type OnlineChoice, type Refusal } from "../lib/online";
+  import { type Offer, written as asWritten } from "../lib/offers";
+  import { settingsPath } from "../lib/settings";
+  import { offered, parseOnline, type Advice, type OnlineChoice, type Refusal } from "../lib/online";
   import OptionNotes from "../components/OptionNotes.svelte";
   import ToolsChoice from "../components/ToolsChoice.svelte";
   import { changed } from "../lib/answer_style";
@@ -74,7 +76,7 @@
   import { holdsUnsaved } from "../lib/stale_page.svelte";
   import { saveText } from "../lib/save_file";
   import { batched } from "../lib/frame_batch";
-    import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
+    import { applyEvent, elsewhereNotice, newTurn, standsOn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
   import { parse } from "../lib/slash";
   import { createSlashList } from "../lib/slash_list.svelte";
@@ -196,7 +198,6 @@
   let problem = $state("");
   let online = $state<OnlineChoice | null>(null); // the online model this conversation uses: the setting of Lutin stays on this machine
   let place = $state<PlaceView | null>(null); // where answers come from, for this conversation (the choice of Models › Online)
-  let stayed = false; // the person took this conversation back to this machine
   let once = $state(false); // the next message alone goes to the other place
   let placeRead: Promise<void> = Promise.resolve();
   let refusal = $state<Refusal | null>(null); // what the gate did not let leave, until the person decides
@@ -204,13 +205,6 @@
   let preparing = $state<OnlineChoice | null>(null); // the request being written for an online model, and which one
   let trouble = $state<{ message: string; failure: EngineFailure } | null>(null); // the engine could not start the model: what goes with that `problem`
   let unanswered = $state<"" | "here" | "online">(""); // the last request failed, on this machine or at a provider: the offer is by the field, there is no answer to put it under
-  const tabStorage = (() => {
-    try {
-      return sessionStorage;
-    } catch {
-      return null;
-    }
-  })();
   let listOpen = $state(false);
   let box = $state<HTMLTextAreaElement | null>(null);
   let renaming = $state(false);
@@ -323,7 +317,10 @@
     conversationId: () => conversation?.id,
     where: () => where,
     writingHere: () => liveHere, // an answer written by this page in another conversation does not hide the one written here from elsewhere
-    show: (stored) => (conversation = stored),
+    show: (stored) => {
+      conversation = stored;
+      if (!sending) refusal = askedBefore(stored);
+    },
     loadList: () => listing.loadList(),
     onchanged: () => onchanged(),
   });
@@ -333,6 +330,7 @@
   // an answer rejoined after a reload is shown live: what it already stored after the person's message is not shown twice
   const rejoinedCut = $derived(watching.rejoined && conversation ? rejoinCut(conversation.messages, watching.turn?.messages_from) : undefined);
   const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : rejoinedCut)));
+  const stuck = $derived(standsOn(conversation?.messages ?? []) !== null); // the last request failed: what waits after it does not leave by itself
   const creationStamp = $derived(written.filter((made) => made.id === creation).length + items.length * 1000); // the open one may have changed: read again
 
   const whoAnswers = $derived(answering(where ? "" : (conversation?.id ?? ""), online)); // for a recording: which model has to hear it
@@ -387,13 +385,12 @@
     onlineNow.name = online?.name ?? "";
     return () => (onlineNow.name = "");
   });
-  // The providers are read after the conversation of a reloaded page, and a model can leave the menus while it is in use.
+  // A model can leave the menus while it is in use.
   $effect(() => {
     const providers = modelList.online?.providers;
     if (!providers) return;
     untrack(() => {
-      if (online) online = offered(modelList.online).some((entry) => entry.id === online?.engine && entry.chosen.includes(online.model)) ? online : null;
-      else if (conversation && !where) online = keptChoice(tabStorage, conversation.id, providers);
+      if (online && !offered(modelList.online).some((entry) => entry.id === online?.engine && entry.chosen.includes(online.model))) online = null;
     });
   });
   // The engine runs but the model to use is not on this machine: said in the thread before the person types (an error after sending is late).
@@ -484,12 +481,11 @@
       conversation = read;
       where = machine;
       resumeEdit(edit);
-      refusal = null;
+      refusal = machine ? null : askedBefore(read);
       advice = null;
       unanswered = "";
       preparing = null;
-      online = machine ? null : keptChoice(tabStorage, id, modelList.online?.providers ?? []);
-      stayed = keptHere(tabStorage, id);
+      online = null;
       if (!machine) placeRead = settlePlace(id);
       // What the screen held for the conversation left is cleared as this one is shown, not after its options are read: a rename, an edit
       // or a file attached once the conversation is on screen is not undone by the end of the opening (CI on Linux, Python 3.10: the
@@ -526,10 +522,10 @@
   /** Who answers this conversation (null: the next one), and the online model it starts with unless something was chosen in it. */
   async function settlePlace(id: string | null): Promise<void> {
     once = false;
-    const read = await api<PlaceView>("GET", "/online/place" + (id ? "?conversation=" + encodeURIComponent(id) : "")).catch(() => null);
+    const read = await api<PlaceView>("GET", id ? "/online/place?conversation=" + encodeURIComponent(id) : nextPlace(optionsToSend)).catch(() => null);
     if ((conversation?.id ?? null) !== id || where) return; // another conversation is on screen now
     place = read;
-    online = startsWith(online, stayed, read);
+    online = read?.first === "online" ? read.online : null;
   }
 
   let temporaryNext = $state(false); // the next conversation is a temporary chat: made at the first message, kept in memory only
@@ -579,7 +575,7 @@
     where = "";
     problem = "";
     online = null;
-    stayed = false;
+    optionsToSend = {};
     placeRead = settlePlace(null);
     refusal = null;
     advice = null;
@@ -776,10 +772,8 @@
 
   async function makeConversation(): Promise<Conversation> {
     const asked = visit;
-    const [chosen, by, here] = [optionsToSend, online, stayed];
+    const chosen = optionsToSend;
     const made = await api<Conversation>("POST", "/conversations", temporaryNext ? { temporary: true } : {});
-    keepChoice(tabStorage, made.id, by);
-    keepHere(tabStorage, made.id, here);
     if (!gone && visit === asked) {
       // still the page it was asked for: it does not come over another conversation opened meanwhile
       conversation = made;
@@ -915,8 +909,6 @@
         if (live !== null && live.blocks.length === 0 && !again && !goesOn) giveBack(shown, fieldKey(id, at), message, sent, from, cause);
         if (shown) throw cause;
       } finally {
-        // An error of the engine is a block of the turn being written, and the stored conversation does not hold it: reading it again would take the message away at once.
-        // It stays above the field until the next message or another conversation.
         const failed = live?.blocks.find((block) => block.kind === "error");
         const failure = failed?.message ?? "";
         if (failed?.engine) trouble = { message: failure, failure: failed.engine };
@@ -935,9 +927,10 @@
         if (document.hidden) tabMark.doneUnseen = true; // ended while the person was in another tab
         answerEnded(began, stored?.title ?? "", !!failed);
         if (failed && conversation?.id === id) {
+          // The conversation says it itself, and will say it tomorrow; by the field only when it does not hold it (another machine, an older Lutin).
           if (failed.refused) refusal = { rule: "", place: "", host: "", project: "", preview: "", ...failed.refusal, message: failure, asked: by };
-          else problem = failure;
-        } else if (failed && !failed.refused) keptFields.giveBack(fieldKey(id, at), { problem: failure }); // said when that conversation is opened again
+          else if (!stored || !standsOn(stored.messages)) problem = failure;
+        } else if (failed && !failed.refused && (!stored || !standsOn(stored.messages))) keptFields.giveBack(fieldKey(id, at), { problem: failure }); // said when that conversation is opened again
         if (by) void modelList.readOnline(); // what it cost
         else if (at === "" && !failed?.refused) void askAdvice(id, repeated);
         if (failed && !failed.refused && at === "" && conversation?.id === id) unanswered = by ? "online" : "here";
@@ -1020,12 +1013,43 @@
   /** The next messages of this conversation go to this online model; null: this machine again. */
   function chooseOnline(choice: OnlineChoice | null): void {
     online = choice;
-    stayed = choice === null;
-    once = false;
     refusal = null;
-    if (!conversation || where) return;
-    keepChoice(tabStorage, conversation.id, choice);
-    keepHere(tabStorage, conversation.id, stayed);
+    placeRead = choosePlace(picked(choice, place));
+  }
+
+  /** Where this conversation is answered, and by which online model: kept with its options, then read again to know who answers now. */
+  async function choosePlace(patch: Partial<ConversationOptions>): Promise<void> {
+    const id = conversation?.id ?? null;
+    if (Object.keys(patch).length) await changeOptions(patch);
+    if ((conversation?.id ?? null) === id) await settlePlace(id);
+  }
+
+  /** The request of this conversation that waits for a « yes », as its card shows it. */
+  function askedBefore(read: Conversation): Refusal | null {
+    const kept = standsOn(read.messages);
+    if (kept?.kind !== "refusal") return null;
+    const { engine = "", model = "", ...rest } = kept.refusal ?? {};
+    const name = modelList.online?.providers.find((provider) => provider.id === engine)?.name ?? engine;
+    return { rule: "", place: "", host: "", project: "", preview: "", ...rest, message: kept.text, asked: engine && model ? { engine, name, model } : null };
+  }
+
+  /** A setting proposed under an answer is accepted: written, then the work goes on as the offer said. */
+  async function takeOffer(offer: Offer): Promise<boolean> {
+    if (busy) return false;
+    let kept = false;
+    if (offer.scope === "conversation") kept = await changeOptions(asWritten(offer) as Partial<ConversationOptions>);
+    else
+      await guarded(async () => {
+        await api("PATCH", settingsPath(offer.setting), asWritten(offer));
+        kept = true;
+        onchanged();
+      });
+    if (!kept) return false;
+    const last = items.at(-1);
+    if (offer.then === "again") regenerate();
+    else if (offer.then === "continue" && last?.role === "assistant" && last.unfinished) void send("", online, null, true);
+    else if (offer.then === "continue") void send(t("offer.go_on"));
+    return true;
   }
 
   const localModel = $derived(modelList.choices && modelList.choices.local.length + modelList.choices.groups.length > 0 ? (modelList.models?.current ?? "") : "");
@@ -1260,7 +1284,7 @@
 
   $effect(() => {
     // The queue leaves one message at a time, each once the previous answer has ended.
-    if (!busy && queue.length && !problem) {
+    if (!busy && queue.length && !problem && !stuck) {
       const [next, ...rest] = queue;
       queue = rest;
       void send(next); // the field keeps what is being typed
@@ -1369,7 +1393,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn, watching.rejoined !== null) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} oncontinue={() => void send("", online, null, true)} oncorrect={correctAnswer} onversion={showVersion} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} code={!!projects?.projects.find((entry) => entry.id === projectNow)?.code} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn, watching.rejoined !== null) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} oncontinue={() => void send("", online, null, true)} onoffer={takeOffer} oncorrect={correctAnswer} onversion={showVersion} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} code={!!projects?.projects.find((entry) => entry.id === projectNow)?.code} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
     {#snippet researchCard()}{#if research}<ResearchCard bind:research readOnly={!!status?.access.read_only} ondone={(made) => void researched(made)} />{/if}{/snippet}
 
     <div class="dock">
@@ -1399,7 +1423,7 @@
             <FormCard conversation={conversation.id} tick={changesTick} waiting={busy} onanswered={sendAnswers} />
             <PlanCard conversation={conversation.id} tick={changesTick} waiting={busy} onapproved={carryOutPlan} />
             <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={may()} />
-            <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
+            <Changes conversation={conversation.id} tick={changesTick} canOpen={!!status?.can_open_files} onundone={reloadConversation} />
           {/key}
         {/if}
         {#if celebrating}<FirstAnswer onclose={() => (celebrating = false)} />{/if}
@@ -1415,7 +1439,7 @@
             {/if}
             {#if !where && !research && editing === null}<DeepSwitch bind:on={deep} disabled={busy} />{/if}
             {#if !where && !deep && otherPlace(online, place, localModel)}<OtherPlace to={otherPlace(online, place, localModel) as "online" | "here"} model={online ? localModel : (place?.online?.model ?? "")} bind:on={once} disabled={busy} />{/if}
-            {#if !where}<ModelChoice choices={modelList.choices} unread={modelList.failed} automatic={!!modelList.models?.automatic} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} online={offered(modelList.online)} onlineNow={online} budget={modelList.online?.budget ?? null} {place} onchoose={chooseModel} onchange={changeOptions} />{/if}
+            {#if !where}<ModelChoice choices={modelList.choices} unread={modelList.failed} automatic={!!modelList.models?.automatic} localByUse={modelList.localByUse} loaded={!!modelList.inMemory?.loaded} engineStopped={!!status && !status.engine.running} disabled={busy} {options} online={offered(modelList.online)} onlineNow={online} budget={modelList.online?.budget ?? null} {place} onchoose={chooseModel} onplace={(patch) => void (placeRead = choosePlace(patch))} onchange={changeOptions} />{/if}
           {/snippet}
         </Composer>
       {/if}
@@ -1480,6 +1504,21 @@
     overflow-y: auto;
   }
 
+  /* What stands over the field may be taller than its room: it scrolls behind the field, which never leaves the screen. */
+  .dock > :global(.composer) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex: none;
+  }
+
+  /* One thing at a time over the field: a question to answer first, then the changed files, then what is only good to know. */
+  .dock:has(> :global(:is(.approval, .form, .plan, .consent, .brief))) > :global(:is(.changes, .memory-waiting, .first-answer)),
+  .dock:has(> :global(.changes)) > :global(:is(.memory-waiting, .first-answer)),
+  .dock:has(> :global(.memory-waiting)) > :global(.first-answer) {
+    display: none;
+  }
+
   .problem {
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-danger);
@@ -1529,6 +1568,9 @@
       display: none;
     }
 
+    .dock {
+      max-height: 85%; /* a question and the field together, whole */
+    }
   }
 
   .temporary-banner {

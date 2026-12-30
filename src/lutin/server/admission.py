@@ -53,6 +53,9 @@ ADDRESSES = [
     _address("GET", re.escape(_web_app.PREFIX + _web_app.DIAGRAM) + r"(\?|$)", SESSION),
     _address("GET", re.escape(_web_app.PREFIX + _web_app.CREATION) + r"(\?|$)", SESSION),
     _address("GET", r"/(image|piece|fichier)/", SESSION),
+    _address("GET", r"/open/[0-9a-f]{8}\?", SESSION),
+    # The key in the address is the right: a page without an origin sends no session (lutin.shown_files).
+    _address("GET", r"/shown/[A-Za-z0-9_-]{20,}/", PUBLIC),
     _address("GET", r"/(manifest\.webmanifest|service-worker\.js|icone\.svg|logo\.svg)(\?|$)", PUBLIC),
     _address("GET", r"/icone-(180|192|512)\.png(\?|$)", PUBLIC),
     _address("GET", r"/v1/", ENDPOINT),

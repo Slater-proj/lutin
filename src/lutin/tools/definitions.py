@@ -714,6 +714,22 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "aide_lutin",
+            "description": "Les réglages de Lutin, l'application qui te fait tourner : à appeler pour toute question sur ses réglages, sa mémoire, son contexte ou ses modèles, au lieu d'inventer. question : des mots à chercher ; tu reçois les réglages, leur effet et leur valeur. Pour proposer un changement : reglage, valeur, pourquoi ; la personne l'accepte d'un clic.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string"},
+                    "reglage": {"type": "string", "description": "Le nom exact reçu."},
+                    "valeur": {"type": "string"},
+                    "pourquoi": {"type": "string", "description": "L'effet pour la personne, en une phrase simple."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "demander",
             "description": "Pose tes questions à l'utilisateur dans un formulaire au lieu de les écrire : préciser sa demande, choisir ou valider des propositions, tester son niveau ou ses connaissances (quiz). Le tour s'arrête, ses réponses arrivent dans son prochain message. 1 à 8 questions ; choix (une réponse) et choix_multiple (cases à cocher) : 2 à 8 options, une réponse libre reste possible ; texte, texte_long, oui_non.",
             "parameters": {

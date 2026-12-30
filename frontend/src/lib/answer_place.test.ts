@@ -1,21 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { keepHere, keptHere, otherPlace, placeNote, startsWith, type PlaceView } from "./answer_place";
+import { nextPlace, otherPlace, picked, placeNote, type PlaceView } from "./answer_place";
 
 const model = { engine: "anthropic", name: "Claude", model: "big" };
 const other = { engine: "mistral", name: "Mistral", model: "small" };
-const view = (extra: Partial<PlaceView> = {}): PlaceView => ({ mode: "prefer_local", first: "here", online: model, why: "", ...extra });
+const view = (extra: Partial<PlaceView> = {}): PlaceView => ({ mode: "prefer_local", first: "here", online: model, why: "", everywhere: "prefer_local", own: false, ...extra });
 const online = view({ mode: "prefer_online", first: "online" });
 
-describe("where a conversation starts", () => {
-  it("follows the choice made for every conversation", () => {
-    expect(startsWith(null, false, view())).toBeNull();
-    expect(startsWith(null, false, online)).toEqual(model);
-    expect(startsWith(null, false, null)).toBeNull();
+describe("a model picked in a conversation", () => {
+  it("takes the conversation to its place", () => {
+    expect(picked(other, view())).toEqual({ answer_place: "prefer_online", online_model: "mistral|small" });
+    expect(picked(null, view({ mode: "prefer_online", everywhere: "prefer_online" }))).toEqual({ answer_place: "prefer_local" });
   });
 
-  it("keeps what was chosen in the conversation", () => {
-    expect(startsWith(other, false, online)).toEqual(other);
-    expect(startsWith(null, true, online)).toBeNull();
+  it("says nothing of the place when it is already the one of all conversations", () => {
+    expect(picked(other, view({ mode: "prefer_local", own: true, everywhere: "prefer_online" }))).toEqual({ answer_place: "", online_model: "mistral|small" });
+    expect(picked(null, view({ mode: "prefer_online", own: true }))).toEqual({ answer_place: "" });
+  });
+
+  it("changes no place that already answers there", () => {
+    expect(picked(null, view())).toEqual({});
+    expect(picked(null, view({ mode: "local_only", everywhere: "local_only" }))).toEqual({});
+    expect(picked(other, view({ mode: "online_only", everywhere: "online_only" }))).toEqual({ online_model: "mistral|small" });
+  });
+
+  it("is asked about for the next conversation too", () => {
+    expect(nextPlace({})).toBe("/online/place");
+    expect(nextPlace({ answer_place: "prefer_online", online_model: "a|b/c:free", num_predict: 512 })).toBe("/online/place?place=prefer_online&model=a%7Cb%2Fc%3Afree");
   });
 });
 
@@ -45,16 +55,4 @@ describe("what is said by the field", () => {
     expect(placeNote(online)).toBe("");
     expect(placeNote(view({ mode: "online_only", first: "online", why: "budget" }))).toBe("");
   });
-});
-
-it("remembers for this tab that a conversation came back here", () => {
-  const kept = new Map<string, string>();
-  const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) } as unknown as Storage;
-  expect(keptHere(storage, "a")).toBe(false);
-  keepHere(storage, "a", true);
-  expect(keptHere(storage, "a")).toBe(true);
-  expect(keptHere(storage, "b")).toBe(false);
-  keepHere(storage, "a", false);
-  expect(keptHere(storage, "a")).toBe(false);
-  expect(keptHere(null, "a")).toBe(false);
 });

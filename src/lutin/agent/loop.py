@@ -34,7 +34,7 @@ from .prompts import (
     system_instructions,
     with_text_tools,
 )
-from .engine import route_request, vision_model
+from .engine import answers_online, route_request, vision_model
 from .tool_calls import (
     _run_calls,
     announce_connector_tools,
@@ -59,7 +59,7 @@ from .context import (
 )
 from .summaries import rephrase_search
 from .turn import timestamp
-from .model_call import SLOW, THINKS_AT_MOST, UNFINISHED, _call_model, stamped
+from .model_call import CUT_CALL, SLOW, THINKS_AT_MOST, UNFINISHED, _call_model, report_cut_call, stamped
 from . import brief, room
 from .closing_rounds import ClosingRounds
 
@@ -508,6 +508,13 @@ TOO_LONG_REMINDER = (
     "serait coupé au même endroit. Découpe ce contenu en plusieurs fichiers plus petits qui s'appellent entre eux (par exemple la page, "
     "son style et ses scripts), et écris-en UN SEUL maintenant, en entier. Tu écriras les suivants un par un après."
 )
+TOO_LONG_CALL_REMINDER = (
+    "Ton appel d'outil était trop long : il a été coupé à la longueur maximale, rien n'a été fait, et le refaire d'un seul bloc "
+    "serait coupé au même endroit. Avance par morceaux. Pour une page ou un programme, découpe-le en plusieurs fichiers plus petits qui "
+    "s'appellent entre eux (la page, son style, ses scripts) et écris-en UN SEUL maintenant, en entier ; tu écriras les suivants "
+    "un par un après. Va droit au but, sans longue réflexion."
+)
+CUT_CALLS_AT_MOST = 2  # times the same turn is asked for smaller parts; once when every request is billed
 # A turn whose number of steps was left to Lutin goes on by itself while it advances, up to this many steps.
 STEPS_AT_MOST = 200
 READING_BLOCKS = 3  # blocks of steps given to a turn that only reads
@@ -543,7 +550,7 @@ def _steps(conv, r, emit, ctx, stop, p, closing):
     # Text of a model that claims to have written a file without doing it (corrected only once per request).
     false_claim = None
     claim_corrected = False
-    unread_calls = 0
+    unread_calls = cut_calls = 0
     steps = _Steps(r, ctx, guard, p.max_rounds)
     for step_index in range(STEPS_AT_MOST + p.max_rounds):
         if step_index >= steps.limit:
@@ -577,6 +584,25 @@ def _steps(conv, r, emit, ctx, stop, p, closing):
                     ),
                 }
             )
+            break
+        if ctx.pop(CUT_CALL, False):
+            cut_calls += 1
+            content = without_raw_calls(content)
+            if not last_round and cut_calls <= (1 if answers_online(r) else CUT_CALLS_AT_MOST):
+                false_claim = (content or _t("(action trop longue, coupée)"), TOO_LONG_CALL_REMINDER)
+                observatory.record("relance", conv["id"], motif="appel trop long", modele=r["modele"])
+                emit(
+                    {
+                        "type": "etat",
+                        "texte": _t(
+                            "C'était trop long d'un seul coup : je lui demande de l'écrire en plusieurs morceaux…"
+                        ),
+                    }
+                )
+                continue
+            if content.strip():
+                conv["messages"].append(stamped({"role": "assistant", "content": content, "ts": timestamp()}, ctx))
+            report_cut_call(r, emit)
             break
         if not calls and content and ("tools" in body or ctx.get("outils_texte")):
             calls, clean_content = extract_text_calls(content, ctx["outils_autorises"], _received(conv, msgs))

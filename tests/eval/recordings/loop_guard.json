@@ -671,6 +671,12 @@
   {
    "content": "",
    "role": "assistant",
+   "said_by_lutin": [
+    {
+     "kind": "error",
+     "text": "Aucune réponse n'a été écrite. Causes fréquentes : la fenêtre de contexte est pleine (jauge en haut de la page : écris /compact ou ouvre une nouvelle conversation), ou le modèle manque de mémoire (ComfyUI occupe la carte graphique). Ta demande est gardée : écris « continue » pour réessayer."
+    }
+   ],
    "ts": "<TIME>"
   }
  ],

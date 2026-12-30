@@ -17,7 +17,7 @@ RESERVE_BOUNDS = {
     "reserve_disque_go": (0.0, 20000.0),
 }
 PC_USES = ("", "nothing", "office", "games")
-LOAD_BOUNDS = {"num_thread": (1, 256), "garde_min": (0, 240)}
+LOAD_BOUNDS = {"num_thread": (1, 256), "garde_min": (0, 1440)}
 RESOURCE_BOUNDS = {
     "seuil_ram_go": (0.5, 64.0),
     "seuil_disque_go": (1.0, 2000.0),

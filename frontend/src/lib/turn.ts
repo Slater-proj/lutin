@@ -3,8 +3,9 @@
 import { withoutRawCalls } from "./readable";
 import { engineFailure, type EngineFailure } from "./engine_failure";
 import { t } from "./messages";
+import type { Offer } from "./offers";
 import { PLACES, type SentTo } from "./outbound";
-import type { StoredMessage, StoredProduced, Task, TurnEvent, TurnState } from "./types";
+import type { KeptSaying, StoredMessage, StoredProduced, Task, TurnEvent, TurnState } from "./types";
 
 /** What a tool produced: the images it generated (with where each is saved, when known) and the files it created. */
 export interface Produced {
@@ -16,12 +17,12 @@ export type Block =
   | { kind: "text"; text: string }
   | { kind: "thinking"; text: string }
   | { kind: "tool"; name: string; arguments: unknown; result: string | null; produced: Produced }
-  | { kind: "notice"; text: string }
+  | { kind: "notice"; text: string; advice?: Offer[] }
   | { kind: "dry_run"; title: string; detail: string; diff: string }
   /** `refused`: the rule by which the outbound gate let nothing leave, and `refusal` the rest of what it said (components/ConsentCard.svelte). */
-  | { kind: "error"; message: string; refused?: string; refusal?: RefusalDetails; engine?: EngineFailure };
+  | { kind: "error"; message: string; refused?: string; refusal?: RefusalDetails; engine?: EngineFailure; advice?: Offer[] };
 
-export type RefusalDetails = { rule?: string; place?: string; host?: string; project?: string; preview?: string };
+export type RefusalDetails = { rule?: string; place?: string; host?: string; project?: string; preview?: string; engine?: string; model?: string };
 
 /** `index` is the position of the message in the stored conversation: what `replace_from` takes to answer again from it. */
 export interface Sent {
@@ -112,7 +113,7 @@ export function applyEvent(turn: LiveTurn, event: TurnEvent): LiveTurn {
     case "status":
       return { ...turn, status: event.text };
     case "notice":
-      return { ...turn, blocks: [...turn.blocks, { kind: "notice", text: event.text }] };
+      return { ...turn, blocks: [...turn.blocks, { kind: "notice", text: event.text, ...(event.advice?.length ? { advice: event.advice } : {}) }] };
     case "tool_call":
       return { ...turn, status: "", blocks: [...turn.blocks, { kind: "tool", name: event.name, arguments: event.arguments, result: null, produced: nothing() }] };
     case "tool_result":
@@ -128,7 +129,7 @@ export function applyEvent(turn: LiveTurn, event: TurnEvent): LiveTurn {
     case "dry_run":
       return { ...turn, blocks: [...turn.blocks, { kind: "dry_run", title: event.title, detail: event.detail, diff: event.diff }] };
     case "error":
-      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message, ...(event.error.code === "outbound_refused" ? { refused: event.error.details?.rule, refusal: event.error.details } : event.error.code === "engine_start_failed" ? { engine: engineFailure(event.error.details) } : {}) }] };
+      return { ...turn, status: "", blocks: [...turn.blocks, { kind: "error", message: event.error.message, ...(event.error.code === "outbound_refused" ? { refused: event.error.details?.rule, refusal: event.error.details } : event.error.code === "engine_start_failed" ? { engine: engineFailure(event.error.details) } : {}), ...(event.error.advice?.length ? { advice: event.error.advice } : {}) }] };
     case "sent":
       return { ...turn, sent: farthest(turn.sent, { id: event.id, place: event.place, service: event.service, model: event.model, host: event.host }) };
     case "tokens":
@@ -158,6 +159,19 @@ export function elsewhereNotice(turn: Pick<TurnState, "state"> | undefined, foll
 export function aboveCorrection(blocks: Block[]): Block[] {
   const last = blocks.map((block) => block.kind).lastIndexOf("text");
   return blocks.filter((block, index) => index !== last && block.kind !== "notice");
+}
+
+/** What Lutin said of a problem, as it was shown when it happened. A request that waits for a « yes » has its card by the field: here, one quiet line. */
+function saidBlock(said: KeptSaying, last: boolean): Block {
+  const offers = said.advice?.length ? { advice: said.advice } : {};
+  if (said.kind === "refusal") return { kind: "notice", text: t(last ? "chat.waits_for_yes" : "chat.did_not_leave") };
+  if (said.kind === "notice") return { kind: "notice", text: said.text, ...offers };
+  return { kind: "error", message: said.text, ...(said.engine ? { engine: engineFailure(said.engine) } : {}), ...offers };
+}
+
+/** The problem the conversation stands on: its last request failed, or waits for a « yes ». What was going to be sent next waits too. */
+export function standsOn(messages: readonly StoredMessage[]): KeptSaying | null {
+  return messages.at(-1)?.said_by_lutin?.filter((said) => said.kind !== "notice").at(-1) ?? null;
 }
 
 /** The stored messages as items to show: one item per user message, and one per answer (its text, its reasoning, its tools and their results together). */
@@ -194,7 +208,7 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
         if (message.unfinished && !message.tool_calls?.length) item.unfinished = true;
         if (message.edited) item.edited = true;
       }
-      if (message.unfinished) blocks.push({ kind: "notice", text: t(`chat.unfinished_${message.unfinished}`) });
+      if (message.unfinished && !message.said_by_lutin?.length) blocks.push({ kind: "notice", text: t(`chat.unfinished_${message.unfinished}`) });
       for (const call of message.tool_calls ?? []) {
         blocks.push({ kind: "tool", name: call.function?.name ?? "", arguments: call.function?.arguments ?? null, result: null, produced: nothing() });
       }
@@ -215,6 +229,7 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
         blocks.splice(at, 0, { kind: "notice", text: message.alerte_secret });
       }
     }
+    for (const said of message.said_by_lutin ?? []) blocksOfAnswer().push(saidBlock(said, index === messages.length - 1));
   }
   return items;
 }

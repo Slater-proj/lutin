@@ -76,7 +76,7 @@ export const FIELDS: readonly Field[] = [
   { name: "routing", group: "machine", kind: "boolean" },
   { name: "fallback_chain", group: "machine", kind: "strings", risky: true },
   { name: "num_thread", group: "machine", kind: "integer", min: 1, max: 256, nullable: true },
-  { name: "keep_alive_min", group: "machine", kind: "integer", min: 0, max: 240, nullable: true },
+  { name: "keep_alive_min", group: "machine", kind: "integer", min: 0, max: 1440, nullable: true },
 
   { name: "tool_command_timeout_s", group: "tools", kind: "integer", min: 10, max: 3600 },
   { name: "tool_search_timeout_s", group: "tools", kind: "integer", min: 5, max: 180 },
@@ -142,7 +142,11 @@ export function settingsPath(name: string): "/settings" | "/settings/tool-safety
   return TOOL_SAFETY.has(name) ? "/settings/tool-safety" : "/settings";
 }
 
-export function fieldsOf(group: GroupId): Field[] {
+/** What the first launch asks, among all the settings: each has a value that suits most people. */
+export const ESSENTIALS = ["web", "auto_approve_writes", "keep_alive_min", "conversation_backup"] as const;
+
+export function fieldsOf(group: GroupId | "essentials"): Field[] {
+  if (group === "essentials") return ESSENTIALS.map((name) => FIELDS.find((field) => field.name === name) as Field);
   return FIELDS.filter((field) => field.group === group);
 }
 

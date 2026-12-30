@@ -10,6 +10,9 @@ export interface OnlineProvider {
   ready: boolean;
   detail: string;
   chosen: string[];
+  /** This provider gives keys that bill nothing, and the person says theirs is one of them. */
+  free_plan?: boolean;
+  free?: boolean;
 }
 
 /** Dollars per million tokens. */
@@ -133,26 +136,4 @@ export function ranked(lines: Record<string, Spending>): (Required<Spending> & {
 export function monthName(month: string, lang: "en" | "fr"): string {
   const [year, number] = month.split("-").map(Number);
   return new Date(year, number - 1, 1).toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { month: "long", year: "numeric" });
-}
-
-const KEPT = "lutin-online-model:";
-/** The online model of a conversation, kept for this tab: a reload goes on with it, a new tab starts on this machine. */
-export function keepChoice(storage: Storage | null, conversation: string, choice: OnlineChoice | null): void {
-  try {
-    if (choice) storage?.setItem(KEPT + conversation, JSON.stringify(choice));
-    else storage?.removeItem(KEPT + conversation);
-  } catch {
-    // nothing can be kept: the choice lasts as long as the page
-  }
-}
-
-/** The kept choice, only while the provider still offers that model. */
-export function keptChoice(storage: Storage | null, conversation: string, providers: readonly OnlineProvider[]): OnlineChoice | null {
-  try {
-    const kept = JSON.parse(storage?.getItem(KEPT + conversation) ?? "null") as Partial<OnlineChoice> | null;
-    const provider = providers.find((entry) => entry.id === kept?.engine);
-    return provider && kept?.model && provider.chosen.includes(kept.model) ? { engine: provider.id, name: provider.name, model: kept.model } : null;
-  } catch {
-    return null;
-  }
 }

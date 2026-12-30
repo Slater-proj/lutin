@@ -8,7 +8,8 @@
   import { fieldsOf, shown, type Field, type GroupId } from "../lib/settings";
 
   let { group, from }: {
-    group: GroupId;
+    /** `essentials`: the few of the first launch, taken from the others. */
+    group: GroupId | "essentials";
     /** The settings the screen already holds; without them, this group reads its own and says itself what was kept. */
     from?: SettingValues;
   } = $props();

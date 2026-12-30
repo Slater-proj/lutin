@@ -24,10 +24,10 @@ def _free_other_engines(all_engines, except_engine=None):
     """
     freed = []
     try:
-        from . import engines, llamacpp_engine, optional_engines
+        from . import engines, optional_engines
 
-        llama, proc = engines.ENGINES.get("llamacpp"), llamacpp_engine.SERVER.get("proc")
-        if llama is not None and proc is not None and proc.poll() is None:
+        llama = engines.ENGINES.get("llamacpp")
+        if llama is not None and llamacpp_runs():
             llama.stop()
             freed.append("llama.cpp")
         # ExLlamaV3, LM Studio, Colibri: each has its own engine (ADR 0020).
@@ -42,6 +42,42 @@ def _free_other_engines(all_engines, except_engine=None):
     except Exception as e:  # noqa: BLE001
         _m.log_event(f"Libération des autres moteurs impossible : {e!r}")
     return freed
+
+
+def llamacpp_runs():
+    """Is the llama.cpp server started by Lutin running, with what it holds in memory?"""
+    from . import llamacpp_engine
+
+    process = llamacpp_engine.SERVER.get("proc")
+    return process is not None and process.poll() is None
+
+
+KEPT_MINUTES = 30  # what « automatic » means for the engine Lutin runs itself: long enough to read, think and come back
+
+
+def minutes_kept():
+    """How long a model nobody asks anything stays in memory, in minutes: the setting, or `KEPT_MINUTES`. 0: until the end
+    of the answer."""
+    chosen = _m.settings().get("garde_min")
+    return KEPT_MINUTES if chosen is None else chosen
+
+
+def unload_when_idle():
+    """Stop Lutin's llama.cpp server once nobody asked it anything for `minutes_kept`. Ollama does it by itself, told with
+    each request (`agent.ollama.keep_alive_duration`). The servers that do not start again alone (ExLlamaV3, LM Studio,
+    Colibri) are left to the person. Returns True when something was unloaded."""
+    from . import engine_metrics, engines
+
+    llama = engines.ENGINES.get("llamacpp")
+    if llama is None or not hasattr(llama, "stop_if_idle"):
+        return False
+    if _m.ACTIVE_TURNS or engine_metrics.STATE["en_cours"] or _m.BENCH["en_cours"]:
+        return False
+    minutes = minutes_kept()
+    if not llama.stop_if_idle(minutes):
+        return False
+    _m.log_event(f"llama.cpp arrêté : aucune demande depuis {minutes} min. Il redémarre tout seul au prochain message.")
+    return True
 
 
 def _ollama_listens():
@@ -77,8 +113,7 @@ def kept_models(sauf=None):
     try:
         from . import engines, llamacpp_engine, optional_engines
 
-        proc = llamacpp_engine.SERVER.get("proc")
-        if proc is not None and proc.poll() is None:
+        if llamacpp_runs():
             names.append("llama.cpp")
         for i in engines.MANAGED_SERVERS:
             managed = engines.ENGINES.get(i)

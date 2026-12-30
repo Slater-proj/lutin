@@ -233,6 +233,29 @@
     .row > :global(.pick > .icon:last-child) {
       display: none;
     }
+
+    /* one more button: the drawing of the mode rather than « Géné… » */
+    .row:has(> :global(.other-place)) > :global(.pick-mode .pick-text) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  /* A phone with one more button (« one message elsewhere »): who answers goes on a line of its own, its name whole, with « send ». */
+  @container (max-width: 26rem) {
+    .row:has(> :global(.other-place)) {
+      flex-wrap: wrap;
+    }
+
+    .row:has(> :global(.other-place)) > :global(.pick-model) {
+      flex: 1 1 60%;
+      justify-content: flex-start;
+      margin-inline-start: 0;
+    }
   }
 
   /* The narrowest phones, or a panel pulled wide: « send » goes under the choices rather than out of the box. */

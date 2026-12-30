@@ -144,6 +144,8 @@ class Stories(unittest.TestCase):
         self.click_text(".setup", "Continue", exact=True)
         p.attendre("!!document.querySelector('.setup .guide .pick h3')")
         self.click_text(".setup .actions", "Choose later", exact=True)
+        p.attendre("document.querySelector('.setup h1')?.innerText === 'Lutin, your way'")
+        self.click_text(".setup .actions", "Continue", exact=True)  # the advised settings are kept as they are
         p.attendre("document.querySelector('.setup h1')?.innerText === 'Everything is ready'")
         self.click_text(".setup", "Open the chat", exact=True)
         p.attendre("!!document.querySelector('nav') && !!document.querySelector('#message')")
@@ -374,7 +376,7 @@ class Stories(unittest.TestCase):
             "!!document.querySelector('.thread-area .banner') && document.querySelector('.thread-area .banner').innerText.includes('ne tourne pas')"
         )
         self.assertNotIn("Aucun modèle installé", self.text(".pick-model"))
-        self.assertIn("arrêt", self.text(".pick-model"))
+        p.attendre("document.querySelector('.pick-model').innerText.includes('arrêt')")  # once the list was read
         self.assertEqual(p.erreurs, [])
 
     def test_05_an_answer_is_stopped_asked_again_and_the_message_edited(self):
@@ -477,11 +479,10 @@ class Stories(unittest.TestCase):
         self.assertEqual(notes.read_text(encoding="utf-8"), "version 2\n")
         W.Chat.wait_for_changes_region(self)
         # the change is undone from the page
-        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Les voir').click()")
-        p.attendre("!!document.querySelector('.changes .files button')")
-        p.evaluer(
-            "[...document.querySelectorAll('.changes .files button')].find(b => b.innerText.startsWith('Annuler ce fichier')).click()"
-        )
+        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Voir').click()")
+        p.attendre("!!document.querySelector('.changes .files > li')")
+        self.click_text(".changes", "Défaire")
+        self.click_text(".changes .confirm", "Oui, remettre comme avant")
         p.attendre("document.querySelector('.changes .notice')?.innerText.includes('remis')")
         self.assertEqual(notes.read_text(encoding="utf-8"), "version 1\n", "the file is back as it was")
         # a command is allowed for good from the card

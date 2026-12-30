@@ -2,6 +2,7 @@
 template without tools, video memory, crash, malformed call, repetition)."""
 
 from .. import loop_detection
+from .. import lutin_guide
 from .. import measured_speed
 from .. import network_words
 from .. import observatory
@@ -86,6 +87,7 @@ RE_CONTEXT = re.compile(
 SENT_TO = "sent_to"
 # On a stored answer that has no end: « stopped » by the person, « cut » by the engine or the network, or « length »: at its longest.
 UNFINISHED = "unfinished"
+CUT_CALL = "cut_call"  # in the turn's context: the step ended in the middle of a tool call
 # In the turn's context: the person read this request and lets it leave this time (outbound_preview.py).
 ALLOWED_ONCE = "allowed_once"
 
@@ -191,7 +193,8 @@ def _run_attempt(call, attempt, attempt_body):
     if current.looping and _handle_looping(call, attempt):
         return True
     if current.cut_calls:
-        _report_cut_call(call)
+        # Never run: it is not whole. The loop asks for it again in smaller parts (`report_cut_call` when that fails too).
+        call.ctx[CUT_CALL], call.calls, call.finished = True, [], True
         return False
     # The model (maybe) thought then fell silent: without this the page stayed on "Thinking" with no answer
     # or explanation.
@@ -222,26 +225,31 @@ def _handle_cut_answer(call, attempt):
     return False
 
 
-def _report_cut_call(call):
-    """The longest answer was reached in the middle of a tool call: asked again as it is, it would be cut again."""
+def report_cut_call(r, emit):
+    """The longest answer was reached in the middle of a tool call, asked again in smaller parts included."""
+    offers = lutin_guide.longer(r, answers_online(r), "continue")
     text = _t(
-        "Le modèle préparait une action trop longue : elle a été coupée à la longueur maximale de la réponse, donc elle n'a pas été lancée. Augmente la réponse la plus longue ou la fenêtre de contexte (Réglages › Général › Réponses), ou demande-la en plusieurs parties."
+        "Le modèle prépare une action trop longue pour la place qu'il a : elle a été coupée, donc elle n'a pas été lancée. Ce qui était déjà fait est gardé."
     )
-    call.emit({"type": "erreur", "texte": text, "category": failures.MODEL})
+    if not offers:
+        text += " " + _t("Demande-la en plusieurs parties, ou choisis un autre modèle.")
+    emit({"type": "erreur", "texte": text, "category": failures.MODEL, **({"advice": offers} if offers else {})})
 
 
 def _tell_length_reached(call):
     """The answer stops at a limit, not at its end: say so, and what to do."""
     call.ctx["length_reached"] = True  # said on the stored answer too: it can go on
-    if call.r.get("num_predict") or answers_online(call.r):
+    online = answers_online(call.r)
+    if call.r.get("num_predict") or online:
         text = _t(
-            "La réponse s'arrête ici parce qu'elle a atteint la longueur maximale, elle n'est pas finie. Écris « continue » pour la suite, ou augmente la réponse la plus longue (Réglages › Général › Réponses)."
+            "La réponse s'arrête ici parce qu'elle a atteint la longueur maximale, elle n'est pas finie. « Continuer » écrit la suite."
         )
     else:
         text = _t(
-            "La réponse s'arrête ici parce que le modèle n'a plus de place pour écrire, elle n'est pas finie. Écris « continue » pour la suite, ou augmente la fenêtre de contexte (Réglages › Général › Réponses)."
+            "La réponse s'arrête ici parce que le modèle n'a plus de place pour écrire, elle n'est pas finie. « Continuer » écrit la suite."
         )
-    call.emit({"type": "info", "texte": text, "category": failures.MODEL})
+    offers = lutin_guide.longer(call.r, online, "continue")
+    call.emit({"type": "info", "texte": text, "category": failures.MODEL, **({"advice": offers} if offers else {})})
 
 
 def _reminder_message(call):
@@ -254,6 +262,11 @@ def _reminder_message(call):
         return [{"role": "user", "content": EMPTY_REMINDER}]
     return []
 
+
+RE_NO_CREDIT = re.compile(
+    r"credit balance is too low|insufficient[_ ](?:quota|credits|balance)|billing_hard_limit", re.I
+)
+RE_FREE_LIMIT = re.compile(r"free[_ -]?tier|free-models-per", re.I)
 
 THINKS_AT_MOST = (
     "thinks_at_most"  # in the turn's context: seconds of thoughts before being told to write, 0 for no limit
@@ -679,6 +692,7 @@ def _report_empty_answer(call):
                     "Le modèle n'a rien répondu, même après deux relances. Cause fréquente : la conversation dépasse sa fenêtre de contexte ({} jetons) ; ouvre une nouvelle conversation, ou augmente la fenêtre dans Réglages. Tu peux aussi écrire « continue »."
                 ).format(r["num_ctx"]),
                 "category": failures.CONTEXT_OVERFLOW,
+                "advice": lutin_guide.longer(r, False, "continue"),
             }
         )
     else:
@@ -737,6 +751,9 @@ def _handle_error(call, attempt, error):
                     "host": error.host,
                     "project": error.project or "",
                     "preview": error.preview,
+                    # who was asked: the card that comes back with the conversation offers it again
+                    "engine": str(call.r.get("moteur") or ""),
+                    "model": str(call.r.get("modele") or ""),
                 },
             }
         )
@@ -787,6 +804,7 @@ def _handle_error(call, attempt, error):
                 ).format(engine_label, r["modele"], engine_label, detail[:160]),
                 # the card's memory is missing: no retry, the person changes the quantization or the window
                 "category": failures.DEPENDENCY,
+                "advice": lutin_guide.lighter(r, "continue"),
             }
         )
         return False
@@ -1031,15 +1049,35 @@ def _report_failure(call, kind, error, is_http, detail, engine_label):
         ).format(engine_label, _plain_detail(error, detail))
     else:
         text = _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(_plain_detail(error, detail))
-    call.emit({"type": "erreur", "texte": text, "category": failure_category(kind, error, is_http)})
+    offers = {
+        "repetition": lambda: lutin_guide.calmer("continue"),
+        "plantage": lambda: lutin_guide.lighter(call.r, "continue"),
+    }
+    call.emit(
+        {
+            "type": "erreur",
+            "texte": text,
+            "category": failure_category(kind, error, is_http),
+            "advice": offers[kind]() if kind in offers else [],
+        }
+    )
 
 
 def _report_online_failure(call, error, is_http, detail, engine_label):
     """The error of an online provider: what it said, and that a model of this machine can answer instead."""
     category = failure_category("", error, is_http)
     code = error.code if is_http else None
+    offers_free = getattr(agent.current_engine(call.r), "free_plan", False)
     if code in (401, 403):
         text = _t("{} refuse ta clé. Vérifie-la dans Modèles › En ligne.").format(engine_label)
+    elif code == 402 or RE_NO_CREDIT.search(detail):
+        text = _t(
+            "Ton compte {} n'a plus de crédit : ajoutes-en sur son site, ou choisis un autre modèle. Ce n'est pas le budget de Lutin."
+        ).format(engine_label)
+    elif category == failures.RATE_LIMIT and offers_free and RE_FREE_LIMIT.search(detail):
+        text = _t(
+            "Tu as atteint la limite de l'offre gratuite de {} pour ce modèle. Elle revient toute seule (dans une minute, ou demain si c'est celle du jour) ; un autre de ses modèles a sa propre limite."
+        ).format(engine_label)
     elif category == failures.RATE_LIMIT or code == 529 or "overloaded" in detail.lower():
         text = _t("{} a trop de demandes en ce moment, ou tu as atteint la limite de ton compte.").format(engine_label)
     elif is_http or isinstance(error, RuntimeError):

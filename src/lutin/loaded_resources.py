@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import engines, windows_processes
+from . import engine_memory, engines, windows_processes
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -641,6 +641,12 @@ def loaded_llamacpp():
             + " · "
             + detail
         )
+    minutes = engine_memory.minutes_kept()
+    detail += " · " + (
+        _t("se décharge tout seul après {} min sans demande").format(minutes)
+        if minutes
+        else _t("se décharge dès que la réponse est finie")
+    )
     if cache > 524288000:
         detail += " · " + _t(
             "Windows compte aussi {} Go du fichier du modèle lu en mémoire (cache libérable) : ce n'est pas du modèle chargé en RAM"

@@ -339,6 +339,41 @@ class Online(unittest.TestCase):
         self.page.attendre("!!document.querySelector('.thread .answer-actions .regenerate')")
         self.assertFalse(self.js("!!document.querySelector('.thread .redo')"))
 
+    def test_one_conversation_goes_online_and_is_asked_about_once_never_in_red(self):
+        self.with_claude()
+        T.regler({"modele": "qwen3.8:27b", "lieu_reponses": "prefer_local"})
+        self.addCleanup(T.regler, {"lieu_reponses": "prefer_local"})
+        self.open("/chat", ".pick-model")
+        self.js(
+            "window.__red = 0; new MutationObserver(() => { if (document.querySelector('.thread .error, .dock .problem'))"
+            " window.__red++; }).observe(document.body, {subtree: true, childList: true})"
+        )
+        self.choose_claude()
+        self.say("Bonjour")
+        self.page.attendre("!!%s" % CARD)
+        self.assertEqual(Provider.received, [])
+        self.click(self.button("Pour toute cette conversation", CARD))
+        self.answer("venue de loin")
+        self.say("Et encore")
+        self.page.attendre("document.querySelectorAll('.thread .mine').length === 2")
+        self.answer("venue de loin")
+        self.assertEqual(len(Provider.received), 2, "asked about once for the whole conversation")
+        self.assertEqual(self.js("window.__red"), 0, "nothing went wrong: nothing is red, even for a moment")
+        # the button of the model says who answers next, and holds the choice for this conversation alone
+        self.click("document.querySelector('.pick-model')")
+        self.page.attendre("document.querySelector('.pop-model .where')?.innerText.includes('chez Anthropic')")
+        self.assertFalse(self.js("%s.scrollWidth > %s.clientWidth" % (MENU, MENU)), "the menu holds its words")
+        self.clean("place-of-one")
+        self.click("[...%s.querySelectorAll('.one')].find(e => e.innerText.includes('qwen3.8:27b'))" % MENU)
+        self.click("document.querySelector('.pick-model')")
+        self.page.attendre("document.querySelector('.pop-model .where')?.innerText.includes('ton modèle local')")
+        T.SCENARIO[:] = [[{"content": "Réponse de cette machine."}]]
+        self.addCleanup(T.SCENARIO.clear)
+        self.click("document.querySelector('.pick-model')")
+        self.say("Ici ?")
+        self.answer("de cette machine")
+        self.assertEqual(len(Provider.received), 2)
+
     def test_an_earlier_answer_is_asked_again_online_in_a_branch(self):
         self.with_claude()
         T.regler({"modele": "qwen3:8b", "conseil_en_ligne": "off"})
@@ -440,7 +475,8 @@ class Online(unittest.TestCase):
         self.say("Bonjour")
         self.page.attendre("!!document.querySelector('.dock .advice')")
         self.assertEqual(len(Provider.received), 1, "a paid request is not sent again by itself")
-        self.assertIn("a répondu une erreur : refused", self.js("document.querySelector('.dock .problem').innerText"))
+        self.assertIn("a répondu une erreur : refused", self.js("document.querySelector('.thread').innerText"))
+        self.assertFalse(self.js("!!document.querySelector('.dock .problem')"), "said once")
         self.clean("fallback-local")
         T.SCENARIO[:] = [[{"content": "Réponse de cette machine."}]]
         self.click(self.button("Demander à qwen3.8:27b", "document.querySelector('.dock .advice')"))
@@ -514,6 +550,13 @@ class Online(unittest.TestCase):
         self.shot("phone-consent")
         under = "document.querySelector('.composer button[type=submit]').getBoundingClientRect().bottom"
         self.assertLessEqual(self.js(under), self.js("document.querySelector('.dock').getBoundingClientRect().bottom"))
+        # every button of the row stays inside the field, « send » included
+        out = (
+            "(() => { const box = document.querySelector('.composer').getBoundingClientRect();"
+            " return [...document.querySelectorAll('.composer .row > *')].filter((e) => e.offsetWidth &&"
+            " e.getBoundingClientRect().right > box.right).length; })()"
+        )
+        self.assertEqual(self.js(out), 0)
 
 
 if __name__ == "__main__":

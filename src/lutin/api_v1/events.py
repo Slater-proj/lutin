@@ -52,9 +52,13 @@ EVENTS = {
     "accord_impossible": ("approval_unavailable", {"titre": "title", "detail": "detail"}),
     "etat": ("status", {"texte": "text"}),
     # with "quiet", a "status" is sent instead (see `event`): this field never leaves under its own name
-    "info": ("notice", {"texte": "text", "category": "category", "quiet": "quiet"}),
+    # `advice`: the changes the person can accept with one press (lutin.lutin_guide)
+    "info": ("notice", {"texte": "text", "category": "category", "quiet": "quiet", "advice": "advice"}),
     "essai": ("dry_run", {"titre": "title", "detail": "detail", "diff": "diff"}),
-    "erreur": ("error", {"texte": "message", "category": "category", "refus": "details", "moteur": "details"}),
+    "erreur": (
+        "error",
+        {"texte": "message", "category": "category", "refus": "details", "moteur": "details", "advice": "advice"},
+    ),
     "jetons": ("tokens", {"utilise": "used", "total": "total", "reel": "measured"}),
     "vitesse": (
         "speed",
@@ -93,6 +97,8 @@ def event(stored):
             error["error"].update(code="outbound_refused", details=stored["refus"])
         elif "moteur" in stored:  # the engine could not start the model: why, and what the page can offer
             error["error"].update(code="engine_start_failed", details=stored["moteur"])
+        if stored.get("advice"):
+            error["advice"] = stored["advice"]
         if "seq" in stored:
             error["seq"] = stored["seq"]
         return error

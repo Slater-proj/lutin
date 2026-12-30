@@ -63,7 +63,8 @@ def create_turn(request):
     unnamed = not body.get("engine") and not body.get("machine")
     if (
         unnamed
-        and answer_place.mode() == answer_place.ONLINE_ONLY
+        and answer_place.mode(answer_place.with_own(_m.settings(), _m.options_read(identifier)))
+        == answer_place.ONLINE_ONLY
         and gate.place_of(_m.current_engine()) != locality.INTERNET
     ):
         raise ApiError(

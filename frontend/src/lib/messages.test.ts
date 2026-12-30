@@ -9,8 +9,8 @@ beforeAll(async () => {
 
 describe("a text and its values", () => {
   it("agrees with the number before « (s) »", () => {
-    expect(translate("fr", "changes.summary", 1)).toBe("La dernière demande a modifié 1 fichier.");
-    expect(translate("fr", "changes.summary", 3)).toBe("La dernière demande a modifié 3 fichiers.");
+    expect(translate("fr", "changes.summary", 1)).toBe("1 fichier modifié");
+    expect(translate("fr", "changes.summary", 3)).toBe("3 fichiers modifiés");
     expect(translate("fr", "projects.previous", 12, 1)).toContain("12 conversations, 1 skill.");
     expect(translate("fr", "docs.files", "1 234")).toBe("1 234 documents lus");
   });

@@ -59,6 +59,10 @@ describe("deviceAvailability", () => {
   });
   it("asks the browser about the base languages and returns what it answers", async () => {
     const asked: unknown[] = [];
+    let times = 0;
+    const without = scope({ Translator: { availability: async () => (times++, "unavailable"), create: async () => ({ translate: async (x: string) => x }) } });
+    expect(await Promise.all([1, 2, 3].map(() => deviceAvailability("en", "br", without)))).toEqual(["unavailable", "unavailable", "unavailable"]);
+    expect(times).toBe(1); // forty cards, one question
     const answer = await deviceAvailability("en-US", "fr-CA", scope({ Translator: { availability: async (options) => (asked.push(options), "downloadable"), create: async () => ({ translate: async (x: string) => x }) } }));
     expect(answer).toBe("downloadable");
     expect(asked).toEqual([{ sourceLanguage: "en", targetLanguage: "fr" }]);

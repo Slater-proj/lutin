@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { amount, dollars, keepChoice, keptChoice, monthName, offered, onlineValue, parseOnline, ranked, searched, shortTokens, type OnlineModel, type OnlineProvider, type OnlineView } from "./online";
+import { amount, dollars, monthName, offered, onlineValue, parseOnline, ranked, searched, shortTokens, type OnlineModel, type OnlineProvider, type OnlineView } from "./online";
 import { parseChoice } from "./machines";
 
 const provider = (id: string, more: Partial<OnlineProvider> = {}): OnlineProvider => ({ id, name: id.toUpperCase(), site: "", key_page: "", key: true, ready: true, detail: "", chosen: ["m-1"], ...more });
 const model = (id: string, name = id): OnlineModel => ({ id, name, context: 0, output: 0, capabilities: null, price: null, chosen: false });
-
-function memory(): Storage {
-  const kept = new Map<string, string>();
-  return { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) } as unknown as Storage;
-}
 
 describe("the online models in the menu", () => {
   it("are told apart from those of a machine, whatever their name holds", () => {
@@ -24,17 +19,6 @@ describe("the online models in the menu", () => {
     const view = { providers: [provider("a"), provider("b", { ready: false }), provider("c", { chosen: [] })] } as unknown as OnlineView;
     expect(offered(view).map((entry) => entry.id)).toEqual(["a"]);
     expect(offered(null)).toEqual([]);
-  });
-
-  it("are kept for their conversation, while the provider still offers them", () => {
-    const storage = memory();
-    keepChoice(storage, "c1", { engine: "a", name: "old name", model: "m-1" });
-    expect(keptChoice(storage, "c1", [provider("a")])).toEqual({ engine: "a", name: "A", model: "m-1" });
-    expect(keptChoice(storage, "c2", [provider("a")])).toBeNull();
-    expect(keptChoice(storage, "c1", [provider("a", { chosen: [] })])).toBeNull();
-    keepChoice(storage, "c1", null);
-    expect(keptChoice(storage, "c1", [provider("a")])).toBeNull();
-    expect(keptChoice(null, "c1", [provider("a")])).toBeNull();
   });
 });
 

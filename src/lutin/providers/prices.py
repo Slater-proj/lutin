@@ -71,6 +71,19 @@ def _price(read, written, cached=None, tiers=(), source="", date=""):
     }
 
 
+FREE_PLAN = "free_plan"  # the source of a price of nothing: the key bills nothing
+
+
+def free():
+    """The price of a model whose key is on the free plan of its provider."""
+    return _price(0.0, 0.0, source=FREE_PLAN, date=time.strftime("%Y-%m-%d"))
+
+
+def is_free(price):
+    """Does a request at this price cost nothing, whatever its length?"""
+    return bool(price) and not any(price.get(key) for key in ("input", "output", "cached", "tiers"))
+
+
 def _figure(value):
     """A price as a number of dollars, or None: negative means « it varies » in OpenRouter's list."""
     try:

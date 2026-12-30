@@ -658,6 +658,10 @@ def _call_tool(name, args, ctx):
         from . import connector_suggestion
 
         return connector_suggestion.suggest(args.get("connecteur", ""), ctx, _m.ToolError)
+    if name == "aide_lutin":
+        from . import lutin_guide
+
+        return lutin_guide.answer(args, ctx, _m.ToolError)
     if name == "etat_outil":
         return _m.state_tool()
     if name == "installer_module":

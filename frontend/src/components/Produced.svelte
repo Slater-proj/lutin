@@ -6,7 +6,7 @@
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
-  import { conversationPath, imageUrl, producedFileUrl } from "../lib/place";
+  import { conversationPath, imageUrl, producedFileUrl, shownFileUrl } from "../lib/place";
   import type { Produced } from "../lib/turn";
   import Icon from "./Icon.svelte";
 
@@ -87,7 +87,7 @@
         <p class="name"><Icon name="file" size={16} /><span>{file.name}</span>{#if file.size}<span class="muted">{formatBytes(file.size, lang)}</span>{/if}</p>
         {#if file.path}<code class="path" title={t("produced.where")}>{file.path}</code>{/if}
         <div class="actions">
-          {#if canOpen}<button type="button" class="quiet-action open" onclick={() => open(file.id)}>{t("produced.open")}</button>{/if}
+          {#if canOpen}<button type="button" class="quiet-action open" onclick={() => open(file.id)}>{t("produced.open")}</button>{:else if !machine}<a class="quiet-action open" href={shownFileUrl(conversation, file.id)} target="_blank" rel="noopener">{t("produced.open")}</a>{/if}
           <a class="quiet-action" href={producedFileUrl(machine, conversation, file.id, file.name)} download={file.name}>{t("produced.download")}</a>
           {#if canDelete}
             {#if asking === "files:" + file.id}

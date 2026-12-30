@@ -86,6 +86,7 @@ NOT_SENT = (
     "unfinished",  # whether it was stopped before its end: the page says it, the text shows it
     "versions",  # the other versions of a request (lutin.answer_versions)
     "edited",
+    "said_by_lutin",  # what Lutin said of a problem, for the person (lutin.lutin_guide)
     "tour",  # the turn that changed files after this request (lutin.rewind)
 )
 # What a model thought at a step of the turn that is going on, given back to it with the calls it made: the models that

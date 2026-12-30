@@ -19,6 +19,7 @@ from ..i18n import t
 from . import screen as sc
 from .editor import Editor, choose
 from .markdown import Answer
+from .options import OptionsMixin
 
 STARTS_S = 120  # a first start on a slow disk
 TICK_S = 0.1
@@ -78,7 +79,7 @@ def size(count):
     return (text.replace(".", ",") + " " + unit) if language() == "fr" else text + " " + unit.replace("o", "B")
 
 
-class Console:
+class Console(OptionsMixin):
     def __init__(self, client, keys, screen=None, host=None, folder=None, opener=webbrowser.open):
         self.client, self.keys, self.host = client, keys, host
         self.screen = screen or sc.Screen()
@@ -88,6 +89,7 @@ class Console:
         self.conversation, self.title = "", ""
         self.mode, self.sent_mode, self.thinking = "general", None, False
         self.attached, self.ahead, self.answered = [], "", ""
+        self.options, self.online = {}, None  # chosen for this conversation (options.py)
         self.status, self.window = {}, (0, 0)
         self.downloads, self.speeds, self.watching = [], {}, threading.Event()
         self.commands = self._commands()
@@ -104,6 +106,9 @@ class Console:
             one(t("telecharger"), ("telecharger", "download"), "", t("télécharger un modèle adapté à cette machine"), self.do_download),
             one(t("dossier"), ("dossier", "folder", "projet", "project"), "", t("choisir le dossier où Lutin travaille"), self.do_folder),
             one(t("joindre"), ("joindre", "attach"), t("<fichier>"), t("joindre un fichier au prochain message"), self.do_attach),
+            one(t("lieu"), ("lieu", "place", "where"), "", t("où répondre, pour cette conversation : ici ou en ligne"), self.do_place),
+            one(t("reglages"), ("reglages", "settings"), t("<mots>"), t("voir et changer un réglage"), self.do_settings),
+            one(t("fichiers"), ("fichiers", "files", "ouvrir", "open"), "", t("les fichiers de la dernière demande : ouvrir, remettre comme avant"), self.do_files),
             one("mode", (), "", t("général, technique, écriture, recherche, discussion"), self.do_mode),
             one(t("reflexion"), ("reflexion", "think"), "", t("laisser le modèle réfléchir avant de répondre, ou non"), self.do_thinking),
             one(t("etat"), ("etat", "state"), "", t("la machine, le moteur, les téléchargements"), self.do_state),
@@ -130,6 +135,8 @@ class Console:
         self.status = self.client.get("/status")
 
     def model_shown(self):
+        if self.online:
+            return "☁ " + self.online["model"]
         if self.status.get("automatic") and self.status.get("installed_models"):
             return "Auto"
         return self.status.get("model") or t("aucun modèle")
@@ -239,15 +246,19 @@ class Console:
         if not self.wait_for_server():
             return 1
         try:
-            if self.client.get("/setup").get("adopt"):  # a machine that already has models starts with one of them
+            setup = self.client.get("/setup")
+            if setup.get("adopt"):  # a machine that already has models starts with one of them
                 self.client.send("/setup/adopt", {})
             self.refresh()
+            self.answers_now()
         except ClientError as error:
             self.wrong(str(error))
             return 1
         threading.Thread(target=self._watch, daemon=True, name="console-suivi").start()
         try:
             self.welcome()
+            if setup.get("needed"):
+                self.first_settings()
             while True:
                 start, self.ahead = self.ahead, ""
                 text = self.editor.ask(start, t("Demande-moi quelque chose…"))
@@ -295,6 +306,8 @@ class Console:
 
     def do_new(self, _text):
         self.conversation, self.title, self.sent_mode, self.window, self.attached = "", "", None, (0, 0), []
+        self.options = {}
+        self.answers_now()
         self.say([("─" * 24, "deep"), (" " + t("Nouvelle conversation"), "dim")], [])
 
     def do_conversations(self, text):
@@ -304,19 +317,21 @@ class Console:
             self.note(t("Aucune conversation pour l'instant."))
             return
         shown = [
-            (sc.cut(one.get("title") or t("(sans titre)"), 56), str(one.get("updated") or "")[:10]) for one in found
+            (sc.cut(one.get("title") or t("(sans titre)"), 56), str(one.get("updated_at") or "")[:10]) for one in found
         ]
         at = self.pick(t("Reprendre quelle conversation ?"), shown, search=True)
         if at is None:
             return
         self.do_new("")
         self.conversation, self.title = found[at]["id"], found[at].get("title") or ""
+        self.answers_now()
         messages = self.client.get("/conversations/" + self.conversation).get("messages") or []
         self.say([(self.title, "title")], [])
-        for message in [one for one in messages if one.get("role") in ("user", "assistant") and one.get("content")][
-            -4:
-        ]:
+        spoken = [one for one in messages if one.get("role") in ("user", "assistant") and one.get("content")][-4:]
+        for message in spoken:
             self.show_message(message)
+        if messages:
+            self.show_said(messages[-1])
 
     def show_message(self, message):
         if message["role"] == "user":
@@ -335,21 +350,33 @@ class Console:
         if text:
             self._use_model(text)
             return
-        if not known["models"]:
+        far = self.online_models()
+        if not known["models"] and not far:
             self.no_model()
             return
         names = [one["name"] for one in known["models"]]
         options = [("Auto", t("Lutin choisit pour chaque question"))] if len(names) > 1 else []
         options += [(one["name"], size(one["size_bytes"]) if one.get("size_bytes") else "") for one in known["models"]]
         shift = len(options) - len(names)
+        options += [(model, "☁ " + one["name"]) for one, model in far]
         start = (
             0
             if known.get("automatic") and shift
             else shift + (names.index(known["current"]) if known["current"] in names else 0)
         )
+        if self.online:
+            start = next(
+                (shift + len(names) + at for at, (_one, model) in enumerate(far) if model == self.online["model"]),
+                start,
+            )
         at = self.pick(t("Quel modèle répond ?"), options, start=start, search=len(options) > 9)
         if at is None:
             return
+        if at >= shift + len(names):
+            self.use_online(*far[at - shift - len(names)])
+            return
+        if self.online:  # a model of this machine picked by hand: this conversation comes back here
+            self.set_options(answer_place="" if self._place().get("everywhere") == "prefer_local" else "prefer_local")
         if at < shift:
             self.client.send("/settings", {"routing": True}, "PATCH")
             self.refresh()
@@ -618,23 +645,37 @@ class Console:
     # --------------------------------------------------------------------------------------------------------- an answer
     def send(self, text):
         """One message and its answer, then the questions it may end with."""
-        while text:
-            text = self._turn(text)
+        body = {"message": text}
+        while body:
+            body = self._turn(body)
 
-    def _turn(self, text):
+    def _turn(self, body):
+        """One turn; the body of the next one when something is still to be done, else None."""
         if not self.conversation:
             self.conversation = self.client.send("/conversations", {})["id"]
+            if self.options:
+                self.client.send(f"/conversations/{self.conversation}/options", self.options, "PATCH")
         if self.sent_mode != (self.conversation, self.mode):
             self.client.send(f"/conversations/{self.conversation}/options", {"mode": self.mode}, "PATCH")
             self.sent_mode = (self.conversation, self.mode)
-        body = {"message": text, "thinking": self.thinking}
+        body = {**body, "thinking": self.thinking}
+        if self.online:
+            body.update(engine=self.online["engine"], model=self.online["model"])
         if self.attached:
             body["attachments"] = [{"id": ident, "name": name} for ident, name in self.attached]
             self.attached = []
         self.say([])
-        Turn(self).run(self.client.stream(f"/conversations/{self.conversation}/turns", body))
+        turn = Turn(self)
+        turn.run(self.client.stream(f"/conversations/{self.conversation}/turns", body))
         form = self.client.get(f"/conversations/{self.conversation}/form").get("form")
-        return self.fill(form) if form else ""
+        if form:
+            answers = self.fill(form)
+            return {"message": answers} if answers else None
+        if turn.stopped:
+            return None
+        messages = self.client.get("/conversations/" + self.conversation).get("messages") or [{}]
+        turn.unfinished = messages[-1].get("role") == "assistant" and messages[-1].get("unfinished") == "length"
+        return self.after_turn(turn)
 
     def fill(self, form):
         """The questions of the model, one by one; the message that carries the answers, or "" when the person closes them."""
@@ -691,6 +732,7 @@ class Turn:
         self.answer, self.began = None, time.monotonic()
         self.what, self.speed, self.stopped = t("Lutin réfléchit"), "", False
         self.events = queue.Queue()
+        self.offers, self.refusal, self.unfinished = [], None, False  # what is left to decide after it (options.py)
         self.spaced = True  # the last row printed is empty: one empty row between two things, never two
 
     def run(self, stream):
@@ -813,6 +855,7 @@ class Turn:
         self.what = t("Lutin réfléchit")
 
     def _on_notice(self, event):
+        self.offers += event.get("advice") or []
         text = sc.clean(event.get("text", ""))
         start = next(
             (at for at, char in enumerate(text) if char.isalnum() or char in "«("), 0
@@ -820,7 +863,13 @@ class Turn:
         self._print(*sc.wrap([(text[start:], "dim")], self.columns, [("ⓘ ", "gold")], [("  ", "")]))
 
     def _on_error(self, event):
-        text = str((event.get("error") or {}).get("message", ""))
+        error = event.get("error") or {}
+        self.offers += error.get("advice") or []
+        if error.get("code") == "outbound_refused":
+            self.refusal = error.get("details") or {}
+            if self.refusal.get("rule") == "policy":
+                return  # not a failure: the question that follows says it
+        text = str(error.get("message", ""))
         self._print([], *sc.wrap([(sc.clean(text), "")], self.columns, [("✘ ", "bad")], [("  ", "")]))
 
     def _on_dry_run(self, event):

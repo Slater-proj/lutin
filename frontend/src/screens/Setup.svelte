@@ -7,6 +7,7 @@
   import DownloadRing from "../components/DownloadRing.svelte";
   import LutinFace from "../components/LutinFace.svelte";
   import LanguageChoice from "../components/LanguageChoice.svelte";
+  import Essentials from "../components/Essentials.svelte";
   import EngineModels from "../components/EngineModels.svelte";
   import ModelGuide from "../components/ModelGuide.svelte";
   import type { ActivityItem } from "../lib/activity";
@@ -128,7 +129,7 @@
     step = next;
     problem = "";
     confirming = false;
-    prepared = next === "prepare" || (prepared && next === "done");
+    prepared = next === "prepare" || (prepared && (next === "yours" || next === "done"));
     if (next === "engine") void guarded(loadEngines);
     if (next === "model" || next === "done") void guarded(loadModels);
   }
@@ -141,7 +142,7 @@
       if (!alive) return;
       tick += 1;
       if (step === "engine" && readEnginesAgain(engine, tick)) void loadEngines().catch(() => undefined);
-      if ((step === "model" || step === "done") && (downloading || readOnceMore)) {
+      if ((step === "model" || step === "yours" || step === "done") && (downloading || readOnceMore)) {
         readOnceMore = downloading; // the list of the engine may name the new model a moment after its download says « done »: one more read
         void loadModels().catch(() => undefined);
       }
@@ -217,7 +218,7 @@
         </ol>
       </div>
     {:else if step === "prepare"}
-      <Prepare onready={() => go("done")} onmanual={() => go("engine")} />
+      <Prepare onready={() => go("yours")} onmanual={() => go("engine")} />
     {:else if step === "engine"}
       <section>
         <h1>{t("setup.engine_title")}</h1>
@@ -271,7 +272,7 @@
           <p class="lead">{t("setup.model_body")}</p>
           <ModelGuide onstarted={(model) => void guarded(() => choose(model))} onuse={(model) => void guarded(async () => {
             await choose(model);
-            go("done");
+            go("yours");
           })} />
         {:else if engine}
           <p class="lead">{t("setup.model_engine", engine.name)}</p>
@@ -296,8 +297,18 @@
           </ul>
         {/if}
         <div class="actions">
-          <button type="button" class="button primary" onclick={() => go("done")}>{hasModel ? t("setup.next") : t("setup.model_later")}</button>
+          <button type="button" class="button primary" onclick={() => go("yours")}>{hasModel ? t("setup.next") : t("setup.model_later")}</button>
           <button type="button" class="button quiet" onclick={() => go("engine")}>{t("setup.back")}</button>
+        </div>
+      </section>
+    {:else if step === "yours"}
+      <section>
+        <h1>{t("setup.yours_title")}</h1>
+        <p class="lead">{t("setup.yours_body")}</p>
+        <Essentials />
+        <div class="actions">
+          <button type="button" class="button primary" onclick={() => go("done")}>{t("setup.next")}</button>
+          <button type="button" class="button quiet" onclick={() => go(prepared ? "prepare" : "model")}>{t("setup.back")}</button>
         </div>
       </section>
     {:else}

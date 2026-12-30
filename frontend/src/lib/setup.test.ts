@@ -55,7 +55,8 @@ describe("the tasks and the steps", () => {
 
   it("goes forward and stops at the end", () => {
     expect(after("welcome")).toBe("engine");
-    expect(after("model")).toBe("done");
+    expect(after("model")).toBe("yours");
+    expect(after("yours")).toBe("done");
     expect(after("done")).toBe("done");
   });
 });

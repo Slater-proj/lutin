@@ -65,6 +65,7 @@ TABLE = {
     "comfy_generer": Tool(EXTERNAL, True, True),
     "installer_module": Tool(EXTERNAL, True, True),
     "suggerer_connecteur": Tool(READ, False, False),
+    "aide_lutin": Tool(NOTES, False, False),  # shows an offer to the person, changes nothing (lutin.lutin_guide)
     "etat_outil": Tool(READ, False, True),
     "mission_terminer": Tool(CONTROL, False, False),
     "mission_bloquee": Tool(CONTROL, False, False),

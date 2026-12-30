@@ -22,6 +22,7 @@ LIST_TTL, FAILED_TTL = 3600, 60  # seconds a list, or the failure to read it, is
 MODELS_MAX = 60  # chosen at once: they fill the menus
 ANSWER_MAX = 16_000  # tokens of an answer without a setting of its own: the budget counts with the longest one
 CHOSEN = "modeles"
+FREE = "gratuit"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -50,6 +51,7 @@ class OnlineEngine(OpenAIEngine):
     base = ""  # its address, "/v1" or alike included
     key_page = ""  # where the person creates a key
     site = ""
+    free_plan = False  # it gives keys that bill nothing, within limits of its own
     _opener = urllib.request.build_opener(_NoRedirect, *cut_calls.HANDLERS)
 
     def __init__(self):
@@ -72,6 +74,15 @@ class OnlineEngine(OpenAIEngine):
         section_to_write(config, self.id)["cle"] = str(key or "").strip()
         write_config(config)
         self.forget_list()
+
+    def is_free(self):
+        """Did the person say that their key is on the free plan?"""
+        return self.free_plan and self.config().get(FREE) is True
+
+    def set_free(self, free):
+        config = read_config()
+        section_to_write(config, self.id)[FREE] = bool(free) and self.free_plan
+        write_config(config)
 
     def forget_list(self):
         with self._lock:
@@ -123,7 +134,7 @@ class OnlineEngine(OpenAIEngine):
         """Every model that chats, with `price` (None: unknown) and `chosen`."""
         chosen = self.chosen()
         return [
-            dict(entry, price=prices.of(self.id, entry["id"], entry["aliases"]), chosen=entry["id"] in chosen)
+            dict(entry, price=self.price(entry["id"]), chosen=entry["id"] in chosen)
             for entry in self._listed()["models"]
         ]
 
@@ -164,6 +175,8 @@ class OnlineEngine(OpenAIEngine):
         return next((entry for entry in self._listed(wait)["models"] if entry["id"] == name), None)
 
     def price(self, model):
+        if self.is_free():
+            return prices.free()
         entry = self._entry(model, wait=False)
         return prices.of(self.id, model, entry["aliases"] if entry else ())
 

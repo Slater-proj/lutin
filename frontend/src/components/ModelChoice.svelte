@@ -7,10 +7,10 @@
   import { byUse } from "../lib/model_card";
   import { language, t, type MessageKey } from "../lib/messages";
   import { dollars, onlineValue, type Budget, type OnlineChoice, type OnlineProvider } from "../lib/online";
-  import type { PlaceView } from "../lib/answer_place";
+  import { ownPlace, PLACES, type AnswerPlace, type PlaceView } from "../lib/answer_place";
   import type { ConversationOptions } from "../lib/types";
 
-  let { choices, unread = false, automatic = false, localByUse, loaded = false, engineStopped = false, disabled = false, options, online = [], onlineNow = null, budget = null, place = null, onchoose, onchange }: {
+  let { choices, unread = false, automatic = false, localByUse, loaded = false, engineStopped = false, disabled = false, options, online = [], onlineNow = null, budget = null, place = null, onchoose, onplace, onchange }: {
     choices: Selector | null;
     /** The list of the models could not be read: nothing is known, which is not « none is installed ». */
     unread?: boolean;
@@ -27,9 +27,10 @@
     /** The online model this conversation uses. */
     onlineNow?: OnlineChoice | null;
     budget?: Budget | null;
-    /** Where answers come from: said here, chosen in Models › Online. */
+    /** Where this conversation is answered: chosen here for it, in Models › Online for all of them. */
     place?: PlaceView | null;
     onchoose: (value: string) => void;
+    onplace: (patch: Partial<ConversationOptions>) => void;
     onchange: (patch: Partial<ConversationOptions>) => void;
   } = $props();
 
@@ -41,6 +42,14 @@
   const current = $derived(onlineNow ? onlineValue(onlineNow.engine, onlineNow.model) : ownModel ? choiceValue("", ownModel) : (choices?.current ?? ""));
   const several = $derived((choices?.local.length ?? 0) > 1); // one model only: there is nothing to pick between
   const auto = $derived(automatic && several && !onlineNow && !ownModel && !!choices?.current.startsWith("|"));
+  const locked = $derived(place?.everywhere === "local_only"); // « only this machine » for everything: no conversation goes around it
+  const offeredOnline = $derived(place?.mode === "local_only" ? [] : online);
+  const next = $derived(
+    !place ? "" : onlineNow ? t("place.next_online", onlineNow.model, onlineNow.name)
+      : place.first === "nowhere" ? t("place.nowhere") + " " + t(`place.why_${place.why}` as MessageKey)
+        : place.mode === "prefer_online" && place.why ? t("place.instead") + " " + t(`place.why_${place.why}` as MessageKey)
+          : t("place.next_here"),
+  );
   const missing = $derived(!none && !onlineNow && !ownModel && choices?.missing ? choices.missing : null);
   const shown = $derived(
     onlineNow ? onlineNow.model : ownModel ? ownModel : !choices ? t(unread ? "chat.models_unread" : "diag.loading") : none ? t(engineStopped ? "chat.engine_off_model" : "chat.no_model")
@@ -74,10 +83,20 @@
 <Pop kind="model" bind:open {disabled} name={t("chat.model_title")} label={t("chat.model_button", shown)} title={missing?.off ? t("chat.machine_off_help", missing.name) : t("chat.model_title")}>
   {#snippet trigger()}{#if onlineNow}<Icon name="cloud" size={16} />{:else}<span class="dot" class:loaded class:absent={none || !!missing} aria-hidden="true"></span>{/if}<span class="pick-text" data-model={current}>{shown}</span><Icon name="chevron" size={14} />{/snippet}
   {#if missing}<p class="pop-note missing">{missing.off ? t("chat.machine_off_help", missing.name) : t("chat.model_missing", missing.model)}</p>{/if}
+  {#if place && options?.answer_place !== undefined}
+    <label class="pop-field where">
+      <span>{t("place.here_title")}<small>{next}</small></span>
+      <select value={place.own ? place.mode : ""} disabled={locked} title={t(locked ? "place.locked" : (`place.${place.mode}_help` as MessageKey))} onchange={(event) => onplace({ answer_place: event.currentTarget.value as AnswerPlace | "" })}>
+        <option value="">{t("place.as_everywhere", t(`place.${place.everywhere}` as MessageKey))}</option>
+        {#each PLACES as mode (mode)}{#if ownPlace(mode, place)}<option value={mode}>{t(`place.${mode}` as MessageKey)}</option>{/if}{/each}
+      </select>
+    </label>
+    <p class="pop-note about-place">{t(locked ? "place.locked" : (`place.${place.mode}_help` as MessageKey))}</p>
+  {/if}
   {#if none}
     <p class="pop-note">{t(!choices ? (unread ? "chat.models_unread" : "diag.loading") : engineStopped ? "chat.engine_off_model" : "chat.no_model_notice")}</p>
   {/if}
-  {#if !none || online.length}
+  {#if !none || offeredOnline.length}
     <!-- svelte-ignore a11y_no_static_element_interactions (the arrow keys are added to the buttons inside, which work without them) -->
     <div class="models" {onkeydown}>
       {#if several}
@@ -101,7 +120,7 @@
           </ul>
         </section>
       {/each}
-      {#each online as provider (provider.id)}
+      {#each offeredOnline as provider (provider.id)}
         <section class="online" aria-label={t("online.menu_group", provider.name)}>
           <h3 class="pop-group">{t("online.menu_group", provider.name)}</h3>
           <ul>
@@ -126,9 +145,9 @@
     </label>
   {/if}
   <p class="pop-note">
-    {#if onlineNow}{t("online.menu_note", onlineNow.name)}{#if budget?.budget}{" " + t("online.menu_budget", dollars(budget.spent, language()), dollars(budget.budget, language()))}{/if}{:else}{t(ownModel ? "chat.model_here_only" : "chat.model_everywhere")}{/if}
+    {#if onlineNow}{t(online.find((provider) => provider.id === onlineNow.engine)?.free ? "online.menu_note_free" : "online.menu_note", onlineNow.name)}{#if budget?.budget && !online.find((provider) => provider.id === onlineNow.engine)?.free}{" " + t("online.menu_budget", dollars(budget.spent, language()), dollars(budget.budget, language()))}{/if}{:else}{t(ownModel ? "chat.model_here_only" : "chat.model_everywhere")}{/if}
   </p>
-  <nav class="pop-links" aria-label={t("chat.model")}><a href="#/models" onclick={() => (open = false)}>{t("chat.model_all")}</a><a href="#/models/online" onclick={() => (open = false)}>{place ? t("place.change", t(`place.${place.mode}` as MessageKey)) : t("online.menu_add")}</a></nav>
+  <nav class="pop-links" aria-label={t("chat.model")}><a href="#/models" onclick={() => (open = false)}>{t("chat.model_all")}</a><a href="#/models/online" onclick={() => (open = false)}>{t(place ? "place.for_all" : "online.menu_add")}</a></nav>
 </Pop>
 
 <style>
@@ -199,6 +218,21 @@
     flex: none;
     width: 1rem;
     color: var(--color-accent-text);
+  }
+
+  /* Its names are long: the list is under its title, as wide as the panel. */
+  .where {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .where select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .about-place {
+    margin-top: 0;
   }
 
   .length {

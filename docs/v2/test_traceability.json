@@ -734,6 +734,10 @@
    "execution",
    "recovery"
   ],
+  "test_lutin_guide": [
+   "integration",
+   "execution"
+  ],
   "test_machine": [
    "integration"
   ],
@@ -1159,6 +1163,10 @@
   "test_session_search": [
    "memory",
    "offline"
+  ],
+  "test_shown_files": [
+   "integration",
+   "security"
   ],
   "test_skill_directory": [
    "unit",

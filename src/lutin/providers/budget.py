@@ -1,6 +1,6 @@
 """What may be spent online each month, and what was (ADR 0050, decision D-15).
 
-No budget, no send. The person sets one amount for the calendar month, in US dollars since every price is given in
+No budget, no send, except what costs nothing. The person sets one amount for the calendar month, in US dollars since every price is given in
 dollars, and may set a smaller one for a provider. The gate reserves the estimated cost of a request before it leaves,
 counted with the longest answer it may get, and replaces it with the real one when the answer ends. A reservation is
 written on disk: after a crash it stays counted, so what was spent is never under-counted. A request that does not fit
@@ -159,7 +159,10 @@ class Exceeded(ValueError):
 
 
 def check(provider, estimate, conversation=""):
-    """Raise `Exceeded` when a request of this estimated cost may not leave. `conversation`: the task it belongs to."""
+    """Raise `Exceeded` when a request of this estimated cost may not leave. `conversation`: the task it belongs to. One that
+    costs nothing (a free plan, a free model) needs no budget."""
+    if not estimate:
+        return
     with _LOCK:
         budget, entry = get(), _month(_spending(), month_now())
         if budget["month"] is None:

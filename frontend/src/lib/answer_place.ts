@@ -1,6 +1,7 @@
 // Where answers come from (GET /online/place, ADR 0049): the choice of the person for every conversation, and what one conversation or one message does with
 // it. Pure functions, tested in answer_place.test.ts; the texts are in messages.ts under `place.*`.
 import type { OnlineChoice } from "./online";
+import type { ConversationOptions } from "./types";
 
 export const PLACES = ["local_only", "prefer_local", "prefer_online", "online_only"] as const;
 export type AnswerPlace = (typeof PLACES)[number];
@@ -12,30 +13,30 @@ export interface PlaceView {
   first: "here" | "online" | "nowhere";
   online: OnlineChoice | null;
   why: PlaceReason;
+  /** The choice made for every conversation, and whether this one says otherwise. */
+  everywhere: AnswerPlace;
+  own: boolean;
 }
 
-const KEPT = "lutin-answers-here:";
-
-/** The person took this conversation back to this machine: kept for this tab, or a preference for online models would send it away again. */
-export function keepHere(storage: Storage | null, conversation: string, here: boolean): void {
-  try {
-    if (here) storage?.setItem(KEPT + conversation, "1");
-    else storage?.removeItem(KEPT + conversation);
-  } catch {
-    // nothing can be kept: the choice lasts as long as the page
-  }
+/** What the options of a conversation become when the person picks a model of this machine (`null`) or an online one in it: picking is choosing the place too,
+ *  so that what is read under the field is what happens. « Only this machine » is never left that way. */
+export function picked(choice: OnlineChoice | null, place: PlaceView | null): Partial<ConversationOptions> {
+  if (choice === null) return place?.mode === "prefer_online" || place?.mode === "online_only" ? { answer_place: ownPlace("prefer_local", place) } : {};
+  const model = `${choice.engine}|${choice.model}`;
+  return place?.mode === "online_only" ? { online_model: model } : { answer_place: ownPlace("prefer_online", place), online_model: model };
 }
 
-export function keptHere(storage: Storage | null, conversation: string): boolean {
-  try {
-    return storage?.getItem(KEPT + conversation) === "1";
-  } catch {
-    return false;
-  }
-}
+/** The option of a conversation that gives this place: nothing when it is already the one chosen for all of them. */
+export const ownPlace = (wanted: AnswerPlace, place: PlaceView | null): AnswerPlace | "" => (wanted === place?.everywhere ? "" : wanted);
 
-/** The online model a conversation starts with, null for this machine: what was chosen in it comes before the choice made for every conversation. */
-export const startsWith = (chosen: OnlineChoice | null, here: boolean, place: PlaceView | null): OnlineChoice | null => chosen ?? (!here && place?.first === "online" ? place.online : null);
+/** The question asked about the next conversation, which is not made yet: what was chosen for it goes along. */
+export function nextPlace(chosen: Partial<ConversationOptions>): string {
+  const asked = new URLSearchParams();
+  if (chosen.answer_place) asked.set("place", chosen.answer_place);
+  if (chosen.online_model) asked.set("model", chosen.online_model);
+  const query = asked.toString();
+  return "/online/place" + (query && "?" + query);
+}
 
 /** The other place, offered for one message: online when this machine answers, here when an online model does. "" when there is no other place to go. */
 export function otherPlace(online: OnlineChoice | null, place: PlaceView | null, localModel: string): "" | "online" | "here" {

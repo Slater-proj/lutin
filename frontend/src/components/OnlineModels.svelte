@@ -24,6 +24,7 @@
   let reading = $state(0); // bumped when the prices were read again: an open list shows the new ones
   let preset = $state<Preset | null>(null); // when Lutin offers one of these models under an answer
   let rereads = $state(false); // the model of this machine rereads its hard answers
+  const pays = $derived(view?.providers.some((provider) => provider.key && !provider.free) ?? false); // a free key needs no budget
   const hasKey = $derived(view?.providers.some((provider) => provider.key) ?? false);
 
   onMount(() => {
@@ -95,7 +96,7 @@
     {#if !problem}<p class="muted" role="status">{t("online.loading")}</p>{/if}
   {:else}
     <Box><AnswerPlace {view} /></Box>
-    {#if hasKey}
+    {#if pays || view.budget.budget !== null}
       <Box>
         {#if view.budget.budget === null && may()}
           <h3>{t("budget.first")}</h3>
@@ -103,6 +104,7 @@
           <BudgetForm budget={view.budget} onchanged={budgeted} />
         {:else}
           <BudgetGauge budget={view.budget} level={3} />
+          <p class="muted">{t("budget.whose")}</p>
           <p><a href="#/journal/budget">{t("budget.see")}</a></p>
         {/if}
       </Box>

@@ -34,6 +34,16 @@ export function producedFileUrl(machine: string, conversation: string, id: strin
   return `/api/v1${conversationPath(machine, conversation)}/files/${enc(id)}?name=${enc(name)}`;
 }
 
+/** The address that shows a file of a conversation of this machine in the browser: its page, its picture, its text (src/lutin/shown_files.py). */
+export function shownUrl(conversation: string, path: string): string {
+  return `/open/${enc(conversation)}?path=${enc(path)}`;
+}
+
+/** The same for a file a tool recorded in the conversation. */
+export function shownFileUrl(conversation: string, id: string): string {
+  return `/open/${enc(conversation)}?file=${enc(id)}`;
+}
+
 /** A conversation of the list: local ones have no machine. */
 export interface Listed {
   id: string;

@@ -12,7 +12,7 @@
   import LutinFace from "./LutinFace.svelte";
   import { answerMood } from "../lib/lutin_mood";
   // The messages of a conversation: what is stored, then the message just sent and the answer being written.
-  import { language, t } from "../lib/messages";
+  import { language, t, typeset } from "../lib/messages";
   import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import Produced from "./Produced.svelte";
@@ -20,7 +20,7 @@
   import { stopReading } from "../lib/reader.svelte";
   import ConnectorSuggestion from "./ConnectorSuggestion.svelte";
   import { suggestionOf } from "../lib/suggestion";
-  import { attachmentUrl, imageUrl } from "../lib/place";
+  import { attachmentUrl, imageUrl, shownUrl } from "../lib/place";
   import { aboveCorrection } from "../lib/turn";
   import type { Block, Item, LiveTurn, Sent } from "../lib/turn";
   import { copyText } from "../lib/clipboard";
@@ -29,6 +29,8 @@
   import Menu, { type MenuLine } from "./Menu.svelte";
   import OnlineAdvice from "./OnlineAdvice.svelte";
   import type { Advice } from "../lib/online";
+  import Offers from "./Offers.svelte";
+  import type { Offer } from "../lib/offers";
   import ToolCheck from "./ToolCheck.svelte";
   import { sourcesOfAnswer, toolChips, webRef, type SourceRef } from "../lib/sources";
   import CreationCard from "./CreationCard.svelte";
@@ -46,7 +48,7 @@
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
   // `onsource`: a chip of a cited source was chosen: the exact passage opens beside the conversation (components/SourcePanel.svelte).
-  let { items, pending, live, onedit, onregenerate, oncontinue, oncorrect, onversion, onask, redo = [], redoFrom, beside = [], advice = null, onadvice, onprepare, onrewind, onpin, onverify, onfork, onsource, oncreation, creation = "", onbeside, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
+  let { items, pending, live, onedit, onregenerate, oncontinue, onoffer, oncorrect, onversion, onask, redo = [], redoFrom, beside = [], advice = null, onadvice, onprepare, onrewind, onpin, onverify, onfork, onsource, oncreation, creation = "", onbeside, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -54,6 +56,7 @@
     onedit?: (item: Extract<Item, { role: "user" }>) => void;
     onregenerate?: () => void;
     oncontinue?: (() => void) | undefined; // the last answer has no end: go on from its last word
+    onoffer?: ((offer: Offer) => Promise<boolean>) | undefined; // a setting proposed under the last answer is accepted; true once it is changed
     oncorrect?: ((index: number, text: string) => Promise<boolean>) | undefined; // the person rewrites an answer; true once kept
     onask?: ((text: string) => void) | undefined; // the start of a request about something made here
     onversion?: ((index: number, at: number) => void) | undefined; // another version of a request and of what followed it
@@ -227,10 +230,10 @@
 {/snippet}
 
 <!-- `writing`: the answer being written, watched by the person: what arrives shows it (a block fades in, a check draws itself). -->
-{#snippet blocksView(blocks: Block[], settled: boolean, writing: boolean)}
+{#snippet blocksView(blocks: Block[], settled: boolean, writing: boolean, last = false)}
   {#each blocks as block, index (index)}
     {#if block.kind === "text"}
-      <Markdown source={block.text} fresh={writing} {files} onfile={canOpen && conversation ? openNamed : undefined} cites={webSources(blocks)} oncite={onsource ? (page, sentence) => onsource(webRef(page, sentence)) : undefined} onbeside={onbeside ? (language, text) => { const found = kindOfCode(language, text); onbeside(found.kind, found.language, text); } : undefined} />
+      <Markdown source={block.text} fresh={writing} {files} onfile={canOpen && conversation ? openNamed : undefined} shown={!canOpen && conversation && !machine ? (path) => shownUrl(conversation, path) : undefined} cites={webSources(blocks)} oncite={onsource ? (page, sentence) => onsource(webRef(page, sentence)) : undefined} onbeside={onbeside ? (language, text) => { const found = kindOfCode(language, text); onbeside(found.kind, found.language, text); } : undefined} />
     {:else if block.kind === "thinking"}
       <details class="aside unfold">
         <summary>{t("chat.thinking")}</summary>
@@ -266,7 +269,8 @@
       {#if block.result !== null && suggestionOf(block.name, block.arguments)}<ConnectorSuggestion suggestion={suggestionOf(block.name, block.arguments)!} />{/if}
       {#if conversation}<Produced produced={block.produced} {conversation} {machine} {canOpen} canDelete={canDelete && settled} ondeleted={onproduced} {onask} />{/if}
     {:else if block.kind === "notice"}
-      <p class="notice">{block.text}</p>
+      <p class="notice">{typeset(block.text)}</p>
+      {#if block.advice}<Offers offers={block.advice} onapply={last ? onoffer : undefined} />{/if}
     {:else if block.kind === "dry_run"}
       <details class="aside" open>
         <summary>{t("chat.dry_run", block.title)}</summary>
@@ -274,12 +278,15 @@
         {#if block.diff}<pre><Diff text={block.diff} /></pre>{/if}
       </details>
     {:else if block.kind === "error" && block.engine}
-      <EngineFailureCard message={block.message} failure={block.engine} />
-    {:else if block.kind === "error"}
-      <div class="error" role="alert">
-        <p>{block.message}</p>
-        {#if block.refused === "policy"}<p><a href="#/journal/permissions">{t("thread.allow_leaving")}</a></p>{:else if block.refused === "offline"}<p><a href="#/settings/safety">{t("thread.see_offline")}</a></p>{/if}
+      <EngineFailureCard message={block.message} failure={block.engine} onretry={last ? onregenerate : undefined} />
+      {#if block.advice}<Offers offers={block.advice} onapply={last ? onoffer : undefined} />{/if}
+    {:else if block.kind === "error" && !block.refused}
+      <!-- a request the gate held back (`refused`) is not a failure: its card asks by the field once the turn is over -->
+      <div class="error" role={settled ? undefined : "alert"}>
+        <p>{typeset(block.message)}</p>
+        {#if last && onregenerate && index === blocks.length - 1}<p><button type="button" class="button quiet retry" onclick={onregenerate}>{t("failure.retry")}</button></p>{/if}
       </div>
+      {#if block.advice}<Offers offers={block.advice} onapply={last ? onoffer : undefined} />{/if}
     {/if}
   {/each}
 {/snippet}
@@ -325,7 +332,7 @@
             <div class="answer-actions"><button type="submit" class="button primary" disabled={saving || !oncorrect || !correcting.text.trim()}>{t("thread.correct_keep")}</button><button type="button" class="button" onclick={() => delete corrections[conversation]}>{t("chat.cancel")}</button></div>
           </form>
         {:else}
-          {@render blocksView(item.blocks, !live, false)}
+          {@render blocksView(item.blocks, !live, false, index === items.length - 1 && !pending && !live)}
         {/if}
         {@render chips(sourcesOfAnswer(item.blocks))}
         {#if onsource}<WebSources blocks={item.blocks} asked={() => saidBefore(index)} onopen={(page) => onsource(webRef(page))} />{/if}

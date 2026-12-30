@@ -24,6 +24,7 @@
 
   const lang = language();
   let preview = $state<Preview | null>(null);
+  let gone = $state(false); // the request is no longer kept (an hour went by, or Lutin started again): it is made again to be read
   let reading = $state(false);
   let sure = $state(false);
   let busy = $state(false);
@@ -49,7 +50,7 @@
 
   $effect(() => {
     if (!refusal.preview) return;
-    api<Preview>("GET", `/outbound/previews/${encodeURIComponent(refusal.preview)}`).then((read) => (preview = read), () => (preview = null));
+    api<Preview>("GET", `/outbound/previews/${encodeURIComponent(refusal.preview)}`).then((read) => (preview = read), () => (gone = true));
   });
 
   async function allowed(action: () => Promise<unknown>): Promise<void> {
@@ -64,7 +65,8 @@
     busy = false;
   }
 
-  const once = (): Promise<void> => allowed(() => api("POST", `/outbound/previews/${encodeURIComponent(refusal.preview)}/allow`, {}));
+  /** This message, or all those of this conversation until Lutin stops. */
+  const allow = (what: "once" | "conversation"): Promise<void> => allowed(() => api("POST", `/outbound/previews/${encodeURIComponent(refusal.preview)}/allow`, { for: what }));
 
   /** The switch of the project for the place the request goes to; its other switch stays as it is. */
   const always = (): Promise<void> =>
@@ -100,8 +102,11 @@
   {:else}
     <div class="actions">
       {#if policy && may()}
-        {#if preview}<button type="button" class="button primary" disabled={busy} onclick={once}>{t("consent.once")}</button>{/if}
-        <button type="button" class="button" disabled={busy} onclick={() => (sure = true)}>{t("consent.always")}</button>
+        {#if preview}
+          <button type="button" class="button primary" disabled={busy} title={t("consent.once_help")} onclick={() => allow("once")}>{t("consent.once")}</button>
+          <button type="button" class="button" disabled={busy} title={t("consent.conversation_help")} onclick={() => allow("conversation")}>{t("consent.conversation")}</button>
+        {:else if gone}<button type="button" class="button primary" disabled={busy} onclick={onresend}>{t("consent.again")}</button>{/if}
+        <button type="button" class="button" disabled={busy} title={t("consent.always_help")} onclick={() => (sure = true)}>{t("consent.always")}</button>
       {:else if refusal.rule === "price"}
         <a class="button primary" href="#/models/online">{t("consent.set_price")}</a>
       {:else if refusal.rule === "budget"}
@@ -109,7 +114,7 @@
       {:else if refusal.rule === "offline"}
         <a class="button" href="#/settings/safety">{t("thread.see_offline")}</a>
       {/if}
-      {#if canStay}<button type="button" class="button" disabled={busy} onclick={onstay}>{t("consent.stay")}</button>{/if}
+      {#if canStay}<button type="button" class="button" disabled={busy} title={t("consent.stay_help")} onclick={onstay}>{t("consent.stay")}</button>{/if}
       {#if preview}<button type="button" class="button quiet" bind:this={readButton} onclick={() => (reading = true)}><Icon name="eye" size={16} /> {t("consent.read")}</button>{/if}
     </div>
   {/if}

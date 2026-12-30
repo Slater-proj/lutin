@@ -24,6 +24,7 @@ from lutin import (
     privacy_filter,
     turn_runner,
 )
+from lutin.agent import model_call
 from lutin.providers import IDS, anthropic, base, budget, openai_like, prices
 
 KEY = "test-key-not-a-real-one"
@@ -723,6 +724,62 @@ class TheOthers(Base):
         self.assertNotIn("extra_content", other)
 
 
+class AFreeKey(Base):
+    """The key of a provider on its free plan: nothing is billed, so no budget is asked for."""
+
+    def ask_gemini(self):
+        Provider.whole = {"choices": [{"message": {"content": "ok"}}], "usage": {"prompt_tokens": 9}}
+        return self.ask(self.engine("gemini"), "gemini-9-flash")
+
+    def test_it_needs_no_budget_and_costs_nothing(self):
+        gemini = self.engine("gemini")
+        with self.assertRaises(gate.Refused) as caught:
+            self.ask_gemini()
+        self.assertEqual(caught.exception.rule, gate.BUDGET)
+        gemini.set_free(True)
+        self.assertEqual(self.ask_gemini()["message"]["content"], "ok")
+        entry = outbound_log.entries(1)[0]
+        self.assertEqual((entry["cost"], budget.state()["spent"]), (0, 0), "counted, for nothing")
+        gemini.set_free(False)
+        with self.assertRaises(gate.Refused):
+            self.ask_gemini()
+
+    def test_only_where_there_is_a_free_plan(self):
+        for ident in IDS:
+            engine = engines.ENGINES[ident]
+            engine.set_free(True)
+            self.assertEqual(engine.is_free(), engine.free_plan, ident)
+        self.assertEqual({i for i in IDS if engines.ENGINES[i].is_free()}, {"openrouter", "mistral", "gemini"})
+        Provider.whole = {"content": [], "usage": {}}
+        with self.assertRaises(gate.Refused):
+            self.ask(self.engine("anthropic"), "claude-opus-5-6")
+
+
+class WhatAProviderSays(Base):
+    """The words of an account without credit and of the limit of a free plan (`agent.model_call`)."""
+
+    def said(self, ident, code, detail):
+        events = []
+        call = mock.Mock(r={"moteur": ident, "modele": "m"}, emit=events.append)
+        error = urllib.error.HTTPError("https://example.org", code, "x", {}, None)
+        self.addCleanup(error.close)
+        model_call._report_online_failure(call, error, True, detail, "Claude")
+        return events[-1]["texte"]
+
+    def test_no_credit_is_the_account_not_the_budget_of_lutin(self):
+        for code, detail in (
+            (400, "Your credit balance is too low to access the API"),
+            (402, ""),
+            (429, "insufficient_quota"),
+        ):
+            self.assertIn("n'a plus de crédit", self.said("anthropic", code, detail), detail)
+
+    def test_the_limit_of_a_free_plan_comes_back_by_itself(self):
+        detail = "Quota exceeded for metric generate_content_free_tier_requests"
+        self.assertIn("offre gratuite", self.said("gemini", 429, detail))
+        self.assertNotIn("offre gratuite", self.said("anthropic", 429, "rate limit"))
+
+
 class PersonalData(Base):
     TEXT = "Write to ann.example@example.org or 06 12 34 56 78, see C:\\Users\\annx\\doc"
 
@@ -789,7 +846,7 @@ class AskedFirst(Base):
         self.assertIn("[EMAIL_1]", kept["text"])
         self.assertGreater(kept["estimate"], 0)
         self.assertFalse(outbound_preview.take_permission("c0a1b2c3"))
-        self.assertEqual(outbound_preview.allow_once(kept["id"]), "c0a1b2c3")
+        self.assertEqual(outbound_preview.allow(kept["id"]), "c0a1b2c3")
         self.assertTrue(outbound_preview.take_permission("c0a1b2c3"))
         self.assertFalse(outbound_preview.take_permission("c0a1b2c3"), "used up")
         Provider.events = list(claude_events(text_block("ok")))
@@ -810,11 +867,24 @@ class AskedFirst(Base):
         self.assertEqual(caught.exception.rule, gate.OFFLINE)
         self.assertEqual(Provider.received, [])
 
+    def test_a_conversation_allowed_as_a_whole_is_not_asked_again_until_it_is_told_to_stay(self):
+        def kept():
+            return outbound_preview.keep(
+                conversation="c7", service="", host="", model="", wire={}, masked=0, hidden=[], estimate=None
+            )
+
+        outbound_preview.allow(kept(), whole=True)
+        self.assertEqual([outbound_preview.take_permission("c7") for _ in range(3)], [True] * 3)
+        self.assertFalse(outbound_preview.take_permission("c8"), "this conversation only")
+        outbound_preview.forget("c7")
+        self.assertFalse(outbound_preview.take_permission("c7"))
+        self.assertIsNone(outbound_preview.allow("unknown", whole=True))
+
     def test_a_permission_does_not_last(self):
         ident = outbound_preview.keep(
             conversation="c1", service="", host="", model="", wire={}, masked=0, hidden=[], estimate=None
         )
-        outbound_preview.allow_once(ident)
+        outbound_preview.allow(ident)
         with mock.patch.object(time, "monotonic", return_value=time.monotonic() + outbound_preview.ALLOWED_FOR + 1):
             self.assertFalse(outbound_preview.take_permission("c1"))
 

@@ -1,0 +1,810 @@
+{
+ "advanced": {
+  "en": [
+   "Advanced mode",
+   "Shows the models and options meant for experienced users, and the settings sections for experts (API, Diagnostics, Advanced)."
+  ],
+  "fr": [
+   "Mode avancé",
+   "Montre les modèles et les options pour les utilisateurs expérimentés, et les rubriques de réglages pour les experts (API, Diagnostic, Avancé)."
+  ],
+  "kind": "boolean",
+  "place": "#/settings/general"
+ },
+ "auto_approve_commands": {
+  "en": [
+   "Run commands without asking",
+   "Lutin runs commands without waiting for your agreement. A command can do anything you can do."
+  ],
+  "fr": [
+   "Lancer des commandes sans demander",
+   "Lutin lance des commandes sans attendre ton accord. Une commande peut faire tout ce que tu peux faire."
+  ],
+  "kind": "boolean",
+  "place": "#/settings/safety"
+ },
+ "auto_approve_writes": {
+  "en": [
+   "Write files without asking",
+   "Lutin changes files without waiting for your agreement. Turn on only for a folder you can restore."
+  ],
+  "fr": [
+   "Écrire des fichiers sans demander",
+   "Lutin modifie des fichiers sans attendre ton accord. À n'activer que pour un dossier que tu peux restaurer."
+  ],
+  "kind": "boolean",
+  "place": "#/settings/safety"
+ },
+ "auto_recall": {
+  "en": [
+   "Look into past conversations",
+   "When Lutin looks at what was said before. “Always” helps it follow, and takes a little of the model's room at each request."
+  ],
+  "fr": [
+   "Chercher dans les conversations passées",
+   "Quand Lutin regarde ce qui a été dit avant. « Toujours » aide à garder le fil, et prend un peu de la place du modèle à chaque demande."
+  ],
+  "kind": "select",
+  "labels": {
+   "en": {
+    "always": "Always",
+    "never": "Never",
+    "scenario": "In scenarios"
+   },
+   "fr": {
+    "always": "Toujours",
+    "never": "Jamais",
+    "scenario": "Dans les scénarios"
+   }
+  },
+  "options": [
+   "scenario",
+   "always",
+   "never"
+  ],
+  "place": "#/memory/documents"
+ },
+ "auxiliary_model": {
+  "en": [
+   "Model for side tasks",
+   "A small model for every small job around a conversation: progress sheet, summaries and titles, web search, images (each can have its own below). Empty: the model in use. Room is needed for both in memory."
+  ],
+  "fr": [
+   "Modèle des tâches annexes",
+   "Un petit modèle pour tous les petits travaux autour d'une conversation : fiche de suivi, résumés et titres, recherche web, images (chacun peut avoir le sien ci-dessous). Vide : le modèle utilisé. Il faut de la place pour les deux en mémoire."
+  ],
+  "kind": "text",
+  "place": "#/settings/general"
+ },
+ "command_process_limit": {
+  "en": [
+   "Processes of a command",
+   "How many processes a command (or a followed job) may run at once, its children included; beyond it, it is stopped. 0 means no limit."
+  ],
+  "fr": [
+   "Nombre de processus d'une commande",
+   "Combien de processus une commande (ou une tâche suivie) peut faire tourner à la fois, sous-processus compris ; au-delà, elle est arrêtée. 0 veut dire sans limite."
+  ],
+  "kind": "integer",
+  "max": 100000,
+  "min": 0,
+  "place": "#/machines/limits"
+ },
+ "command_ram_limit_gb": {
+  "en": [
+   "Memory limit of a command (GB)",
+   "A command that takes more is stopped, so that the PC does not freeze. 0 means no limit."
+  ],
+  "fr": [
+   "Limite de mémoire d'une commande (Go)",
+   "Une commande qui en prend plus est arrêtée, pour ne pas bloquer le PC. 0 veut dire sans limite."
+  ],
+  "kind": "number",
+  "max": 256,
+  "min": 0,
+  "place": "#/machines/limits"
+ },
+ "commands_without_approval": {
+  "en": [
+   "Commands that are always allowed",
+   "One command per line. These run without asking, even when the setting above is off."
+  ],
+  "fr": [
+   "Commandes toujours permises",
+   "Une commande par ligne. Elles se lancent sans demander, même si le réglage ci-dessus est coupé."
+  ],
+  "kind": "strings",
+  "place": "#/settings/safety"
+ },
+ "conversation_backup": {
+  "en": [
+   "Keep a copy of conversations",
+   "A second copy in the data folder, in case a file is damaged."
+  ],
+  "fr": [
+   "Garder une copie des conversations",
+   "Une seconde copie dans le dossier de données, au cas où un fichier serait abîmé."
+  ],
+  "kind": "boolean",
+  "place": "#/memory/documents"
+ },
+ "curator": {
+  "en": [
+   "Tidy the skills",
+   "Once a day, proposes to archive the skills neither read nor changed for a long time. Nothing moves without your yes."
+  ],
+  "fr": [
+   "Ranger les skills",
+   "Une fois par jour, propose d'archiver les skills ni lues ni modifiées depuis longtemps. Rien ne bouge sans ton accord."
+  ],
+  "kind": "boolean",
+  "place": "#/memory/learning"
+ },
+ "curator_days": {
+  "en": [
+   "Days without use before a proposal",
+   "How many days a skill may stay unread and unchanged before the curator proposes to archive it."
+  ],
+  "fr": [
+   "Jours sans usage avant une proposition",
+   "Combien de jours une skill peut rester ni lue ni modifiée avant que le curateur propose de l'archiver."
+  ],
+  "kind": "integer",
+  "max": 3650,
+  "min": 7,
+  "place": "#/memory/learning"
+ },
+ "data_cap_gb": {
+  "en": [
+   "Room for Lutin's data (GB)",
+   "The most the data folder may take."
+  ],
+  "fr": [
+   "Place pour les données de Lutin (Go)",
+   "Le plus que le dossier de données peut prendre."
+  ],
+  "kind": "number",
+  "max": 500,
+  "min": 0.2,
+  "place": "#/machines/limits"
+ },
+ "disabled_tools": {
+  "en": [
+   "Tools turned off",
+   "One tool name per line. The models can no longer use them, in any conversation."
+  ],
+  "fr": [
+   "Outils coupés",
+   "Un nom d'outil par ligne. Les modèles ne peuvent plus s'en servir, dans aucune conversation."
+  ],
+  "kind": "strings",
+  "place": "#/settings/safety"
+ },
+ "disk_threshold_gb": {
+  "en": [
+   "Free disk to keep (GB)",
+   "Below this, downloads and writes are refused."
+  ],
+  "fr": [
+   "Disque libre à garder (Go)",
+   "En dessous, les téléchargements et les écritures sont refusés."
+  ],
+  "kind": "number",
+  "max": 2000,
+  "min": 1,
+  "place": "#/machines/limits"
+ },
+ "dry_run": {
+  "en": [
+   "Dry run",
+   "Lutin shows what it would change, and changes nothing. Useful to try without risk."
+  ],
+  "fr": [
+   "À blanc",
+   "Lutin montre ce qu'il changerait, et ne change rien. Utile pour essayer sans risque."
+  ],
+  "kind": "boolean",
+  "place": "#/settings/safety"
+ },
+ "embedding_model": {
+  "en": [
+   "Model for search by meaning",
+   "The model used for the search by meaning (an “embedding” model)."
+  ],
+  "fr": [
+   "Modèle de la recherche par le sens",
+   "Le modèle utilisé pour la recherche par le sens (un modèle « d'embeddings »)."
+  ],
+  "kind": "text",
+  "place": "#/memory/documents"
+ },
+ "extra_ignored_folders": {
+  "en": [
+   "Folders to ignore",
+   "One name per line, in addition to the usual ones (node_modules, .git…)."
+  ],
+  "fr": [
+   "Dossiers à ignorer",
+   "Un nom par ligne, en plus des habituels (node_modules, .git…)."
+  ],
+  "kind": "strings",
+  "place": "#/settings/tools"
+ },
+ "fallback_chain": {
+  "en": [
+   "Fallback engines",
+   "One engine:model per line, in order (ollama:qwen3:8b). When the engine stays out of reach, the next one answers, and you are told. Empty: none. Never a remote engine in offline mode."
+  ],
+  "fr": [
+   "Moteurs de repli",
+   "Un « moteur:modèle » par ligne, dans l'ordre (ollama:qwen3:8b). Quand le moteur reste injoignable, le suivant répond, et tu en es averti. Vide : aucun. Jamais un moteur distant en mode hors ligne."
+  ],
+  "kind": "strings",
+  "place": "#/machines/limits"
+ },
+ "free_for_comfyui": {
+  "en": [
+   "Make room for image generation",
+   "Unload the language model while ComfyUI needs the graphics card. Pictures go faster; the next answer waits for the model to come back."
+  ],
+  "fr": [
+   "Faire de la place pour les images",
+   "Décharger le modèle de langage pendant que ComfyUI a besoin de la carte graphique. Les images vont plus vite ; la réponse suivante attend que le modèle revienne."
+  ],
+  "kind": "boolean",
+  "place": "#/machines/limits"
+ },
+ "keep_alive_min": {
+  "en": [
+   "Unload the model after (minutes without a request)",
+   "The model leaves the graphics card and the memory once you no longer use it; it comes back by itself with the next message, in seconds or minutes depending on its size. Empty: automatic (30 minutes as a rule). 0: as soon as the answer is finished. 1440: the whole day."
+  ],
+  "fr": [
+   "Décharger le modèle après (minutes sans demande)",
+   "Le modèle quitte la carte graphique et la mémoire quand tu ne t'en sers plus ; il revient seul au prochain message, en quelques secondes ou minutes selon sa taille. Vide : automatique (30 minutes en général). 0 : dès que la réponse est finie. 1440 : toute la journée."
+  ],
+  "kind": "integer",
+  "max": 1440,
+  "min": 0,
+  "nullable": true,
+  "place": "#/machines/limits"
+ },
+ "loop_guard": {
+  "en": [
+   "Guard against going round in circles",
+   "How soon Lutin stops a model that repeats the same call, fails again and again, or searches without reading."
+  ],
+  "fr": [
+   "Garde contre les boucles",
+   "À quel moment Lutin arrête un modèle qui refait le même appel, échoue encore et encore, ou cherche sans rien lire."
+  ],
+  "kind": "select",
+  "labels": {
+   "en": {
+    "lenient": "Lenient",
+    "normal": "Normal",
+    "strict": "Strict"
+   },
+   "fr": {
+    "lenient": "Souple",
+    "normal": "Normale",
+    "strict": "Stricte"
+   }
+  },
+  "options": [
+   "strict",
+   "normal",
+   "lenient"
+  ],
+  "place": "#/settings/general"
+ },
+ "machine_advice": {
+  "en": [
+   "Advice about the machine",
+   "Lutin suggests changes when the machine is struggling."
+  ],
+  "fr": [
+   "Conseils sur la machine",
+   "Lutin propose des changements quand la machine peine."
+  ],
+  "kind": "boolean",
+  "place": "#/machines/limits"
+ },
+ "max_steps": {
+  "en": [
+   "Steps per request",
+   "With 14, the usual number, Lutin goes on by itself as long as the work moves forward. Any other number is a limit: Lutin stops there and waits for you."
+  ],
+  "fr": [
+   "Étapes par demande",
+   "Avec 14, le nombre habituel, Lutin continue tout seul tant que le travail avance. Tout autre nombre est une limite : Lutin s'arrête là et t'attend."
+  ],
+  "kind": "integer",
+  "max": 40,
+  "min": 4,
+  "place": "#/settings/general"
+ },
+ "memory_budget_gb": {
+  "en": [
+   "Memory for models (GB)",
+   "The memory models may fill. 0 lets Lutin calculate it from the machine."
+  ],
+  "fr": [
+   "Mémoire pour les modèles (Go)",
+   "La mémoire que les modèles peuvent remplir. 0 laisse Lutin la calculer d'après la machine."
+  ],
+  "kind": "number",
+  "max": 4096,
+  "min": 0,
+  "place": "#/machines/limits"
+ },
+ "min_p": {
+  "en": [
+   "Min-p",
+   "Drops the words whose chance is below this share of the likeliest one (0.05 = 5%). Higher: more careful and coherent; 0: off. Empty: the value advised for the model."
+  ],
+  "fr": [
+   "Min-p",
+   "Écarte les mots dont la chance est inférieure à cette part de celle du mot le plus probable (0,05 = 5 %). Plus haut : plus prudent et cohérent ; 0 : désactivé. Vide : la valeur conseillée pour le modèle."
+  ],
+  "kind": "number",
+  "max": 1,
+  "min": 0,
+  "nullable": true,
+  "place": "#/settings/advanced"
+ },
+ "mode": {
+  "en": [
+   "Way of working",
+   "How Lutin goes about a request, by default. “Chat only” uses no tool: faster, but it reads and writes no file."
+  ],
+  "fr": [
+   "Façon de travailler",
+   "La manière dont Lutin aborde une demande, par défaut. « Discussion seule » n'utilise aucun outil : plus rapide, mais il ne lit ni n'écrit aucun fichier."
+  ],
+  "kind": "select",
+  "labels": {
+   "en": {
+    "chat": "Chat only",
+    "general": "General",
+    "research": "Research",
+    "scenario": "Scenario",
+    "technical": "Technical"
+   },
+   "fr": {
+    "chat": "Discussion seule",
+    "general": "Polyvalent",
+    "research": "Recherche",
+    "scenario": "Scénario",
+    "technical": "Technique"
+   }
+  },
+  "options": [
+   "general",
+   "technical",
+   "scenario",
+   "research",
+   "chat"
+  ],
+  "place": "#/settings/general"
+ },
+ "num_ctx": {
+  "en": [
+   "Context size (tokens)",
+   "How much of the conversation the model can read at once. More uses more memory. At 4,096 or less, only the essential tools are offered: no web and no task list."
+  ],
+  "fr": [
+   "Taille du contexte (jetons)",
+   "Ce que le modèle peut lire de la conversation d'un coup. Plus grand = plus de mémoire. À 4 096 ou moins, seuls les outils essentiels sont proposés : ni web ni liste de tâches."
+  ],
+  "kind": "integer",
+  "max": 131072,
+  "min": 4096,
+  "place": "#/settings/general"
+ },
+ "num_predict": {
+  "en": [
+   "Longest answer (tokens)",
+   "What the model may write at once. 0 means no limit: it stops when it is done. Too low, long answers and files are cut."
+  ],
+  "fr": [
+   "Réponse la plus longue (jetons)",
+   "Ce que le modèle peut écrire d'un seul coup. 0 veut dire sans limite : il s'arrête quand il a fini. Trop bas, les réponses et les fichiers longs sont coupés."
+  ],
+  "kind": "integer",
+  "max": 32768,
+  "min": 0,
+  "place": "#/settings/general"
+ },
+ "num_thread": {
+  "en": [
+   "Processor cores used",
+   "Empty: the engine chooses, which is nearly always best. Fewer cores: the PC stays more available, answers are slower."
+  ],
+  "fr": [
+   "Cœurs de processeur utilisés",
+   "Vide : le moteur choisit, c'est presque toujours le mieux. Moins de cœurs : le PC reste plus disponible, les réponses sont plus lentes."
+  ],
+  "kind": "integer",
+  "max": 256,
+  "min": 1,
+  "nullable": true,
+  "place": "#/machines/limits"
+ },
+ "plan_first": {
+  "en": [
+   "Plan first",
+   "Each request starts with a plan you approve; each conversation can change it."
+  ],
+  "fr": [
+   "Plan d'abord",
+   "Chaque demande commence par un plan que tu approuves ; chaque conversation peut le changer."
+  ],
+  "kind": "boolean",
+  "place": "#/settings/general"
+ },
+ "progress_sheet_scribe": {
+  "en": [
+   "Keep the progress sheet up to date",
+   "Every three answers or so, a short separate call updates the sheet. Turn it off on a slow machine."
+  ],
+  "fr": [
+   "Tenir la fiche de suivi à jour",
+   "Toutes les trois réponses environ, un court appel séparé met la fiche à jour. À couper sur une machine lente."
+  ],
+  "kind": "boolean",
+  "place": "#/memory/documents"
+ },
+ "progress_sheet_share": {
+  "en": [
+   "Share of the window for the progress sheet (%)",
+   "Higher keeps more of the sheet in front of the model, and leaves less room for the conversation."
+  ],
+  "fr": [
+   "Part de la fenêtre pour la fiche de suivi (%)",
+   "Plus haut, le modèle voit davantage de la fiche, et il reste moins de place pour la conversation."
+  ],
+  "kind": "integer",
+  "max": 25,
+  "min": 5,
+  "place": "#/memory/documents"
+ },
+ "project_file_index": {
+  "en": [
+   "Search the project's files",
+   "Past passages also come from the text files of the project's folder. Lutin indexes them in the background, only reads them, and leaves out key files, secrets and big files."
+  ],
+  "fr": [
+   "Chercher dans les fichiers du projet",
+   "Les passages retrouvés viennent aussi des fichiers texte du dossier du projet. Lutin les indexe en fond, les lit sans les modifier, et laisse de côté les fichiers de clés, les secrets et les gros fichiers."
+  ],
+  "kind": "boolean",
+  "place": "#/memory/documents"
+ },
+ "ram_threshold_gb": {
+  "en": [
+   "Free memory to keep (GB)",
+   "Below it, Lutin waits before it starts anything else. Higher: the rest of the PC stays at ease."
+  ],
+  "fr": [
+   "Mémoire libre à garder (Go)",
+   "En dessous, Lutin attend avant de lancer autre chose. Plus haut : le reste du PC reste à l'aise."
+  ],
+  "kind": "number",
+  "max": 64,
+  "min": 0.5,
+  "place": "#/machines/limits"
+ },
+ "repeat_penalty": {
+  "en": [
+   "Repetition penalty",
+   "Holds back words already written. 1 = no brake; 1.1: light; above 1.3 the text can turn odd (words avoided wrongly, broken code). Empty: the value advised for the model."
+  ],
+  "fr": [
+   "Pénalité de répétition",
+   "Freine la reprise des mots déjà écrits. 1 = aucun frein ; 1,1 : léger ; au-delà de 1,3 le texte peut devenir étrange (mots évités à tort, code cassé). Vide : la valeur conseillée pour le modèle."
+  ],
+  "kind": "number",
+  "max": 2,
+  "min": 0.8,
+  "nullable": true,
+  "place": "#/settings/advanced"
+ },
+ "resource_guard": {
+  "en": [
+   "Watch the machine",
+   "Lutin stops asking more of the machine when memory or disk runs low."
+  ],
+  "fr": [
+   "Surveiller la machine",
+   "Lutin cesse d'en demander plus à la machine quand la mémoire ou le disque manque."
+  ],
+  "kind": "boolean",
+  "place": "#/machines/limits"
+ },
+ "routing": {
+  "en": [
+   "Choose the model by request",
+   "A small request goes to a fast model, a hard one to a stronger one. Changing model takes the time of a loading."
+  ],
+  "fr": [
+   "Choisir le modèle selon la demande",
+   "Une petite demande va à un modèle rapide, une difficile à un plus fort. Changer de modèle prend le temps d'un chargement."
+  ],
+  "kind": "boolean",
+  "place": "#/machines/limits"
+ },
+ "semantic_search": {
+  "en": [
+   "Search by meaning",
+   "Finds past passages by meaning, not only by words. Needs a model for search by meaning, chosen below."
+  ],
+  "fr": [
+   "Recherche par le sens",
+   "Retrouve des passages par le sens, pas seulement par les mots. Demande un modèle pour cette recherche, choisi en dessous."
+  ],
+  "kind": "boolean",
+  "place": "#/memory/documents"
+ },
+ "snapshot_max_gb": {
+  "en": [
+   "Largest snapshot (GB)",
+   "A folder bigger than this is refused for a snapshot, and nothing is kept."
+  ],
+  "fr": [
+   "Plus gros instantané (Go)",
+   "Un dossier plus gros est refusé pour un instantané, et rien n'est gardé."
+  ],
+  "kind": "number",
+  "max": 50,
+  "min": 0.01,
+  "place": "#/settings/safety"
+ },
+ "snapshots_per_folder": {
+  "en": [
+   "Snapshots kept per folder",
+   "Past this number the oldest snapshots of a folder go."
+  ],
+  "fr": [
+   "Instantanés gardés par dossier",
+   "Au-delà de ce nombre, les plus anciens instantanés d'un dossier partent."
+  ],
+  "kind": "integer",
+  "max": 200,
+  "min": 1,
+  "place": "#/settings/safety"
+ },
+ "snapshots_total_gb": {
+  "en": [
+   "All snapshots together (GB)",
+   "Past this total the oldest snapshots go first."
+  ],
+  "fr": [
+   "Tous les instantanés ensemble (Go)",
+   "Au-delà de ce total, les plus anciens instantanés partent en premier."
+  ],
+  "kind": "number",
+  "max": 500,
+  "min": 0.05,
+  "place": "#/settings/safety"
+ },
+ "temperature": {
+  "en": [
+   "Creativity",
+   "Low: plain and steady, good for code and facts. High: more varied, less predictable. Empty: the value advised for the model."
+  ],
+  "fr": [
+   "Créativité",
+   "Bas : sobre et régulier, bien pour le code et les faits. Haut : plus varié, moins prévisible. Vide : la valeur conseillée pour le modèle."
+  ],
+  "kind": "number",
+  "max": 2,
+  "min": 0,
+  "nullable": true,
+  "place": "#/settings/general"
+ },
+ "thinking": {
+  "en": [
+   "Reflect before answering",
+   "The model thinks first: better on hard questions, but the answer comes later. Turn it off if your machine is slow."
+  ],
+  "fr": [
+   "Réfléchir avant de répondre",
+   "Le modèle réfléchit d'abord : mieux sur les questions difficiles, mais la réponse arrive plus tard. Coupe-le si ta machine est lente."
+  ],
+  "kind": "boolean",
+  "place": "#/settings/general"
+ },
+ "thinking_steps": {
+  "en": [
+   "When to reflect",
+   "At each step of a task (safer, slower), or only before the first answer (faster)."
+  ],
+  "fr": [
+   "Quand réfléchir",
+   "À chaque étape d'une tâche (plus sûr, plus lent), ou seulement avant la première réponse (plus rapide)."
+  ],
+  "kind": "select",
+  "labels": {
+   "en": {
+    "always": "At every step",
+    "first": "Before the first answer"
+   },
+   "fr": {
+    "always": "À chaque étape",
+    "first": "Avant la première réponse"
+   }
+  },
+  "options": [
+   "always",
+   "first"
+  ],
+  "place": "#/settings/general"
+ },
+ "tool_command_timeout_s": {
+  "en": [
+   "Time allowed to a command (s)",
+   "A longer command is stopped. Raise it for long builds or installs."
+  ],
+  "fr": [
+   "Temps permis à une commande (s)",
+   "Une commande plus longue est arrêtée. Augmente-le pour les longues compilations ou installations."
+  ],
+  "kind": "integer",
+  "max": 3600,
+  "min": 10,
+  "place": "#/settings/tools"
+ },
+ "tool_grammar": {
+  "en": [
+   "Constrained tool calls (experimental)",
+   "With llama.cpp on this machine, the model can only write the call of one of the tools offered, with its arguments, or a text answer. For small models that fail their template; tools are then described in the instruction. Experimental: measure it with the bench before keeping it."
+  ],
+  "fr": [
+   "Appels d'outils contraints (expérimental)",
+   "Avec llama.cpp sur cette machine, le modèle ne peut écrire que l'appel d'un des outils proposés, avec ses arguments, ou une réponse en texte. Pour les petits modèles qui ratent leur gabarit ; les outils sont alors décrits dans la consigne. Expérimental : mesure-le avec le banc avant de le garder."
+  ],
+  "kind": "boolean",
+  "place": "#/settings/tools"
+ },
+ "tool_output_max": {
+  "en": [
+   "Longest command output (characters)",
+   "The rest is cut. Higher: the model sees more, but its context fills faster."
+  ],
+  "fr": [
+   "Sortie de commande la plus longue (caractères)",
+   "Le reste est coupé. Plus haut : le modèle voit plus, mais son contexte se remplit plus vite."
+  ],
+  "kind": "integer",
+  "max": 60000,
+  "min": 2000,
+  "place": "#/settings/tools"
+ },
+ "tool_read_max": {
+  "en": [
+   "Longest file read (characters)",
+   "The rest is cut, and the model can read on. Higher: fewer steps, but its context fills faster."
+  ],
+  "fr": [
+   "Lecture de fichier la plus longue (caractères)",
+   "Le reste est coupé, et le modèle peut lire la suite. Plus haut : moins d'étapes, mais son contexte se remplit plus vite."
+  ],
+  "kind": "integer",
+  "max": 60000,
+  "min": 2000,
+  "place": "#/settings/tools"
+ },
+ "tool_search_timeout_s": {
+  "en": [
+   "Time allowed to a search (s)",
+   "A longer file search is stopped. Raise it for very large folders."
+  ],
+  "fr": [
+   "Temps permis à une recherche (s)",
+   "Une recherche de fichiers plus longue est arrêtée. Augmente-le pour de très gros dossiers."
+  ],
+  "kind": "integer",
+  "max": 180,
+  "min": 5,
+  "place": "#/settings/tools"
+ },
+ "top_k": {
+  "en": [
+   "Top-k",
+   "The model picks only among the K likeliest words (for example 40). Smaller: more predictable; larger, or 0: more variety. Empty: the value advised for the model."
+  ],
+  "fr": [
+   "Top-k",
+   "Le modèle ne choisit que parmi les K mots les plus probables (par exemple 40). Plus petit : plus prévisible ; plus grand, ou 0 : plus de variété. Vide : la valeur conseillée pour le modèle."
+  ],
+  "kind": "number",
+  "max": 200,
+  "min": 0,
+  "nullable": true,
+  "place": "#/settings/advanced"
+ },
+ "top_p": {
+  "en": [
+   "Top-p",
+   "The model picks only among the likeliest words whose chances add up to this share (0.9 = 90%). Lower: safer, more repetitive answers; higher: more varied, sometimes less accurate. Empty: the value advised for the model."
+  ],
+  "fr": [
+   "Top-p",
+   "Le modèle ne choisit que parmi les mots les plus probables dont les chances cumulées atteignent cette part (0,9 = 90 %). Plus bas : réponses plus sûres mais plus répétitives ; plus haut : plus variées, parfois moins justes. Vide : la valeur conseillée pour le modèle."
+  ],
+  "kind": "number",
+  "max": 1,
+  "min": 0,
+  "nullable": true,
+  "place": "#/settings/advanced"
+ },
+ "trash_max_days": {
+  "en": [
+   "Days in the trash",
+   "An item older than this is removed for good."
+  ],
+  "fr": [
+   "Jours dans la corbeille",
+   "Un élément plus ancien est supprimé pour de bon."
+  ],
+  "kind": "integer",
+  "max": 3650,
+  "min": 1,
+  "place": "#/settings/safety"
+ },
+ "trash_max_gb": {
+  "en": [
+   "Trash size (GB)",
+   "The trash keeps this much at most; past it the oldest items go first, and a file bigger than the whole trash is not deleted at all."
+  ],
+  "fr": [
+   "Taille de la corbeille (Go)",
+   "La corbeille garde au plus cette taille ; au-delà, les éléments les plus anciens partent en premier, et un fichier plus gros que toute la corbeille n'est pas supprimé du tout."
+  ],
+  "kind": "number",
+  "max": 100,
+  "min": 0.01,
+  "place": "#/settings/safety"
+ },
+ "undo_file_max_mb": {
+  "en": [
+   "Largest file kept for undo (MB)",
+   "Beyond it, no copy is kept and the approval says the change cannot be undone."
+  ],
+  "fr": [
+   "Plus gros fichier gardé pour l'annulation (Mo)",
+   "Au-delà, aucune copie n'est gardée et l'accord dit que le changement ne pourra pas être annulé."
+  ],
+  "kind": "integer",
+  "max": 2000,
+  "min": 1,
+  "place": "#/settings/safety"
+ },
+ "undo_turns": {
+  "en": [
+   "Requests that can be undone",
+   "How many of the last requests of a conversation keep their way back."
+  ],
+  "fr": [
+   "Demandes annulables",
+   "Combien des dernières demandes d'une conversation gardent leur retour arrière."
+  ],
+  "kind": "integer",
+  "max": 50,
+  "min": 1,
+  "place": "#/settings/safety"
+ },
+ "web": {
+  "en": [
+   "Use the web",
+   "Lutin can search and read pages when it needs to. Without it nothing is asked of the Internet, but it only knows what the model learned."
+  ],
+  "fr": [
+   "Utiliser le web",
+   "Lutin peut chercher et lire des pages quand il en a besoin. Sans lui, rien n'est demandé à Internet, mais il ne connaît que ce que le modèle a appris."
+  ],
+  "kind": "boolean",
+  "place": "#/settings/knowledge"
+ }
+}

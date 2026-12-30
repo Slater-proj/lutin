@@ -36,6 +36,7 @@ SERVER = {
     "actifs": 0,
     # Of those requests, the ones that wait to restart the server: they are not answering, so they hold nobody back.
     "attentes": 0,
+    "vu": 0.0,  # when the server was last asked for something (time.monotonic): an idle one is stopped (`stop_if_idle`)
     # Conversations the running server holds at the same time, and how many were asked for (a team at work: `team_room`).
     "places": 1,
     "places_voulues": 1,

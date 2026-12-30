@@ -6,13 +6,14 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 import context  # noqa: F401
 from fake_terminal import Keys, Terminal
 
 from lutin.client import ClientError
-from lutin.console import app, editor, keys, markdown, screen
+from lutin.console import app, editor, keys, markdown, options, screen
 
 
 class Client:
@@ -333,6 +334,124 @@ class Commands(InATerminal):
             console.downloads = [running]
             self.assertEqual(console.run(), 0)
         self.assertIn("Il reprendra où il en est", self.terminal.text())
+
+
+class Options(InATerminal):
+    """What the page offers around an answer, without a page: where it is answered, the settings, the files, the ways out."""
+
+    CLOUD: ClassVar[dict] = {"engine": "anthropic", "name": "Claude", "model": "big"}
+
+    def client(self, *events, **answers):
+        place = {"mode": "prefer_local", "everywhere": "prefer_local", "own": False, "first": "here", "online": None}
+        return Client(
+            events,
+            **{
+                "/online/place": place,
+                "/online/place?conversation=c1": place,
+                "/settings": {"num_ctx": 16384, "web": True, "repeat_penalty": 1.0, "keep_alive_min": None},
+                "/conversations/c1": {"messages": [{"role": "user", "content": "Bonjour"}]},
+                **answers,
+            },
+        )
+
+    def test_a_conversation_goes_online_and_the_message_too(self):
+        online = {"mode": "prefer_online", "everywhere": "prefer_local", "own": True, "first": "online", "online": self.CLOUD}  # fmt: skip
+        client = self.client({"type": "text", "text": "Ici."})
+        client.answers["/online/place?place=prefer_online"] = online
+        text = self.play(client, "/lieu", "<enter>", "<down><down><enter>", "Bonjour", "<enter>", LEAVE)
+        self.assertIn("Prochaine réponse : big, chez Claude.", text)
+        self.assertIn(("/conversations/c1/options", {"answer_place": "prefer_online"}), client.sent)
+        [turn] = [body for path, body in client.sent if path == "/conversations/c1/turns"]
+        self.assertEqual((turn["engine"], turn["model"]), ("anthropic", "big"))
+
+    def test_only_this_machine_for_everything_leaves_no_choice(self):
+        client = self.client()
+        client.answers["/online/place"] = {"mode": "local_only", "everywhere": "local_only", "first": "here"}
+        self.assertIn("aucune conversation ne va en ligne", self.play(client, "/lieu", "<enter>", LEAVE))
+
+    def test_a_setting_is_found_explained_and_changed(self):
+        client = self.client()
+        text = self.play(
+            client, "/reglages taille du contexte", "<enter>", "<enter>", "<erase_word>32768<enter>", LEAVE
+        )
+        self.assertIn(("/settings", {"num_ctx": 32768}), client.sent)
+        self.assertIn("Taille du contexte (jetons) : 32 768", text)
+        self.assertEqual(options.value_shown("num_predict", 0), "sans limite")
+        with self.assertRaises(ValueError):
+            options.typed_value({"kind": "integer", "min": 1, "max": 5}, "9")
+        self.assertIsNone(options.typed_value({"kind": "integer", "nullable": True}, " "))
+
+    def test_what_guards_the_person_goes_by_its_own_door(self):
+        client = self.client()
+        client.answers["/settings"]["auto_approve_writes"] = False
+        self.play(client, "/reglages écrire des fichiers sans demander", "<enter>", "<enter>", "<up><enter>", LEAVE)
+        self.assertIn(("/settings/tool-safety", {"auto_approve_writes": True}), client.sent)
+
+    OFFER: ClassVar[dict] = {"setting": "num_ctx", "value": 32768, "before": 16384, "name": "Taille du contexte", "why": "Plus de place.", "scope": "everywhere", "then": "continue"}  # fmt: skip
+
+    def test_a_problem_proposes_its_way_out_and_goes_on_only_after_a_yes(self):
+        problem = {"type": "error", "error": {"message": "Action trop longue.", "advice": [self.OFFER]}}
+        for typed, changed in (("<enter>", True), ("<down><enter>", False), ("<escape>", False)):
+            with self.subTest(typed):
+                self.terminal, client = Terminal(), self.client(problem)
+                stream = client.stream
+
+                def once(path, body, client=client, stream=stream):
+                    yield from stream(path, body)
+                    client.events = [{"type": "text", "text": "Voilà la suite."}]
+
+                client.stream = once
+                text = self.play(client, "Bonjour", "<enter>", typed, LEAVE)
+                self.assertEqual(("/settings", {"num_ctx": 32768}) in client.sent, changed)
+                self.assertEqual("Voilà la suite." in text, changed)
+
+    def test_a_request_held_back_is_asked_about_and_never_an_error(self):
+        held = {
+            "code": "outbound_refused",
+            "message": "Tout reste ici.",
+            "details": {"rule": "policy", "preview": "p1"},
+        }
+        refused = {"type": "error", "error": held}
+        client = self.client(refused)
+        client.answers["/outbound/previews/p1"] = {"text": "CE QUI PART"}
+        client.stream = mock.Mock(side_effect=[iter([refused]), iter([{"type": "text", "text": "De loin."}])])
+        text = self.play(client, "Bonjour", "<enter>", "<up><enter>", "<down><enter>", LEAVE)
+        self.assertIn("CE QUI PART", text)
+        self.assertIn(("/outbound/previews/p1/allow", {"for": "conversation"}), client.sent)
+        self.assertIn("De loin.", text)
+        self.assertNotIn("✘", text)
+        self.assertEqual(client.stream.call_args.args[1]["replace_from"], 0, "the same request, in its place")
+
+    def test_the_files_of_a_conversation_get_their_address_on_a_server(self):
+        client = self.client({"type": "text", "text": "Fait."})
+        client.answers["/conversations/c1/changes"] = {
+            "undoable": True,
+            "files": [{"path": "jeu/a b.html", "state": "created", "added": 9, "removed": 0}],
+        }
+        text = self.play(client, "Un jeu", "<enter>", "/fichiers", "<enter>", "<enter>", LEAVE)
+        self.assertIn("http://127.0.0.1:8765/open/c1?path=jeu/a%20b.html", text)
+        client.answers["/status"]["can_open_files"] = True
+        self.play(client, "Un jeu", "<enter>", "/fichiers", "<enter>", "<enter>", LEAVE)
+        self.assertIn(("/conversations/c1/open-named", {"path": "jeu/a b.html"}), client.sent)
+        self.play(client, "Un jeu", "<enter>", "/fichiers", "<enter>", "<down><enter>", "<down><enter>", LEAVE)
+        self.assertIn(("/conversations/c1/changes/undo", {}), client.sent)
+
+    def test_what_was_said_of_a_problem_is_read_again(self):
+        kept = {"role": "user", "content": "Bonjour", "said_by_lutin": [{"kind": "error", "text": "Plus de mémoire."}]}
+        client = self.client(
+            **{
+                "/conversations": {"conversations": [{"id": "b", "title": "Jardin"}]},
+                "/conversations/b": {"messages": [kept]},
+            }
+        )
+        self.assertIn("Plus de mémoire.", self.play(client, "/conversations", "<enter>", "<enter>", LEAVE))
+
+    def test_the_first_start_asks_the_few_choices_that_matter(self):
+        client = self.client(**{"/setup": {"needed": True}})
+        text = self.play(client, "<enter>", LEAVE)
+        self.assertIn("Lutin à ta façon", "".join(self.terminal.raw))
+        self.assertIn(("/setup/complete", {}), client.sent)
+        self.assertNotIn(("/settings", mock.ANY), client.sent, text)
 
 
 class Drawing(unittest.TestCase):

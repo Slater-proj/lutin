@@ -178,7 +178,7 @@ class LayoutPage(unittest.TestCase):
             self.js("(b => { b.dataset.answered = '1'; b.click(); })(%s)" % fresh)
         p.attendre(TEXT + ".includes('Three files changed.')")
         p.attendre("!!document.querySelector('.changes')")
-        self.press("Les voir", "document.querySelector('.changes')")
+        self.press("Voir", "document.querySelector('.changes')")
         p.attendre("document.querySelectorAll('.changes .files > li').length === 3")
         self.picture("changes")
         self.press("Comparer", "document.querySelector('.changes')")
@@ -193,16 +193,18 @@ class LayoutPage(unittest.TestCase):
         inside = "document.querySelector('.two').closest('aside, section, [role=dialog]')"
         self.press("Garder", inside)
         p.attendre("document.body.textContent.includes('Changement 2 sur 3')")
-        self.press("Annuler ce fichier", inside)
+        self.press("Défaire ce fichier", inside)
         p.attendre("document.body.textContent.includes('Changement 2 sur 2')")  # one less, and the last one waits
         self.assertEqual((folder / "b.py").read_text(encoding="utf-8"), OLD)
         self.press("Garder", inside)
         p.attendre("!document.querySelector('.two')")
-        p.attendre("document.querySelector('.changes').innerText.includes('Gardés')")
+        p.attendre("!document.querySelector('.changes')")  # all is kept: nothing left to say
         self.assertIn("line 200", (folder / "a.py").read_text(encoding="utf-8"))
         here = self.js("location.hash")
         self.open(here[2:])  # the marks are still there on the next visit
-        p.attendre("document.querySelector('.changes')?.innerText.includes('Gardés')")
+        p.attendre(TEXT + ".includes('Three files changed.')")
+        p.attendre(SETTLED)
+        self.assertFalse(self.js("!!document.querySelector('.changes')"))
         self.assertEqual(self.js("window.__violations"), [], "the content policy")
         self.assertEqual(p.erreurs, [])
 

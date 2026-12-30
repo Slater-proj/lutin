@@ -225,6 +225,9 @@ def mode_tools(r):
         excluded.add("demander")
     if 0 < news.model_billions(r.get("modele")) < FORM_BILLIONS:
         excluded.add("demander")
+    if not r.get("_about_lutin") or r.get("_mission") or r.get("_sans_personne"):
+        # Only in a conversation that asked about Lutin: elsewhere its definition would take room for nothing.
+        excluded.add("aide_lutin")
     if not r.get("fiche_active"):
         # Short conversation: no progress sheet yet (fiche_active).
         excluded.add("suivi")

@@ -86,6 +86,7 @@
 
   {#if configure && store.state === "locked"}
     <form onsubmit={(event) => { event.preventDefault(); void send("POST", "/secret-store/unlock", { password }, "store.unlocked"); }}>
+      <input type="text" hidden readonly autocomplete="username" value="Lutin" /> <!-- which password this is, for the password manager of the browser -->
       <label for={uid + "-unlock"}>{t("store.password")}</label>
       <input id={uid + "-unlock"} type="password" autocomplete="current-password" bind:value={password} disabled={busy} />
       <button type="submit" class="button primary" disabled={busy || !password}>{t("store.unlock")}</button>
@@ -111,6 +112,7 @@
       <summary>{t(store.kind === "password" ? "store.password_change" : "store.password_add")}</summary>
       <p>{t("store.password_help")}</p>
       <form onsubmit={(event) => { event.preventDefault(); void send("PUT", "/secret-store/password", { password }, "store.password_done"); }}>
+        <input type="text" hidden readonly autocomplete="username" value="Lutin" />
         <label for={uid + "-new"}>{t("store.password_new")}</label>
         <input id={uid + "-new"} type="password" minlength="8" autocomplete="new-password" bind:value={password} disabled={busy} />
         <label for={uid + "-again"}>{t("store.password_again")}</label>

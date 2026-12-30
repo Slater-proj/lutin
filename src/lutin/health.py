@@ -1,6 +1,7 @@
 """PC health: memory, graphics card, disks; guards before each request; self-test."""
 
 from pathlib import Path
+from . import engine_memory
 from . import failures
 from . import gate
 from . import offline
@@ -606,22 +607,23 @@ def check_before_request(r, emit, conv_id="", stop=None):
 
 
 def watch_comfy_once():
-    """ComfyUI is generating (or has images waiting) while an Ollama model occupies the card: the model is unloaded to
-    leave it the room, unless the assistant is answering right now. Returns True when an unload happened. (The model
+    """ComfyUI is generating (or has images waiting) while a model of Ollama or of Lutin's llama.cpp occupies the card: the
+    model is unloaded to leave it the room, unless the assistant is answering right now. Returns True when an unload happened. (The model
     reloads by itself at the next question.)"""
     if not _m.settings().get("liberer_si_comfy", True) or _m.ACTIVE_TURNS:
         return False
     c = _m.comfy_state()
     if not (c["actif"] and (c["en_cours"] or c["attente"])):
         return False
-    try:
-        if not _m.ollama_json("/api/ps", None, 3).get("models"):
+    if not engine_memory.llamacpp_runs():
+        try:
+            if not _m.ollama_json("/api/ps", None, 3).get("models"):
+                return False
+        except (urllib.error.URLError, OSError, ValueError):
             return False
-    except (urllib.error.URLError, OSError, ValueError):
-        return False
     _m.free_vram()
     _m.log_event(
-        "ComfyUI travaille ({} en cours, {} en attente) : les modèles d'Ollama sont déchargés pour lui laisser la carte graphique.".format(
+        "ComfyUI travaille ({} en cours, {} en attente) : les modèles en mémoire sont déchargés pour lui laisser la carte graphique.".format(
             c["en_cours"], c["attente"]
         )
     )
@@ -629,7 +631,7 @@ def watch_comfy_once():
 
 
 def watch_loop():
-    """Background loop: measures the data folder once, then watches ComfyUI every 3 seconds."""
+    """Background loop: measures the data folder once, then watches ComfyUI and the idle models every 3 seconds."""
     try:
         # first measure of the data folder, made here and not during the first request
         folder_size(_m.DATA)
@@ -640,6 +642,10 @@ def watch_loop():
             watch_comfy_once()
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Surveillance de ComfyUI : {error!r}")
+        try:
+            engine_memory.unload_when_idle()
+        except Exception as error:  # noqa: BLE001
+            _m.log_event(f"Déchargement d'un modèle inutilisé : {error!r}")
         time.sleep(3)
 
 

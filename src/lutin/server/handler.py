@@ -14,7 +14,8 @@ from http.server import BaseHTTPRequestHandler
 from .. import __version__ as _LUTIN_VERSION
 from .. import api_v1 as _api_v1
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import engines, produced_files
+from .. import engines, produced_files, shown_files
+from .. import standalone_pages as _standalone
 from .. import images as _images
 from .. import machines as _machines
 from .. import mission as _mission
@@ -135,6 +136,20 @@ class Handler(
                     "Content-Security-Policy": "default-src 'none'; sandbox",
                 },
             )
+        if chemin.startswith("/open/"):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                asked = [(query.get(name) or [""])[0] for name in ("path", "file")]
+                where = shown_files.address(chemin[len("/open/") :], *asked)
+            except ValueError as error:
+                return self._send(404, _standalone.message_page(str(error)), "text/html; charset=utf-8")
+            return self._send(302, b"", "text/plain; charset=utf-8", {"Location": where})
+        if chemin.startswith("/shown/"):
+            try:
+                shown = shown_files.read(chemin[len("/shown/") :], self.headers.get("Host") or "")
+            except (ValueError, OSError) as error:
+                return self._send(404, _standalone.message_page(str(error)), "text/html; charset=utf-8")
+            return self._send(200, *shown)
         if chemin in ("/manifest.webmanifest", "/service-worker.js", "/icone.svg", "/logo.svg") or re.match(
             r"^/icone-(180|192|512)\.png$", chemin
         ):

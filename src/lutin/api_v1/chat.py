@@ -7,6 +7,7 @@ import copy
 import urllib.error
 
 from ..agent import brief, long_reading, second_answer
+from .. import answer_place
 from .. import answer_style
 from .. import answer_versions
 from .. import claude_project
@@ -268,11 +269,17 @@ OPTIONS = {
     "mission_hours": ("mission_duree_h", "integer"),
     "plan_first": ("plan_dabord", "boolean"),
     "style": ("style", "object"),
+    "answer_place": ("lieu_reponses", "string"),
+    "online_model": ("modele_en_ligne", "string"),
 }
 OPTION_MODES = dict(
     SETTING_WORDS["mode"], mission="mission"
 )  # « mission » is chosen conversation by conversation, never as a setting
-OPTION_CHOICES = {"num_predict": storage.LENGTHS, "mission_hours": storage.MISSION_DURATIONS}
+OPTION_CHOICES = {
+    "num_predict": storage.LENGTHS,
+    "mission_hours": storage.MISSION_DURATIONS,
+    "answer_place": ("", *answer_place.MODES),
+}
 MISSION_HOURS_DEFAULT = 8
 
 
@@ -283,6 +290,8 @@ def _options_view(identifier):
     shown["mode"] = OPTION_MODES.get(effective["mode"], effective["mode"])
     shown["mission_hours"] = stored.get("mission_duree_h", MISSION_HOURS_DEFAULT)
     shown["style"] = stored.get("style") or {}
+    shown["answer_place"] = stored.get("lieu_reponses") or ""  # "": what was chosen for every conversation
+    shown["online_model"] = stored.get("modele_en_ligne") or ""
     return shown
 
 
@@ -299,7 +308,9 @@ def update_conversation_options(request):
     """Changes some options of the conversation: {"auto_approve_commands": true, "mode": "technical"}. All or nothing;
     answers every option as it now stands. Allowed while a turn runs, as for the French route: a box ticked during an
     answer counts from the next tool. `style` ({} for none): how this conversation answers, `{name, instruction, model,
-    effort, sampling}`, each optional (`lutin.answer_style`); it replaces the one it had."""
+    effort, sampling}`, each optional (`lutin.answer_style`); it replaces the one it had. `answer_place`: where this
+    conversation is answered (`local_only`, `prefer_local`, `prefer_online`, `online_only`, "" for the setting of the same
+    name), and `online_model` ("engine|model", "" for any) by which online model."""
     identifier, body, changed = request.params["id"], request.body, {}
     _read(identifier)
     unknown = sorted(set(body) - set(OPTIONS))
@@ -318,8 +329,13 @@ def update_conversation_options(request):
             valid, expected = value in words, ", ".join(words)
         elif name in OPTION_CHOICES:
             valid, expected = (
-                KINDS["integer"](value) and value in OPTION_CHOICES[name],
-                ", ".join(str(choice) for choice in OPTION_CHOICES[name]),
+                KINDS[kind](value) and value in OPTION_CHOICES[name],
+                ", ".join(str(choice) for choice in OPTION_CHOICES[name] if choice != ""),
+            )
+        elif name == "online_model":
+            valid, expected = (
+                isinstance(value, str) and len(value) <= 300 and (not value or "|" in value),
+                "engine|model",
             )
         else:
             valid, expected = KINDS[kind](value), kind

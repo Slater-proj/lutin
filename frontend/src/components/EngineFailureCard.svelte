@@ -2,7 +2,7 @@
   // The engine could not start the model: why, in plain words, and the ways out in one click. The request is kept: « try again » sends it as it was.
   import Icon from "./Icon.svelte";
   import { offersOf, type EngineFailure } from "../lib/engine_failure";
-  import { t } from "../lib/messages";
+  import { t, typeset } from "../lib/messages";
 
   let { message, failure, onretry }: { message: string; failure: EngineFailure; onretry?: (() => void) | undefined } = $props();
   const offers = $derived(offersOf(failure));
@@ -12,7 +12,7 @@
   <Icon name="info" size={20} />
   <div class="body">
     <p class="title">{t("failure.title")}</p>
-    <p>{message}</p>
+    <p>{typeset(message)}</p>
     <p class="ways">
       {#each offers as offer, index (offer.href)}<a class="button" class:primary={index === 0} href={offer.href}>{t(offer.label)}</a>{/each}
       {#if onretry}<button type="button" class="button quiet" onclick={onretry}>{t("failure.retry")}</button>{/if}

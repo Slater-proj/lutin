@@ -8,6 +8,7 @@ from .. import attachments as attachments_store
 from .. import text_extraction
 from .. import failures
 from .. import loop_detection
+from .. import lutin_guide
 from .. import model_trust
 from .. import outbound_preview
 from .. import forms
@@ -110,6 +111,7 @@ class _TurnState:
     ctx: dict = field(default_factory=dict)
     spoke: bool = False
     versions: dict | None = None  # what the request carries when it takes the place of another
+    said: list = field(default_factory=list)  # what the turn said of a problem, kept with the conversation
 
     def emit(self, event):
         """Send an event to the page, noting that it received an answer (text or error) and that the turn is alive.
@@ -118,6 +120,7 @@ class _TurnState:
         """
         if event.get("type") in ("texte", "erreur", "formulaire"):
             self.spoke = True
+        lutin_guide.remember(self.said, event)
         # A sign of life: a turn that gives no more is called "no sign of life", not "running".
         turn_state.touch(self.conv["id"])
         self.page_emit(event)
@@ -137,6 +140,7 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     _add_request(state, images, attachments)
     if not _m.check_before_request(settings, state.emit, conv["id"], stop):
         # The request is kept: "continue" will restart it once the problem is solved.
+        lutin_guide.keep(conv, state.said)
         _m.conv_write(conv)
         _emit_end(state)
         return
@@ -366,6 +370,10 @@ def _add_request(state, images, attachments):
     conv, text = state.conv, state.text
     if state.r.get("_continue"):
         return  # the last answer goes on: nothing is asked again (`continuation`)
+    lutin_guide.taken_up(conv)
+    if lutin_guide.about_lutin(text):
+        conv[lutin_guide.ASKED] = True
+    state.r["_about_lutin"] = bool(conv.get(lutin_guide.ASKED))
     last = conv["messages"][-1] if conv["messages"] else None
     if last and last.get("role") == "user" and last.get("content") == text:
         state.emit(
@@ -566,6 +574,7 @@ def _save_and_close(state, scribe_after):
         from .. import change_review
 
         change_review.keep_turn(conv, tour, r)
+    lutin_guide.keep(conv, state.said)
     _m.conv_write(conv)
     if scribe_after:
         # Outside the turn (ADR 0019, decision 3): the end of the answer no longer waits for the model.

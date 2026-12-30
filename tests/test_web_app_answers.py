@@ -4,12 +4,14 @@ Skipped without a build of the interface (frontend/: npm ci, npm run build) or w
 
 import base64
 import json
+import shutil
 import unittest
+from unittest import mock
 
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 import test_web_app_races as R
 
-from lutin import images
+from lutin import images, produced_files
 
 T, js = W.T, W.js
 THREAD = R.THREAD
@@ -54,7 +56,8 @@ class Answers(unittest.TestCase):
         self.assertFalse(p.evaluer("!!" + GO_ON), "an answer that has its end offers nothing to go on with")
         self.ask(one, "Tell me of the sea", [{"content": "The sea is very"}, {"done_reason": "length"}])
         p.attendre("!!" + GO_ON)
-        self.assertIn("longueur maximale", p.evaluer(THREAD))
+        self.assertIn("n'est pas finie", p.evaluer(THREAD))
+        self.assertIn("Appliquer et continuer", p.evaluer(THREAD), "and what gives it more room")
         self.picture("answer-unfinished")
         self.fill("what I was typing")
         T.SCENARIO[:] = [[{"content": " deep and blue."}]]
@@ -65,6 +68,59 @@ class Answers(unittest.TestCase):
         self.assertEqual(p.evaluer("document.querySelector('#message').value"), "what I was typing")
         self.assertEqual([m["role"] for m in self.messages(one)].count("user"), 2, "no message was added")
         self.assertEqual(self.messages(one)[-1]["content"], "The sea is very deep and blue.")
+
+    def test_1b_what_gives_it_more_room_is_applied_in_one_click_and_the_answer_goes_on(self):
+        p = self.page
+        one = self.conversation("A")
+        window = T.A.settings()["num_ctx"]
+        self.addCleanup(T.A.save_settings, {"num_ctx": window})
+        self.visit(one, "Answer A1")
+        self.ask(one, "Tell me of the sea", [{"content": "The sea is very"}, {"done_reason": "length"}])
+        apply = "document.querySelector('.thread .offer .button.primary')"
+        p.attendre("!!" + apply)
+        self.assertEqual(T.A.settings()["num_ctx"], window, "nothing changes before the click")
+        p.commande("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
+        self.assertLessEqual(p.evaluer("document.documentElement.scrollWidth"), 390)
+        self.picture("offer-phone")
+        p.commande("Emulation.clearDeviceMetricsOverride")
+        self.visit(self.conversation("B"), "Answer B1")
+        self.visit(one, "The sea is very")  # it is still there when one comes back
+        p.attendre("!!" + apply)
+        T.SCENARIO[:] = [[{"content": " deep and blue."}]]
+        self.press(apply)
+        p.attendre(THREAD + ".includes('The sea is very deep and blue.')")
+        self.ended(one)
+        self.assertGreater(T.A.settings()["num_ctx"], window)
+        self.assertFalse(p.evaluer("!!" + apply), "the offer is over")
+        self.assertNotIn("said_by_lutin", self.messages(one)[-1])
+
+    def test_1c_a_file_opens_in_the_browser_when_nobody_is_in_front_of_the_machine(self):
+        """Lutin in a container, or read from another device: « Open » is an address of this browser."""
+        p = self.page
+        made = T.PROJET / "open-me"
+        shutil.rmtree(made, ignore_errors=True)
+        made.mkdir()
+        self.addCleanup(shutil.rmtree, made, True)
+        (made / "a.html").write_text(
+            "<!DOCTYPE html><title>Mine</title><script src='a.js'></script><script>localStorage.setItem('a', 1)</script>",
+            encoding="utf-8",
+        )
+        (made / "a.js").write_text("document.title = 'Played ' + origin", encoding="utf-8")
+        link = "document.querySelector('.thread a[target=_blank][href^=\"/open/\"]')"
+        with mock.patch.object(produced_files, "opening_possible", lambda: False):
+            one = self.conversation("A")
+            self.visit(one, "Answer A1")
+            T.SCENARIO[:] = [[{"content": "It is [there](open-me/a.html)."}]]
+            self.fill("A page?")
+            self.enter()
+            p.attendre("!!" + link)
+            self.ended(one)
+        here = p.evaluer("location.href")
+        p.aller(p.evaluer(link + ".href"))
+        p.attendre("document.title === 'Played null'")  # no origin: nothing of Lutin is within its reach
+        self.assertRegex(p.evaluer("location.pathname"), r"^/shown/[\w-]{20,}/a\.html$")
+        p.aller(here)
+        self.assertEqual(p.erreurs, [])
 
     def test_2_an_answer_is_corrected_in_its_place(self):
         p = self.page

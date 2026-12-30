@@ -6,10 +6,10 @@ it: it is asked to go on in words, and what it repeats of the end is left out. N
 
 import re
 
-from .. import agent  # names that tests replace on lutin.agent are read through it at call time
+from .. import agent, lutin_guide  # names that tests replace on lutin.agent are read through it at call time
 from ..i18n import t as _t
 from . import loop
-from .model_call import UNFINISHED, _call_model
+from .model_call import CUT_CALL, UNFINISHED, _call_model
 from .turn import timestamp
 
 ASKED = (
@@ -61,6 +61,7 @@ def answer(conv, r, emit, ctx, stop):
             finished, again, content, _reasoning, _calls = _call_model(
                 conv, r, emit, ctx, stop, body, messages, [], caps, flat
             )
+            ctx.pop(CUT_CALL, None)  # no tool here: what looked like a call is not run, nor asked for again
             if not again:  # else another engine takes over: the same answer goes on there
                 break
         if content.strip():
@@ -72,7 +73,7 @@ def answer(conv, r, emit, ctx, stop):
         # stopped in the middle, what was written is there too (`model_call`)
         if len(conv["messages"]) > place + 1:
             rest = conv["messages"].pop()
-            whole = {key: value for key, value in first.items() if key != UNFINISHED}
+            whole = {key: value for key, value in first.items() if key not in (UNFINISHED, lutin_guide.SAID)}
             whole.update({key: value for key, value in rest.items() if key not in ("role", "ts")})
             whole["content"] = joined(before, rest["content"], in_words)
             conv["messages"][place] = whole

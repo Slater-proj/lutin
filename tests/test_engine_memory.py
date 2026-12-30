@@ -29,7 +29,7 @@ for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
 from lutin import core as A  # noqa: E402
-from lutin import engines  # noqa: E402
+from lutin import engine_memory, engine_metrics, engines, llamacpp_engine  # noqa: E402
 
 
 class OllamaListens(unittest.TestCase):
@@ -50,6 +50,57 @@ class OllamaListens(unittest.TestCase):
     def test_a_local_open_port_listens(self):
         with mock.patch.object(A, "OLLAMA", "http://localhost:11434"), mock.patch("socket.create_connection"):
             self.assertTrue(A._ollama_listens())
+
+
+class Idle(unittest.TestCase):
+    """A model nobody asks anything leaves the memory (Lutin's own llama.cpp; Ollama does it by itself)."""
+
+    def setUp(self):
+        self.asked = []
+        self.llama = mock.Mock()
+        self.llama.stop_if_idle.side_effect = lambda minutes: self.asked.append(minutes) or True
+        self.minutes = None
+        for patch in (
+            mock.patch.dict(engines.ENGINES, {"llamacpp": self.llama}),
+            mock.patch.object(A, "settings", lambda: {"garde_min": self.minutes}),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_after_the_time_of_the_setting(self):
+        self.assertTrue(engine_memory.unload_when_idle())
+        self.minutes = 0
+        engine_memory.unload_when_idle()
+        self.minutes = 240
+        engine_memory.unload_when_idle()
+        self.assertEqual(self.asked, [engine_memory.KEPT_MINUTES, 0, 240])
+
+    def test_never_during_an_answer_or_a_measure(self):
+        for state, key in ((engine_metrics.STATE, "en_cours"), (A.BENCH, "en_cours")):
+            with mock.patch.dict(state, {key: True}):
+                self.assertFalse(engine_memory.unload_when_idle())
+        with mock.patch.dict(A.ACTIVE_TURNS, {"c": object()}):
+            self.assertFalse(engine_memory.unload_when_idle())
+        self.assertEqual(self.asked, [])
+
+    def test_an_image_being_made_gets_the_card_from_llama_cpp_too(self):
+        process = mock.Mock()
+        process.poll.return_value = None
+        busy = {"actif": True, "en_cours": 1, "attente": 0}
+        with (
+            mock.patch.dict(llamacpp_engine.SERVER, {"proc": process}),
+            mock.patch.object(A, "comfy_state", lambda: busy),
+            mock.patch.object(A, "ollama_json", side_effect=OSError("not running")),
+            mock.patch.object(A, "free_vram") as freed,
+        ):
+            self.assertTrue(A.watch_comfy_once())
+            freed.assert_called_once()
+            process.poll.return_value = 0
+            self.assertFalse(A.watch_comfy_once())
+
+    def test_no_engine_of_lutin(self):
+        with mock.patch.dict(engines.ENGINES, clear=True):
+            self.assertFalse(engine_memory.unload_when_idle())
 
 
 class FreeVram(unittest.TestCase):

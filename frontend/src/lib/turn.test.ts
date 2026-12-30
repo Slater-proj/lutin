@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lineParser } from "./stream";
 import { catalogue } from "./messages.all";
 import { translate } from "./messages";
-import { aboveCorrection, applyEvent, approvalOf, elsewhereNotice, newTurn, storedToItems, withoutProduced, type LiveTurn } from "./turn";
+import { aboveCorrection, applyEvent, approvalOf, elsewhereNotice, newTurn, standsOn, storedToItems, withoutProduced, type LiveTurn } from "./turn";
 import type { TurnEvent } from "./types";
 
 function play(events: TurnEvent[]): LiveTurn {
@@ -146,6 +146,31 @@ describe("the stored conversation", () => {
       ["tool", "lister"],
       ["text", "Done."],
     ]);
+  });
+});
+
+describe("what Lutin said of a problem", () => {
+  const offer = { setting: "num_ctx", value: 32768, before: 16384, scope: "everywhere", name: "Context", why: "More room.", then: "continue" } as const;
+
+  it("is still in the conversation when it is opened again, with what it proposes", () => {
+    const asked = { role: "user" as const, content: "Write it", said_by_lutin: [{ kind: "error" as const, text: "Too long.", advice: [offer] }] };
+    const [, answer] = storedToItems([asked]);
+    expect(answer).toMatchObject({ role: "assistant", blocks: [{ kind: "error", message: "Too long.", advice: [offer] }] });
+    expect(standsOn([asked])?.text).toBe("Too long.");
+    expect(standsOn([asked, { role: "assistant", content: "Done" }])).toBeNull();
+  });
+
+  it("replaces the plain line about an answer without its end", () => {
+    const [, answer] = storedToItems([{ role: "user", content: "Tell me" }, { role: "assistant", content: "Once", unfinished: "length", said_by_lutin: [{ kind: "notice", text: "It stops here.", advice: [offer] }] }]);
+    expect(answer.role === "assistant" && answer.blocks.map((block) => block.kind)).toEqual(["text", "notice"]);
+    expect(answer).toMatchObject({ unfinished: true });
+  });
+
+  it("is one quiet line for a request that waits for a yes: its card says the rest", () => {
+    const refused = { role: "user" as const, content: "Hi", said_by_lutin: [{ kind: "refusal" as const, text: "Keeps everything here", refusal: { rule: "policy" } }] };
+    const kinds = (messages: Parameters<typeof storedToItems>[0]) => storedToItems(messages).flatMap((item) => (item.role === "assistant" ? item.blocks.map((block) => block.kind) : []));
+    expect(kinds([refused])).toEqual(["notice"]);
+    expect(standsOn([refused])?.refusal?.rule).toBe("policy");
   });
 });
 

@@ -585,6 +585,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
                     )
                 )
             SERVER["actifs"] += 1
+            SERVER["vu"] = time.monotonic()
         try:
             self.start(model, ctx, own=1)
         except BaseException:
@@ -597,6 +598,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
         """One answer less is running."""
         with SERVER["verrou"]:
             SERVER["actifs"] = max(0, SERVER["actifs"] - 1)
+            SERVER["vu"] = time.monotonic()
 
     def chat(self, body, timeout=60):
         """Answer a chat request in one piece, after making sure the server runs the wanted model."""
@@ -685,6 +687,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
 
         `own` is the number of running answers that belong to the caller (they do not block a restart).
         """
+        SERVER["vu"] = time.monotonic()
         if self._launch(model, ctx, wait, own):
             self._wait_until_ready(self._patience(self._model_file(model), wait))
 
@@ -1142,6 +1145,30 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
             return "\n".join(lines)[-most:]
         except OSError:
             return ""
+
+    def stop_if_idle(self, minutes):
+        """Stop the server when nothing was asked of it for this long: its model leaves the graphics card and the memory,
+        and comes back by itself with the next message. Returns True when it stopped. Never under an answer, nor while its
+        best setting is being looked for."""
+
+        def idle():
+            process = SERVER["proc"]
+            return (
+                process is not None
+                and process.poll() is None
+                and not SERVER["actifs"]
+                and SERVER.get("essai_moe") is None
+                and time.monotonic() - SERVER["vu"] >= minutes * 60
+            )
+
+        if self.is_external() or not idle():
+            return False
+        self.save_slot()
+        with SERVER["verrou"]:  # a message may have come while the cache was written
+            if not idle():
+                return False
+            self.stop()
+        return True
 
     def stop(self, save=False):
         """Stop the llama-server that Lutin started, if any. During the search for the best setting, a stop from anything

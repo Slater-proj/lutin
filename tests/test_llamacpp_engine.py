@@ -512,6 +512,13 @@ class Serveur(Base):
                 "le modèle a changé : le serveur a redémarré",
             )
             self.assertIsNone(self.m.in_memory("un"))
+            self.assertFalse(self.m.stop_if_idle(1), "just asked")
+            ml.SERVER["vu"] -= 61
+            with mock.patch.dict(ml.SERVER, {"actifs": 1}):
+                self.assertFalse(self.m.stop_if_idle(1), "it answers")
+            self.assertTrue(self.m.stop_if_idle(1))
+            self.assertFalse(self.m.status()["actif"], "idle: its model left the memory")
+            self.assertFalse(self.m.stop_if_idle(0), "nothing left to stop")
             self.m.stop()
             self.assertFalse(self.m.status()["actif"])
             with self.assertRaises(ml.EngineError):

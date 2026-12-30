@@ -332,24 +332,26 @@ class Chat(unittest.TestCase):
         T.SCENARIO[:] = [[{"error": "Model failed to load: Insufficient VRAM in split for model and cache"}]]
         self.write("A message the engine cannot answer")
         p.evaluer("document.querySelector('.composer button[type=submit]').click()")
-        p.attendre("!!document.querySelector('.dock .problem')")
+        there = (
+            "[...document.querySelectorAll('.thread .error')].filter(e => e.innerText.includes('Insufficient VRAM'))"
+        )
+        p.attendre(there + ".length === 1")
         p.attendre(
             "!!document.querySelector('.composer button[type=submit]')"
         )  # the turn is over: the thread was read again from the stored conversation
         p.evaluer("new Promise(done => setTimeout(done, 600))")
-        self.assertIn(
-            "Insufficient VRAM",
-            p.evaluer("document.querySelector('.dock .problem')?.innerText ?? ''"),
-            "the error stays above the field once the turn is over",
-        )
-        self.assertEqual(p.evaluer("document.querySelector('.dock .problem').getAttribute('role')"), "alert")
+        self.assertEqual(p.evaluer(there + ".length"), 1, "the error stays under the request once the turn is over")
+        self.assertFalse(p.evaluer("!!document.querySelector('.dock .problem')"), "said once")
+        failed = p.evaluer("location.hash")
+        p.evaluer("window.__old = true; location.reload()")  # leaving and coming back does not lose it (rc 6)
+        p.attendre("!window.__old && location.hash === %s && %s.length === 1" % (js(failed), there))
         p.evaluer("location.hash = %s" % js(kept))
         p.evaluer(
             "window.__old = true; location.reload()"
         )  # the screen reads the conversation of the address when it opens
         p.attendre("!window.__old && " + TEXT + ".includes('First message of the test')")
         self.assertFalse(
-            p.evaluer("!!document.querySelector('.dock .problem')"),
+            p.evaluer(there + ".length || !!document.querySelector('.dock .problem')"),
             "another conversation, another page: nothing is carried over",
         )
         self.assertEqual(p.erreurs, [])
@@ -404,18 +406,19 @@ class Chat(unittest.TestCase):
         self.wait_for_changes_region()
         self.assertIn("return 2", target.read_text(encoding="utf-8"))
         self.assertIn(
-            "1", p.evaluer("document.querySelector('.changes').innerText"), "the page says how many files changed"
+            "code.py", p.evaluer("document.querySelector('.changes').innerText"), "the page says which file changed"
         )
-        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Les voir').click()")
+        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Voir').click()")
         p.attendre("!!document.querySelector('.changes pre')")
         self.assertIn(
             "+    return 2", p.evaluer("document.querySelector('.changes pre').innerText"), "the differences are shown"
         )
         if AXE.is_file():
             self.axe("on the changes of the last request")
-        p.evaluer(
-            "[...document.querySelectorAll('.changes .files button')].find(b => b.innerText.startsWith('Annuler ce fichier')).click()"
-        )
+        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Défaire').click()")
+        p.attendre("!!document.querySelector('.changes .button.danger')")
+        self.assertIn("return 2", target.read_text(encoding="utf-8"), "asked first")
+        p.evaluer("document.querySelector('.changes .button.danger').click()")
         p.attendre("document.querySelector('.changes .notice')?.innerText.includes('remis')")
         self.assertEqual(target.read_text(encoding="utf-8"), before, "the file is back as it was")
         self.assertFalse(p.evaluer("!!document.querySelector('.changes .files')"), "nothing left to undo")
@@ -451,17 +454,19 @@ class Chat(unittest.TestCase):
                 p.attendre("!!" + fresh)
                 p.evaluer("(b => { b.dataset.answered = '1'; b.click(); })(%s)" % fresh)
             p.attendre(TEXT + ".includes(%s)" % js("Done: " + message))
+        p.attendre("!!document.querySelector('.changes .show')")
+        p.evaluer("document.querySelector('.changes .show').click()")  # the older ones are with the details
         p.attendre("document.querySelectorAll('.changes select option').length === 2")
         self.assertIn("Dernière demande", p.evaluer("document.querySelector('.changes select option').innerText"))
         p.evaluer(
             "(() => { const s = document.querySelector('.changes select'); s.value = s.options[1].value;"
             " s.dispatchEvent(new Event('change', {bubbles: true})); })()"
         )
-        p.attendre("document.querySelector('.changes')?.innerText.includes('Cette demande a modifié')")
+        p.attendre("document.querySelector('.changes')?.innerText.includes('a.txt')")
         p.attendre("document.querySelector('.changes')?.innerText.includes('annuler ne les défait pas')")
         if AXE.is_file():
             self.axe("on the chooser of the undoable requests")
-        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Tout annuler').click()")
+        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Défaire').click()")
         p.attendre("!!document.querySelector('.changes .button.danger')")
         p.evaluer("document.querySelector('.changes .button.danger').click()")
         p.attendre("document.querySelector('.changes .notice')?.innerText.includes('Non annulé (commandes)')")
@@ -1464,7 +1469,7 @@ class Chat(unittest.TestCase):
         close_panel(p, "mode")
         open_panel(p, "model")
         p.evaluer(
-            "(() => { const s = document.querySelector('.pop-model select'); s.value = '2048'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
+            "(() => { const s = document.querySelector('.pop-model .length select'); s.value = '2048'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
         )
         self.eventually(
             lambda: T.A.options_read(stored).get("num_predict") == 2048,
@@ -6928,6 +6933,11 @@ class Chat(unittest.TestCase):
         p.evaluer(
             "[...document.querySelectorAll('.setup .button.primary')].find(b => ['Continuer', 'Choisir plus tard'].includes(b.innerText)).click()"
         )
+        p.attendre("document.querySelector('.setup h1')?.innerText === 'Lutin à ta façon'")
+        if AXE.is_file():
+            self.axe("on the choices of the first launch")
+        self.picture("5e-yours")
+        p.evaluer("document.querySelector('.setup .actions .button.primary').click()")
         p.attendre(
             "document.querySelector('.setup h1') && document.querySelector('.setup h1').innerText === 'Tout est prêt'"
         )

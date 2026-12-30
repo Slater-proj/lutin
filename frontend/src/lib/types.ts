@@ -1,7 +1,9 @@
 // The shapes of /api/v1 (docs/modernization/API_V1.md). The server's contract tests fix them: tests/test_api_v1*.py.
+import type { AnswerPlace } from "./answer_place";
 import type { AnswerStyle } from "./answer_style";
 import type { NewVersion } from "./lutin";
 import type { RemoteModels } from "./machines";
+import type { Offer } from "./offers";
 import type { Place, SentTo } from "./outbound";
 
 export interface Status {
@@ -64,8 +66,18 @@ export interface StoredMessage {
   unfinished?: "stopped" | "cut" | "length"; // an answer without its end: stopped by the person, cut by the engine or the network, or at its longest
   edited?: boolean; // an answer the person corrected
   versions?: { at: number; count: number }; // a request asked again or rewritten: which of its versions is on screen (from 0), and how many there are
+  said_by_lutin?: KeptSaying[]; // what Lutin said of a problem of this turn: still there when the conversation is opened again
   sent_to?: SentTo; // this answer did not come from this machine: where its request went (M-9)
   ts?: string; // when it was written (ISO, local time of the server)
+}
+
+/** What a turn said of a problem, kept with the last message (src/lutin/lutin_guide.py). */
+export interface KeptSaying {
+  kind: "error" | "refusal" | "notice";
+  text: string;
+  advice?: Offer[];
+  engine?: { reason?: string; actions?: string[] };
+  refusal?: { rule?: string; place?: string; host?: string; project?: string; preview?: string; engine?: string; model?: string };
 }
 
 /** A file a tool created, as stored in its result (French names inside the messages, as `pieces`). */
@@ -109,6 +121,10 @@ export interface ConversationOptions {
   auto_approve_commands: boolean;
   num_predict: number;
   mission_hours: number;
+  /** Where this conversation is answered: "" as everywhere else (lib/answer_place.ts). Absent: an older server. */
+  answer_place?: AnswerPlace | "";
+  /** By which online model, "engine|model"; "" for the one Lutin takes. */
+  online_model?: string;
   /** How this conversation answers (lib/answer_style.ts): nothing in it for Lutin's own style. */
   style?: AnswerStyle;
 }
@@ -147,7 +163,7 @@ export type TurnEvent =
   | { type: "text"; text: string }
   | { type: "thinking"; text: string }
   | { type: "status"; text: string }
-  | { type: "notice"; text: string }
+  | { type: "notice"; text: string; advice?: Offer[] }
   | { type: "tool_call"; name: string; arguments: unknown }
   | { type: "tool_result"; name: string; text: string; media?: string[]; media_files?: Record<string, string>; attached_files?: StoredProduced[] }
   | { type: "approval_request"; id: string; title: string; detail: string; diff: string; reason?: string; auto_approval_suspended?: boolean; can_remember?: boolean }
@@ -157,7 +173,7 @@ export type TurnEvent =
   | { type: "plan_proposal"; steps: string[] }
   | { type: "context"; id: string; model: string; window: number }
   | { type: "dry_run"; title: string; detail: string; diff: string }
-  | { type: "error"; error: { code: string; message: string; details?: { rule?: string; place?: string; host?: string; project?: string; preview?: string; reason?: string; actions?: string[] } } }
+  | { type: "error"; error: { code: string; message: string; details?: { rule?: string; place?: string; host?: string; project?: string; preview?: string; reason?: string; actions?: string[]; engine?: string; model?: string }; advice?: Offer[] } }
   | ({ type: "sent" } & SentTo)
   | { type: "tokens"; used: number; total: number; measured: boolean }
   | { type: "speed"; write_tokens_per_s: number; read_tokens_per_s: number | null; load_s: number; total_s: number; tokens: number }

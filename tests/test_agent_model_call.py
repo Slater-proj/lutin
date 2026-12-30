@@ -207,21 +207,27 @@ class CutAnswers(Base):
                     self.assertEqual(bool(events[-1].get("cut")), cut)
 
     def test_an_answer_that_reaches_its_longest_length_says_so(self):
-        for settings, words in (({"num_predict": 512}, "réponse la plus longue"), ({}, "fenêtre de contexte")):
+        for settings, words in (({"num_predict": 512}, "longueur maximale"), ({}, "plus de place")):
             r = {"modele": "small", "num_ctx": 4096, **settings}
             result, events, *_ = self.call(Scripted([[chunk("Il était"), done(done_reason="length")]]), r=r)
             self.assertEqual(result[:3], (True, False, "Il était"))
             (said,) = self.kinds(events, "info")
-            self.assertIn("« continue »", said)
+            self.assertIn("« Continuer »", said)
             self.assertIn(words, said)
         _result, events, *_ = self.call(Scripted([[chunk("Fini."), done()]]))
         self.assertEqual(self.kinds(events, "info"), [])
 
-    def test_a_call_cut_by_the_length_is_said_and_not_asked_again(self):
-        engine = Scripted([[done(done_reason="length", cut_calls=True)]])
-        result, events, *_ = self.call(engine)
-        self.assertEqual((result[0], result[4], len(engine.bodies)), (False, [], 1))
-        self.assertIn("n'a pas été lancée", self.kinds(events, "erreur")[0])
+    def test_a_call_cut_by_the_length_is_never_run_and_left_to_the_loop(self):
+        engine = Scripted([[chunk("J'écris."), done(done_reason="length", cut_calls=True)]])
+        result, events, _conv, _r, ctx = self.call(engine)
+        self.assertEqual((result[:3], result[4], len(engine.bodies)), ((True, False, "J'écris."), [], 1))
+        self.assertTrue(ctx[agent.model_call.CUT_CALL])
+        self.assertEqual(self.kinds(events, "erreur"), [], "the loop asks for smaller parts first")
+        said = []
+        agent.model_call.report_cut_call({"modele": "small", "num_ctx": 4096, "num_predict": 512}, said.append)
+        self.assertIn("n'a pas été lancée", said[0]["texte"])
+        [offer] = said[0]["advice"]
+        self.assertEqual((offer["setting"], offer["value"], offer["then"]), ("num_predict", 0, "continue"))
 
 
 class Answers(Base):

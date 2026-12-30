@@ -12,7 +12,9 @@ from lutin import agent
 from lutin.llamacpp_engine import start_failure
 
 T, js = W.T, W.js
-CARD = "document.querySelector('.dock .failure')"
+CARD = (
+    "document.querySelector('.thread .failure')"  # with the answer: still there when one comes back to the conversation
+)
 SEND = "document.querySelector('.composer button[type=submit]')"
 
 
@@ -41,9 +43,16 @@ class EngineFailure(unittest.TestCase):
         self.assertIn("trop récent", said)
         self.assertNotIn("inattendue", said)
         self.assertEqual(p.evaluer(f"{CARD}.querySelector('a.button').getAttribute('href')"), "#/models/engines")
-        self.assertEqual(p.evaluer("document.querySelectorAll('.dock .problem').length"), 0, "said once")
+        self.assertEqual(
+            p.evaluer("document.querySelectorAll('.dock .problem, .dock .failure').length"), 0, "said once"
+        )
         self.assertEqual(self.axe_violations(), [])
         self.picture("engine-failure")
+        conversation = p.evaluer("location.hash")
+        p.evaluer("location.hash = '#/models'")
+        p.attendre(f"!{CARD}")
+        p.evaluer(f"location.hash = {js(conversation)}")
+        p.attendre(f"!!{CARD}?.innerText.includes('trop récent')", 15)
         T.SCENARIO.append([{"content": "Me voici."}])
         p.evaluer(f"{CARD}.querySelector('button').click()")
         p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Me voici.')", 15)

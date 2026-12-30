@@ -49,6 +49,7 @@ ADDED_TO_RESEARCH = {
     "sous_question",
     "decisions",
     "creation",  # 3.0: a creation is kept beside the conversation, it is no file of the person (ADR 0062)
+    "aide_lutin",  # 3.0: it reads the settings of Lutin and offers one; the person changes it, never the tool
 }  # 2.2: the project's map (ADR 0038), its
 # sources read again and asked about (ADR 0039), its decisions (ADR 0040); they read, touch nothing
 FUNCTIONS = {
