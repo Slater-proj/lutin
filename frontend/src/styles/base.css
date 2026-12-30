@@ -121,16 +121,10 @@ input[type="file"]:disabled::file-selector-button {
   opacity: 0.6;
 }
 
-/* What is pointed at or pressed answers at once and softly: its colours turn in --motion-fast, and a button gives a little under the finger. At no
-   specificity: a component that moves something of its own keeps its own rule. */
-:where(button, a, summary, select, input) {
-  transition:
-    background-color var(--motion-fast) var(--ease-standard),
-    border-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard);
-}
-
-.button {
+/* What is pointed at or pressed answers softly: its colours turn in --motion-fast, and a button gives a little under the finger. Only while it is
+   pointed at or pressed: a change of theme (ours, or the system's) turns every colour at once, and a text still in the colour of the old theme on the
+   background of the new one could not be read. */
+:where(button, a, summary, select, input):where(:hover, :active) {
   transition:
     background-color var(--motion-fast) var(--ease-standard),
     border-color var(--motion-fast) var(--ease-standard),
