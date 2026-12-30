@@ -87,7 +87,8 @@ def main(files):
     lines = []
     for where in files or LISTS:
         if where.startswith("https://"):
-            with urllib.request.urlopen(where, timeout=60) as answer:
+            asked = urllib.request.Request(where, headers={"User-Agent": "lutin-blocking-lists"})  # no name: refused
+            with urllib.request.urlopen(asked, timeout=60) as answer:
                 text = answer.read().decode("utf-8", "replace")
         else:
             text = Path(where).read_text(encoding="utf-8", errors="replace")
