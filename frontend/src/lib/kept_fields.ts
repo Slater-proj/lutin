@@ -101,6 +101,11 @@ export function createKeptFields(storage: Pick<Storage, "getItem" | "setItem"> |
   };
 }
 
+/** What was typed after the text Enter was pressed on: the words added at its end, or the whole of another text. */
+export function typedSince(pressed: string, now: string): string {
+  return now.startsWith(pressed) ? now.slice(pressed.length).trimStart() : now;
+}
+
 function tabStorage(): Storage | null {
   try {
     return typeof sessionStorage === "undefined" ? null : sessionStorage;

@@ -186,6 +186,7 @@ first point below is why.
 - **Long files are written in plain sight** in the answer, and saved by Lutin with the usual approval: putting code inside a call meant escaping every
   quote, and models spent most of their time on it. A file quoted from a document is never saved this way. One that is too long for a single answer
   is asked again in smaller files, and the others are saved without waiting for it.
+- **What is typed right after Enter no longer takes the place of the message**: on a busy machine the first text was lost, and the next one left instead.
 - **« Stop » loses nothing**: an answer already written is kept when you stop while Lutin is still trying the page.
 - **A list of tasks is kept whatever the way the model sends it**: with other names, or only the number of the task that is done, it was lost without a word. A list that cannot be read is now
   said to the model, which writes it again.

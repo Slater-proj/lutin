@@ -267,6 +267,36 @@ class Races(unittest.TestCase):
         self.ended(kept[0]["id"])
         self.assertEqual(self.stored(kept[0]["id"]), ["Once", "Answer one", "And then", "Answer two"])
 
+    def test_12b_what_is_typed_after_enter_does_not_take_the_place_of_the_message(self):
+        """Enter is pressed while the page still reads who answers: the message is the text of that moment. What is typed during the wait is another
+        one, sent if Enter is pressed again, kept in the field otherwise."""
+        p = self.page
+        for again in (True, False):
+            with self.subTest(again=again):
+                self.load("#/chat")
+                p.attendre("!!document.querySelector('.welcome')")
+                before = {c["id"] for c in T.appel("GET", "/conversations")["conversations"]}
+                self.rule("GET", "^/online/place")
+                p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+                p.attendre(
+                    "window.__log.at(-1).startsWith('GET /online/place') || window.__log.slice(-5).some(l => l.startsWith('GET /online/place'))"
+                )
+                T.SCENARIO[:] = [[{"content": "Answer one"}], [{"content": "Answer two"}]]
+                self.fill("Once")
+                self.enter()
+                self.enter()
+                self.fill("And then")
+                if again:
+                    self.enter()
+                self.let_go()
+                p.attendre(THREAD + ".includes('Answer %s')" % ("two" if again else "one"))
+                kept = [c["id"] for c in T.appel("GET", "/conversations")["conversations"] if c["id"] not in before]
+                self.assertEqual(len(kept), 1)
+                self.ended(kept[0])
+                said = ["Once", "Answer one"] + (["And then", "Answer two"] if again else [])
+                self.assertEqual(self.stored(kept[0]), said)
+                self.assertEqual(self.field(), "" if again else "And then")
+
     def test_13_what_is_being_written_stays_with_its_conversation(self):
         """Another conversation, another screen, a new conversation and a reload: the text is there again, in its own conversation only."""
         p = self.page

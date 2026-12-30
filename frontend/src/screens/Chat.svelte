@@ -70,7 +70,7 @@
   import { exportHtmlName, toHtml } from "../lib/export_html";
   import { language, t } from "../lib/messages";
   import { firstCharacters, shorten } from "../lib/format";
-  import { fieldKey, joined, joinedFiles, keptFields, type Edit } from "../lib/kept_fields";
+  import { fieldKey, joined, joinedFiles, keptFields, typedSince, type Edit } from "../lib/kept_fields";
   import { holdsUnsaved } from "../lib/stale_page.svelte";
   import { saveText } from "../lib/save_file";
   import { batched } from "../lib/frame_batch";
@@ -1206,38 +1206,58 @@
     return showing(id, machine);
   }
 
-  let submitting = false; // Enter was pressed and what it needs is still being read: a second press is not a second message
+  let pressed: string | null = null; // what the field held when Enter was pressed, while what it needs is still being read
+  let pressedAgain = false; // Enter was pressed again on something typed meanwhile: it is another message, which leaves after
 
-  /** What « send » does: a « / » command is carried out here; a message typed while an answer runs waits in the queue and leaves after it. */
+  /** What « send » does: a « / » command is carried out here; a message typed while an answer runs waits in the queue and leaves after it. A second press
+   *  on the same text is not a second message. */
   async function submitDraft(): Promise<void> {
-    if (submitting) return;
-    submitting = true;
-    await submit().finally(() => (submitting = false));
+    if (pressed !== null) {
+      if (typedSince(pressed, draft).trim()) pressedAgain = true;
+      return;
+    }
+    const asked = visit;
+    pressed = draft;
+    pressedAgain = false;
+    await submit(draft).finally(() => (pressed = null));
+    if (pressedAgain && visit === asked && !gone && draft.trim()) await submitDraft();
   }
 
-  async function submit(): Promise<void> {
-    if (!draft.trim() || !(await onceRead())) return;
+  /** Does `leave` with the text Enter was pressed on in the field; what was typed since stays there. The wait before it is short, not nothing: on a busy
+   *  machine the words typed during it left in place of the message. */
+  function withPressed(text: string, leave: () => void): void {
+    const [now, since] = [draft, typedSince(text, draft)];
+    draft = text;
+    leave();
+    if (draft === text) draft = now; // it did not leave
+    else if (since) draft = joined(draft, since);
+  }
+
+  async function submit(text: string): Promise<void> {
+    if (!text.trim() || !(await onceRead())) return;
     await making?.catch(() => undefined); // the conversation of the message before is being made: this one waits in it
-    const typed = draft.trim();
-    if (!typed) return;
+    if (!draft.trim()) return; // taken back meanwhile
+    const typed = text.trim();
     recallAt = -1;
     const parsed = parse(typed, projectCommands.map((command) => command.name));
     if (parsed) {
       sentHere = [...sentHere.filter((text) => text !== typed), typed].slice(-50); // a command is not stored in the conversation: ↑ can bring it back
-      void runSlashCommand(parsed, slashContext);
+      withPressed(text, () => void runSlashCommand(parsed, slashContext));
       return;
     }
     if (busy) {
       if (!attached.list.length && editing === null) {
-        queue = [...queue, typed];
-        clearField();
+        withPressed(text, () => {
+          queue = [...queue, typed];
+          clearField();
+        });
       } else commandNotice = t("chat.wait_to_send"); // files or an edit leave with the next message, once this answer ends
       return;
     }
-    if (deep && !where && !research && editing === null) return void startResearch(); // read by the model of this machine, whoever answers the conversation
+    if (deep && !where && !research && editing === null) return withPressed(text, () => void startResearch()); // read by the model of this machine, whoever answers the conversation
     const asked = visit;
     await placeRead; // who answers is known before the message leaves
-    if (visit === asked && !gone) void sendTyped(); // another conversation came on screen: what was typed is kept with its own
+    if (visit === asked && !gone && draft.trim()) withPressed(text, () => void sendTyped()); // another conversation came on screen: what was typed is kept with its own
   }
 
   $effect(() => {

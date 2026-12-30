@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Attachment } from "./attachments";
-import { createKeptFields, fieldKey, joined, joinedFiles } from "./kept_fields";
+import { createKeptFields, fieldKey, joined, joinedFiles, typedSince } from "./kept_fields";
 
 const file = (id: string, state: Attachment["state"] = "ready"): Attachment => ({ key: "upload-" + id, kind: "document", name: id + ".txt", id, state });
 
@@ -79,5 +79,14 @@ describe("what was written in a conversation and not sent yet", () => {
     expect(joined("", "b")).toBe("b");
     expect(joined("a", " ")).toBe("a");
     expect(joinedFiles([], [])).toEqual([]);
+  });
+});
+
+describe("what is typed after Enter was pressed", () => {
+  it("is what was added, or another text", () => {
+    expect(typedSince("Once", "Once")).toBe("");
+    expect(typedSince("Once", "Once and more")).toBe("and more");
+    expect(typedSince("Once", "And then")).toBe("And then");
+    expect(typedSince("Once", "")).toBe("");
   });
 });
