@@ -272,6 +272,51 @@ class TheListsOfAProject(unittest.TestCase):
         self.axe("on a phone: this conversation")
         self.clean()
 
+    def test_7_a_device_of_a_container_reads_what_is_in_use_and_what_to_run(self):
+        """The choice in use was drawn as a greyed one, close to an empty box, above a button nobody could press."""
+        from lutin import access
+        from lutin.api_v1 import access_control
+
+        of_access, of_devices = access_control._access_view, access_control._devices_view
+        network = {"level": "network", "restart_needed": False, "can_change": False}
+        paired = [
+            {"id": "abcdef1234", "name": "Un PC", "paired_at": 1.0e9, "seen_at": 1.7e9, "write": True},
+            {"id": "bbcdef1234", "name": "Un téléphone", "paired_at": 1.0e9, "seen_at": 1.7e9, "write": False},
+        ]
+        for patched in (
+            mock.patch.object(access, "in_docker", lambda: True),
+            mock.patch.object(access, "restart_needed", lambda: True),
+            mock.patch.object(T.A.Handler, "_strict_configurator", lambda handler: False),
+            mock.patch.object(T.A.Handler, "_configurator", lambda handler: False),
+            mock.patch.object(access_control, "_access_view", lambda request: of_access(request) | network),
+            mock.patch.object(
+                access_control,
+                "_devices_view",
+                lambda: of_devices() | {"level": "network", "pairing_possible": True, "devices": paired},
+            ),
+        ):
+            patched.start()
+            self.addCleanup(patched.stop)
+        p = self.page
+        self.visit(
+            "#/machines/devices",
+            "!!document.querySelector('.access .levels') && !!document.querySelector('.devices .list')",
+        )
+        self.assertIn(
+            "Mon réseau local en cours", " ".join(p.evaluer("document.querySelector('.access .now').innerText").split())
+        )
+        self.assertFalse(
+            p.evaluer("!!document.querySelector('.access :is(input, .button), .devices input')"),
+            "nothing one cannot press",
+        )
+        said = p.evaluer("document.querySelector('.devices').innerText")
+        for words in ("Peut écrire", "Lecture seule", "devices write bbcdef1234", "lutin pin --write"):
+            self.assertIn(words, said)
+        self.assertIn("docker restart lutin", p.evaluer("document.querySelector('.restart-needed').innerText"))
+        self.picture("files-10-access")
+        self.axe("on the access of a container")
+        self.clean()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,5 +13,5 @@
 </script>
 
 {#if missing}
-  <p class="muted rights-note">{rights.readOnly ? t("settings.read_only") : need === "here" ? t("rights.here_only") : t("rights.configure_only")}</p>
+  <p class="muted rights-note">{rights.readOnly ? t("settings.read_only") : rights.docker ? t(need === "here" ? "rights.here_docker" : "rights.configure_docker") : need === "here" ? t("rights.here_only") : t("rights.configure_only")}</p>
 {/if}

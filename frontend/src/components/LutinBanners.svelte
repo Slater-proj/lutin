@@ -6,6 +6,7 @@
   import { remindedLater, remindLater, untilRestarted } from "../lib/lutin";
   import { t } from "../lib/messages";
   import type { Status } from "../lib/types";
+  import Command from "./Command.svelte";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
 
@@ -72,9 +73,11 @@
     {#if restarting}
       <p role="status">{t("lutin.restarting")}</p>
     {:else}
-      <p>{t("lutin.restart_needed")}{#if !canRestart}{" " + (status?.restart.possible ? t("lutin.restart_not_here") : t("lutin.restart_yourself"))}{/if}</p>
+      <p>{t("lutin.restart_needed")}{#if !canRestart}{" " + (status?.access.docker ? t("lutin.restart_docker") : status?.restart.possible ? t("lutin.restart_not_here") : t("lutin.restart_yourself"))}{/if}</p>
       {#if canRestart}
         <div class="actions"><button type="button" class="button primary" disabled={busy} onclick={restart}>{t("lutin.restart")}</button></div>
+      {:else if status?.access.docker}
+        <Command text="docker restart lutin" />
       {/if}
     {/if}
   </section>
