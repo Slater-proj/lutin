@@ -3676,8 +3676,12 @@ class Assistant(unittest.TestCase):
         regler({"seuil_ram_go": 3, "seuil_disque_go": 10, "plafond_donnees_go": 2, "limite_ram_commande_go": 0})
 
     def test_guards_before_the_request(self):
-        from lutin import health
+        from lutin import health, model_fit
 
+        # the real card of the machine, measured in the background, would add its own warning at any moment
+        unknown = mock.patch.object(model_fit, "ready_profile", lambda *_, **__: None)
+        unknown.start()
+        self.addCleanup(unknown.stop)
         real_mesures, real_liberer, real_wait, vrais_retenus = (
             A.system_measures,
             A.free_vram,
