@@ -590,7 +590,10 @@ def _call_tool(name, args, ctx):
     if name == "web_lire":
         return _m.tool_web_read(args.get("url", ""), args.get("debut"), ctx, bool(args.get("liens")))
     if name == "taches":
-        return _m.tool_tasks(args.get("liste", []), ctx)
+        given = args.get("liste")
+        if given is None:  # the list under another name: read as nothing, it would erase the tasks
+            given = next((value for value in args.values() if isinstance(value, list)), [])
+        return _m.tool_tasks(given, ctx)
     if name == "apercu_page":
         from . import page_preview
 

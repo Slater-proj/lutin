@@ -2470,6 +2470,13 @@ class Assistant(unittest.TestCase):
             [{"texte": "a", "etat": "fait"}, {"texte": "b", "etat": "a_faire"}],
         )
         self.assertEqual(len(A.normalize_tasks(["t%d" % i for i in range(30)])), 12)
+        # seen in a real trial: other names for the fields, and the whole list was lost without a word
+        tasks = [{"id": "1", "titre": "a", "description": "long"}, {"id": "2", "title": "b", "status": "completed"}]
+        known = [{"texte": "a", "etat": "a_faire"}, {"texte": "b", "etat": "fait"}]
+        self.assertEqual(A.normalize_tasks(tasks), known)
+        self.assertEqual(A.normalize_tasks([{"id": 1, "etat": "fait"}], known), [{"texte": "a", "etat": "fait"}])
+        self.assertEqual(A.normalize_tasks([]), [])
+        self.assertRaises(A.ToolError, A.normalize_tasks, [{"x": "a"}])
         ev = chat("Mal", reponses=[[appel_outil("taches", liste=42)], [{"content": "."}]])
         self.assertIn("Erreur", next(e for e in ev if e["type"] == "resultat")["texte"])
 

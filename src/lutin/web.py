@@ -909,10 +909,20 @@ STATES_TASK = ("a_faire", "en_cours", "fait")
 TASK_SIGNS = {"a_faire": "[ ]", "en_cours": "[>]", "fait": "[x]"}
 
 
-def normalize_tasks(liste):
+TASK_SHAPE = '[{"texte": "...", "etat": "a_faire|en_cours|fait"}]'
+# The names models give to the fields of a task when they do not follow those of the tool.
+TASK_TEXT = ("texte", "tache", "titre", "title", "text", "task", "content", "nom", "name", "description")
+TASK_STATE = ("etat", "statut", "status", "state")
+
+
+def _field(task, names):
+    return next((str(task[name]).strip() for name in names if str(task.get(name) or "").strip()), "")
+
+
+def normalize_tasks(liste, known=()):
     """Accept a list of texts or of {texte, etat} (or the same JSON as a string, as some models send it).
 
-    Returns a clean list of at most 12 tasks.
+    Returns a clean list of at most 12 tasks. `known`: the present list, whose tasks may be named by their number alone.
     """
     if isinstance(liste, str):
         try:
@@ -920,29 +930,34 @@ def normalize_tasks(liste):
         except ValueError:
             liste = [line.strip("-* \t") for line in liste.splitlines() if line.strip()]
     if not isinstance(liste, list):
-        raise _m.ToolError(
-            '« liste » doit être une liste de tâches : [{"texte": "...", "etat": "a_faire|en_cours|fait"}].'
-        )
+        raise _m.ToolError(_t("« liste » doit être une liste de tâches : {}.").format(TASK_SHAPE))
     clean = []
     for task in liste[:12]:
         if isinstance(task, dict):
-            text, state = (
-                str(task.get("texte") or task.get("tache") or "").strip(),
-                str(task.get("etat") or "a_faire").strip().lower().replace(" ", "_").replace("é", "e"),
-            )
+            text = _field(task, TASK_TEXT)
+            state = (_field(task, TASK_STATE) or "a_faire").lower().replace(" ", "_").replace("é", "e")
+            number = _field(task, ("id", "numero", "number"))
+            if not text and number.isdigit() and 0 < int(number) <= len(known):
+                text = known[int(number) - 1]["texte"]
         else:
             text, state = str(task).strip(), "a_faire"
         state = {
             "termine": "fait",
             "terminee": "fait",
             "done": "fait",
+            "faite": "fait",
+            "completed": "fait",
+            "complete": "fait",
             "en_attente": "a_faire",
             "todo": "a_faire",
+            "pending": "a_faire",
             "encours": "en_cours",
             "in_progress": "en_cours",
         }.get(state, state)
         if text:
             clean.append({"texte": text[:140], "etat": state if state in STATES_TASK else "a_faire"})
+    if liste and not clean:  # an empty list ends the tasks; one that cannot be read must not
+        raise _m.ToolError(_t("Aucune tâche lisible : envoie la liste ainsi, {}.").format(TASK_SHAPE))
     return clean
 
 
@@ -976,7 +991,7 @@ def tool_tasks(liste, ctx):
     conv = ctx.get("conv")
     if conv is None:
         raise _m.ToolError(_t("Pas de conversation active."))
-    conv["taches"] = normalize_tasks(liste)
+    conv["taches"] = normalize_tasks(liste, conv.get("taches") or ())
     conv["taches_age"] = 0
     ctx["taches_maj"] = True
     from . import plan_step, progress_sheet
