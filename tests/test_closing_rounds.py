@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import context  # noqa: F401
-from lutin import app_context, core, creation_brief, loop_detection, project_permissions
+from lutin import app_context, core, creation_brief, loop_detection, project_permissions, web
 from lutin.agent import closing_rounds, loop, model_call, room
 from lutin.tools import backups, commands, page_check, reading, work_check
 
@@ -138,6 +138,17 @@ class WhatIsKnownOfTheWork(InAFolder):
         conv["taches"][1]["etat"] = "fait"
         self.assertEqual(work_check.tasks_left(conv, self.ctx), "")
 
+    def test_the_list_is_never_lost_by_the_way_it_is_sent(self):
+        known = [{"texte": name, "etat": "a_faire"} for name in ("a", "b", "c")]
+        self.assertEqual(len(web.tasks_given({"taches": '[{"texte": "a"}]'})), 1)
+        self.assertEqual(web.tasks_given({"liste": []}), [], "an empty list, said so, ends the tasks")
+        for args in ({}, {"texte": "a", "etat": "fait"}, {"liste": ""}, {"liste": None}):
+            self.assertRaises(core.ToolError, web.tasks_given, args)
+        told = web.normalize_tasks([{"id": 2, "status": "done"}], known)
+        self.assertEqual(
+            [(one["texte"], one["etat"]) for one in told], [("a", "a_faire"), ("b", "fait"), ("c", "a_faire")]
+        )
+
     def test_the_folder_that_is_not_there_yet(self):
         self.wrote("src/app.py", "x = 1\n")
         told = reading.list_tool("conversations/x")
@@ -236,6 +247,47 @@ class TheRounds(InAFolder):
         asked, *_ = self.turn(writes, tours_max=usual, _sans_personne=True)
         self.assertEqual(len(asked), usual)
 
+    def test_a_stop_while_lutin_looks_keeps_the_answer(self):
+        conv = {"id": "", "messages": [{"role": "user", "content": "q"}]}
+        with (
+            mock.patch.object(loop, "_call_model", return_value=(True, False, "Here it is.", "", [])),
+            mock.patch.object(closing_rounds.ClosingRounds, "goes_on", side_effect=core.TurnStopped),
+        ):
+            self.assertRaises(
+                core.TurnStopped,
+                loop.agent_loop,
+                conv,
+                {**core.settings(), "mode": "technique"},
+                lambda _e: None,
+                {"conv": conv},
+                threading.Event(),
+            )
+        self.assertEqual(conv["messages"][-1]["content"], "Here it is.")
+
+    def test_a_file_too_long_for_one_answer_is_asked_once_in_smaller_ones(self):
+        def steps(n, ctx):
+            ctx["length_reached"] = True
+            return "```html fichier=big.html\n<p>", "", []
+
+        asked, said, conv = self.turn(steps)
+        self.assertEqual(len(asked), 2)
+        self.assertIn("Découpe", asked[1][-1])
+        self.assertIn("big.html", said[-1])
+        self.assertEqual(conv["messages"][-1][model_call.UNFINISHED], "length")
+        asked, *_ = self.turn(steps, mode="discussion")
+        self.assertEqual(len(asked), 1, "a mode that writes nothing asks for no file")
+
+    def test_the_file_that_is_not_sure_is_asked_again_after_the_others(self):
+        played = [
+            ("```python fichier=a.txt\none\n```\n```markdown fichier=b.md\n# b", "", []),
+            ("Done.", "", []),
+        ]
+        asked, _said, conv = self.turn(lambda n, _ctx: played[min(n, 2) - 1])
+        self.assertTrue((self.root / "a.txt").is_file())
+        self.assertIn("QUATRE", asked[1][-1])
+        self.assertIn("b.md", asked[1][-1])
+        self.assertEqual(conv["messages"][-1]["content"], "Done.")
+
     def test_a_page_stopped_half_way_goes_back_to_the_one_that_worked(self):
         page = self.root / "index.html"
         page.write_text("<p>good</p>", encoding="utf-8")
@@ -266,6 +318,22 @@ class FilesInTheAnswer(InAFolder):
                 "half a file never replaces a whole one",
             )
 
+    def test_the_sure_files_do_not_wait_for_the_one_that_is_not(self):
+        code, readme = "```python fichier=app.py\nprint(1)\n```", "markdown fichier=README.md\n# x\n"
+        launch = "To run it:\n```\npython app.py\n```"
+        files, rest, unsure = creation_brief.files_in(f"{code}\n```{readme}```\n{launch}")
+        self.assertEqual((files, unsure), ([("app.py", "print(1)\n")], ["README.md"]))
+        self.assertEqual(rest, f"```{readme}```\n{launch}")
+        # what the model was asked to write is taken
+        files, rest, unsure = creation_brief.files_in(f"{code}\n````{readme}````\n{launch}")
+        self.assertEqual(([one[0] for one in files], rest, unsure), (["app.py", "README.md"], launch, []))
+        # cut in the middle of the second file, then of an explanation
+        self.assertEqual(
+            creation_brief.files_in(f"{code}\n```python fichier=b.py\nprint(")[::2],
+            ([("app.py", "print(1)\n")], ["b.py"]),
+        )
+        self.assertEqual(creation_brief.files_in(f"{code}\n```bash\npython")[::2], ([], ["app.py"]))
+
     def test_a_readme_with_its_own_blocks(self):
         inside = "# x\n```bash\npip install x\n```\n## Use\n```python\nimport x\n```\nThe end."
         files, rest, unsure = creation_brief.files_in(f"Here.\n```markdown fichier=README.md\n{inside}\n```\nDone.")
@@ -285,6 +353,12 @@ class FilesInTheAnswer(InAFolder):
         asked.append({"role": "user", "content": "A document: # x\n```\ncode\n```\n"})
         calls, _rest = loop._written_in_the_answer(conv, {}, self.ANSWER, lambda _e: None, asked)
         self.assertEqual([c["function"]["arguments"]["chemin"] for c in calls], ["src/a.py"])
+
+    def test_a_word_typed_by_the_person_does_not_hide_a_quotation(self):
+        conv = {"id": "", "messages": [{"role": "user", "content": "ok"}]}
+        script = "```bash fichier=a.sh\necho ok\n```"
+        read = [{"role": "user", "content": "ok"}, {"role": "tool", "content": "A page: echo ok"}]
+        self.assertEqual(loop._written_in_the_answer(conv, {}, script, lambda _e: None, read)[0], [])
 
 
 class Around(InAFolder):
@@ -315,6 +389,20 @@ class Around(InAFolder):
         found = project_permissions.proposals(self.root)
         self.assertIn("python -m unittest discover -s tests", found)
         self.assertIn("dotnet test", found)
+
+    def test_a_long_window_is_not_a_model_larger_than_the_card(self):
+        from lutin import model_fit
+
+        card = types.SimpleNamespace(vram_go=24)
+        gb = 1024**3
+        with (
+            mock.patch.object(model_fit, "ready_profile", return_value=types.SimpleNamespace(gpus=[card])),
+            mock.patch("lutin.hardware.integrated_is", return_value=False),
+            mock.patch.object(core, "engine_state", return_value={"tailles": {"wide": 20 * gb, "large": 40 * gb}}),
+        ):
+            self.assertFalse(model_call._larger_than_the_card("wide", 26 * gb), "a smaller window brings it back whole")
+            self.assertTrue(model_call._larger_than_the_card("large", 45 * gb))
+            self.assertTrue(model_call._larger_than_the_card("unknown", 26 * gb))
 
     def test_the_longer_window_stays_with_the_model(self):
         self.addCleanup(room.GIVEN.clear)
@@ -380,6 +468,14 @@ class WhatTheThoughtsHold(unittest.TestCase):
         self.assertIn("my plan", model_call._write_now(call)["content"])
         self.assertFalse(model_call._thought_enough(call, current), "once")
         self.assertFalse(model_call._thought_enough(self.call("x"), current), "no limit was set")
+        long = [{"role": "user", "content": "q"}, *({"role": "tool", "content": "x" * 9000} for _ in range(30))]
+        sent = types.SimpleNamespace(
+            body={"messages": long, "options": {}, "think": True}, base_messages=long, r={"num_ctx": 8192}, tools=[]
+        )
+        sent.retry_write, sent.retry_tool, sent.retry_empty, sent.retry_repetition = "my plan", "", False, False
+        sent.flat = False
+        retried = model_call._attempt_body(sent, 1)["messages"]
+        self.assertLess(sum(len(str(m["content"])) for m in retried), 8192 * 3, "it fits the window like the first one")
         current.thoughts = 12000
         self.assertFalse(
             model_call._thought_enough(self.call("x", **ctx), current), "a machine that writes fast may think"

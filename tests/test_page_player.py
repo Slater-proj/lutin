@@ -97,6 +97,16 @@ b.onclick = () => { on = true; }; onkeydown = (e) => { if (e.code === "KeyM") le
 
 
 @unittest.skipUnless(page_preview.browser(), "no browser is installed here")
+class TheWayOut(unittest.TestCase):
+    def test_a_proxy_of_this_machine_or_strict_offline_mode_use_none(self):
+        for proxy, strict in (("http://127.0.0.1:7890", False), ("http://proxy.example:3128", True), ("", False)):
+            with (
+                mock.patch.object(page_player.urllib.request, "getproxies", return_value={"https": proxy}),
+                mock.patch.object(page_player.offline, "is_active", return_value=strict),
+            ):
+                self.assertIn("--no-proxy-server", page_player.network(page_player.LIBRARIES))
+
+
 class RealPages(unittest.TestCase):
     def setUp(self):
         real = mock.patch.dict(os.environ, {"LUTIN_TESTS_BROWSER": "1"})  # anywhere else, a test opens no browser
@@ -195,6 +205,37 @@ class RealPages(unittest.TestCase):
             )
             page_player.play(page.as_uri())
         self.assertEqual(asked, [])
+
+    def test_a_proxy_is_asked_for_the_libraries_only(self):
+        asked = []
+
+        class Proxy(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.path)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript")
+                self.end_headers()
+                self.wfile.write(b"document.body.append('loaded');")
+
+            do_CONNECT = do_GET
+
+            def log_message(self, *_args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        address = f"http://127.0.0.1:{server.server_address[1]}"
+        body = "<body>x" + "".join(
+            f"<script src='http://{host}/a.js'></script>" for host in ("cdn.jsdelivr.net", "example.com")
+        )
+        with (
+            mock.patch.object(page_player.urllib.request, "getproxies", return_value={"http": address}),
+            mock.patch.object(page_player, "_on_this_machine", return_value=False),
+        ):
+            self.play(body, reachable=page_player.LIBRARIES)
+        self.assertEqual(asked, ["http://cdn.jsdelivr.net/a.js"])
 
     def test_a_loop_that_never_ends_is_said_and_stopped(self):
         before, page_player.LONGEST = page_player.LONGEST, 6.0

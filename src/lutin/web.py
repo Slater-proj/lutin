@@ -920,6 +920,31 @@ def _field(task, names):
     return next((str(task[name]).strip() for name in names if str(task.get(name) or "").strip()), "")
 
 
+def tasks_given(args):
+    """The list in the arguments of a call of `taches`, under whatever name. ToolError when there is none: read as nothing, it
+    would erase the tasks."""
+    given = args.get("liste")
+    if given is not None and str(given).strip():
+        return given
+    for value in args.values():
+        if isinstance(value, str) and value.lstrip().startswith("["):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                continue
+        if isinstance(value, list):
+            return value
+    raise _m.ToolError(_t("« liste » doit être une liste de tâches : {}.").format(TASK_SHAPE))
+
+
+def _task_number(task, known):
+    """The number of the known task an entry names without writing it again, 0 otherwise."""
+    if not isinstance(task, dict) or _field(task, TASK_TEXT):
+        return 0
+    number = _field(task, ("id", "numero", "number"))
+    return int(number) if number.isdigit() and 0 < int(number) <= len(known) else 0
+
+
 def normalize_tasks(liste, known=()):
     """Accept a list of texts or of {texte, etat} (or the same JSON as a string, as some models send it).
 
@@ -932,6 +957,12 @@ def normalize_tasks(liste, known=()):
             liste = [line.strip("-* \t") for line in liste.splitlines() if line.strip()]
     if not isinstance(liste, list):
         raise _m.ToolError(_t("« liste » doit être une liste de tâches : {}.").format(TASK_SHAPE))
+    numbers = [_task_number(task, known) for task in liste]
+    if liste and all(numbers):  # « the second is done »: the others stay as they are
+        named = dict(zip(numbers, liste, strict=True))
+        liste = [
+            dict(named.get(at, {"etat": task["etat"]}), texte=task["texte"]) for at, task in enumerate(known, start=1)
+        ]
     clean = []
     for task in liste[:12]:
         if isinstance(task, dict):
@@ -943,9 +974,9 @@ def normalize_tasks(liste, known=()):
                 .replace(" ", "_")
                 .replace("é", "e")
             )
-            number = _field(task, ("id", "numero", "number"))
-            if not text and number.isdigit() and 0 < int(number) <= len(known):
-                text = known[int(number) - 1]["texte"]
+            number = _task_number(task, known)
+            if number:
+                text = known[number - 1]["texte"]
         else:
             text, state = str(task).strip(), "a_faire"
         state = {

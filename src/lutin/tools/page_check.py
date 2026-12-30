@@ -15,6 +15,7 @@ import re
 import urllib.parse
 
 from .. import app_context as _context
+from .. import offline
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .backups import back_up, before_turn, ours, record_after
@@ -64,6 +65,7 @@ SOURCE = re.compile(r"""\bsrc\s*=\s*["']?([^"'\s>]+)""", re.I)
 LINKED = re.compile(r"""<(?:link\b[^>]*?\bhref|(?:img|audio|video|source)\b[^>]*?\bsrc)\s*=\s*["']([^"']+)["']""", re.I)
 COMMENT = re.compile(r"/\*.*?\*/|(?<![:\"'])//[^\n]*", re.S)
 STRING = re.compile(r'"(?:\\.|[^"\\\n])*"' + r"|'(?:\\.|[^'\\\n])*'")
+_FROM_AWAY = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']?(?:https?:)?//|["'](?:https?:)?//[^"'\s]+\.m?js\b""", re.I)
 IMPORTED = re.compile(r"""(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']""")
 BY_ID = re.compile(r"""\bgetElementById\(\s*["']([\w-]+)["']\s*\)\.""")
 # What a model leaves when it does not finish: a note to itself, or a function with nothing inside. Looked for only in what
@@ -366,8 +368,14 @@ def last_look(ctx):
         if before is not None:  # a page of the person's: what was already so is theirs
             already = problems(page, before)
             seen = [one for one in seen if one not in already]
-        if plays and page in play and not served(page, own=_own(ctx)):
-            seen += _played(page, ctx, "\n".join(seen))
+        # A page of the person's that loads its libraries from the Internet cannot be judged in strict offline mode.
+        away = before is not None and offline.is_active() and _FROM_AWAY.search(_read(page))
+        if plays and page in play and not away and not served(page, own=_own(ctx)):
+            try:
+                seen += _played(page, ctx, "\n".join(seen))
+            except _m.TurnStopped:
+                ctx[PAGES], ctx[PLAYED] = pages, play  # not looked at: `ClosingRounds.interrupted` does
+                raise
         if seen:
             found.append((page.relative_to(_context.root()).as_posix(), seen[:MAX_LINES]))
         elif plays and LOOK in ctx:

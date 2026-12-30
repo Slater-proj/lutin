@@ -101,10 +101,13 @@ def before_turn(ctx, f):
 
 
 def ours(ctx, f):
-    """True when the file is still as the turn last wrote it: the person has not changed it meanwhile."""
+    """True when the file is still as the turn last wrote it: the person has not changed it meanwhile. False for a file the
+    turn never wrote: whatever changed it, it was not the model."""
     turn = (ctx or {}).get("tour")
-    kept = turn and turn["fichiers"].get(rel(f))
-    return not kept or not kept.get("apres") or kept["apres"] == file_sha(f)
+    if turn is None:  # nothing is followed: no turn, so nobody to protect it from
+        return True
+    kept = turn["fichiers"].get(rel(f)) or {}
+    return bool(kept.get("apres")) and kept["apres"] == file_sha(f)
 
 
 BACKUP_DAYS = 60

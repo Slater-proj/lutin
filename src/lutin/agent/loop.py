@@ -503,6 +503,11 @@ FENCE_REMINDER = (
     "Rien n'est enregistré pour {} : on ne sait pas où ce fichier s'arrête, coupé avant sa fin ou parce qu'il contient "
     "lui-même des lignes ```. Écris-le de nouveau en entier, entre deux lignes de QUATRE accents graves (````langage fichier=chemin … ````)."
 )
+TOO_LONG_REMINDER = (
+    "Ta réponse a atteint sa longueur maximale avant la fin de {} : rien n'en est enregistré, et l'écrire de nouveau d'un seul bloc "
+    "serait coupé au même endroit. Découpe ce contenu en plusieurs fichiers plus petits qui s'appellent entre eux (par exemple la page, "
+    "son style et ses scripts), et écris-en UN SEUL maintenant, en entier. Tu écriras les suivants un par un après."
+)
 # A turn whose number of steps was left to Lutin goes on by itself while it advances, up to this many steps.
 STEPS_AT_MOST = 200
 READING_BLOCKS = 3  # blocks of steps given to a turn that only reads
@@ -588,15 +593,29 @@ def _steps(conv, r, emit, ctx, stop, p, closing):
                             "quiet": "",
                         }
                     )
+        cut_files = []
         if not calls and not last_round and "ecrire" in ctx["outils_autorises"]:
             calls, content = _written_in_the_answer(conv, ctx, content, emit, msgs)
-        cut_files = [] if calls or last_round else creation_brief.files_in(content)[2]
+            cut_files = creation_brief.files_in(content)[2]
         if cut_files and unread_calls < 2:
-            unread_calls += 1
-            false_claim = (content, FENCE_REMINDER.format(", ".join(cut_files)))
+            # At its longest, the same request would be cut at the same place: once, and in smaller files.
+            unread_calls += 2 if at_its_longest else 1
+            reminder = TOO_LONG_REMINDER if at_its_longest else FENCE_REMINDER
+            said = "Voilà pour les autres fichiers." if calls else content
+            false_claim = (said, reminder.format(", ".join(cut_files)))
             observatory.record("relance", conv["id"], motif="bloc ambigu", modele=r["modele"])
             emit({"type": "etat", "texte": _t("Je relance le modèle…")})
-            continue
+            if not calls:
+                continue
+        elif cut_files:
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t(
+                        "Pas enregistré : {}. Le modèle n'a pas réussi à l'écrire en entier. Demande-le en plusieurs fichiers plus petits, ou choisis un autre modèle."
+                    ).format(", ".join(cut_files)),
+                }
+            )
         if not calls and raw_call_at(content) is not None:
             # A call nobody could read (or asked when there is no tool any more): never shown, never kept.
             content, held = without_raw_calls(content), ""
@@ -677,8 +696,12 @@ def _steps(conv, r, emit, ctx, stop, p, closing):
                 }
             )
             continue
-        if not calls and _goes_on(closing, content, caps, last_round):
-            continue
+        try:
+            if not calls and _goes_on(closing, content, caps, last_round):
+                continue
+        except _m.TurnStopped:  # stopped while Lutin looked at the work: the answer was already written, and read
+            conv["messages"].append(stamped({**message, "ts": timestamp()}, ctx))
+            raise
         if not calls:
             message["content"] = web.with_sources(content, ctx, last_request)
             if at_its_longest:
@@ -756,14 +779,16 @@ def _received(conv, msgs):
     return " ".join(received)
 
 
-def _read_not_typed(conv, msgs):
-    """`_received` without the person's own words."""
-    text = _received(conv, msgs)
-    for message in conv["messages"]:
-        typed = str(message.get("content") or "") if message.get("role") == "user" else ""
-        if typed.strip():
-            text = text.replace(typed, " ")
-    return text
+def _quoted(conv, msgs, files):
+    """The files whose content the model read somewhere else than in the person's own words."""
+    text = _received(conv, msgs) if files else ""
+    typed = {str(m.get("content") or "") for m in conv["messages"] if m.get("role") == "user"}
+    typed = {one: text.count(one) for one in typed if one.strip()}
+    return [
+        one
+        for one in files
+        if text.count(one[1].strip()) > sum(times * words.count(one[1].strip()) for words, times in typed.items())
+    ]
 
 
 def _written_in_the_answer(conv, ctx, content, emit, msgs):
@@ -776,8 +801,8 @@ def _written_in_the_answer(conv, ctx, content, emit, msgs):
             files, rest = [page[:2]], page[2]
     # A file it quotes from what it read is not one it writes: a document must not have itself saved. What the person typed is
     # theirs to have saved.
-    read = _read_not_typed(conv, msgs) if files else ""
-    files = [one for one in files if one[1].strip() not in read]
+    quoted = _quoted(conv, msgs, files)
+    files = [one for one in files if one not in quoted]
     if not files:
         return [], content
     # a page made for the conversation goes with what the conversation produced; the code of a project stays in the project

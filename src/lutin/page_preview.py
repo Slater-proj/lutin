@@ -131,7 +131,7 @@ def screenshot(url, largeur=1200, hauteur=800, navigateur_=None):
             "--hide-scrollbars",
             "--mute-audio",
             "--disable-background-networking",
-            page_player.only(HERE if offline.is_active() else (*HERE, *page_player.LIBRARIES)),
+            *page_player.network(HERE if offline.is_active() else (*HERE, *page_player.LIBRARIES)),
             "--user-data-dir=" + str(Path(tmp) / "profil"),
             "--window-size=%d,%d" % (largeur, hauteur),
             "--virtual-time-budget=%d" % WAIT_MS,

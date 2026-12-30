@@ -184,7 +184,11 @@ first point below is why.
 - **A large piece of work goes on by itself**: a request stopped after 14 steps to ask you to write « continue ». It now goes on while it moves forward,
   and until its own list of tasks is finished. A number of steps you chose is still a limit.
 - **Long files are written in plain sight** in the answer, and saved by Lutin with the usual approval: putting code inside a call meant escaping every
-  quote, and models spent most of their time on it. A file quoted from a document is never saved this way.
+  quote, and models spent most of their time on it. A file quoted from a document is never saved this way. One that is too long for a single answer
+  is asked again in smaller files, and the others are saved without waiting for it.
+- **« Stop » loses nothing**: an answer already written is kept when you stop while Lutin is still trying the page.
+- **A list of tasks is kept whatever the way the model sends it**: with other names, or only the number of the task that is done, it was lost without a word. A list that cannot be read is now
+  said to the model, which writes it again.
 - **A folder that is not there yet is said so**, with what is around it, instead of an error that sent the model looking elsewhere.
 - **A model that writes its whole page while thinking is taken at its word**: the page is saved and tried at once, instead of waiting for a second and a
   third draft; on a slow machine, one that thinks for more than five minutes is asked to write, with what it prepared.
@@ -232,6 +236,8 @@ first point below is why.
 - **The experts are kept in a memory the card reads fast**: Lutin forced a way to load the file that made it slow; llama.cpp now chooses when it can. Two
   processors stay free beside it.
 - **« Optimise » measures who computes the experts that are not on the card**, the processor or the card: which is faster depends on the machine.
+- **A model larger than the card is announced as such**: Lutin said that other programs were filling the card. It now says how much of the model is on the
+  card, and that the rest runs from the memory, as planned.
 - **The announced speed is closer to the real one**: the link between the memory and the card counts, and each ordinary answer corrects the next forecasts.
 
 **Models**

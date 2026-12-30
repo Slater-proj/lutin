@@ -151,51 +151,72 @@ def page_in(answer):
 _FILE = re.compile(
     r"^(`{3,})[\w+#.-]*[ \t]+(?:fichier|file|path|chemin)[ \t]*=[ \t]*[\"']?([^\s\"'`]+)[\"']?[ \t]*$", re.I
 )
-FILES_AT_ONCE = 12
+FILES_AT_ONCE = 40
 _FENCE = re.compile(r"^(`{3,})([^`\n]*)$")
+_DOCUMENTS = (".md", ".mdx", ".markdown", ".rst")
 
 
 def files_in(answer):
     """([(path, content)], the rest of the answer, [paths not sure]) for the files a model wrote in its answer with their path.
 
     Writing long code inside the text of a call means escaping every quote and every line: local models spend their thoughts on
-    it, and often fail. A file whose end is not sure is not taken: half a README must not replace a whole one."""
+    it, and often fail. A file whose end is not sure is not taken: half a README must not replace a whole one. The files
+    before it are, and it stays in the rest."""
     text = str(answer or "")
     if "```" not in text:
         return [], text, []
-    files, rest = [], []
-    path, fence, body, inside, document = "", "", [], False, ""
-    for line in text.replace("\r\n", "\n").split("\n"):
+    lines = text.replace("\r\n", "\n").split("\n")
+    found = []  # (path, content, its first line, the line after its last one, sure by its four accents)
+    path, fence, inside, start = "", "", False, 0
+    document = ""  # the document just closed by three accents: the next fence says whether it really ended there
+    alone = []  # the fences outside the files: (their line, how many files came before)
+    doubt = False
+    for at, line in enumerate(lines):
         opened = _FILE.match(line)
-        if not path and opened and len(files) < FILES_AT_ONCE:
-            fence, path, body, inside = opened.group(1), opened.group(2), [], False
-            continue
-        if not path:
-            fenced = document and _FENCE.match(line.rstrip())
-            if fenced and not fenced.group(2).strip():
-                return [], text, [document]  # its own blocks have no language: which fence ended it is not known
-            document = "" if fenced else document
-            rest.append(line)
+        if not path and opened and len(found) < FILES_AT_ONCE:
+            fence, path, inside, start = opened.group(1), opened.group(2), False, at
             continue
         mark = _FENCE.match(line.rstrip())
-        if mark and len(mark.group(1)) >= len(fence):
+        if not mark:
+            continue
+        if not path:
+            alone.append(len(found))
+            if document and not mark.group(2).strip():
+                doubt = True  # its own blocks have no language: which fence ended it is not known
+                break
+            document = ""
+        elif len(mark.group(1)) >= len(fence):
             if mark.group(2).strip():
                 inside = True
             elif inside:
                 inside = False
             else:
-                files.append((path, "\n".join(body) + "\n"))
-                document = path if path.lower().endswith((".md", ".mdx", ".markdown", ".rst")) else ""
+                found.append((path, "\n".join(lines[start + 1 : at]) + "\n", start, at + 1, len(fence) > 3))
+                document = path if len(fence) == 3 and path.lower().endswith(_DOCUMENTS) else ""
                 path = ""
-                rest.append("")
-                continue
-        body.append(line)
-    if path:  # never closed: cut short, or closed by a fence that was one of its own
-        return [], text, [path]
-    left = "\n".join(rest)
-    if files and sum(1 for line in left.split("\n") if _FENCE.match(line.rstrip())) % 2:
-        return [], text, [files[-1][0]]
-    return files, re.sub(r"\n{3,}", "\n\n", left).strip() if files else text, []
+    # `path`: never closed, cut short or closed by a fence that was one of its own.
+    sure = found
+    if doubt:
+        sure = found[:-1]
+    else:  # a fence too many after a file: it may have ended too early, on a fence that was its own
+        for before in sorted(set(alone)):
+            if alone.count(before) % 2 and not (before and found[before - 1][4]):
+                sure = found[: max(0, before - 1)]
+                break
+    kept = {one[0] for one in sure}
+    unsure = (
+        list(dict.fromkeys(m.group(2) for m in map(_FILE.match, lines) if m and m.group(2) not in kept))
+        if doubt or path or len(sure) < len(found)
+        else []
+    )
+    if not sure:
+        return [], text, unsure
+    rest, after = [], 0
+    for _path, _content, first, end, _long in sure:
+        rest += [*lines[after:first], ""]
+        after = end
+    rest += lines[after:]
+    return [one[:2] for one in sure], re.sub(r"\n{3,}", "\n\n", "\n".join(rest)).strip(), unsure
 
 
 _LEFT_OUT = re.compile(r"^\s*(?://|/\*|<!--|#)?\s*(?:\.\.\.|…)", re.M)

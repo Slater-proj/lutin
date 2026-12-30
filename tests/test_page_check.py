@@ -131,6 +131,33 @@ class WhatIsLeftAlone(InAFolder):
         self.assertFalse(page_check.put_back(ctx))
         self.assertEqual(page.read_text(encoding="utf-8"), "written by hand meanwhile")
 
+    def test_a_style_of_the_person_beside_the_page_is_theirs(self):
+        page, style = self.page("good"), self.page("p{}", "style.css")
+        ctx = {"tour": {"id": "page-style", "conversation": "", "fichiers": {}}}
+        self.addCleanup(shutil.rmtree, core.DATA / "sauvegardes" / "page-style", True)
+        ctx[page_check.GOOD] = {page: b"good", style: b"p{}"}
+        backups.back_up(page, ctx)
+        self.page("worse")
+        backups.record_after(ctx, page)
+        self.page("p{color:red}", "style.css")  # the turn never wrote this one
+        self.assertFalse(page_check.put_back(ctx))
+        self.assertEqual(style.read_text(encoding="utf-8"), "p{color:red}")
+
+    def test_a_page_with_libraries_from_the_internet_is_not_judged_in_strict_offline_mode(self):
+        page = self.page('<script src="https://code.jquery.com/jquery.js"></script><script>$("p");</script>')
+        ctx = {"tour": {"id": "page-away", "fichiers": {}}, "outils_autorises": {"apercu_page"}}
+        self.addCleanup(shutil.rmtree, core.DATA / "sauvegardes" / "page-away", True)
+        backups.back_up(page, ctx)
+        broken = page_player.Seen(errors_playing=["$ is not defined"])
+        for strict, plays in ((True, 0), (False, 1)):
+            ctx[page_check.PAGES], ctx[page_check.PLAYED] = [page], {page}
+            with (
+                mock.patch.object(page_player, "play", return_value=broken) as play,
+                mock.patch.object(page_check.offline, "is_active", return_value=strict),
+            ):
+                found = page_check.last_look(ctx)
+            self.assertEqual((play.call_count, len(found)), (plays, plays))
+
     def test_a_library_kept_in_the_folder_is_not_unfinished_work(self):
         self.page("function a(){}" * 300, "lib/three.min.js")
         page = self.page('<script src="lib/three.min.js"></script>')
@@ -153,6 +180,7 @@ class WhatTheModelIsTold(InAFolder):
         ctx["stop"].set()
         with mock.patch.object(page_player, "play", side_effect=page_player.PlayerError("stopped")):
             self.assertRaises(core.TurnStopped, page_check.last_look, ctx)
+        self.assertEqual(ctx[page_check.PAGES], [page], "not looked at yet: what comes after a stop knows it")
 
     def test_the_result_of_a_write_says_it_for_the_page_and_for_its_script(self):
         page = self.page('<script src="game.js"></script>')

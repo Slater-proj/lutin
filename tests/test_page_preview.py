@@ -90,6 +90,7 @@ class Preview(unittest.TestCase):
             (rule,) = [a for a in launch.call_args.args[0] if a.startswith("--host-resolver-rules=")]
             self.assertIn("MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", rule)
             self.assertEqual("cdn.jsdelivr.net" in rule, libraries)
+            self.assertIn("--no-proxy-server", launch.call_args.args[0])
 
     def test_an_address_left_out_is_not_a_mistake_of_the_page(self):
         line = "Failed to load resource: net::ERR_NAME_NOT_RESOLVED"

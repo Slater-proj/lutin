@@ -4305,5 +4305,6 @@
 "en tenant {} enfoncée, l'une après l'autre, rien n'a changé à part ce qui bougeait déjà : vérifie dans le code que ces touches agissent vraiment": "holding {} down, one after the other, changed nothing but what was moving already: check in the code that these keys really do something",
 "Aucune tâche lisible : envoie la liste ainsi, {}.": "No task could be read: send the list this way, {}.",
 "« liste » doit être une liste de tâches : {}.": "“liste” must be a list of tasks: {}.",
-"Ce modèle est plus grand que la carte graphique : {} % y tiennent, le processeur calcule le reste. C'est prévu, il répond seulement plus lentement.": "This model is larger than the graphics card: {}% of it fits there, the processor computes the rest. That is expected; it only answers more slowly."
+"Ce modèle est plus grand que la carte graphique : {} % y tiennent, le processeur calcule le reste. C'est prévu, il répond seulement plus lentement.": "This model is larger than the graphics card: {}% of it fits there, the processor computes the rest. That is expected; it only answers more slowly.",
+"Pas enregistré : {}. Le modèle n'a pas réussi à l'écrire en entier. Demande-le en plusieurs fichiers plus petits, ou choisis un autre modèle.": "Not saved: {}. The model did not manage to write it whole. Ask for it in several smaller files, or pick another model."
 }

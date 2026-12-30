@@ -549,6 +549,31 @@ def only(hosts):
     return "--host-resolver-rules=MAP * ~NOTFOUND" + "".join(f" , EXCLUDE {host}" for host in hosts)
 
 
+def _on_this_machine(host):
+    return host == "localhost" or host.startswith("127.") or host == "::1"
+
+
+def network(hosts):
+    """The options that hold the browser to these hosts, with or without a proxy: one that is named in the settings of the
+    system would reach every address in its place. It is asked for the public libraries only; one that runs on this machine
+    is not used, since the browser would then reach this machine too."""
+    found = urllib.request.getproxies()
+    proxy = "" if offline.is_active() else found.get("https") or found.get("http") or ""
+    place = urllib.parse.urlsplit(proxy if "//" in proxy else "//" + proxy)
+    away = [host for host in hosts if host in LIBRARIES]
+    if not away or not place.hostname or _on_this_machine(place.hostname):
+        return [only(hosts), "--no-proxy-server"]
+    way = f"PROXY {place.hostname}:{place.port or 80}"
+    script = (
+        f"function FindProxyForURL(u, h) {{ if ({json.dumps(away)}.indexOf(h) >= 0) return {json.dumps(way)};"
+        f" return h == {json.dumps(place.hostname)} ? 'PROXY 127.0.0.1:9' : 'DIRECT'; }}"
+    )
+    return [
+        only((*hosts, place.hostname)),
+        "--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64," + base64.b64encode(script.encode()).decode(),
+    ]
+
+
 def play(address, code="", browser=None, reachable=LIBRARIES, stop=None):
     """Open the page at this address, start it, press its keys. `code`: the text of its own scripts, to know its keys.
     `reachable`: the hosts it may load from, none in strict offline mode. PlayerError when it could not be looked at,
@@ -574,7 +599,7 @@ def play(address, code="", browser=None, reachable=LIBRARIES, stop=None):
         "--mute-audio",
         "--hide-scrollbars",
         "--remote-debugging-port=0",
-        only(reachable),
+        *network(reachable),
         "--user-data-dir=" + str(folder / "profile"),
         "--window-size=%d,%d" % SIZE,
         *([] if sandboxed() else ["--no-sandbox"]),

@@ -292,7 +292,6 @@ def _thought_enough(call, current):
             call.emit({"type": "info", "texte": text, "quiet": text})
             return True
     limit = call.ctx.get(THINKS_AT_MOST)
-    current.thoughts += 1
     current.thinking_since = current.thinking_since or time.monotonic()
     spent = time.monotonic() - current.thinking_since
     # The pace is the one of these very thoughts: an estimate made before the first answer may be far from it.
@@ -310,7 +309,8 @@ def _attempt_body(call, attempt):
     if attempt == 0:
         attempt_body = body
     elif call.retry_write and not (call.retry_tool or call.retry_empty or call.retry_repetition):
-        attempt_body = dict(body, messages=[*call.base_messages, _write_now(call)], think=False)
+        messages = adjust_context(call.base_messages, call.r["num_ctx"], 1.0, call.tools)
+        attempt_body = dict(body, messages=[*messages, _write_now(call)], think=False)
         attempt_body.pop("effort", None)
     else:
         attempt_body = dict(
@@ -445,6 +445,9 @@ def _read_stream_once(call, current):
             if message.get("thinking"):
                 call.reasoning += message["thinking"]
                 call.emit({"type": "pensee", "texte": message["thinking"]})
+                current.thoughts += max(
+                    1, len(message["thinking"]) // 6
+                )  # an online engine sends several words at once
                 if _thought_enough(call, current):
                     break
             _take_pieces(call, current.splitter.alimenter(message.get("content")))
@@ -494,9 +497,12 @@ def _keep_pace(r, speed):
         _m.log_event(f"Vitesse de la réponse non gardée : {error!r}")
 
 
-def _larger_than_the_card(size):
-    """True for a model that no program to close would bring back whole on the card."""
+def _larger_than_the_card(model, size):
+    """True for a model that no program to close would bring back whole on the card. `size`: what it takes once loaded, which
+    holds its window too; a smaller window helps, so it is not counted when the size of the file is known."""
     from .. import hardware, model_fit
+
+    size = (_m.engine_state().get("tailles") or {}).get(model) or size
 
     profile = model_fit.ready_profile()
     cards = [card.vram_go or 0 for card in profile.gpus if not hardware.integrated_is(card)] if profile else []
@@ -526,7 +532,7 @@ def _warn_if_short_of_card(call):
                     _t(
                         "Ce modèle est plus grand que la carte graphique : {} % y tiennent, le processeur calcule le reste. C'est prévu, il répond seulement plus lentement."
                     )
-                    if _larger_than_the_card(loaded["taille"])
+                    if _larger_than_the_card(r["modele"], loaded["taille"])
                     else _t(
                         "Attention : seulement {} % du modèle tient sur la carte graphique, le reste tourne sur le processeur, donc c'est lent. Ferme les programmes qui occupent la carte (jeu, ComfyUI, navigateur), ou baisse la fenêtre de contexte dans Réglages."
                     )
