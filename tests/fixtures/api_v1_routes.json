@@ -441,6 +441,11 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/conversations/{id}/place",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/conversations/{id}/plan",
   "right": "session"
  },
@@ -1817,7 +1822,7 @@
  {
   "method": "POST",
   "path": "/api/v1/projects/{id}/folder/delete",
-  "right": "configurator"
+  "right": "session"
  },
  {
   "method": "GET",
@@ -1832,7 +1837,12 @@
  {
   "method": "POST",
   "path": "/api/v1/projects/{id}/folder/rename",
-  "right": "configurator"
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/folder/restore",
+  "right": "session"
  },
  {
   "method": "GET",
@@ -1842,7 +1852,7 @@
  {
   "method": "PUT",
   "path": "/api/v1/projects/{id}/folder/text",
-  "right": "configurator"
+  "right": "session"
  },
  {
   "method": "POST",

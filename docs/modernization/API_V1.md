@@ -558,6 +558,16 @@ with an approval; the page still changes it. Whatever the settings, the model's 
 description}]}` (the `.claude/commands` of the work folder); `GET /project-commands/{name}?args=`: `{text}`, the message the command makes
 (`404 not_found`). The other commands are carried out by the page with the routes it already has.
 
+## Files of a project
+
+`GET /conversations/{id}/place` (session): `{place: {project, path, exists}}`, the folder of a conversation in its project (`null` without a
+project). `GET /projects/{id}/folder` (session), `?path=` a folder, `?q=` a search by name under it, or `?conversation=` what a conversation wrote:
+`{path, full_path, folders: [{name, path}], files: [{path, name, size_bytes, date, text, keys}], truncated, can_open}`; `keys`: a file of keys, whose
+content is never served. `GET …/folder/text?path=`: `{path, text, stamp}`; `PUT …/folder/text {path, text, stamp}`: `409 changed` when the file is no
+longer the one that was read. `POST …/folder/rename {path, name}` (`409 exists`), `POST …/folder/delete {path}` (to the trash, answers its id) and
+`POST …/folder/restore {id}` (session; only what was deleted from this project). `GET …/folder/download?path=` (reading). `POST …/folder/open {path,
+reveal}` (configurator, on the screen of the machine). A path that leaves the folder, or a file of Lutin's rules, is `path_refused`.
+
 ## Created files and locations
 
 `GET /created-files` (configurator), `?conversation=<id>` for the files of one conversation: `{files: [{id, kind, name, path, size_bytes, date, conversation, conversation_exists}], total_bytes}`;

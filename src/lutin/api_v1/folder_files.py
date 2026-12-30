@@ -1,6 +1,7 @@
 """/api/v1/projects/{id}/folder: the files of a project's folder, for the person (lutin.folder_files).
 
-Reading is `session`; writing, renaming, deleting and opening on the machine are `configurator`, as every change of the disk.
+Reading is `session`, and so are writing, renaming and deleting: a device that may write already does it by asking the model, a
+device that only reads is refused by its method. Opening on the machine is `configurator`.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import urllib.parse
 from .. import folder_files as _files
 from .. import produced_files
 from ..i18n import t as _t
-from .routing import ApiError, Binary, CONFIGURATOR, READ, SESSION, route
+from .routing import _m, ApiError, Binary, CONFIGURATOR, READ, SESSION, route
 
 _STATUS = {"not_found": 404, "exists": 409, "changed": 409}
 
@@ -34,15 +35,35 @@ def _body(request, **wanted):
     return [body.get(name, False) for name in wanted]
 
 
+def _in_front(request):
+    """Is the browser on the machine of Lutin, with a screen? Elsewhere, « open » would open a window nobody sees."""
+    return bool(request.handler._strict_configurator() and produced_files.opening_possible())
+
+
+@route("GET", "/conversations/{id}/place", SESSION)
+def conversation_place(request):
+    """The folder of this conversation in its project: `{place: {project, path, exists} | null}`, for `/projects/{id}/folder`. It
+    is made at its first file; null without a project."""
+    if not _m.conv_exists(request.params["id"]):
+        raise ApiError(404, "not_found", _t("Conversation inconnue."))
+    return {"place": produced_files.place_of(_m.conv_read(request.params["id"]))}
+
+
 @route("GET", "/projects/{id}/folder", SESSION)
 def folder_listing(request):
     """What `?path=` (the project's folder by default) holds: `{path, folders: [{name, path}], files: [{path, name, size_bytes,
     date, text, keys}], truncated, can_open, full_path}`, or with `?q=words` the files under it whose name holds them. `text`: it
-    can be changed here; `keys`: it may hold a key, and is neither shown nor changed. The technical folders are left out."""
-    project = request.params["id"]
-    seen = _do(_files.listing, project, request.query.get("path", ""), request.query.get("q", ""))
+    can be changed here; `keys`: it may hold a key, and is neither shown nor changed. The technical folders are left out.
+    `?conversation=<id>`: the files this conversation wrote in the project, outside its own folder."""
+    project, conversation = request.params["id"], request.query.get("conversation", "")
+    if conversation:
+        if not _m.conv_exists(conversation):
+            raise ApiError(404, "not_found", _t("Conversation inconnue."))
+        seen = _do(_files.written_by, project, conversation)
+    else:
+        seen = _do(_files.listing, project, request.query.get("path", ""), request.query.get("q", ""))
     root = _do(_files.root_of, project)
-    return {**seen, "full_path": str(root / seen["path"]), "can_open": produced_files.opening_possible()}
+    return {**seen, "full_path": str(root / seen["path"]), "can_open": _in_front(request)}
 
 
 @route("GET", "/projects/{id}/folder/text", SESSION)
@@ -51,22 +72,28 @@ def folder_text(request):
     return _do(_files.text_of, request.params["id"], request.query.get("path", ""))
 
 
-@route("PUT", "/projects/{id}/folder/text", CONFIGURATOR)
+@route("PUT", "/projects/{id}/folder/text", SESSION)
 def write_folder_text(request):
     """`{path, text, stamp}`: the new content of a text file. 409 `changed` when it is no longer the version `stamp` names."""
     return _do(_files.write, request.params["id"], *_body(request, path=str, text=str, stamp=str))
 
 
-@route("POST", "/projects/{id}/folder/rename", CONFIGURATOR)
+@route("POST", "/projects/{id}/folder/rename", SESSION)
 def rename_folder_file(request):
     """`{path, name}`: another name in the same folder; the conversation that made the file follows. The file. 409 `exists`."""
     return _do(_files.rename, request.params["id"], *_body(request, path=str, name=str))
 
 
-@route("POST", "/projects/{id}/folder/delete", CONFIGURATOR)
+@route("POST", "/projects/{id}/folder/delete", SESSION)
 def delete_folder_file(request):
-    """`{path}`: to the trash. Its entry there: `POST /trash/{id}/restore` puts it back."""
+    """`{path}`: to the trash. Its entry there: `restore` puts it back."""
     return _do(_files.delete, request.params["id"], *_body(request, path=str))
+
+
+@route("POST", "/projects/{id}/folder/restore", SESSION)
+def restore_folder_file(request):
+    """`{id}`: a file of this project, back from the trash. 409 `exists` when another one took its place."""
+    return _do(_files.restore, request.params["id"], *_body(request, id=str))
 
 
 @route("POST", "/projects/{id}/folder/open", CONFIGURATOR)

@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from . import app_context as _context
-from . import batches, fs_guard, produced_files, storage, trash, workspaces
+from . import batches, derived_files, fs_guard, produced_files, storage, trash, workspaces
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 from .tools import paths
@@ -56,6 +56,8 @@ def _path(root, relative, writing=False):
                 paths.refuse_runtime_and_policy(found, found.relative_to(root).parts)
     except _m.ToolError as refused:
         raise FolderFileError(str(refused)) from None
+    if any(part.lower() == ".git" for part in found.relative_to(root).parts):  # of a repository inside the project too
+        raise FolderFileError(_t("Le dossier .git est protégé."))
     return found
 
 
@@ -108,6 +110,30 @@ def listing(project, relative="", query=""):
         "files": files,
         "truncated": truncated,
     }
+
+
+def written_by(project, conversation):
+    """What `listing` gives, for the files of the project a conversation wrote outside its own folder: a page at the root, a
+    script beside the others."""
+    root = root_of(project)
+    conv = _m.conv_read(conversation)
+    own = produced_files.folder_of_conversation(conv["id"], conv.get("titre", ""), root=root)
+    found = [Path(entry["folder"]) / entry["path"] for entry in derived_files.listing(conversation)]
+    found += [
+        Path(entry["chemin"]) for entry in produced_files.entries()["liste"] if entry["conversation"] == conversation
+    ]
+    seen = {}
+    for path in found:
+        path = path.resolve()
+        if (
+            fs_guard.within(path, root)
+            and not fs_guard.within(path, own)
+            and path.is_file()
+            and not _left_out(path, root)
+        ):
+            seen[path] = _described(path, root)
+    files = sorted(filter(None, seen.values()), key=lambda entry: -entry["date"])
+    return {"path": "", "folders": [], "files": files[:FOUND_MAX], "truncated": len(files) > FOUND_MAX}
 
 
 def _content(folder, root):
@@ -239,6 +265,17 @@ def delete(project, relative):
         raise FolderFileError(str(refused)) from None
     except OSError as error:
         raise FolderFileError(_t("Le fichier n'a pas pu être supprimé : {}").format(error.strerror or error)) from None
+
+
+def restore(project, ident):
+    """Puts back a file of this project from the trash, never one of another folder."""
+    root = root_of(project)
+    if not any(kept["id"] == ident and Path(kept["root"]) == root for kept in trash.listing()):
+        raise FolderFileError(_t("Élément inconnu dans la corbeille."), "not_found")
+    try:
+        return trash.restore(ident)
+    except trash.TrashError as refused:
+        raise FolderFileError(str(refused), "exists" if refused.code == "exists" else "path_refused") from None
 
 
 def open_here(project, relative, reveal=False):

@@ -965,9 +965,8 @@ def second_answer_cancel(request):
 @route("GET", "/conversations/{id}/folders", CONFIGURATOR)
 def conversation_folders(request):
     """The folders of this conversation (its own, its work folder, where it wrote files): `{folders: [{path, role}],
-    can_open, place}`. A path of this machine: for this machine only, as on the old page. `place`: `{project, path, exists}`,
-    its own folder in its project, for `/projects/{id}/folder` (it is made at its first file)."""
-    conv = _read(request.params["id"])
+    can_open}`. A path of this machine: for this machine only, as on the old page."""
+    _read(request.params["id"])
     roles = {"conversation": "conversation", "travail": "work", "fichiers": "files"}
     return {
         "folders": [
@@ -975,7 +974,6 @@ def conversation_folders(request):
             for f in produced_files.folders_conversation(request.params["id"])
         ],
         "can_open": bool(produced_files.opening_possible()),
-        "place": produced_files.place_of(conv),
     }
 
 

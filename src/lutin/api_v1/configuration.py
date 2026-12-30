@@ -94,7 +94,7 @@ def status(request):
         "installed_models": list(state["installes"]),
         "workspace": {"path": str(_context.root())},
         "can_open_files": bool(
-            request.handler._configurator() and produced_files.opening_possible()
+            request.handler._strict_configurator() and produced_files.opening_possible()
         ),  # « Open » asks this machine's system to open a file
         "active_turns": sorted(_m.ACTIVE_TURNS),
         # Where each running turn is: running, waiting_approval, stalled or cancelled, and in which part of the loop

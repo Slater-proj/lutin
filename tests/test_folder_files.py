@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 import context  # noqa: F401
-from lutin import core as m, folder_files, produced_files, shown_files, trash
+from lutin import core as m, folder_files, produced_files, shown_files
 from lutin.folder_files import FolderFileError
 
 GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
@@ -57,7 +57,10 @@ class TheFilesOfAProject(unittest.TestCase):
         self.assertEqual([f["path"] for f in folder_files.listing("jeu", query="index")["files"]], ["index.html"])
 
     def test_nothing_outside_the_folder_nor_of_an_unknown_project(self):
-        for asked in ("..", "../x", str(self.root.parent), ".git"):
+        (self.root / "module/.git/hooks").mkdir(parents=True)
+        (self.root / "module/.git/hooks/pre-commit").write_text("echo", encoding="utf-8")
+        self.refused("path_refused", folder_files.text_of, "jeu", "module/.git/hooks/pre-commit")
+        for asked in ("..", "../x", str(self.root.parent), ".git", "module/.git"):
             with self.subTest(asked=asked), self.assertRaises(FolderFileError):
                 folder_files.listing("jeu", asked)
         self.refused("path_refused", folder_files.text_of, "jeu", "../secret.txt")
@@ -108,10 +111,21 @@ class TheFilesOfAProject(unittest.TestCase):
             self.refused("path_refused", folder_files.rename, "jeu", "jeu.html", "autre.html")
             self.refused("path_refused", folder_files.delete, "jeu", "jeu.html")
 
+    def test_the_files_a_conversation_wrote_outside_its_folder(self):
+        conv = m.conv_new()
+        conv["titre"] = "Un flipper"
+        m.conv_write(conv)
+        inside = self.root / produced_files.place_of(conv)["path"] / "dedans.txt"
+        inside.parent.mkdir(parents=True)
+        inside.write_text("x", encoding="utf-8")
+        produced_files.save([produced_files.entry(self.root / "index.html"), produced_files.entry(inside)], conv["id"])
+        self.assertEqual([f["path"] for f in folder_files.written_by("jeu", conv["id"])["files"]], ["index.html"])
+
     def test_a_deleted_file_comes_back_from_the_trash(self):
         kept = folder_files.delete("jeu", "index.html")
         self.assertFalse((self.root / "index.html").exists())
-        trash.restore(kept["id"])
+        self.refused("not_found", folder_files.restore, "jeu", "t-000000000000")
+        folder_files.restore("jeu", kept["id"])
         self.assertEqual((self.root / "index.html").read_text(encoding="utf-8"), "<p>un</p>\n")
 
     def test_the_rules_of_a_project_are_changed_in_the_settings_only(self):
