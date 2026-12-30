@@ -59,7 +59,8 @@ def addresses(page=PAGE):
             continue
         for path in re.findall(r"""["`](/[a-z][\w./${}()\-?=&]*)""", source.read_text(encoding="utf-8")):
             paths.add(re.sub(r"\$\{.*$", "abc123", path))
-    return sorted(HOST + "/api/v1" + path for path in paths)
+    outside = {"/open/0123abcd?path=site/index.html", f"/shown/{'k' * 32}/index.html"}  # a file shown (shown_files.py)
+    return sorted([*(HOST + "/api/v1" + path for path in paths), *(HOST + path for path in outside)])
 
 
 def names(page=PAGE):
