@@ -167,7 +167,7 @@ Il travaille dans le dossier que tu choisis et demande ton accord avant d'écrir
 <details>
 <summary><b>Sur quels systèmes a-t-il été essayé ?</b></summary>
 
-Windows et Linux, avec et sans carte NVIDIA. macOS et les cartes AMD et Intel sont prévus mais pas encore vérifiés sur du vrai matériel : [ce qui l'est et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié).
+Windows, avec et sans carte NVIDIA. Sous Linux, toute la suite de tests tourne à chaque changement, mais une carte NVIDIA n'y a pas encore été essayée. macOS et les cartes AMD et Intel sont prévus, pas vérifiés sur du vrai matériel : [ce qui l'est et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié).
 </details>
 
 <details>

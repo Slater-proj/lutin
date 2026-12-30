@@ -12,7 +12,7 @@ touche. `ruff` vérifie ce qu'un outil peut vérifier, la relecture fait le rest
   `src/lutin/langues/*.json`. Ne jamais traduire une chaîne passée à `t()` : c'est la clé de sa traduction.
 - **Les données enregistrées gardent leurs clés** (`nom`, `reglages`, `etat`…) : réglages, conversations, manifestes d'add-ons et contrat
   HTTP sont des formats dont dépendent les fichiers des utilisateurs. Une clé ne change que par une migration versionnée, avec sauvegarde
-  (voir `docs/adr/0017-sqlite-store.md`).
+  (voir `docs/adr/0017-conversations-in-sqlite.md`).
 
 ## Mise en forme
 

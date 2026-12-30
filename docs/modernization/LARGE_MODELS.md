@@ -68,7 +68,7 @@ never less.
 - It applies only on an engine that keeps experts in RAM: a new capability, `experts_in_ram` (Ollama yes; llama.cpp when its server knows `--fit`
   or `--n-cpu-moe`, or is not installed yet; an OpenAI-compatible server no). Elsewhere the verdict says the model is too big *with this engine*
   and names the engines that can. The catalogue, the variants and the roles read it.
-- Example, RTX 4090 (24 GB) and 32 GB of RAM, 22 free: Qwen 3.6 35B fine (3 GB of experts in RAM), Gemma 4 26B fine (1 GB in RAM, instead of a
+- Example, a 24 GB card and 32 GB of RAM, 22 free: Qwen 3.6 35B fine (3 GB of experts in RAM), Gemma 4 26B fine (1 GB in RAM, instead of a
   8,192-token conversation), Qwen 3 Next 80B and gpt-oss 120B too big (30 and 45 GB would have to wait in RAM).
 
 ## Colibri (studied 2026-11-20)

@@ -8,7 +8,7 @@ Tout est automatique ; personne ne fixe un numéro de version à la main.
 
 | Ce qui arrive | Ce qui est produit |
 |---|---|
-| **Fusion (ou envoi) dans `main`** | **Une publication** : version calculée, **étiquette** `vX.Y.Z`, **GitHub Release** (roue, archive source, `SHA256SUMS.txt`, notes générées), images Docker `:X.Y.Z` et `:latest` (complète), `:X.Y.Z-slim` et `:slim` (légère). |
+| **Fusion (ou envoi) dans `main`** | **Une publication** : version calculée, **étiquette** `vX.Y.Z`, **GitHub Release** (roue, archive source, `SHA256SUMS.txt`, notes générées), images Docker `:X.Y.Z` et `:latest` (et la même image sous ses anciens noms, `-slim` et `-rocm`). |
 | **Envoi sur une autre branche** | **Une candidate (rc), sans étiquette ni Release** : roue, archive et installateur Windows joints à l'exécution du workflow (30 jours), images Docker `:rc-<branche>` et `:rc-<branche>-slim`. |
 | **Le bouton** (Actions > release > Run workflow, sur une branche) | **Une pré-version de cette branche** : étiquette `vX.Y.ZaN`, GitHub Release marquée *pre-release*, image Docker `:next`. Voir « Le bouton » plus bas. |
 | **Pull request** | Les tests seulement (`ci.yml`). |

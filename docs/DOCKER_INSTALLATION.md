@@ -44,7 +44,7 @@ Changing model = starting again with another `LUTIN_GGUF`. (Router mode, several
 | Intel (SYCL) | `llamacpp-intel` | same |
 | none | `llamacpp-cpu` or `ollama` | nothing |
 
-Measure, do not assume: an integrated graphics chip can be **slower** than the processor (one test on a Core Ultra 5: about 8 against 11 tokens/s).
+Measure, do not assume: an integrated graphics chip can be **slower** than the processor (one test on an Intel processor: about 8 against 11 tokens/s).
 
 ## 2. Docker on Linux
 

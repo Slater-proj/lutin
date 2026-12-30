@@ -24,7 +24,7 @@ Une nouvelle dépendance suit une politique écrite ([ADR 0053](docs/adr/0053-a-
 
 Chaque fusion dans `main` **publie une version** (voir [docs/PUBLISHING.fr.md](docs/PUBLISHING.fr.md)). Le numéro vient du titre des commits : écris des titres conventionnels (`feat: …` pour une nouveauté, `fix: …` pour une correction, `feat!: …` ou « BREAKING CHANGE » pour une rupture ; `docs:`, `chore:`, `ci:`, `test:`, `refactor:` pour le reste). Fusionne par **squash** avec un titre soigné : c'est lui qui apparaît dans les notes de version.
 
-Jusqu'à la sortie de la 1.0, le travail et les pull requests visent la branche `modernization` ; `main` ne reçoit que la publication. `tools/release_channel.json` décide si une fusion publie une alpha, une beta, une candidate ou une version stable.
+Demande dans une issue quelle branche une pull request doit viser : `main` ne reçoit que les publications. `tools/release_channel.json` décide si une fusion publie une alpha, une beta, une candidate ou une version stable.
 
 ## Règles
 
@@ -39,7 +39,7 @@ Jusqu'à la sortie de la 1.0, le travail et les pull requests visent la branche 
 Le code, ses commentaires et ses tests sont écrits en **anglais** ([ADR 0001](docs/adr/0001-english-and-clean-break-at-1.0.md)) ; un module encore en français garde sa langue jusqu'au renommage de ses noms. L'application et le dépôt sont bilingues, et le français reste la langue d'écriture des textes.
 
 - En Python, tout texte montré à l'utilisateur passe par `_t("texte français")` (`from .i18n import t as _t`) ; sa traduction anglaise va dans `src/lutin/langues/messages.en.json`, avec le texte français exact comme clé.
-- Dans l'interface, les textes sont dans `frontend/src/lib/messages.ts` (français et anglais, une clé chacun) et s'affichent avec `t("clé")` ; un test Vitest échoue si une clé manque dans une langue.
+- Dans l'interface, les textes sont dans `frontend/src/lib/messages.fr.ts` et `messages.en.ts` (français et anglais, une clé chacun) et s'affichent avec `t("clé")` ; un test Vitest échoue si une clé manque dans une langue.
 - Un texte construit par concaténation se traduit mal : écris-le comme un gabarit (`_t("{} libres sur {}").format(a, b)`).
 - `tests/test_language.py` échoue si un texte Python n'a pas de traduction, si une traduction perd une variable `{}`, ou si une traduction est restée sans objet. Sans traduction, le français s'affiche : jamais d'erreur, mais jamais de trou silencieux non plus.
 - Documentation : `X.md` est en anglais, `X.fr.md` en français ; chacun commence par un lien vers l'autre. Mets les deux à jour dans la même pull request.

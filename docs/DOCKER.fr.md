@@ -135,7 +135,7 @@ Un conteneur ne voit pas la carte graphique tant qu'on ne la lui donne pas. Sans
 3. Dans la page, **Machines › État et santé › mémoire vidéo** montre la carte, et une fois un modèle chargé, « modèle chargé à … % sur la carte » : **100 %** = la carte travaille ; **0 %** = c'est le processeur (carte non donnée ou non gérée).
 4. `docker exec lutin lutin doctor` dit « Pas de carte graphique utilisable » et quoi ajouter si le conteneur n'en voit aucune.
 
-Intel : sur un Core Ultra 5 125H (Meteor Lake, 32 Go partagés) la puce intégrée **fonctionne** avec `docker-compose.intel.yml` (`ollama ps` dit `100% GPU`) mais était **plus lente que le processeur** pour générer du texte (environ 8 contre 11 jetons/s sur `qwen3:4b`) : elle lit la même mémoire que le processeur, donc la bande passante mémoire, pas la puissance de calcul, est la limite. Garde le processeur sauf si ta propre mesure dit le contraire. Vérifie avec `docker exec lutin ollama ps`. Donner `/dev/dri` et le groupe `render` laisse le conteneur utiliser tout le périphérique graphique (et le reste de ce groupe) : à faire seulement si tu l'acceptes. Lutin garde la RAM comme budget (règle `LUTIN_BUDGET_GO` à ce que tu peux prêter), et la mémoire graphique est cette même RAM.
+Intel : sur un processeur à puce graphique intégrée, la puce **fonctionne** avec `docker-compose.intel.yml` (`ollama ps` dit `100% GPU`) mais était **plus lente que le processeur** pour générer du texte (environ 8 contre 11 jetons/s sur `qwen3:4b`) : elle lit la même mémoire que le processeur, donc la bande passante mémoire, pas la puissance de calcul, est la limite. Garde le processeur sauf si ta propre mesure dit le contraire. Les lignes d'Ollama dans `/data/ollama.log` disent ce qu'il utilise. Donner `/dev/dri` et le groupe `render` laisse le conteneur utiliser tout le périphérique graphique (et le reste de ce groupe) : à faire seulement si tu l'acceptes. Lutin garde la RAM comme budget (règle `LUTIN_BUDGET_GO` à ce que tu peux prêter), et la mémoire graphique est cette même RAM.
 
 AMD : ROCm gère une liste limitée de cartes ; pour les autres, la documentation d'Ollama explique `HSA_OVERRIDE_GFX_VERSION`. L'image `:rocm` et `docker-compose.amd.yml` n'ont **jamais été essayés sur une vraie carte AMD** : dis-moi ce que tu obtiens.
 
@@ -245,8 +245,8 @@ Sans carte graphique utilisable (la puce graphique intégrée Intel est facultat
 | Fichiers auto / Commandes auto | ✔ conversation par conversation (décochés par défaut), comme ailleurs ; une **mission « Autonome »** tourne seule, dans le conteneur. |
 | Aperçu d'une page (`apercu_page`) | ✘ pas de navigateur dans l'image : le message le dit |
 | ComfyUI (images) | ✘ ComfyUI ne tourne pas dans le conteneur, et un processeur seul est trop lent pour générer des images |
-| Carte graphique Intel intégrée | ⚠ expérimental (Vulkan, `docker-compose.intel.yml`), gain modeste, jamais essayé |
-| NPU Intel | ✘ non utilisé (aucun gain pour le texte sur Meteor Lake) |
+| Carte graphique Intel intégrée | ⚠ expérimental (Vulkan, `docker-compose.intel.yml`), essayé une fois, plus lent que le processeur |
+| NPU Intel | ✘ non utilisé (aucun gain pour le texte) |
 
 **Mises à jour et sauvegarde** : voir plus bas ; sauvegarde les volumes `lutin-data` et ton dossier `travail`.
 
@@ -265,7 +265,7 @@ docker compose down                                               # arrêt (les 
 Restaurer : copie le `.zip` dans `/data` (`docker compose cp sauvegarde.zip lutin:/data/`), arrête Lutin (`docker compose stop lutin`), puis  
 `docker compose run --rm lutin restore /data/sauvegarde.zip --yes` et `docker compose start lutin`.
 
-Les images publiées : `ghcr.io/slater-proj/lutin:latest` (dernière version, complète), `:X.Y.Z` (une version précise), `:slim` et `:X.Y.Z-slim` (Lutin seul), `:rocm` et `:X.Y.Z-rocm` (complète, pour les cartes AMD), `:rc-<branche>` et ses variantes `-slim` / `-rocm` (candidate d'une branche, pour tester avant fusion).
+Les images publiées : `ghcr.io/slater-proj/lutin:latest` (dernière version), `:X.Y.Z` (une version précise), `:rc-<branche>` (candidate d'une branche, pour tester avant fusion). `:slim`, `:rocm` et les étiquettes qui finissent ainsi sont la même image sous d'anciens noms.
 
 ## Dépannage
 
@@ -273,7 +273,7 @@ Les images publiées : `ghcr.io/slater-proj/lutin:latest` (dernière version, co
 |---|---|
 | Lutin s'arrête avec « volumes … accessibles en écriture » | `sudo chown 1000:1000 workspace` (et `docker compose down` puis `up` si le volume `lutin-data` a été créé par un autre utilisateur : `docker compose run --rm --user root lutin chown -R 1000:1000 /data /models`) |
 | « Ollama ne répond pas » | Ollama installé par Lutin : regarde `/data/ollama.log` (`docker compose exec lutin tail /data/ollama.log`). Autre conteneur : `docker compose logs ollama` ; avec Ollama sur l'hôte : `OLLAMA_URL=http://host.docker.internal:11434`. |
-| Une bannière rouge en haut de la page, ou « Le modèle … n'est pas installé » | Ollama tourne (pastille verte) mais **aucun modèle n'est installé** : un conteneur neuf n'en a pas. Clique sur **Installer ce modèle** dans la bannière (le plus adapté à la machine), ou `docker compose exec lutin ollama pull qwen3:4b`. |
+| Une bannière rouge en haut de la page, ou « Le modèle … n'est pas installé » | Ollama tourne (pastille verte) mais **aucun modèle n'est installé** : un conteneur neuf n'en a pas. Clique sur **Installer ce modèle** dans la bannière (le plus adapté à la machine), ou `docker compose exec lutin lutin models install granite4:tiny-h`. |
 | La page répond « nom d'hôte non autorisé » | Tu accèdes par un nom que Lutin ne connaît pas. Utilise `localhost`, une adresse privée, ou (niveau `proxy`) l'adresse déclarée dans `LUTIN_URL_PUBLIQUE`. |
 | Les modèles conseillés sont trop petits | La carte n'est pas vue par Lutin : `--gpus all` / `-f docker-compose.gpu.yml`, ou `LUTIN_GPU`. |
 | Téléchargement de modèle impossible | `LUTIN_HORS_LIGNE=1` est actif, ou pas d'accès à Internet. |

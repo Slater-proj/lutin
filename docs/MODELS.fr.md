@@ -58,7 +58,7 @@ Le résultat est affiché par `lutin models` et à l'installation guidée. Tu pe
 - **Quoi que tu demandes de faire**, une page, un script ou un changement dans un grand projet, le modèle travaille par tours : écrire, essayer, lire ce qui
   se passe, corriger. Lutin ouvre une page et appuie sur ses touches lui-même ; pour tout autre code, le modèle lance les tests ou le programme, avec ton
   accord. Il continue tout seul tant que le travail avance, avec une fenêtre plus longue quand il garde sa vitesse.
-- **Une page est ouverte dans un navigateur sans fenêtre**, dans son bac à sable, qui ne joint aucune adresse sauf les bibliothèques publiques.
+- **Une page est ouverte dans un navigateur sans fenêtre**, dans son bac à sable, qui ne joint aucune adresse sauf les bibliothèques publiques, et aucune en mode hors ligne strict.
 
 ## Sans carte graphique, ou avec une carte intégrée seulement
 
@@ -66,7 +66,7 @@ Une carte graphique n'est **pas obligatoire**, dans Docker comme ailleurs : sans
 
 - Une **carte intégrée** (Intel UHD / Iris / Arc Graphics, AMD « Radeon Graphics », Radeon 780M…) est **ignorée** pour choisir les modèles : Ollama ne s'en sert pas (ou mal), et sa « mémoire » n'est qu'une part de la RAM. Un tel PC est traité comme un PC sans carte, et `lutin doctor` le dit. Une carte que tu déclares toi-même (`LUTIN_GPU`) est toujours crue.
 - Le budget est alors de **60 % de la RAM** : environ 19 Go sur un PC de 32 Go. Des modèles de cette taille tiennent, mais ils tournent sur le processeur : compte quelques mots par seconde avec un modèle de 7 à 14 milliards de paramètres, plus vite avec un modèle « à experts » (peu de paramètres actifs par mot). Ce sont des ordres de grandeur, **pas des mesures** : `lutin bench` mesure ta machine.
-- Dans Docker, la carte NVIDIA demande `--gpus all` (voir [DOCKER.fr.md](DOCKER.fr.md)) ; les cartes AMD et Intel ne sont pas utilisées dans les conteneurs. Sans carte, rien à ajouter.
+- Dans Docker, la carte NVIDIA demande `--gpus all` (voir [DOCKER.fr.md](DOCKER.fr.md)) ; les cartes AMD et Intel demandent leur propre fichier compose et ne sont pas vérifiées. Sans carte, rien à ajouter.
 
 ## Ne pas écraser le PC
 
@@ -79,7 +79,7 @@ Machines › **Mémoire et limites** (avec les garde-fous) :
 | Garder le modèle en mémoire | minutes avant que le modèle soit libéré après la dernière réponse. `0` = libéré tout de suite (la mémoire revient au PC, la réponse suivante démarre plus lentement) |
 | Fenêtre de contexte | plus elle est grande, plus il faut de mémoire (et plus les premiers mots sont lents) |
 | Garde-fous ressources | avant chaque demande, Lutin vérifie la RAM libre, la mémoire vidéo et le disque, et suspend la demande avec une explication plutôt que de planter le PC |
-| Bouton « Libérer la VRAM » (menu ⋯) | libère tous les modèles tout de suite, de la RAM aussi |
+| Bouton « Libérer la mémoire graphique » (Machines › État et santé) | libère tous les modèles tout de suite, de la RAM aussi |
 
 Changer les cœurs fait recharger le modèle une fois (quelques secondes).
 
@@ -95,7 +95,7 @@ Changer les cœurs fait recharger le modèle une fois (quelques secondes).
 
 ## Modèles avancés
 
-Certains modèles sont modifiés par la communauté pour ne plus refuser de demandes. Ils sont masqués par défaut, jamais choisis automatiquement, et s'affichent avec un avertissement quand tu actives « Afficher les modèles avancés ». Tu en es responsable.
+Certains modèles sont modifiés par la communauté pour ne plus refuser de demandes. Ils sont masqués par défaut, jamais choisis automatiquement, et s'affichent avec un avertissement quand tu coches « Non censurés seulement », dans les modèles recommandés ou dans Rechercher. Un tel modèle te demande ton accord avant chaque action tant que tu ne lui fais pas confiance. Tu en es responsable.
 
 ## Le catalogue
 
@@ -105,7 +105,7 @@ Certains modèles sont modifiés par la communauté pour ne plus refuser de dema
 
 ## Le banc d'essai : mesurer au lieu de croire
 
-`lutin bench [modèle]` (ou les boutons « Tester la vitesse » et « Banc complet » de l'onglet Modèles) mesure **ce modèle sur cette machine** :
+`lutin bench [modèle]` (ou Modèles › Mesures ; « Vitesse seulement » pour la version courte) mesure **ce modèle sur cette machine** :
 
 | Mesure | Comment |
 |---|---|

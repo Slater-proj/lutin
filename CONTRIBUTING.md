@@ -24,7 +24,7 @@ A new dependency follows a written policy ([ADR 0053](docs/adr/0053-a-dependency
 
 Every merge into `main` **publishes a version** (see [docs/PUBLISHING.md](docs/PUBLISHING.md)). The number comes from the commit titles: write conventional titles (`feat: …` for something new, `fix: …` for a fix, `feat!: …` or « BREAKING CHANGE » for a breaking change; `docs:`, `chore:`, `ci:`, `test:`, `refactor:` for the rest). Merge with a **squash** and a careful title: it is the one shown in the release notes.
 
-Until 1.0 is released, work and pull requests target the `modernization` branch; `main` only receives the release. `tools/release_channel.json` decides whether a merge publishes an alpha, beta, release candidate or stable version.
+Ask in an issue which branch a pull request should target: `main` only receives releases. `tools/release_channel.json` decides whether a merge publishes an alpha, beta, release candidate or stable version.
 
 ## Rules
 
@@ -39,7 +39,7 @@ Until 1.0 is released, work and pull requests target the `modernization` branch;
 The code, its comments and its tests are written in **English** ([ADR 0001](docs/adr/0001-english-and-clean-break-at-1.0.md)); a module still in French keeps its language until its names are renamed. The application and the repository are bilingual, and French stays the language the texts are written in.
 
 - In Python, every text shown to the user goes through `_t("texte français")` (`from .i18n import t as _t`); its English translation goes into `src/lutin/langues/messages.en.json`, keyed by the exact French text.
-- In the interface, texts live in `frontend/src/lib/messages.ts` (French and English, one key each) and are shown with `t("key")`; a Vitest test fails if a key is missing in one language.
+- In the interface, texts live in `frontend/src/lib/messages.fr.ts` and `messages.en.ts` (French and English, one key each) and are shown with `t("key")`; a Vitest test fails if a key is missing in one language.
 - A text built by concatenation cannot be translated well: write it as a template (`_t("{} libres sur {}").format(a, b)`).
 - `tests/test_language.py` fails if a Python text has no translation, if a translation loses a `{}` variable, or if a translation is left over. Without a translation, the French text is shown: never an error, but never a silent gap either.
 - Documentation: `X.md` is English, `X.fr.md` is French; each starts with a link to the other. Update both in the same pull request.

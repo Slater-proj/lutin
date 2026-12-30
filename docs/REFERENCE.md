@@ -72,7 +72,7 @@ Four doors let a program use Lutin without its page, each documented with exampl
 | 2. Local network | the devices you paired | a 6-digit pairing code (10 min, 5 attempts), a session per device you can revoke |
 | 3. Proxy | what your proxy lets through | an identity is trusted only from the proxy address you declared |
 
-At levels 2 and 3 the automatic approvals are off. In strict offline mode only this machine and its engine are reached. Details:
+Automatic approvals are unticked by default at every level and set per conversation: whoever is admitted can tick them. In strict offline mode only this machine and its engine are reached. Details:
 [SECURITY.md](SECURITY.md) · what was reviewed and what is open: [SECURITY_AUDIT.md](SECURITY_AUDIT.md) · what Lutin may
 contact: [PRIVACY.md](PRIVACY.md) · updating and going back: [ROLLBACK.md](ROLLBACK.md).
 

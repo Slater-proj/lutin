@@ -40,7 +40,7 @@ At installation, you give:
 
 Lutin only accepts the identity (`Remote-User` by default) **if the connection comes from the declared proxy address**. Anyone can write `Remote-User: admin` in a request: if it does not come from the proxy, the header is ignored (tested).
 
-> **Warning.** Exposing to the Internet an assistant able to read files and run commands is risky. Only do it behind strong authentication (ideally with a second factor), a valid HTTPS, and keep manual approvals (they are enforced at this level). A flaw in your proxy, or a bad configuration, opens your workspace folder.
+> **Warning.** Exposing to the Internet an assistant able to read files and run commands is risky. Only do it behind strong authentication (ideally with a second factor), a valid HTTPS, and leave the automatic approvals unticked. A flaw in your proxy, or a bad configuration, opens your workspace folder.
 
 ### What the proxy must do
 
@@ -133,7 +133,7 @@ Workspace folders, taking over another assistant's data or a Claude project, res
 
 Every file modified, every command run, every module installed is recorded in `journal-actions.jsonl`: **when, which tool, on which target, in which folder, with which approval (manual, automatic, none for a simple read), for whom** (console, local, name given by the proxy, device) and the outcome (ok, refused, error, stopped), with the **action id** that
 the call's events carry and its idempotency key. The same write sent twice in an answer, the file still as the first one left it, is
-done once (the outcome says « déjà fait » and names the first action); a command is never skipped this way. Never the contents of the files nor the output of the commands. Visible with `lutin log` or the « ⋯ > Action log » menu. It rotates at 5 MB.
+done once (the outcome says « déjà fait » and names the first action); a command is never skipped this way. Never the contents of the files nor the output of the commands. Visible with `lutin log` or in the **Log**. It rotates at 5 MB.
 
 ## Secrets
 
@@ -161,7 +161,7 @@ A skill installed from GitHub (Extensions > Skills) is analysed before anything 
 
 ## Docker
 
-In the container, « this machine only » does not exist (the port is published by Docker): the level is `reseau` (PIN code) or `proxy`. Inside the complete image, Ollama listens on `127.0.0.1` of the container only and its port is never published. See [DOCKER.md](DOCKER.md).
+In the container, « this machine only » does not exist (the port is published by Docker): the level is `reseau` (PIN code) or `proxy`. In the container, Ollama listens on `127.0.0.1` of the container only and its port is never published. See [DOCKER.md](DOCKER.md).
 
 ## Reporting a vulnerability
 

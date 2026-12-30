@@ -8,7 +8,7 @@ Everything is automatic; nobody sets a version number by hand.
 
 | What happens | What is produced |
 |---|---|
-| **Merge (or push) into `main`** | **A release**: computed version, **tag** `vX.Y.Z`, **GitHub Release** (wheel, source archive, `SHA256SUMS.txt`, generated notes), Docker images `:X.Y.Z` and `:latest` (complete) and `:X.Y.Z-slim` and `:slim` (slim). |
+| **Merge (or push) into `main`** | **A release**: computed version, **tag** `vX.Y.Z`, **GitHub Release** (wheel, source archive, `SHA256SUMS.txt`, generated notes), Docker images `:X.Y.Z` and `:latest` (and the same image under its older names, `-slim` and `-rocm`). |
 | **Push to another branch** | **A candidate (rc), with no tag or Release**: wheel, archive and Windows installer attached to the workflow run (30 days), Docker images `:rc-<branch>` and `:rc-<branch>-slim`. |
 | **The button** (Actions > release > Run workflow, on a branch) | **A pre-release of that branch**: tag `vX.Y.ZaN`, GitHub Release marked *pre-release*, Docker image `:next`. See « The button » below. |
 | **Pull request** | Tests only (`ci.yml`). |

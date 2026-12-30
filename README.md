@@ -167,7 +167,7 @@ It works in the folder you choose and asks for your approval before it writes or
 <details>
 <summary><b>Which systems was it tried on?</b></summary>
 
-Windows and Linux, with and without an NVIDIA card. macOS, AMD and Intel cards are planned for but not verified on real hardware yet: [what is and what is not](docs/DECISIONS.md#known-but-not-verified).
+Windows, with and without an NVIDIA card. On Linux the whole test suite runs at each change, but an NVIDIA card has not been tried there yet. macOS, AMD and Intel cards are planned for, not verified on real hardware: [what is and what is not](docs/DECISIONS.md#known-but-not-verified).
 </details>
 
 <details>

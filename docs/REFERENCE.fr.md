@@ -74,7 +74,7 @@ tests lancent : [SCRIPTING.fr.md](SCRIPTING.fr.md).
 | 2. Réseau local | les appareils que tu as appairés | un code d'appairage à 6 chiffres (10 min, 5 essais), une session par appareil, révocable |
 | 3. Proxy | ce que ton proxy laisse passer | une identité n'est crue que si elle vient de l'adresse du proxy que tu as déclarée |
 
-Aux niveaux 2 et 3, les accords automatiques sont coupés. En mode hors ligne strict, seuls cette machine et son moteur sont joints. Le détail :
+Les accords automatiques sont décochés par défaut à tous les niveaux et se règlent par conversation : toute personne admise peut les cocher. En mode hors ligne strict, seuls cette machine et son moteur sont joints. Le détail :
 [SECURITY.fr.md](SECURITY.fr.md) · ce qui a été revu et ce qui reste ouvert : [SECURITY_AUDIT.fr.md](SECURITY_AUDIT.fr.md) ·
 ce que Lutin peut contacter : [PRIVACY.fr.md](PRIVACY.fr.md) · mettre à jour et revenir en arrière : [ROLLBACK.fr.md](ROLLBACK.fr.md).
 

@@ -5,9 +5,9 @@ Stages 1 to 6 are done, and the « loading » state of the memory pill (f3df2b7)
 
 ## Context
 
-The maintainer, on an RTX 4090 (24 GB) with 32 GB of RAM: « the memory problems keep me from using models made for my card ». Lutin answered
+A user, on a 24 GB card with 32 GB of RAM: « the memory problems keep me from using models made for my card ». Lutin answered
 « ⏳ Not enough memory for now (Memory + page file: 2.5 GB available; Video memory: 3.4 GB free of 24.0 GB (20.1 GB taken); the chosen model asks
-about 16.5 GB) » and waited up to 15 minutes. Measured on that machine (read only, 2026-11-22):
+about 16.5 GB) » and waited up to 15 minutes. Measured (read only, 2026-11-22):
 
 - Lutin's `llama-server` held 20.8 GB of the card and **21.9 GB of commit** while it had 1.9 GB of RAM in its working set; 16 GB of RAM were free,
   but the commit was 43.8 of 44.8 GB. Windows counts the memory a program takes on the card in its commit charge (WDDM). « Memory + page file »

@@ -58,7 +58,7 @@ The result is shown by `lutin models` and in the guided installation. You can al
 - **Whatever you ask to be made**, a page, a script or a change in a large project, the model works in rounds: write, try, read what happens, correct. Lutin
   opens a page and presses its keys itself; for any other code, the model runs the tests or the program, with your approval. It goes on by itself while the
   work moves forward, with a longer window when it keeps its speed.
-- **A page is opened in a browser without a window**, in its own sandbox, that reaches no address but the public libraries.
+- **A page is opened in a browser without a window**, in its own sandbox, that reaches no address but the public libraries, and none at all in strict offline mode.
 
 ## Without a graphics card, or with integrated graphics only
 
@@ -66,7 +66,7 @@ A graphics card is **not required**, in Docker or elsewhere: without one, Ollama
 
 - **Integrated graphics** (Intel UHD / Iris / Arc Graphics, AMD « Radeon Graphics », Radeon 780M…) is **ignored** when choosing models: Ollama does not use it (or badly), and its « memory » is only a share of the RAM. Such a PC is treated like a PC without a card, and `lutin doctor` says so. A card you declare yourself (`LUTIN_GPU`) is always believed.
 - The budget is then **60 % of the RAM**: about 19 GB on a PC with 32 GB. Models of that size fit, but they run on the processor: expect a few words per second with a model of 7 to 14 billion parameters, faster with a « mixture of experts » model (few active parameters per word). Those are orders of magnitude, **not measurements**: `lutin bench` measures your machine.
-- In Docker, the NVIDIA card needs `--gpus all` (see [DOCKER.md](DOCKER.md)); AMD and Intel graphics are not used in the containers. Without a card, nothing to add.
+- In Docker, the NVIDIA card needs `--gpus all` (see [DOCKER.md](DOCKER.md)); AMD and Intel cards need their own compose file and are not verified. Without a card, nothing to add.
 
 ## Not crushing the PC
 
@@ -79,7 +79,7 @@ Machines › **Memory and limits** (with the safeguards):
 | Keep the model in memory | minutes before the model is released after the last answer. `0` = released right away (the memory goes back to the PC, the next answer starts slower) |
 | Context window | the bigger, the more memory (and the slower the first words) |
 | Resource safeguards | before each request, Lutin checks free RAM, video memory and disk, and suspends the request with an explanation instead of crashing the PC |
-| « Free the VRAM » button (⋯ menu) | releases every model now, also from the RAM |
+| « Free the graphics memory » button (Machines › State and health) | releases every model now, also from the RAM |
 
 Changing the cores makes the model reload once (a few seconds).
 
@@ -95,7 +95,7 @@ Changing the cores makes the model reload once (a few seconds).
 
 ## Advanced models
 
-Some models are modified by the community so that they no longer refuse requests. They are hidden by default, never chosen automatically, and shown with a warning when you tick « Show advanced models ». You are responsible for them.
+Some models are modified by the community so that they no longer refuse requests. They are hidden by default, never chosen automatically, and shown with a warning when you tick « Uncensored only », in the recommended models or in Search. Such a model asks you before each action until you trust it. You are responsible for them.
 
 ## The catalogue
 
@@ -105,7 +105,7 @@ Some models are modified by the community so that they no longer refuse requests
 
 ## The benchmark: measure instead of believing
 
-`lutin bench [model]` (or the « Test the speed » and « Full bench » buttons of the Models tab) measures **this model on this machine**:
+`lutin bench [model]` (or Models › Measures; « Speed only » for the short one) measures **this model on this machine**:
 
 | Measure | How |
 |---|---|

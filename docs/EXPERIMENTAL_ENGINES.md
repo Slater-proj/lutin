@@ -2,14 +2,14 @@
 
 # Experimental engines (Colibri, Strata, Basalt)
 
-Two recent engines are offered as **external presets**: Models › Engines › "OpenAI-compatible server" card › "Pick a known server…". They are marked **experimental**, listed last, **never preselected, never recommended** (neither by the recommendation rules nor by the bench).
+Three recent engines are known to Lutin. Colibri has its own card in Models › Engines; the two others are reached as an "OpenAI-compatible server". They are marked **experimental**, listed last, **never preselected, never recommended** (neither by the recommendation rules nor by the bench).
 
-> **Colibri installs from the page** (Models › Engines › "OpenAI-compatible server" › pick Colibri: Install, Update, Uninstall, Start, Stop, model folder and port) **and from the command line.** `lutin colibri install` downloads Colibri's official archive and **checks its SHA-256 sum** (the release's `SHA256SUMS.txt` is mandatory), `lutin colibri start --model <folder>` starts it on `127.0.0.1` only, `lutin colibri stop` stops it. **The install was tried for real** (v2.1.0 downloaded, verified, unpacked); **the start-up was not**: it needs a model of tens of GB prepared by Colibri, and nobody has run it with Lutin yet. Trial S3 (Ollama, llama.cpp and Colibri on the same model) is still to do.
+> **Colibri installs from the page** (Models › Engines › Colibri: Install, Update, Uninstall, Start, Stop, model folder and port) **and from the command line.** `lutin colibri install` downloads Colibri's official archive and **checks its SHA-256 sum** (the release's `SHA256SUMS.txt` is mandatory), `lutin colibri start --model <folder>` starts it on `127.0.0.1` only, `lutin colibri stop` stops it. **The install was tried for real** (v2.1.0 downloaded, verified, unpacked); **the start-up was not**: it needs a model of tens of GB prepared by Colibri, and nobody has run it with Lutin yet. Trial S3 (Ollama, llama.cpp and Colibri on the same model) is still to do.
 
 ## How to use one
 
-1. Install and start the engine's server (follow its instructions: Lutin neither installs nor starts it).
-2. In the page: pick it in "Pick a known server…", check the address, save.
+1. Install and start the engine's server (follow its instructions: Lutin installs and starts Colibri only).
+2. In Models › Engines, open the Settings of the "OpenAI-compatible server", type its address, save.
 3. Then choose the "OpenAI-compatible server" engine and one of its models.
 
 Each engine is **independent**: setting one up touches neither Ollama, nor llama.cpp, nor the other one.

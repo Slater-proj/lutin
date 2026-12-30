@@ -112,7 +112,7 @@ These variables are **re-applied at every start**: they are the source of truth 
 ## Security
 
 - The port is published on **`127.0.0.1:8777`**: only the host machine can reach it. For your local network, write `"8777:8777"` in `ports` (the PIN code protects, but read [SECURITY.md](SECURITY.md)); for the Internet, go **behind a proxy** with strong authentication (`LUTIN_NIVEAU=proxy`).
-- Automatic approvals (writes, commands) are **turned off** at the `reseau` and `proxy` levels.
+- Automatic approvals (« Auto files », « Auto commands ») are set **per conversation** and are unticked by default, at every level: someone who has access to Lutin can tick them. The commands run in the container, which only sees `/workspace`, `/data` and `/models`.
 - The container is not an administrator; the commands Lutin runs execute **in the container** (with only what it contains: Python, git, sh) and only see `/workspace`, `/data` and `/models`. It is one more protection, and a limit: for it to run your project's tools (compiler, tests…), install them in a derived image.
 - The Ollama that Lutin installs in the container listens on the container's `127.0.0.1` only, and its port `11434` is never published. Never publish it.
 
@@ -135,7 +135,7 @@ A container does not see the graphics card unless you hand it over. Without it, 
 3. In the page, **Machines › State and health › video memory** shows the card, and once a model is loaded, « model loaded at … % on the card »: **100 %** means the card does the work; **0 %** means the processor does (the card was not given or not supported).
 4. `docker exec lutin lutin doctor` says « No usable graphics card » and what to add if the container sees none.
 
-Intel: on a Core Ultra 5 125H (Meteor Lake, 32 GB shared) the integrated chip **works** with `docker-compose.intel.yml` (`ollama ps` says `100% GPU`) but was **slower than the processor** for text generation (about 8 vs 11 tokens/s on `qwen3:4b`): it reads the same memory as the processor, so memory bandwidth, not computing power, is the limit. Keep the processor unless your own measurement says otherwise. Check with `docker exec lutin ollama ps`. Giving `/dev/dri` and the `render` group lets the container use the whole graphics device (and anything else in that group): do it only if you accept it. Lutin keeps the RAM as budget (set `LUTIN_BUDGET_GO` to what you can spare), and the graphics memory is the same RAM.
+Intel: on one processor with an integrated graphics chip, the chip **works** with `docker-compose.intel.yml` (`ollama ps` says `100% GPU`) but was **slower than the processor** for text generation (about 8 vs 11 tokens/s on `qwen3:4b`): it reads the same memory as the processor, so memory bandwidth, not computing power, is the limit. Keep the processor unless your own measurement says otherwise. The lines of Ollama in `/data/ollama.log` say what it uses. Giving `/dev/dri` and the `render` group lets the container use the whole graphics device (and anything else in that group): do it only if you accept it. Lutin keeps the RAM as budget (set `LUTIN_BUDGET_GO` to what you can spare), and the graphics memory is the same RAM.
 
 AMD: ROCm supports a limited list of cards; for others, Ollama's documentation explains `HSA_OVERRIDE_GFX_VERSION`. The `:rocm` image and `docker-compose.amd.yml` have **never been tried on a real AMD card**: tell me what you get.
 
@@ -245,8 +245,8 @@ With no usable graphics card (the Intel integrated graphics are optional and exp
 | Auto files / Auto commands | ✔ per conversation (unticked by default), as everywhere; an **“Autonomous” mission** runs by itself, inside the container. |
 | Page preview (`apercu_page`) | ✘ no browser in the image: the message says so |
 | ComfyUI (images) | ✘ ComfyUI does not run in the container, and a CPU alone is too slow to generate images |
-| Intel integrated graphics | ⚠ experimental (Vulkan, `docker-compose.intel.yml`), modest gain, never tried |
-| Intel NPU | ✘ not used (no gain for text on Meteor Lake) |
+| Intel integrated graphics | ⚠ experimental (Vulkan, `docker-compose.intel.yml`), tried once, slower than the processor |
+| Intel NPU | ✘ not used (no gain for text) |
 
 **Updates and backup**: see below; back up the `lutin-data` volume and your `workspace` folder.
 
@@ -265,7 +265,7 @@ docker compose down                                               # stop (volume
 Restore: copy the `.zip` into `/data` (`docker compose cp backup.zip lutin:/data/`), stop Lutin (`docker compose stop lutin`), then  
 `docker compose run --rm lutin restore /data/backup.zip --yes` and `docker compose start lutin`.
 
-Published images: `ghcr.io/slater-proj/lutin:latest` (latest version, complete), `:X.Y.Z` (a precise version), `:slim` and `:X.Y.Z-slim` (Lutin alone), `:rocm` and `:X.Y.Z-rocm` (complete, for AMD cards), `:rc-<branch>` and its `-slim` / `-rocm` variants (candidate of a branch, to test before merging).
+Published images: `ghcr.io/slater-proj/lutin:latest` (latest version), `:X.Y.Z` (a precise version), `:rc-<branch>` (candidate of a branch, to test before merging). `:slim`, `:rocm` and the tags that end with them are the same image under older names.
 
 ## Troubleshooting
 
@@ -273,7 +273,7 @@ Published images: `ghcr.io/slater-proj/lutin:latest` (latest version, complete),
 |---|---|
 | Lutin stops with « volumes … must be writable » | `sudo chown 1000:1000 workspace` (and `docker compose down` then `up` if the `lutin-data` volume was created by another user: `docker compose run --rm --user root lutin chown -R 1000:1000 /data /models`) |
 | « Ollama is not responding » | Ollama installed by Lutin: look at `/data/ollama.log` (`docker compose exec lutin tail /data/ollama.log`). Another container: `docker compose logs ollama`; with Ollama on the host: `OLLAMA_URL=http://host.docker.internal:11434`. |
-| A red banner at the top of the page, or « The model … is not installed » | Ollama runs (green dot) but **no model is installed**: a fresh container has none. Click **Install this model** in the banner (the best fit for the machine), or `docker compose exec lutin ollama pull qwen3:4b`. |
+| A red banner at the top of the page, or « The model … is not installed » | Ollama runs (green dot) but **no model is installed**: a fresh container has none. Click **Install this model** in the banner (the best fit for the machine), or `docker compose exec lutin lutin models install granite4:tiny-h`. |
 | The page answers « host name not allowed » | You reach it by a name Lutin does not know. Use `localhost`, a private address, or (`proxy` level) the address declared in `LUTIN_URL_PUBLIQUE`. |
 | The recommended models are too small | The card is not seen by Lutin: `--gpus all` / `-f docker-compose.gpu.yml`, or `LUTIN_GPU`. |
 | Model download impossible | `LUTIN_HORS_LIGNE=1` is on, or there is no access to the Internet. |

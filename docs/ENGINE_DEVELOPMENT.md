@@ -4,7 +4,7 @@ Two cases, from simplest to most involved. (Version française : [ENGINE_DEVELOP
 
 ## 1. The server already speaks the OpenAI interface (`/v1/chat/completions`)
 
-No code. Add one entry to `tools/moteurs.source.json` (id, name, `"genre": "openai"`, default address, French and English description, optional strengths/limits, website), raise `version` and `date`, then run `python tools/sign_engine_catalog.py` (see [ENGINE_CATALOG.md](ENGINE_CATALOG.md)). The engine then shows up in the "Pick a known server…" list of the external server card. Lutin does not install or start it: you give its address, it manages its models itself.
+No code. Add one entry to `tools/moteurs.source.json` (id, name, `"genre": "openai"`, default address, French and English description, optional strengths/limits, website), raise `version` and `date`, then run `python tools/sign_engine_catalog.py` (see [ENGINE_CATALOG.md](ENGINE_CATALOG.md)). Lutin then knows the engine and its usual address. It does not install or start it: you give its address, it manages its models itself.
 
 ## 2. Lutin must install, start or update the engine itself
 
@@ -18,7 +18,7 @@ Write a subclass of `OpenAIEngine` (`src/lutin/openai_engine.py`) for OpenAI-sty
 
 ## Capabilities grid and conformance suite
 
-Every engine declares a grid (`grid()` in `src/lutin/engines.py`): for each function (chat, streaming, stop button, tool calls, reasoning, images, embeddings, several models, model download, installation) one of **native** (the engine does it itself), **adapted** (Lutin translates or completes), **not supported** or **not tested**, with a one-line note. The grid is shown in the engine card (Models › Engines › "What this engine can do").
+Every engine declares a grid (`grid()` in `src/lutin/engines.py`): for each function (chat, streaming, stop button, tool calls, reasoning, images, embeddings, several models, model download, installation) one of **native** (the engine does it itself), **adapted** (Lutin translates or completes), **not supported** or **not tested**, with a one-line note. The conformance suite checks it.
 
 `engines.CONTRACT` writes what **every engine** answers the same way, whatever its grid: the formats of `models`, `chat` and `chat_stream`, and the errors (a refusal raises `urllib.error.HTTPError` whose body holds the server's message, a silent engine `TimeoutError` within the caller's timeout, an unreachable one `urllib.error.URLError`; `is_active` and `models` never raise). `engines.REQUIRED` lists the operations an engine writes itself.
 

@@ -40,7 +40,7 @@ Lutin n'est pas exposé : c'est le proxy (Authelia, Authentik, oauth2-proxy…) 
 
 Lutin n'accepte l'identité (`Remote-User` par défaut) **que si la connexion vient de l'adresse du proxy déclarée**. N'importe qui peut écrire `Remote-User: admin` dans une requête : si elle ne vient pas du proxy, l'en-tête est ignoré (testé).
 
-> **Avertissement.** Exposer à Internet un assistant capable de lire des fichiers et de lancer des commandes est risqué. Ne le fais que derrière une authentification forte (idéalement avec second facteur), un HTTPS valide, et garde les accords manuels (ils sont imposés à ce niveau). Une faille dans ton proxy, ou une mauvaise configuration, ouvre ton dossier de travail.
+> **Avertissement.** Exposer à Internet un assistant capable de lire des fichiers et de lancer des commandes est risqué. Ne le fais que derrière une authentification forte (idéalement avec second facteur), un HTTPS valide, et laisse les accords automatiques décochés. Une faille dans ton proxy, ou une mauvaise configuration, ouvre ton dossier de travail.
 
 ### Ce que le proxy doit faire
 
@@ -135,7 +135,7 @@ Les dossiers de travail, la reprise des données d'un autre assistant ou d'un pr
 Chaque fichier modifié, chaque commande lancée, chaque module installé est inscrit dans `journal-actions.jsonl` : **quand, quel outil, sur quelle cible, dans quel dossier, avec quel accord (manuel, automatique, aucun pour une lecture simple), pour qui** (console, local, nom donné par le proxy, appareil) et l'issue (ok, refusé, erreur, arrêté), avec l'**identifiant d'action**
 que portent les événements de l'appel et sa clé d'idempotence. La même écriture envoyée deux fois dans une réponse, le fichier encore tel
 que la première l'a laissé, n'est faite qu'une fois (l'issue dit « déjà fait » et nomme la première action) ; une commande n'est jamais
-sautée ainsi. Jamais le contenu des fichiers ni la sortie des commandes. Visible avec `lutin log` ou le menu « ⋯ > Journal des actions ». Il tourne à 5 Mo.
+sautée ainsi. Jamais le contenu des fichiers ni la sortie des commandes. Visible avec `lutin log` ou dans le **Journal**. Il tourne à 5 Mo.
 
 ## Secrets
 
@@ -163,7 +163,7 @@ Une skill installée depuis GitHub (Extensions > Skills) est analysée avant tou
 
 ## Docker
 
-Dans le conteneur, « cette machine seulement » n'existe pas (le port est publié par Docker) : le niveau est `reseau` (code PIN) ou `proxy`. Dans l'image complète, Ollama n'écoute que sur `127.0.0.1` du conteneur et son port n'est jamais publié. Voir [DOCKER.fr.md](DOCKER.fr.md).
+Dans le conteneur, « cette machine seulement » n'existe pas (le port est publié par Docker) : le niveau est `reseau` (code PIN) ou `proxy`. Dans le conteneur, Ollama n'écoute que sur `127.0.0.1` du conteneur et son port n'est jamais publié. Voir [DOCKER.fr.md](DOCKER.fr.md).
 
 ## Signaler une faille
 

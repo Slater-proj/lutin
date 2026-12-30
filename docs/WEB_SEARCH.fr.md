@@ -58,11 +58,11 @@ Le fichier [docker-compose.searxng.yml](../docker-compose.searxng.yml) n'écoute
 
 ## Brave Search
 
-Crée une clé (offre gratuite) sur brave.com/search/api et colle-la dans Réglages › Recherche web > Brave Search. Elle est rangée dans `recherche.json` à côté de tes données, lisible par toi seul (là où le système le permet), et **jamais renvoyée à la page** (seuls ses quatre derniers caractères le sont). Réglable depuis cette machine seulement.
+Crée une clé (offre gratuite) sur brave.com/search/api et colle-la dans Réglages › Recherche web > Brave Search. Elle est gardée dans le coffre chiffré, et **jamais renvoyée à la page** (seuls ses quatre derniers caractères le sont). Réglable depuis cette machine seulement.
 
 ## Tavily, Exa, Perplexity (clés)
 
-Colle une clé dans Réglages › Recherche web ; chacune est gardée dans `recherche.json` comme celle de Brave, jamais renvoyée à la page. **Seuls les résultats (titre, adresse, extrait) servent : la réponse que ces services peuvent rédiger eux-mêmes est ignorée**, donc tout repasse par le modèle de Lutin, qui lit, compare et cite. **Chaque recherche part chez ce service** (elle n'est plus privée, contrairement à un SearXNG chez toi) et le mode hors ligne les coupe. Perplexity est utilisé par son API de *recherche* (résultats classés), pas par ses modèles qui répondent. Les formats de requête sont écrits d'après la documentation de chacun et **testés avec de faux serveurs seulement**, pas avec une vraie clé : si l'un change, le bouton « Tester la recherche » montre quel moteur échoue.
+Colle une clé dans Réglages › Recherche web ; chacune est gardée dans le coffre chiffré comme celle de Brave, jamais renvoyée à la page. **Seuls les résultats (titre, adresse, extrait) servent : la réponse que ces services peuvent rédiger eux-mêmes est ignorée**, donc tout repasse par le modèle de Lutin, qui lit, compare et cite. **Chaque recherche part chez ce service** (elle n'est plus privée, contrairement à un SearXNG chez toi) et le mode hors ligne les coupe. Perplexity est utilisé par son API de *recherche* (résultats classés), pas par ses modèles qui répondent. Les formats de requête sont écrits d'après la documentation de chacun et **testés avec de faux serveurs seulement**, pas avec une vraie clé : si l'un change, le bouton « Tester la recherche » montre quel moteur échoue.
 
 ## Ce qu'elle ne sait pas faire
 

@@ -58,11 +58,11 @@ The file [docker-compose.searxng.yml](../docker-compose.searxng.yml) listens on 
 
 ## Brave Search
 
-Create a key (free tier) at brave.com/search/api, paste it in Settings › Web search > Brave Search. It is stored in `recherche.json` next to your data, readable by you only (where the system allows), and **never sent back to the page** (only its last four characters). Also settable from this machine only.
+Create a key (free tier) at brave.com/search/api, paste it in Settings › Web search > Brave Search. It is kept in the encrypted store of secrets, and **never sent back to the page** (only its last four characters). Also settable from this machine only.
 
 ## Tavily, Exa, Perplexity (keys)
 
-Paste a key in Settings › Web search; each is stored in `recherche.json` like Brave's, never sent back to the page. **Only the results (title, address, excerpt) are used: the answer a service may write itself is ignored**, so everything goes back through Lutin's own model, which reads, compares and cites. **Every search goes to that service** (it is no longer private, unlike SearXNG at home), and offline mode cuts them. Perplexity uses its *search* API (ranked results), not its answering models. Request formats were written from each service's documentation and are **tested against fake servers only**, not with a real key: if one changes, the "Test the search" button shows which engine fails.
+Paste a key in Settings › Web search; each is kept in the encrypted store of secrets like Brave's, never sent back to the page. **Only the results (title, address, excerpt) are used: the answer a service may write itself is ignored**, so everything goes back through Lutin's own model, which reads, compares and cites. **Every search goes to that service** (it is no longer private, unlike SearXNG at home), and offline mode cuts them. Perplexity uses its *search* API (ranked results), not its answering models. Request formats were written from each service's documentation and are **tested against fake servers only**, not with a real key: if one changes, the "Test the search" button shows which engine fails.
 
 ## What it cannot do
 

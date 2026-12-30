@@ -48,17 +48,15 @@ What the project chose, why, and what is still to be decided. A decision changes
 
 - **Catalogue: who rates the models?** The ratings are editorial (1 to 10), written without measurement on real hardware. The benchmark (`lutin bench --export`) now allows proposing justified corrections; published results on a few reference machines are missing.
 - **More languages.** The mechanism is in place (`src/lutin/langues/`); adding one means a dictionary for the messages and one for the page, and a code in `i18n.LANGUES`.
-- **Default Docker image.** Stays "full" (Lutin + Ollama) until an engine comparison bench on real hardware (milestone 0.19.0, roadmap trials S2, S4, S5) shows better. Extra engines will be companion containers linked by address.
 
 ## Known but not verified
 
-- **Linux**: the whole test suite runs in CI on Ubuntu (Python 3.10 to 3.13), with a fake Ollama. **Never tried with a real Ollama and a real graphics card.**
-- **macOS, AMD, Intel graphics**: the code is written for them and the detection is analysed on sample outputs, but **nothing has ever run on these systems or cards**.
-- **Docker images**: built and started by the CI (page, PIN code, Ollama inside the complete image) and published on ghcr.io. **Never run with a real NVIDIA card**, nor on a NAS.
+- **Linux**: the whole test suite runs in CI on Ubuntu (Python 3.12 and 3.14), with a fake Ollama. **Never tried with a real Ollama and a real graphics card.**
+- **macOS and AMD cards**: the code is written for them and the detection is analysed on sample outputs, but **nothing has ever run on them**. An Intel integrated chip was tried once in the container: it works, slower than the processor ([DOCKER.md](DOCKER.md)).
+- **Docker images**: built and started by the CI (page, PIN code) and published on ghcr.io. **Never run with a real NVIDIA card**, nor on a NAS.
 - **Comparison of model fingerprints** with Ollama's registry: assumes the fingerprint displayed by Ollama is that of the manifest. To validate on a real machine.
 - **Online catalogue**: read from `raw.githubusercontent.com/Slater-proj/lutin/main/…`; the weekly CI checks the catalogue, but the real fetch from an installed Lutin has not been traced.
 - **`install.ps1`**: run for real on Windows (local source: installation, relaunch without change, version upgrade) and from the published address, which revealed a BOM bug (fixed in 0.1.1, with a test). `install.sh`: syntax and CI only.
 - **Ollama installation** on Linux and macOS: planned (Ollama's official script, with approval), not tested.
 - **Web page**: headless Chrome loads the real page without a JavaScript error in French and in English (tests), and the README screenshots come from it. The scenarios (switching conversation during an answer, green dot, search buttons) have no automatic browser test.
-- **Benchmark**: tested with a fake Ollama; never run on a real model.
-- **Python**: suite green on Windows with 3.10, 3.12 and 3.13, and on Ubuntu with 3.10 to 3.13.
+- **Python**: the CI runs the suite with 3.12 and 3.14 on Ubuntu, and with 3.12 on Windows.
