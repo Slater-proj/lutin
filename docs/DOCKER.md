@@ -241,7 +241,7 @@ With no usable graphics card (the Intel integrated graphics are optional and exp
 | Conversation, tools, files in `/workspace`, PDF and Word, long missions (they run **inside the container**: they only see `/workspace`) | ✔ |
 | Telegram, email, X, web search | ✔ (outgoing connections) |
 | Download a created file, the “Created files” list and tidying up | ✔ |
-| **Open** a file with an application | ✘ hidden: a server has no desktop, use Download |
+| **Open** a file it made | ✔ in a tab of your browser (page, picture, PDF, text); the rest is downloaded |
 | Auto files / Auto commands | ✔ per conversation (unticked by default), as everywhere; an **“Autonomous” mission** runs by itself, inside the container. |
 | Page preview (`apercu_page`) | ✘ no browser in the image: the message says so |
 | ComfyUI (images) | ✘ ComfyUI does not run in the container, and a CPU alone is too slow to generate images |

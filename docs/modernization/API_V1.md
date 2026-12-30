@@ -142,7 +142,8 @@ routes disappear with the old page, in one deletion.
 (`api_v1.OPTIONS`, contract in `tests/test_api_v1_settings.py`). They override the settings of the machine for that conversation, **except the two automatic approvals**
 (`auto_approve_writes`, `auto_approve_commands`), which never come from the settings: they are false until the user ticks them for this conversation.
 Options: `mode` (`general`, `technical`, `scenario`, `research`, `chat`, and `mission`, which is chosen conversation by conversation and makes the next message the brief of a long task),
-`thinking`, `web`, `dry_run`, `plan_first`, `num_predict` (0, 512, 1024 … 32768) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
+`thinking`, `web`, `dry_run`, `plan_first`, `num_predict` (0, 512, 1024 … 32768), `answer_place` ("" as everywhere, `local_only`, `prefer_local`,
+`prefer_online`, `online_only`), `online_model` (`provider|model`, "" for Lutin's choice) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
 `style` (`{}` for none) is how this conversation answers: `{name?, instruction?, model?, effort?: low | medium | high, sampling?: {temperature, top_p, top_k, min_p, repeat_penalty,
 presence_penalty, frequency_penalty, dry_multiplier, xtc_probability, seed, stop: [texts]}}`; a write replaces the whole style. Each engine receives only what it knows.
 `GET /styles` (session) lists the styles kept under a name with the bounds of each number (`limits`); `PUT /styles/{name}` keeps or replaces one, `DELETE /styles/{name}` removes it (configurator).
@@ -339,18 +340,26 @@ deleted. `DELETE /outbound/texts` and `DELETE /outbound/log` (configurator). `GE
 An `error` whose code is `engine_start_failed` says that the engine could not start the model; `details` is `{reason, actions}`: `reason` one of
 `architecture`, `incomplete`, `unreadable`, `mismatch`, `memory`, `port`, `option`, `unknown`, `actions` among `update_engine`, `installed_models`,
 `lighter_model`, `free_memory`, the most useful first.
+A `notice` or an `error` may carry `advice`, the changes Lutin offers: `[{setting, value, before, scope, name, why, then}]`, `scope` `everywhere` (a
+setting) or `conversation` (an option of it), `then` `continue`, `again` or "". Nothing changes until the caller writes it. What a turn said of a problem
+stays on the last message of the conversation, in `said_by_lutin`: `[{kind: error | refusal | notice, text, advice?, engine?, refusal?}]`.
+
+Outside `/api/v1`: `GET /open/{conversation}?path=` (or `?file=`, session) leads to `/shown/{key}/{name}`, the file in the browser. The key is that folder
+for twelve hours; the page runs in a sandbox, without any session.
 
 A request to a paid model that its project does not let leave is kept an hour in memory under `preview`. `GET /outbound/previews/{id}` (session):
 `{id, conversation, service, host, model, text, bytes, masked, hidden, estimate}`; `POST /outbound/previews/{id}/allow` (configurator) lets the next turn
-of that conversation leave, once, within ten minutes: `{conversation}`; the caller then sends the message again.
+of that conversation leave, once, within ten minutes; with `{"for": "conversation"}`, all its next turns until Lutin stops: `{conversation}`; the caller then sends the message again.
 
 ## Online models (ADR 0047, ADR 0050)
 
-`GET /online/providers` (session): `{providers: [{id, name, site, key_page, key, ready, detail, chosen}], prices_date, budget}`; `key` says whether there is
+`GET /online/providers` (session): `{providers: [{id, name, site, key_page, key, ready, detail, chosen, free_plan, free}], prices_date, budget}`; `key` says whether there is
 one, never its value. `PUT` and `DELETE /online/providers/{id}/key` (configurator) `{key}`: kept once the provider has accepted it.
 `GET /online/providers/{id}/models` (session): `{models: [{id, name, context, output, capabilities, price, chosen}], error}`, prices in dollars per million
 tokens. `PUT /online/providers/{id}/models` (configurator) `{chosen}`. `PUT /online/prices` (configurator) `{engine, model, input, output}`, null for both to
-go back to the listed price; `POST /online/prices/refresh` (configurator). `GET /online/budget` (session): `{month, budget, proposed, provider_budgets,
+go back to the listed price; `PUT /online/providers/{id}/plan` (configurator) `{free}`: the key is on the free plan of a provider that has one
+(`free_plan`), so it costs 0 $ and needs no budget. `GET /online/place` (session, `?conversation=`, or `?place=&model=` for one that is not made yet):
+`{mode, first, online, why, everywhere, own}`, who answers next; `POST /online/prices/refresh` (configurator). `GET /online/budget` (session): `{month, budget, proposed, provider_budgets,
 spent, waiting, state, providers, projects, months}`, `state` one of `missing`, `ok`, `alert`, `reached`; `PUT /online/budget` (configurator)
 `{month, providers?}`. A turn takes `engine` with `model`: that provider answers this message alone, the settings do not change.
 `GET /conversations/{id}/online-advice` (session, `?again=1` when the answer was asked for again): `{advice}`, the online model to offer under the last answer

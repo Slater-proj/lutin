@@ -241,7 +241,7 @@ Sans carte graphique utilisable (la puce graphique intégrée Intel est facultat
 | Conversation, outils, fichiers de `/workspace`, PDF et Word, missions longues (elles tournent **dans le conteneur** : elles ne voient que `/workspace`) | ✔ |
 | Telegram, courriel, X, recherche web | ✔ (connexions sortantes) |
 | Télécharger un fichier créé, la liste « Fichiers créés » et le ménage | ✔ |
-| **Ouvrir** un fichier avec une application | ✘ caché : un serveur n'a pas de bureau, utilise Télécharger |
+| **Ouvrir** un fichier qu'il a fait | ✔ dans un onglet de ton navigateur (page, image, PDF, texte) ; le reste se télécharge |
 | Fichiers auto / Commandes auto | ✔ conversation par conversation (décochés par défaut), comme ailleurs ; une **mission « Autonome »** tourne seule, dans le conteneur. |
 | Aperçu d'une page (`apercu_page`) | ✘ pas de navigateur dans l'image : le message le dit |
 | ComfyUI (images) | ✘ ComfyUI ne tourne pas dans le conteneur, et un processeur seul est trop lent pour générer des images |

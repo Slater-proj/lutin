@@ -40,16 +40,20 @@ script ou un tube, `lutin` démarre toujours le serveur seul, comme `lutin serve
 | Échap | arrête la réponse ; ce qui est écrit est gardé |
 | `/nouvelle` · `/conversations` | commencer une conversation, ou en reprendre une (écrire cherche) |
 | `/modele` · `/telecharger` | le modèle qui répond, ou un nouveau adapté à cette machine, avec sa progression |
+| `/lieu` · `/reglages mots` | où répond cette conversation (ici ou en ligne), et tous les réglages, trouvés par des mots, expliqués, puis changés |
+| `/fichiers` | les fichiers de la dernière demande : en ouvrir un, ou tout remettre comme avant |
 | `/dossier` · `/joindre fichier` | où Lutin travaille (le dossier où tu es peut être ajouté), un fichier pour le prochain message |
 | `/mode` · `/reflexion` | général, technique, écriture, recherche ou discussion ; laisser le modèle réfléchir d'abord |
 | `/etat` · `/page` · `/aide` · `/quitter` | la machine et le moteur, la page, toutes les touches, la sortie |
 
 Avant d'écrire un fichier ou de lancer une commande, Lutin montre tout le changement et attend : Entrée autorise, Échap refuse. Les commandes
-ont aussi leur nom anglais. `NO_COLOR=1` enlève les couleurs.
+ont aussi leur nom anglais. `NO_COLOR=1` enlève les couleurs. Quand une réponse atteint une limite, la console propose le réglage à changer et continue après ton oui ;
+quand une demande partirait en ligne, elle demande d'abord, et peut montrer mot pour mot ce qui partirait. Le premier démarrage pose les quelques choix
+qui comptent le plus.
 
 **Sous Linux, sans écran.** Tout ce qui sert chaque jour est dans le terminal : installer, choisir et télécharger des modèles, discuter avec les
-outils et les accords, et les commandes ci-dessus (sauvegarde, tâches dans un script, lots, mesures, mise à jour). Ce qui se regarde reste dans la
-page : agents, automatisations, carte, centre de la mémoire, créations, recherche approfondie, réglages en détail. `/page` donne la ligne à taper
+outils et les accords, les réglages, les fichiers faits, et les commandes ci-dessus (sauvegarde, tâches dans un script, lots, mesures, mise à jour). Ce qui se regarde reste dans la
+page : agents, automatisations, carte, centre de la mémoire, créations, recherche approfondie. Une page faite par Lutin a une adresse à ouvrir dans le navigateur d'un autre appareil. `/page` donne la ligne à taper
 sur ton propre ordinateur pour l'ouvrir par SSH, sans ouvrir le serveur au réseau.
 
 ## Depuis un script

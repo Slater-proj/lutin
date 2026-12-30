@@ -2,7 +2,7 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc5`, published on 2026-12-30)
+## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc6`, published on 2026-12-30)
 
 What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
 
@@ -274,6 +274,45 @@ first point below is why.
   with its field, and a French mark or quote never begins a line of an answer. « Animations » in the settings still reduces or stops all of it.
 - **With reduced animations, a change of theme turns the texts at once**: they kept the colour of the old theme for a moment.
 - **The form of a new skill can be used as soon as it shows**, and approving the plan of a team says that the workspace is being prepared.
+
+### Since 3.0.0rc6
+
+**When something is in the way, Lutin offers the change**
+
+- **One button instead of a sentence**: an action too long for the model, a lack of memory or a text that repeats itself comes with the setting concerned,
+  its value before and after, what it does, and « Apply and go on ». An action cut by its length is first asked for again in smaller parts.
+- **What Lutin says of a problem stays with the conversation**: leaving and coming back lost the message.
+- **The model knows the settings of Lutin**: asked « how do I make it faster? », it looks them up and may offer one. Nothing changes without your click,
+  and it can never offer what protects you.
+
+**Where to answer, conversation by conversation**
+
+- **The button of the model says who answers next**, and holds the choice for this conversation alone; the one for all of them stays in Models › Online.
+  **Changed**: picking a model of this machine makes that conversation answer here, even with « online first » everywhere.
+- **No more red message before the question**: a request that waits for your agreement was shown as an error for a moment. The card can now allow the whole
+  conversation.
+- **« My key is free »** for Google, Mistral and OpenRouter: Lutin counts 0 $ and asks for no budget. An account without credit, and the limit of a free
+  plan, are said in plain words.
+
+**Files**
+
+- **« Open »** beside every file made or changed, in the answer, on the line of the changes and in the comparison. In a container or from another device,
+  the file opens in a tab of the browser, and a page runs there on its own, without anything of Lutin.
+- **One slim line** for the changed files instead of a box: Open, See, Undo, Keep. It goes away once all is kept.
+- **One thing at a time over the field**: a question to answer, then the changed files, then what is only good to know.
+
+**Memory**
+
+- **An unused model leaves the memory**: llama.cpp kept it until Lutin stopped. It now goes after 30 minutes, or the time you choose (up to a day), and comes
+  back with the next message. ComfyUI also gets the card from llama.cpp, no longer from Ollama only.
+
+**First launch and terminal**
+
+- **« Lutin, your way »**: the first launch ends with the few choices that matter, the advised ones already in place.
+- **The terminal does what the page does**: `/place`, `/settings`, `/files`, the online models in `/model`, the changes offered after a problem, and the
+  question before anything goes online.
+- **Each setting says what it changes**, for speed, memory or safety.
+- **The page asks less often when the server or the browser refuses**, instead of filling the console of the browser with errors.
 
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 

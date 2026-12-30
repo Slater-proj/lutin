@@ -40,16 +40,19 @@ or a pipe, `lutin` still starts the server alone, like `lutin serve`.
 | Esc | stops the answer; what is written is kept |
 | `/new` · `/conversations` | begin a conversation, or take one up again (typing searches) |
 | `/model` · `/download` | the model that answers, or a new one suited to this machine, with its progress |
+| `/place` · `/settings words` | where this conversation is answered (here or online), and every setting, found by words, explained, then changed |
+| `/files` | the files of the last request: open one, or put them all back |
 | `/folder` · `/attach file` | where Lutin works (the folder you are in can be added), a file for the next message |
 | `/mode` · `/think` | general, technical, writing, research or chat; let the model think first |
 | `/state` · `/page` · `/help` · `/quit` | the machine and the engine, the page, every key, the way out |
 
 Before it writes a file or runs a command, Lutin shows the whole change and waits: Enter allows, Esc refuses. The commands have their French
-names too. Colours go away with `NO_COLOR=1`.
+names too. Colours go away with `NO_COLOR=1`. When an answer meets a limit, the console offers the setting to change and goes on after your yes; when a
+request would go online, it asks first, and can show word for word what would leave. The first start asks the few choices that matter most.
 
 **On Linux, without a screen.** Everything needed every day is in the terminal: installing, choosing and downloading models, talking with the
-tools and the approvals, and the commands above (backup, tasks in a script, batches, benchmarks, update). What needs a page to be seen stays in the
-page: agents, automations, the map, the memory centre, creations, deep research, the settings in detail. `/page` gives the one line to type on
+tools and the approvals, the settings, the files made, and the commands above (backup, tasks in a script, batches, benchmarks, update). What needs a page to be seen stays in the
+page: agents, automations, the map, the memory centre, creations, deep research. A page Lutin made has an address to open in the browser of another device. `/page` gives the one line to type on
 your own computer to open it through SSH, without opening the server to the network.
 
 ## From a script
