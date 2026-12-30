@@ -538,12 +538,17 @@ def _update_items():
 
 
 @route("GET", "/in-progress", SESSION)
-@route("GET", "/activity", SESSION)
-def activity(request):
+def in_progress(request):
     """`{"items": [...]}`: the bar at the top of every screen. One call answers for every engine, model and
     installation, so that a download is seen wherever the person is. The page reads `/in-progress`: EasyPrivacy, on by
     default in several blockers, cuts any address that ends with `/api/v1/activity` (`tools/blocking_lists.py`)."""
     return {"items": _activity_items()}
+
+
+@route("GET", "/activity", SESSION)
+def activity(request):
+    """The first name of `GET /in-progress`, kept for the programs that read it."""
+    return in_progress(request)
 
 
 def _known_engine(identifier):

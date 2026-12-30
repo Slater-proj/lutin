@@ -43,11 +43,9 @@ def conversation_replay(request):
     return {**built, **_stored()}
 
 
-@route(
-    "GET", "/local-figures", SESSION
-)  # what the page reads: the blockers cut any address that holds `/api/v1/metrics`
-@route("GET", "/metrics", SESSION)
-def local_metrics(request):
+# What the page reads: the blockers cut any address that holds `/api/v1/metrics`.
+@route("GET", "/local-figures", SESSION)
+def local_figures(request):
     """Counts and durations computed from the stored events (nothing else is collected, nothing is sent): `{events,
     conversations, turns: {count, by_outcome, seconds}, tools: {name: {calls, completed, never_completed, failed, seconds}},
     models, engines, failures: {category: {count, by_event}}, tokens: {generated, context_peak, model_calls}, model_seconds,
@@ -66,6 +64,13 @@ def local_metrics(request):
         _read(identifier)
     events = traces.read(identifier) if identifier else traces.read_all(since)
     return {**metrics.compute(events, since), **_stored()}
+
+
+@route("GET", "/metrics", SESSION)
+def local_metrics(request):
+    """The first name of `GET /local-figures`, with the same `conversation=` and `since=`, kept for the programs that
+    read it."""
+    return local_figures(request)
 
 
 @route("GET", "/diagnostics", SESSION)
