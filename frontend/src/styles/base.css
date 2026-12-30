@@ -365,6 +365,11 @@ input[type="checkbox"][role="switch"]:disabled {
   transition: none;
 }
 
+/* « reduced » lets the colours of what has a transition turn: here it would be the text of the whole screen, late behind a change of theme. */
+:root[data-motion="reduced"] .settles {
+  transition: none !important;
+}
+
 /* The place of a list that is being read: the shape of its cards, so that what follows it does not move much when it comes. */
 .ghosts {
   display: grid;

@@ -170,6 +170,24 @@ class Motion(unittest.TestCase):
             after_a_frame("document.documentElement.dataset.motion === 'reduced'"), 5
         )  # followed while the page lives
 
+    def test_4b_with_less_motion_a_change_of_theme_turns_the_texts_at_once(self):
+        """« reduced » lets the colours of what has a transition turn: the frame of a part had one, and its texts kept the colour of the old theme on the
+        background of the new one (seen on a Windows whose animations are off)."""
+        p = self.page
+        self.system_wish("reduce")
+        self.visit("#/machines/health", "!!document.querySelector('#health-title')")
+        p.attendre(
+            "document.documentElement.dataset.motion === 'reduced' && !document.querySelector('[data-settling]')"
+        )
+        self.addCleanup(p.evaluer, "document.documentElement.removeAttribute('data-theme'); true")
+        for theme in ("dark", "light", "dark"):
+            title, page = p.evaluer(
+                "(() => { document.documentElement.setAttribute('data-theme', %s);"
+                " return ['#health-title', 'body'].map(s => getComputedStyle(document.querySelector(s)).color); })()"
+                % js(theme)
+            )
+            self.assertEqual(title, page, theme)
+
     def test_5_a_page_out_of_sight_pauses_what_moves(self):
         p = self.page
         self.visit("#/chat", "!!document.querySelector('#message')")

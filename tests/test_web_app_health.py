@@ -19,7 +19,7 @@ import test_engine as T  # the fake engine and a server at the " this machine " 
 
 import cdp  # noqa: E402
 from lutin import web_app  # noqa: E402
-from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup, axe-core and the policy watcher of the Chat page test
+from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402  # the browser lookup, axe-core and the policy watcher of the Chat page test
 
 
 def js(value):
@@ -89,6 +89,7 @@ class Browser(unittest.TestCase):
             p.evaluer("document.documentElement.setAttribute('data-theme', %s)" % js(theme))
             if not p.evaluer("typeof axe === 'object'"):
                 p.evaluer(AXE.read_text(encoding="utf-8"))
+            p.attendre(SETTLED)  # half-way through a fade, the colours are not those of the design
             found = json.loads(
                 p.evaluer(
                     "axe.run(document.querySelector("
