@@ -1,4 +1,4 @@
-// What Lutin is downloading or installing, from GET /activity: the bar at the top of every screen follows it, so that a download is seen wherever the person is
+// What Lutin is downloading or installing, from GET /in-progress: the bar at the top of every screen follows it, so that a download is seen wherever the person is
 // (an engine installing, a model coming down by Ollama or by the engine in use, the model that searches by meaning).
 
 import { formatBytes } from "./format";

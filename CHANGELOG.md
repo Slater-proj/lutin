@@ -2,7 +2,7 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc4`, published on 2026-12-26)
+## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc5`, published on 2026-12-30)
 
 What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
 
@@ -248,6 +248,21 @@ first point below is why.
 - **The banner of the downloads is at the very top of the window**, on every screen, the first launch included, and appears at once. One source that
   fails no longer hides the others.
 - **A llama.cpp started outside Lutin** is said on the page of the recommended models, which said that nothing fitted the machine.
+
+**The banner of the downloads with an ad blocker**
+
+- **The banner shows with uBlock Origin, Brave and the others**: a public list of trackers holds, word for word, the address the page read to follow
+  the downloads. The blocker cut it, the download went on, and nothing said so. The same for the local figures of the page of the PC.
+- **The page says when something in the browser keeps it from following the downloads**, and a reading that never ends no longer stops the banner.
+
+**Every setting checked, one by one**
+
+- **« Tell me when a long answer is ready » can always be ticked.** Many browsers ask with just a small bell in the address bar: the box looked ticked and
+  nothing was kept. The choice is now kept at once, the line under it says what the browser does with it, and until the browser agrees, the title of the
+  tab tells you.
+- **A box whose change is refused goes back to what is true**: the network of a project, the start of Lutin, a locked skill, the limits of a model.
+- **Two settings changed one right after the other** no longer show the second as it was before.
+- **An answer asked again just as the one before it ended** is no longer shown glued to it.
 
 **The interface no longer moves while it opens**
 

@@ -63,7 +63,7 @@
   const task = $derived(engine?.task ?? null);
   const downloads = $derived(models?.downloads ?? []);
   // The guide by use downloads through POST /models: Ollama, and llama.cpp which takes the same models without Ollama. Another engine lists its
-  // own models (the part « Recommended » of the Models screen), and its downloads are tasks of the engine (`GET /activity`).
+  // own models (the part « Recommended » of the Models screen), and its downloads are tasks of the engine (`GET /in-progress`).
   const guided = $derived(!engine || engine.id === "ollama" || engine.id === "llamacpp");
   let engineDownloads = $state<ActivityItem[]>([]);
   const downloading = $derived(downloads.some((download) => download.state === "downloading") || engineDownloads.some((item) => item.state === "running"));
@@ -88,7 +88,7 @@
   }
 
   async function loadModels(): Promise<void> {
-    const [answer, activity] = await Promise.all([api<Models>("GET", "/models"), api<{ items: ActivityItem[] }>("GET", "/activity").catch(() => null)]);
+    const [answer, activity] = await Promise.all([api<Models>("GET", "/models"), api<{ items: ActivityItem[] }>("GET", "/in-progress").catch(() => null)]);
     models = answer;
     if (activity) engineDownloads = activity.items.filter((item) => item.kind === "engine" && item.action === "download");
   }

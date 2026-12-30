@@ -47,7 +47,7 @@
 
   async function load(): Promise<void> {
     // The turns of the week come from the stored events: a screen without them still shows everything else.
-    const week = api<Metrics>("GET", "/metrics?since=" + encodeURIComponent(sinceIso(7, new Date()))).catch(() => null);
+    const week = api<Metrics>("GET", "/local-figures?since=" + encodeURIComponent(sinceIso(7, new Date()))).catch(() => null);
     // the measures are the page; the activity is a part of it: when it cannot be read, what was shown of it stays
     const [state, done] = await Promise.all([
       api<Health>("GET", "/health"),

@@ -17,6 +17,7 @@
   let closed = $state<Set<string>>(new Set());
   let all = $state(false);
   let slim = $state(false);
+  let cutClosed = $state(false);
 
   const shown = $derived(visible(activity.items, closed));
   const listed = $derived(all ? shown : shown.slice(0, FIRST));
@@ -55,6 +56,12 @@
   });
 </script>
 
+{#if activity.cut && !cutClosed}
+  <p class="cut" role="alert">
+    <Icon name="info" size={18} /> <span>{t("activity.cut")}</span>
+    <button type="button" class="icon close" onclick={() => (cutClosed = true)} aria-label={t("activity.close")} title={t("activity.close")}><Icon name="close" size={16} /></button>
+  </p>
+{/if}
 {#if shown.length}
   <section class="activity" class:slim aria-label={t("activity.label")}>
     {#each listed as item (item.id)}
@@ -115,6 +122,21 @@
       opacity: 0;
       transform: translateY(calc(-1 * var(--motion-rise)));
     }
+  }
+
+  .cut {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-warning-soft);
+  }
+
+  .cut span {
+    flex: 1;
   }
 
   .task {

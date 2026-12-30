@@ -87,7 +87,7 @@ export function countOf(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-/** The `since=` of GET /metrics: the local time `days` back as « 2026-12-04T09:07:03 » (the stored events carry local times without a zone,
+/** The `since=` of GET /local-figures: the local time `days` back as « 2026-12-04T09:07:03 » (the stored events carry local times without a zone,
  *  and the server compares the texts); empty for the whole history. */
 export function sinceIso(days: number, now: Date): string {
   if (!(days > 0)) return "";

@@ -1,20 +1,36 @@
-// The one reading of GET /activity, shared by the banner at the top (ActivityBar.svelte) and the card of each model (ModelCard.svelte): both say the same
+// The one reading of GET /in-progress, shared by the banner at the top (ActivityBar.svelte) and the card of each model (ModelCard.svelte): both say the same
 // thing at the same time. It reads slowly while nothing runs, quickly while something does, and at once after any action of the person: a download is
-// seen the moment it starts (maintainer, 2026-12-25).
+// seen the moment it starts (maintainer, 2026-12-25). It never goes quiet: a reading without an answer is given up, and when something in the browser
+// keeps cutting it while Lutin answers elsewhere (a blocker), `cut` makes the banner say so.
 import { closeKey, nextDelay, sampled, speedOf, type ActivityItem, type Sample } from "./activity";
 import { api } from "./api";
 
 const SOON_MS = 300;
+const ANSWER_MS = 10_000; // longer than any honest answer: without it, one that never comes would end the watch
+const CUT_AFTER = 3;
 const LATER_MS = [1200, 2500]; // a download the server prepares for a moment before it starts it
 
 /** `ended` counts what stopped running: a list of models reads itself again when it changes. */
-export const activity = $state<{ items: ActivityItem[]; speeds: Record<string, number>; stopping: string[]; ended: number }>({ items: [], speeds: {}, stopping: [], ended: 0 });
+export const activity = $state<{ items: ActivityItem[]; speeds: Record<string, number>; stopping: string[]; ended: number; cut: boolean }>({ items: [], speeds: {}, stopping: [], ended: 0, cut: false });
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let watching = false;
 let reading = false;
 let again = false;
+let missed = 0;
 let samples: Record<string, Sample[]> = {};
+
+function answered<T>(asked: Promise<T>): Promise<T> {
+  let limit: ReturnType<typeof setTimeout>;
+  return Promise.race([asked, new Promise<never>((_, refuse) => (limit = setTimeout(() => refuse(new Error("no answer")), ANSWER_MS)))]).finally(() => clearTimeout(limit));
+}
+
+/** Several readings in a row failed: Lutin is stopped, or something cuts this one address. The state of Lutin itself tells which. */
+async function missing(): Promise<void> {
+  missed += 1;
+  if (missed < CUT_AFTER) return;
+  activity.cut = await answered(api("GET", "/status")).then(() => true, () => false);
+}
 
 async function read(): Promise<void> {
   clearTimeout(timer);
@@ -26,7 +42,9 @@ async function read(): Promise<void> {
   again = false;
   if (!document.hidden) {
     try {
-      const answer = await api<{ items: ActivityItem[] }>("GET", "/activity");
+      const answer = await answered(api<{ items: ActivityItem[] }>("GET", "/in-progress"));
+      missed = 0;
+      activity.cut = false;
       const at = Date.now();
       const running = answer.items.filter((item) => item.state === "running");
       const before = activity.items.filter((item) => item.state === "running").map((item) => item.id);
@@ -43,6 +61,7 @@ async function read(): Promise<void> {
       }
     } catch {
       // The server does not answer for an instant (a restart): what was shown is kept, and it is asked again.
+      await missing();
     }
   }
   reading = false;

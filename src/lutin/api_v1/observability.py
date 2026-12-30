@@ -43,6 +43,9 @@ def conversation_replay(request):
     return {**built, **_stored()}
 
 
+@route(
+    "GET", "/local-figures", SESSION
+)  # what the page reads: the blockers cut any address that holds `/api/v1/metrics`
 @route("GET", "/metrics", SESSION)
 def local_metrics(request):
     """Counts and durations computed from the stored events (nothing else is collected, nothing is sent): `{events,

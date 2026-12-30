@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The local metrics (V2 UI-006, OBS-003): GET /metrics counts the turns, tools, models and failures from the events this machine stored; nothing
+  // The local metrics (V2 UI-006, OBS-003): GET /local-figures counts the turns, tools, models and failures from the events this machine stored; nothing
   // else is collected and nothing is sent. A few figures first; the tables are folded, for whoever wants them. Before the data migration M-2 the
   // server says the traces wait for it, and that is what is shown (never a zero that would look like a measure).
   import { onMount } from "svelte";
@@ -17,7 +17,7 @@
     const since = sinceIso(period, new Date());
     try {
       problem = "";
-      metrics = await api<Metrics>("GET", "/metrics" + (since ? "?since=" + encodeURIComponent(since) : ""));
+      metrics = await api<Metrics>("GET", "/local-figures" + (since ? "?since=" + encodeURIComponent(since) : ""));
     } catch (cause) {
       metrics = null;
       problem = cause instanceof ApiError ? cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code)) : t("error.generic", String(cause));

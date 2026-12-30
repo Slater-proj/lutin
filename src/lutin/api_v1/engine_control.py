@@ -537,10 +537,12 @@ def _update_items():
     return items
 
 
+@route("GET", "/in-progress", SESSION)
 @route("GET", "/activity", SESSION)
 def activity(request):
     """`{"items": [...]}`: the bar at the top of every screen. One call answers for every engine, model and
-    installation, so that a download is seen wherever the person is."""
+    installation, so that a download is seen wherever the person is. The page reads `/in-progress`: EasyPrivacy, on by
+    default in several blockers, cuts any address that ends with `/api/v1/activity` (`tools/blocking_lists.py`)."""
     return {"items": _activity_items()}
 
 

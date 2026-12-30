@@ -7103,6 +7103,39 @@ class Chat(unittest.TestCase):
         p.attendre("!document.querySelector('.to-bottom')")
         self.assertEqual(p.erreurs, [])
 
+    def test_5x_a_blocker_does_not_hide_the_downloads_and_the_page_says_when_it_does(self):
+        """Maintainer's report (2026-12-30, 3.0.0rc5): « no bar at all, whatever I download ». EasyPrivacy holds the address the page read, word for word, and
+        the page said nothing."""
+        p = self.page
+        from lutin import engines
+
+        self.addCleanup(lambda: engines.TASKS.pop("llamacpp", None))
+        engines.TASKS["llamacpp"] = {
+            "action": "telecharger:author/Model-GGUF@q4",
+            "statut": "en cours",
+            "texte": "",
+            "fait": 3_200_000_000,
+            "total": 14_800_000_000,
+            "erreur": "",
+            "debut": time.time(),
+        }
+        p.commande("Network.enable")
+        self.addCleanup(p.commande, "Network.setBlockedURLs", urls=[])
+        p.commande("Network.setBlockedURLs", urls=["*/api/v1/activity", "*/api/v1/metrics*"])
+        p.evaluer("location.hash = '#/settings'")
+        p.attendre("!!document.querySelector('.activity .task.running')", 20)
+        self.assertFalse(p.evaluer("!!document.querySelector('.window > .cut')"))
+        # another list, another day: the address of today is cut too
+        p.commande("Network.setBlockedURLs", urls=["*/api/v1/in-progress"])
+        p.attendre("document.querySelector('.window > .cut')?.innerText.includes('bloqueur')", 40)
+        self.assertIsNotNone(p.evaluer("document.querySelector('.window > .cut[role=alert]').innerText"))
+        p.commande("Network.setBlockedURLs", urls=[])
+        p.attendre("!document.querySelector('.window > .cut')", 40)
+        p.attendre("!!document.querySelector('.activity .task.running')", 20)
+        engines.TASKS.pop("llamacpp", None)
+        p.attendre("!document.querySelector('.activity')", 20)
+        p.erreurs.clear()  # the requests that were cut on purpose
+
     def test_5y_a_download_is_followed_in_a_bar_on_every_screen_and_a_failure_stays_until_it_is_closed(self):
         """Maintainer's report (2026-11-20): " a download of a model by ExLlamaV3 shows nothing, one has to know to look at the page of the engines ". One bar for every
         download and installation, at the top of every screen, with its progress."""

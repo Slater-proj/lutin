@@ -204,7 +204,7 @@ the six `actions` (`install`, `uninstall`, `reinstall`, `start`, `stop`, `update
 (`409 offline`); an action the engine does not allow is `400 action_impossible` with its reason; a second task on the same engine is `409 task_running`.
 `DELETE /api/v1/engines/{id}/task` asks the running task to stop (what was downloaded is kept). It is the machinery of the present page (`lutin.engines`), under English names.
 
-`GET /api/v1/activity` (session) answers `{"items": [{id, kind, name, action, state, text, done, total, finished_at}]}`: everything Lutin is downloading or installing, whoever started it (an engine task: install, update, start, download of a model by the engine in use; a download of Ollama; the model that searches by meaning), in one shape, for the bar at the top of every screen. `state` is `running`, `done` or `failed`; a success is kept 25 s and a failure 10 min after its end (`engines.END_RESULT_S`, `END_ERROR_S`), so that nothing disappears without saying how it ended. `done` and `total` are bytes for a download and steps for an installation: only their ratio is meaningful. Stopping a server is not listed.
+`GET /api/v1/in-progress` (session; also `/activity`, its first name, which ad blockers cut in a page) answers `{"items": [{id, kind, name, action, state, text, done, total, finished_at}]}`: everything Lutin is downloading or installing, whoever started it (an engine task: install, update, start, download of a model by the engine in use; a download of Ollama; the model that searches by meaning), in one shape, for the bar at the top of every screen. `state` is `running`, `done` or `failed`; a success is kept 25 s and a failure 10 min after its end (`engines.END_RESULT_S`, `END_ERROR_S`), so that nothing disappears without saying how it ended. `done` and `total` are bytes for a download and steps for an installation: only their ratio is meaningful. Stopping a server is not listed.
 Not in v1 yet: the settings of an engine (address, key, folders, variant) and the catalogue of external servers.
 
 ## Devices and pairing
@@ -603,7 +603,7 @@ Stages (OBS-005). The runtime of a turn has fixed, named stages, not hooks: `acc
 event type (`src/lutin/stages.py`), so it is in the envelope and in the stored trace but not in the stream the page reads, and two traces compare stage by
 stage. An event type this version does not know has an empty stage.
 
-Metrics (OBS-003). `GET /metrics` (session) computes counts and durations from the stored events, through the same turns as the replay; nothing else is
+Metrics (OBS-003). `GET /local-figures` (session; also `/metrics`, its first name, which ad blockers cut in a page) computes counts and durations from the stored events, through the same turns as the replay; nothing else is
 collected and nothing is sent: `{events, conversations, turns: {count, by_outcome, seconds}, tools: {name: {calls, completed, never_completed, failed,
 seconds}}, models: {name: {turns, model_calls, generated_tokens, seconds}}, engines: {name: {turns, failed_turns, answers_after_fallback}}, failures:
 {category: {count, by_event}}, stages: {stage: events}, tokens: {generated, context_peak, model_calls}, model_seconds, stored, notice}`. `seconds` is `{count, total, mean, max}`
