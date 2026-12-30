@@ -41,6 +41,8 @@
   let answer = $state("");
   let confirming = $state(""); // "stop:<id>" or "discard:<id>": the action waiting for its second click
   let busy = $state(false);
+  // the run whose plan was just approved: its workspace is a copy of the project, which takes a while for a big one
+  let preparing = $state("");
   let problem = $state(""); // why the last action was refused: it stays until the next one
   let unread = $state(""); // why the runs could not be read: gone with the next reading
   let left = false;
@@ -125,7 +127,9 @@
 
   async function approve(run: TeamRun): Promise<void> {
     const changed = drafts[run.id];
+    preparing = run.id;
     if (await post(run, "approve", changed ? { plan: { ...run.plan, workers: changed } } : {})) delete drafts[run.id];
+    preparing = "";
   }
 
   async function saveBudget(run: TeamRun): Promise<void> {
@@ -354,7 +358,9 @@
                 <button type="button" class="button" disabled={busy} onclick={() => (confirming = "discard:" + run.id)}>{t("team.discard")}</button>
               {/if}
             {/if}
-            {#if needsPerson(run)}<span class="tag attention">{t("team.waiting_you")}</span>{/if}
+            {#if preparing === run.id}
+              <span class="muted" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> {t("team.preparing")}</span>
+            {:else if needsPerson(run)}<span class="tag attention">{t("team.waiting_you")}</span>{/if}
           </div>
         </li>
       {/each}

@@ -134,8 +134,9 @@ def choose_in_list(p, title, line, within=".list"):
 
 # Nothing fades or slides any more (what turns for as long as something works does not count, nor the mascot: it has no text, and it looks around for
 # eleven seconds, again at each mood; on a loaded machine that was longer than the wait).
+# Nothing is moving any more, and no part of a screen is still out of sight until its first data comes (frontend/src/lib/settle.ts).
 SETTLED = (
-    "document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity"
+    "!document.querySelector('[data-settling]') && document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity"
     " || a.effect.target?.closest('.lutin-face'))"
 )
 
@@ -6709,6 +6710,24 @@ class Chat(unittest.TestCase):
         self.assertFalse(p.evaluer(pressed % js("Oui, retirer")))
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
+
+    def test_5r_the_form_of_a_skill_shows_only_once_it_can_be_sent(self):
+        """The screen reads two lists: with the first one alone the form was there, and what was sent from it was dropped without a word."""
+        p = self.page
+        p.evaluer("location.hash = '#/chat'")
+        p.attendre("!document.querySelector('.skills')")
+        p.evaluer(
+            "(() => { const real = window.fetch; window.__back = () => { window.fetch = real; };"
+            " window.fetch = (url, options) => String(url.url || url).includes('/deleted-skills')"
+            " ? new Promise(done => { window.__go = done; }).then(() => real(url, options)) : real(url, options);"
+            " location.hash = '#/extensions/skills'; })()"
+        )
+        self.addCleanup(p.evaluer, "window.__back(); true")
+        p.attendre("!!window.__go")
+        time.sleep(0.5)  # the first list has long been answered
+        self.assertFalse(p.evaluer("!!document.querySelector('#skill-name')"))
+        p.evaluer("window.__go(); true")
+        p.attendre("!!document.querySelector('#skill-name')")
 
     def test_5s_a_skill_is_written_changed_and_deleted_and_the_notes_are_kept(self):
         p = self.page

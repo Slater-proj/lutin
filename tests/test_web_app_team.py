@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -131,7 +132,20 @@ class TeamPage(unittest.TestCase):
         self.assertIn("Plan à approuver", text)
         self.assertIn("python -B check_ok.py", text, "the exact command the approval covers is shown")
         self.assertIn("Attend ta décision", text)
-        self.press("Approuver le plan")
+        held, go, real = threading.Event(), threading.Event(), team.approve_plan
+        self.addCleanup(go.set)
+
+        def slow(*args):
+            held.set()
+            go.wait(20)
+            return real(*args)
+
+        with mock.patch.object(team, "approve_plan", slow):
+            self.press("Approuver le plan")
+            self.assertTrue(held.wait(20), "the approval reached the server")
+            self.assertIn("Lutin prépare l'espace de travail", self.text(), "a big project takes a while to copy")
+            self.assertNotIn("Attend ta décision", self.text())
+            go.set()
         self.eventually(lambda: T.appel("GET", "/team/" + started["id"])["phase"] == "working", "the plan is approved")
         p.attendre("document.querySelector('.team .card').innerText.includes('Au travail')")
         self.assertEqual(p.evaluer("document.querySelectorAll('.team .workers > li').length"), 2)

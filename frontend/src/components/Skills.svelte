@@ -68,8 +68,13 @@
   let readings = $state(0);
   // after every change: the list, the skills that can come back, and the archive and history below
   async function relist(): Promise<void> {
-    skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
-    gone = (await api<{ skills: Gone[] }>("GET", "/deleted-skills").catch(() => ({ skills: [] as Gone[] }))).skills;
+    // both at once, shown together: with the list alone, the form is on screen while what is sent from it is still refused
+    const [list, deleted] = await Promise.all([
+      api<{ skills: Skill[] }>("GET", "/skills"),
+      api<{ skills: Gone[] }>("GET", "/deleted-skills").catch(() => ({ skills: [] as Gone[] })),
+    ]);
+    skills = list.skills;
+    gone = deleted.skills;
     readings += 1;
   }
   const load = (): Promise<void> => act(relist);

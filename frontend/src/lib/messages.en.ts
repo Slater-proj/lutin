@@ -3728,6 +3728,7 @@ export const en = {
   "team.answer": "Answer",
   "team.approve": "Approve the plan",
   "team.refuse": "Refuse the plan",
+  "team.preparing": "Lutin is preparing the workspace of the agents…",
   "team.merge": "Merge into the project",
   "team.stop": "Stop",
   "team.stop_confirm": "Stop every agent? Nothing is merged.",

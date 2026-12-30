@@ -257,6 +257,8 @@ first point below is why.
 - **The list of the installed models says that it is being read**: it looked empty for a moment.
 - Buttons answer softly to the pointer and to a press, the settings stay aligned from one column to the other, the search in the messages keeps each label
   with its field, and a French mark or quote never begins a line of an answer. « Animations » in the settings still reduces or stops all of it.
+- **With reduced animations, a change of theme turns the texts at once**: they kept the colour of the old theme for a moment.
+- **The form of a new skill can be used as soon as it shows**, and approving the plan of a team says that the workspace is being prepared.
 
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 

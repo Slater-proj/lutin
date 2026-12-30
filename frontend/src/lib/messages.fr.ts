@@ -3730,6 +3730,7 @@ export const fr: Record<keyof typeof en, string> = {
   "team.answer": "Répondre",
   "team.approve": "Approuver le plan",
   "team.refuse": "Refuser le plan",
+  "team.preparing": "Lutin prépare l'espace de travail des agents…",
   "team.merge": "Fusionner dans le projet",
   "team.stop": "Arrêter",
   "team.stop_confirm": "Arrêter tous les agents ? Rien n'est fusionné.",
