@@ -2474,7 +2474,10 @@ class Assistant(unittest.TestCase):
         tasks = [{"id": "1", "titre": "a", "description": "long"}, {"id": "2", "title": "b", "status": "completed"}]
         known = [{"texte": "a", "etat": "a_faire"}, {"texte": "b", "etat": "fait"}]
         self.assertEqual(A.normalize_tasks(tasks), known)
-        self.assertEqual(A.normalize_tasks([{"id": 1, "etat": "fait"}], known), [{"texte": "a", "etat": "fait"}])
+        # one task named by its number alone: the others stay in the list
+        self.assertEqual(
+            A.normalize_tasks([{"id": 1, "etat": "fait"}], known), [{"texte": "a", "etat": "fait"}, known[1]]
+        )
         ticked = [{"description": "a", "fait": True}, {"description": "b", "done": False}]
         self.assertEqual([t["etat"] for t in A.normalize_tasks(ticked)], ["fait", "a_faire"])
         self.assertEqual(A.normalize_tasks([]), [])

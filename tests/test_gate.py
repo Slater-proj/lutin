@@ -194,7 +194,7 @@ class WhatMayLeave(Base):
 
     def test_the_refusal_says_where_and_how_to_allow(self):
         allowing(self)
-        self.assertIn("Projets › Permissions", str(gate.refused(self.engine, "mine")))
+        self.assertIn("Projets › un projet › Permissions", str(gate.refused(self.engine, "mine")))
         self.assertIn("aucun projet", str(gate.refused(self.engine, "")))
         self.assertIn("127.0.0.1", str(gate.refused(self.engine, None)))
 
