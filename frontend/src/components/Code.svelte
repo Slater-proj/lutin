@@ -38,13 +38,25 @@
 
   $effect.pre(() => colouring?.write(text, whole));
 
+  // A long file is folded: the page keeps one scroll, the one of the conversation. While it is written its last lines show, then its first ones.
+  const FOLDED = 24; // lines
+  let open = $state(false);
+  const count = $derived(text.replace(/\n$/, "").split("\n").length);
+  const long = $derived(count > FOLDED + 4);
+  let figure = $state<HTMLElement | null>(null);
+
+  function fold(): void {
+    open = !open;
+    if (!open) figure?.scrollIntoView({ block: "nearest" }); // the end of the code is gone from under the eyes: back to its start
+  }
+
   const coloured = $derived.by(() => {
     void turn;
     return colouring?.shown(text) ?? { lines: [], rest: text };
   });
 </script>
 
-<figure class="code">
+<figure class="code" bind:this={figure}>
   <figcaption>
     <span>{language || t("md.code")}</span>
     {#if onbeside}<button type="button" class="beside" onclick={() => onbeside(language, text)}>{t("creation.open_beside")}</button>{/if}
@@ -52,7 +64,10 @@
   </figcaption>
   <!-- A long line makes this block scroll sideways: it takes the keyboard focus, so that the arrow keys can scroll it (WCAG 2.1.1). -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="view" class:folded={long && !open} class:growing={!whole}>
   <pre tabindex="0"><code>{#each coloured.lines as line, at (at)}{at ? "\n" : ""}{#each line as run, index (index)}{#if run.kind === "plain"}{run.text}{:else}<span class={run.kind}>{run.text}</span>{/if}{/each}{/each}{coloured.rest}</code></pre>
+  </div>
+  {#if long}<button type="button" class="fold" aria-expanded={open} onclick={fold}>{open ? t("md.fold") : t("md.unfold", count)}</button>{/if}
 </figure>
 
 <style>
@@ -77,6 +92,49 @@
 
   .beside {
     margin-left: auto;
+  }
+
+  .view.folded {
+    display: flex;
+    flex-direction: column;
+    max-height: 26rem;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(black calc(100% - 4rem), transparent);
+    mask-image: linear-gradient(black calc(100% - 4rem), transparent);
+  }
+
+  .view.folded.growing {
+    justify-content: flex-end;
+    -webkit-mask-image: linear-gradient(transparent, black 4rem);
+    mask-image: linear-gradient(transparent, black 4rem);
+  }
+
+  .view.folded pre {
+    flex: none;
+  }
+
+  .fold {
+    display: block;
+    width: 100%;
+    min-height: 2.25rem;
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    background: transparent;
+    color: var(--color-accent-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+
+  .fold:hover {
+    background: var(--color-surface-raised);
+  }
+
+  @media (pointer: coarse) {
+    .fold {
+      min-height: var(--target);
+    }
   }
 
   figcaption button {

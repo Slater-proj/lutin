@@ -1405,6 +1405,10 @@
   "test_web_app_engine_failure": [
    "end to end"
   ],
+  "test_web_app_files": [
+   "end to end",
+   "API"
+  ],
   "test_web_app_forms": [
    "end to end",
    "security"

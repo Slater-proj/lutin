@@ -17,6 +17,7 @@ export function withoutRawCalls(text: string): string {
 export interface ArgumentLine {
   name: string;
   value: string;
+  language: string; // of a long one: the ending of the file it goes into, "" when no file is named
   long: boolean; // a text of several lines, or a very long one: shown in its own box
 }
 
@@ -24,11 +25,13 @@ export interface ArgumentLine {
 export function argumentLines(value: unknown): ArgumentLine[] {
   if (value === null || value === undefined || value === "") return [];
   const entries: [string, unknown][] = typeof value === "object" && !Array.isArray(value) ? Object.entries(value as Record<string, unknown>) : [["", value]];
+  const ending = /\.([A-Za-z0-9]+)$/.exec(entries.map(([, one]) => one).find((one): one is string => typeof one === "string" && !one.includes("\n") && /[^\s.]\.[A-Za-z0-9]{1,8}$/.test(one)) ?? "")?.[1] ?? "";
   return entries
     .map(([name, one]) => {
       const simple = Array.isArray(one) && one.every((item) => typeof item !== "object");
       const text = typeof one === "string" ? one : simple ? (one as unknown[]).join(", ") : typeof one === "object" && one !== null ? JSON.stringify(one, null, 2) : String(one ?? "");
-      return { name: name.replaceAll("_", " "), value: text, long: text.includes("\n") || text.length > 160 };
+      const long = text.includes("\n") || text.length > 160;
+      return { name: name.replaceAll("_", " "), value: text, language: long ? ending.toLowerCase() : "", long };
     })
     .filter((line) => line.value !== "");
 }

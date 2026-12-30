@@ -6,6 +6,7 @@
   import type { MenuLine } from "./Menu.svelte";
   import MenuAt from "./MenuAt.svelte";
   import { groupsOf, inScope, keepScope, readScope, whenOf, type Scope } from "../lib/conversation_groups";
+  import { conversationLines } from "../lib/conversation_menu";
   import { markOf } from "../lib/marks";
   import { asksMenu, placeAt, placeBeside, type MenuPlace } from "../lib/menu_place";
   import { foundWords } from "../lib/found_words";
@@ -91,26 +92,21 @@
 
   function linesOf(of: Of, place: MenuPlace): MenuLine[] {
     const { entry, machine } = of;
-    const lines: MenuLine[] = [{ label: t("list.open"), icon: "chat", onselect: () => onopen(entry.id, machine || undefined) }];
-    if (readOnly) return machine ? lines : [...lines, ...exports(entry)];
-    const disabled = working(of);
-    if (!machine) {
-      lines.push(
-        { label: t("list.rename"), icon: "pencil", disabled, onselect: () => (renaming = entry) },
-        { label: t(entry.pinned ? "list.unpin" : "list.pin"), icon: "pin", disabled, onselect: () => onpin(entry) },
-        { label: t("list.duplicate"), icon: "copy", disabled, onselect: () => onduplicate(entry) },
-      );
-      if (several) lines.push({ label: t("list.move"), icon: "projects", disabled, onselect: () => (menu = { ...of, place, moving: true }) });
-      lines.push({ separator: true }, ...exports(entry));
-    }
-    lines.push({ separator: true }, { label: t("list.delete"), icon: "trash", danger: true, disabled, hint: disabled ? t("list.working") : undefined, onselect: () => onremove(entry, machine || undefined) });
-    return lines;
+    const open = (): void => onopen(entry.id, machine || undefined);
+    const exportAs = machine ? undefined : (format: "md" | "html"): void => onexport(entry, format);
+    if (readOnly) return conversationLines(entry.pinned, false, { open, exportAs });
+    const remove = (): void => onremove(entry, machine || undefined);
+    if (machine) return conversationLines(entry.pinned, working(of), { open, remove });
+    return conversationLines(entry.pinned, working(of), {
+      open,
+      exportAs,
+      remove,
+      rename: () => (renaming = entry),
+      pin: () => onpin(entry),
+      duplicate: () => onduplicate(entry),
+      move: several ? () => (menu = { ...of, place, moving: true }) : undefined,
+    });
   }
-
-  const exports = (entry: ConversationSummary): MenuLine[] => [
-    { label: t("list.export_md"), icon: "file", onselect: () => onexport(entry, "md") },
-    { label: t("list.export_html"), icon: "file", onselect: () => onexport(entry, "html") },
-  ];
 
   const projectLines = (entry: ConversationSummary): MenuLine[] => [
     { heading: t("list.move_to") },

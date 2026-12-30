@@ -1,7 +1,7 @@
 // The addresses of the Projects screen: `#/projects` (the project in use, or the list on a phone), `#/projects/add` (bring one in),
 // `#/projects/<tab>/<project>` (a part of one project; without the project, of the one in use). The part comes first, as on every screen: the id of a
 // project is made from its name, so it could be « add » or « map ». Pure functions, tested in projects_page.test.ts.
-export const PROJECT_TABS = ["overview", "instructions", "decisions", "tools", "permissions", "git", "folder"] as const;
+export const PROJECT_TABS = ["overview", "conversations", "files", "instructions", "decisions", "tools", "permissions", "git", "folder"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export type ProjectPlace = { part: ProjectTab | "add" | null; id: string };
 

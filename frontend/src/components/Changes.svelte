@@ -8,6 +8,8 @@
   import { api, ApiError } from "../lib/api";
   import { isLatest, turnTime, type Turn } from "../lib/changes";
   import { keepFiles, keptFiles } from "../lib/kept_changes";
+  import { closeNote, isClosed } from "../lib/dock_notes.svelte";
+  import CloseNote from "./CloseNote.svelte";
   import ComparePanel from "./ComparePanel.svelte";
   import Diff from "./Diff.svelte";
   import Icon from "./Icon.svelte";
@@ -35,7 +37,8 @@
   const alone = $derived(changes?.files.length === 1 ? changes.files[0] : null);
   // The file one wants to see: the only one, or the page among several.
   const main = $derived([alone, changes?.files.find((file) => /(^|[\\/])index\.html?$/i.test(file.path)), changes?.files.find((file) => /\.html?$/i.test(file.path))].find((file) => file && file.state !== "deleted") ?? null);
-  const shown = $derived(!!changes?.undoable && (!allKept || open || asking));
+  const said = $derived(`${changes?.turn ?? ""}/${changes?.files.map((file) => file.path).join("/") ?? ""}`);
+  const shown = $derived(!!changes?.undoable && (!allKept || open || asking) && !isClosed(conversation, "changes", said));
   const latest = $derived(isLatest(changes?.turns ?? [], changes?.turn ?? null));
 
   let sequence = 0;
@@ -161,12 +164,13 @@
             {#if !allKept}<button type="button" class="button keep-all" disabled={busy} title={t("changes.keep_help")} onclick={() => keep(changes!.files.map((file) => file.path))}><Icon name="check" size={16} />{t("changes.keep_all")}</button>{/if}
           </span>
         {/if}
+        <CloseNote what={t("changes.title")} onclose={() => ((open = asking = false), (notice = ""), closeNote(conversation, "changes", said))} />
       </div>
       {#if changes.commands.length && (open || asking)}
         <p class="muted">{t("changes.commands", changes.commands.join(" ; "))}</p>
       {/if}
     {/if}
-    {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+    {#if notice}<p class="notice" role="status">{notice} {#if !shown}<CloseNote what={t("changes.title")} onclose={() => (notice = "")} />{/if}</p>{/if}
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     {#if open && changes && shown}
       <ul class="files">
@@ -307,6 +311,8 @@
   }
 
   .notice {
+    display: flex;
+    align-items: center;
     margin: 0;
     color: var(--color-accent-text);
   }

@@ -2,6 +2,7 @@
   // What the dock shows about the field itself: the message being rewritten, the « / » commands, what a command did and the messages waiting to be sent.
   import { COMMANDS, shownName, type Argument, type Suggestion } from "../lib/slash";
   import { written } from "../lib/slash_list.svelte";
+  import CloseNote from "./CloseNote.svelte";
   import { language, t, type MessageKey } from "../lib/messages";
 
   let {
@@ -10,8 +11,9 @@
     marked = 0,
     projectCommands,
     showHelp = $bindable(),
-    commandNotice,
+    commandNotice = $bindable(),
     queue = $bindable(),
+    elsewhere = false,
     oncancel,
     onpick,
   }: {
@@ -22,6 +24,7 @@
     showHelp: boolean;
     commandNotice: string;
     queue: string[]; // messages typed while an answer runs
+    elsewhere?: boolean; // the answer they wait for is written in another conversation
     oncancel: () => void;
     onpick: (text: string) => void; // a command chosen in the list fills the field
   } = $props();
@@ -57,11 +60,11 @@
     {#if projectCommands.length}<p>{t("slash.project_list")}</p><ul>{#each projectCommands as command (command.name)}<li><code>/{command.name}</code> {command.description}</li>{/each}</ul>{/if}
   </div>
 {/if}
-{#if commandNotice}<p class="command-notice" role="status">{commandNotice}</p>{/if}
+{#if commandNotice}<p class="command-notice" role="status"><span>{commandNotice}</span><CloseNote what={t("dock.notice")} onclose={() => (commandNotice = "")} /></p>{/if}
 {#if queue.length}
   <ul class="queue" aria-label={t("queue.title")}>
     {#each queue as waiting, index (index)}
-      <li><span>{t("queue.waiting")} {waiting}</span><button type="button" class="link" onclick={() => (queue = queue.filter((_, other) => other !== index))}>{t("queue.remove")}<span class="visually-hidden"> {waiting}</span></button></li>
+      <li><span class="next"><strong>{t(elsewhere ? "queue.waiting_other" : "queue.waiting")}</strong> {waiting}</span><button type="button" class="link" onclick={() => (queue = queue.filter((_, other) => other !== index))}>{t("queue.remove")}<span class="visually-hidden"> {waiting}</span></button></li>
     {/each}
   </ul>
 {/if}
@@ -110,6 +113,19 @@
     gap: var(--space-2);
     align-items: baseline;
     overflow-wrap: anywhere;
+  }
+
+  .queue li {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .next {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .slash.list {
@@ -163,6 +179,12 @@
   }
 
   .command-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    max-height: 14rem;
+    position: relative;
+    overflow-y: auto;
     white-space: pre-line; /* « /recall » lists one passage per line */
     margin: 0;
     color: var(--color-accent-text);

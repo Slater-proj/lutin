@@ -7,6 +7,7 @@
   import EngineFailureCard from "./EngineFailureCard.svelte";
   import { tick, untrack } from "svelte";
   import { formatMoment } from "../lib/format";
+  import Code from "./Code.svelte";
   import Diff from "./Diff.svelte";
   import { toolAbout, toolLabel } from "../lib/tool_labels";
   import LutinFace from "./LutinFace.svelte";
@@ -255,13 +256,14 @@
           {:else if argumentLines(block.arguments).length}
             <dl class="given">
               {#each argumentLines(block.arguments) as line, at (at)}
-                <div class:long={line.long}>{#if line.name}<dt>{line.name}</dt>{/if}<dd>{#if line.long}<pre>{line.value}</pre>{:else}{line.value}{/if}</dd></div>
+                <div class:long={line.long}>{#if line.name}<dt>{line.name}</dt>{/if}<dd>{#if line.long}<Code text={line.value} language={line.language} />{:else}{line.value}{/if}</dd></div>
               {/each}
             </dl>
           {/if}
           {#if block.result !== null && !askedForm(block.name, block.arguments)}
             <p class="label">{t("chat.tool_result")}</p>
-            <pre>{block.result}</pre>
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <pre tabindex="0">{block.result}</pre>
           {/if}
         </div>
       </details>
@@ -275,7 +277,8 @@
       <details class="aside" open>
         <summary>{t("chat.dry_run", block.title)}</summary>
         {#if block.detail}<p class="text">{block.detail}</p>{/if}
-        {#if block.diff}<pre><Diff text={block.diff} /></pre>{/if}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        {#if block.diff}<pre tabindex="0"><Diff text={block.diff} /></pre>{/if}
       </details>
     {:else if block.kind === "error" && block.engine}
       <EngineFailureCard message={block.message} failure={block.engine} onretry={last ? onregenerate : undefined} />
@@ -506,7 +509,7 @@
     flex-direction: column;
     gap: var(--space-5);
     width: 100%;
-    max-width: var(--measure);
+    max-width: var(--chat-width);
     margin: 0 auto;
     padding: var(--space-4);
     list-style: none;

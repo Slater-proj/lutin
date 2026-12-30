@@ -1,10 +1,11 @@
 <script lang="ts">
   // The engine could not start the model: why, in plain words, and the ways out in one click. The request is kept: « try again » sends it as it was.
+  import CloseNote from "./CloseNote.svelte";
   import Icon from "./Icon.svelte";
   import { offersOf, type EngineFailure } from "../lib/engine_failure";
   import { t, typeset } from "../lib/messages";
 
-  let { message, failure, onretry }: { message: string; failure: EngineFailure; onretry?: (() => void) | undefined } = $props();
+  let { message, failure, onretry, onclose }: { message: string; failure: EngineFailure; onretry?: (() => void) | undefined; onclose?: (() => void) | undefined } = $props();
   const offers = $derived(offersOf(failure));
 </script>
 
@@ -18,6 +19,7 @@
       {#if onretry}<button type="button" class="button quiet" onclick={onretry}>{t("failure.retry")}</button>{/if}
     </p>
   </div>
+  {#if onclose}<CloseNote what={t("dock.problem")} {onclose} />{/if}
 </div>
 
 <style>
@@ -30,13 +32,14 @@
     background: var(--color-warning-soft);
   }
 
-  .failure :global(svg) {
+  .failure > :global(svg) {
     flex: none;
     margin-top: 0.1em;
   }
 
   .body {
     display: grid;
+    flex: 1;
     gap: var(--space-2);
     min-width: 0;
     overflow-wrap: anywhere;

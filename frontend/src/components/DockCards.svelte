@@ -95,7 +95,7 @@
   }
 
   .hint {
-    max-width: var(--measure);
+    max-width: var(--chat-width);
     margin: var(--space-3) auto 0;
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);

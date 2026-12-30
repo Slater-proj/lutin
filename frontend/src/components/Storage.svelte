@@ -7,12 +7,18 @@
   import { loadRights, may } from "../lib/rights.svelte";
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
+  import { copyText } from "../lib/clipboard";
+  import { imageUrl, shownFileUrl } from "../lib/place";
+  import type { Status } from "../lib/types";
+  import FileRow from "./FileRow.svelte";
+  import type { MenuLine } from "./Menu.svelte";
 
   type Location = { key: string; name: string; path: string; explanation: string; exists: boolean; size_bytes: number | null; disk: { free: number; total: number } | null };
-  type Created = { id: string; kind: string; name: string; path: string; size_bytes: number; date: number; conversation: string | null };
+  type Created = { id: string; kind: string; name: string; path: string; size_bytes: number; date: number; conversation: string | null; conversation_exists: boolean };
 
   const lang = language();
   const canConfigure = $derived(may());
+  let canOpen = $state(false);
   let places = $state<Location[] | null>(null);
   let files = $state<Created[] | null>(null);
   let total = $state(0);
@@ -23,7 +29,25 @@
   let problem = $state("");
 
   const size = (bytes: number | null): string => (bytes === null ? "—" : formatBytes(bytes, lang));
-  const day = (seconds: number): string => (seconds ? new Date(seconds * 1000).toLocaleDateString(lang) : "");
+  const hrefOf = (file: Created): string => (file.kind === "image" ? imageUrl("", file.id) : file.conversation && file.conversation_exists ? shownFileUrl(file.conversation, file.id) : "");
+
+  function linesOf(file: Created): MenuLine[] {
+    const lines: MenuLine[] = [];
+    if (canOpen) lines.push({ label: t("files.reveal"), icon: "projects", onselect: () => void reveal(file) });
+    if (file.conversation && file.conversation_exists) lines.push({ label: t("storage.conversation"), icon: "chat", href: "#/chat/" + file.conversation });
+    lines.push({ label: t("files.copy_path"), icon: "copy", onselect: () => void copyText(file.path).then(() => (notice = t("files.path_copied"))) });
+    return lines;
+  }
+
+  async function reveal(file: Created): Promise<void> {
+    problem = "";
+    try {
+      await api("POST", `/created-files/${encodeURIComponent(file.id)}/open-folder`, {});
+      notice = t("tools.folder_opened");
+    } catch (cause) {
+      problem = explain(cause);
+    }
+  }
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) return cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code));
@@ -55,6 +79,7 @@
 
   onMount(() => {
     void loadRights().then(() => {
+      void api<Status>("GET", "/status").then((status) => (canOpen = !!status.can_open_files), () => undefined);
       if (may()) void load().catch((cause) => (problem = explain(cause)));
     });
   });
@@ -90,7 +115,9 @@
           <label class="check"><input type="checkbox" checked={chosen.length === files.length} onchange={(event) => (chosen = event.currentTarget.checked ? files?.map((file) => file.id) ?? [] : [])} /> {t("storage.all")}</label>
           <ul>
             {#each files as file (file.id)}
-              <li><label class="check"><input type="checkbox" value={file.id} bind:group={chosen} /> {file.name}</label> <span class="muted">{size(file.size_bytes)} · {day(file.date)}</span></li>
+              <FileRow name={file.name} size={file.size_bytes} date={file.date} href={hrefOf(file)} lines={linesOf(file)}>
+                {#snippet before()}<label class="tick"><input type="checkbox" value={file.id} bind:group={chosen} /><span class="visually-hidden">{file.name}</span></label>{/snippet}
+              </FileRow>
             {/each}
           </ul>
         </fieldset>
@@ -114,6 +141,15 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+  }
+
+  .tick {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    min-width: 2rem;
+    min-height: var(--target);
+    cursor: pointer;
   }
 
   fieldset {
@@ -191,14 +227,6 @@
     max-height: 20rem;
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
     overflow-y: auto;
-  }
-
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    align-items: baseline;
-    overflow-wrap: anywhere;
   }
 
   .check {

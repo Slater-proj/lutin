@@ -528,8 +528,10 @@ class Races(unittest.TestCase):
         T.appel("PUT", "/conversations/%s/plan/structure" % identifier, {"goal": "The goal", "steps": ["One", "Two"]})
         self.visit(identifier, "Answer A1")
         self.slow_answer(2)
+        p.attendre("!!document.querySelector('.dock .progress')")
+        self.press("document.querySelector('.tools-button')")
+        self.press("document.querySelector('#tools-tab-follow')")
         p.attendre("!!document.querySelector('.splan')")
-        p.evaluer("document.querySelector('.splan').open = true")
         self.press("[...document.querySelectorAll('.splan button')].find(b => b.innerText === 'Modifier le plan')")
         p.attendre("!!document.querySelector('.splan textarea')")
         self.fill("Said another way", ".splan textarea")
@@ -546,7 +548,9 @@ class Races(unittest.TestCase):
         self.rule("POST", "/compact$", answer={"before": 9, "after": 2})
         self.fill("/compact")
         self.enter()
-        p.attendre("document.querySelector('.command-notice')?.innerText === '/compact est en cours…'")
+        p.attendre(
+            "document.querySelector('.command-notice')?.innerText.startsWith('/compact est en cours…')"
+        )  # then its ×
         self.assertEqual(self.field(), "")
         self.fill("Typed meanwhile")
         self.let_go()
@@ -819,7 +823,7 @@ class Races(unittest.TestCase):
         p.attendre("!!document.querySelector('.dock .approval .button.danger')")
         time.sleep(0.4)
         over = p.evaluer(
-            "(d => [d.scrollHeight - d.clientHeight, d.clientHeight, [...d.children].map(c => c.className + ' ' + c.offsetHeight)])(document.querySelector('.dock'))"
+            "(d => [d.scrollHeight - d.clientHeight, d.clientHeight, [...d.children].map(c => c.className + ' ' + c.offsetHeight)])(document.querySelector('.dock .over'))"
         )
         self.press("document.querySelector('.dock .approval .button.danger')")
         p.attendre(THREAD + ".includes('Not written.')")

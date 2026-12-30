@@ -112,6 +112,7 @@
   --rail-width: 6.5rem;
   --list-width: 17.5rem;
   --measure: 46rem; /* the widest a line of text gets */
+  --chat-width: clamp(46rem, 84%, 74rem); /* a conversation: it grows with its area, code and tables have room, and a line can still be read */
   --page-max: 100rem; /* the widest a screen gets (1600 px), centred beyond: its cards and fields go in columns (INTERFACE.md, « Layout and widths ») */
   --target: 2.75rem; /* the smallest side of anything one taps (44 px) */
 }

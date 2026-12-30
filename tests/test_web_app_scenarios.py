@@ -290,7 +290,8 @@ class Stories(unittest.TestCase):
             " HTMLAnchorElement.prototype.click = function () { window.__blob.text().then(text => window.__saved.push([this.download, text])); };"
         )
         p.evaluer("document.querySelector('.tools-button').click()")
-        p.attendre("!!document.querySelector('#tools-title')")
+        p.attendre("!!document.querySelector('#tools-tab-share')")
+        p.evaluer("document.querySelector('#tools-tab-share').click()")
         self.click_text("body", "Enregistrer la conversation en Markdown")
         p.attendre("window.__saved.length === 1")
         name, markdown = p.evaluer("window.__saved[0]")
@@ -958,7 +959,8 @@ class Stories(unittest.TestCase):
         try:
             self.open("#/chat/" + c["id"])
             p.attendre("!!document.querySelector('.dock .read-only')")
-            self.assertIn("Appareils", self.text(".dock"))
+            self.press("document.querySelector('.dock .read-only summary')")
+            self.assertIn("Appareils", self.text(".dock"), "the way to get the right to write is one click away")
             p.attendre(
                 "(document.querySelector('.thread')?.innerText ?? '').includes('Réponse')"
             )  # read from the server after the dock

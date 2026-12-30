@@ -180,7 +180,7 @@
     flex-direction: column;
     gap: var(--space-3);
     width: calc(100% - 2 * var(--space-4));
-    max-width: calc(var(--measure) - 2 * var(--space-4));
+    max-width: calc(var(--chat-width) - 2 * var(--space-4));
     margin: var(--space-4) auto;
     padding: var(--space-4);
     border: 1px solid var(--color-border);

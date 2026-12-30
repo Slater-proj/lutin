@@ -4,11 +4,16 @@
   // `waiting`: an answer is being written, here or in another conversation. The work could not start: the plan is approved after it.
   import { api, ApiError } from "../lib/api";
   import { editedSteps } from "../lib/plan";
+  import type { Structure } from "../lib/structured_plan";
+  import FoldNote from "./FoldNote.svelte";
+  import PlanProgress from "./PlanProgress.svelte";
   import { t } from "../lib/messages";
 
-  let { conversation, tick, waiting, onapproved }: { conversation: string; tick: number; waiting: boolean; onapproved: (conversation: string) => void } = $props();
+  // Once approved, or when the model made its own, one line follows it instead (PlanProgress).
+  let { conversation, tick, waiting, onapproved, onmore, ongoon }: { conversation: string; tick: number; waiting: boolean; onapproved: (conversation: string) => void; onmore: () => void; ongoon?: (() => void) | undefined } = $props();
 
-  type Plan = { proposal: string[] | null; approved: string[] | null };
+  type Plan = { proposal: string[] | null; approved: string[] | null; structure?: Structure };
+  let open = $state(true);
   let plan = $state<Plan | null>(null);
   let editing = $state(false);
   let text = $state("");
@@ -53,8 +58,13 @@
 </script>
 
 {#if plan?.proposal}
-  <section class="plan" aria-labelledby="plan-title">
-    <h2 id="plan-title">{t("plan.title")}</h2>
+  <section class="plan" class:open aria-labelledby="plan-title">
+    <div class="line head">
+      <h2 id="plan-title">{t("plan.title")}</h2>
+      <FoldNote bind:open controls="plan-body" />
+    </div>
+    <div id="plan-body" class="body" hidden={!open}>
+    <p class="muted">{t("plan.help")}</p>
     {#if editing}
       <label class="edit">
         <span>{t("plan.edit_help")}</span>
@@ -66,10 +76,10 @@
         <button type="button" class="button" disabled={busy} onclick={() => (editing = false)}>{t("chat.cancel")}</button>
       </div>
     {:else}
-      <ol>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <ol tabindex="0">
         {#each plan.proposal as step, index (index)}<li>{step}</li>{/each}
       </ol>
-      <p class="muted">{t("plan.help")}</p>
       <div class="line">
         <button type="button" class="button primary" disabled={busy || waiting} onclick={() => decide("approve")}>{t("plan.approve")}</button>
         <button type="button" class="button" disabled={busy} onclick={startEditing}>{t("plan.edit")}</button>
@@ -77,11 +87,34 @@
       </div>
     {/if}
     {#if waiting}<p class="muted" role="status">{t("plan.waiting")}</p>{/if}
+    </div>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   </section>
+{:else if plan?.structure}
+  <PlanProgress {conversation} structure={plan.structure} running={waiting} {onmore} {ongoon} />
 {/if}
 
 <style>
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-height: 0;
+  }
+
+  .body > p,
+  .body > .line {
+    flex: none;
+  }
+
+  .body[hidden] {
+    display: none;
+  }
+
+  .head {
+    justify-content: space-between;
+  }
+
   .plan {
     display: flex;
     flex-direction: column;
@@ -90,6 +123,14 @@
     border: 1px solid var(--color-accent);
     border-radius: var(--radius-md);
     background: var(--color-surface);
+  }
+
+  .plan.open {
+    min-height: 13rem; /* the steps scroll, the buttons stay in sight */
+  }
+
+  .plan:not(.open) {
+    flex: none;
   }
 
   h2 {
@@ -103,6 +144,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  ol li {
+    flex: none;
   }
 
   .line {

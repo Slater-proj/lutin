@@ -122,6 +122,28 @@ class FormPage(unittest.TestCase):
         )
         self.axe("on a form put by the model")
         self.picture("form")
+        self.addCleanup(p.commande, "Emulation.clearDeviceMetricsOverride")
+        for width, height in ((1440, 1000), (1280, 660), (390, 844), (360, 640)):
+            p.commande(
+                "Emulation.setDeviceMetricsOverride",
+                width=width,
+                height=height,
+                deviceScaleFactor=1,
+                mobile=width < 600,
+            )
+            p.attendre("innerHeight === %d" % height)
+            p.attendre(SETTLED)
+            self.picture(f"form-{width}x{height}")
+            seen = p.evaluer(
+                "(() => { const at = s => document.querySelector(s).getBoundingClientRect(); const send = at('.dock .form button[type=submit]');"
+                " return [send.bottom <= at('.dock .over').bottom, send.top >= at('.dock .form .questions').bottom, at('.dock .form .questions').height > 40,"
+                " at('.meter').bottom <= at('.main').bottom]; })()"
+            )
+            self.assertEqual(seen, [True] * 4, f"only the questions scroll at {width}×{height}")
+        p.commande("Emulation.clearDeviceMetricsOverride")
+        for shown in ("!%s", "!!%s"):  # folded to its title, then back, with what it asks
+            p.evaluer("document.querySelector('.dock .form .fold').click()")
+            p.attendre(shown % "document.querySelector('.dock .form fieldset').offsetParent")
 
         # Required questions left empty: pointed at, nothing is sent.
         p.evaluer("document.querySelector('.dock .form button[type=submit]').click()")

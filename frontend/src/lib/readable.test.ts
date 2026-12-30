@@ -17,12 +17,13 @@ describe("the raw text of a call", () => {
 describe("the arguments of a tool", () => {
   it("are lines, not JSON", () => {
     expect(argumentLines({ chemin: "docs/a.md", suffixes: [".md", ".txt"], lignes_max: 20, vide: "" })).toEqual([
-      { name: "chemin", value: "docs/a.md", long: false },
-      { name: "suffixes", value: ".md, .txt", long: false },
-      { name: "lignes max", value: "20", long: false },
+      { name: "chemin", value: "docs/a.md", language: "", long: false },
+      { name: "suffixes", value: ".md, .txt", language: "", long: false },
+      { name: "lignes max", value: "20", language: "", long: false },
     ]);
     expect(argumentLines({ contenu: "a\nb" })[0].long).toBe(true);
-    expect(argumentLines("dir")).toEqual([{ name: "", value: "dir", long: false }]);
+    expect(argumentLines({ chemin: "jeu/page.HTML", contenu: "<p>\n</p>" })[1]).toEqual({ name: "contenu", value: "<p>\n</p>", language: "html", long: true });
+    expect(argumentLines("dir")).toEqual([{ name: "", value: "dir", language: "", long: false }]);
     expect(argumentLines(null)).toEqual([]);
     expect(argumentLines({})).toEqual([]);
   });

@@ -1,7 +1,6 @@
 <script lang="ts">
-  // The plan of the progress sheet as a structure (V2 RUNTIME-006), in the conversation: the goal, the constraints, the budgets, and the steps,
-  // criteria and deliverables with their marks. It is drawn only when the sheet holds a plan, folded up so that a conversation without one is not
-  // crowded. A session with the configurator right ticks a line (POST .../plan/check) or edits the parts (PUT .../plan/structure); another only
+  // The plan of the progress sheet as a structure (V2 RUNTIME-006), in « This conversation »: the goal, the constraints, the budgets, and the steps,
+  // criteria and deliverables with their marks. It is drawn only when the sheet holds a plan; over the field, one line follows it (PlanProgress). A session with the configurator right ticks a line (POST .../plan/check) or edits the parts (PUT .../plan/structure); another only
   // reads. « Everything is ticked » says what was ticked, never that the work was checked. Read again when `tick` moves (the end of each turn).
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
@@ -74,12 +73,13 @@
 </script>
 
 {#if hasPlan(structure)}
-  <details class="splan">
-    <summary>
-      <span class="title">{t("splan.title")}</span>
+  <section class="splan" aria-labelledby="splan-title">
+    <div class="head">
+      <h3 class="title" id="splan-title">{t("splan.title")}</h3>
       <span class="muted">{t("splan.progress", progressOf("steps"))}</span>
       {#if structure.all_checked}<span class="tag">{t("splan.all_ticked")}</span>{/if}
-    </summary>
+    </div>
+    {#if !editing}<p class="muted">{t("splan.nothing_to_do")}</p>{/if}
     {#if editing && drafts}
       <form
         class="edit"
@@ -105,7 +105,7 @@
       {#if structure.current_step}<p><strong>{t("splan.current")}</strong> {structure.current_step}</p>{/if}
       {#each listed as [part, lines] (part)}
         {#if lines.length}
-          <h3>{t(("splan.part." + part) as MessageKey)}</h3>
+          <h4>{t(("splan.part." + part) as MessageKey)}</h4>
           <ul>
             {#each lines as line, index (index)}<li>{line}</li>{/each}
           </ul>
@@ -113,7 +113,7 @@
       {/each}
       {#each CHECKABLE as section (section)}
         {#if structure[section].length}
-          <h3>{t(("splan.part." + section) as MessageKey)} <span class="muted">{progressOf(section)}</span></h3>
+          <h4>{t(("splan.part." + section) as MessageKey)} <span class="muted">{progressOf(section)}</span></h4>
           <ul class="items" aria-label={t(("splan.part." + section) as MessageKey)}>
             {#each structure[section] as item (item.index)}
               <li class:dropped={item.state === "dropped"}>
@@ -143,36 +143,25 @@
     {/if}
     {#if notice}<p class="muted" role="status">{notice}</p>{/if}
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-  </details>
+  </section>
 {/if}
 
 <style>
-  .splan {
-    position: relative;
-    padding: var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    max-height: 40vh;
-    overflow-y: auto;
-  }
-
-  summary {
+  .head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-    min-height: var(--target);
-    cursor: pointer;
   }
 
   .title {
-    font-weight: 600;
+    margin: 0;
+    font-size: var(--text-md);
   }
 
-  h3 {
+  h4 {
     margin: var(--space-3) 0 var(--space-1);
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
   }
 
   p {

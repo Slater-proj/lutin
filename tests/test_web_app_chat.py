@@ -497,9 +497,23 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.composer button[type=submit]').click()")
         p.attendre("document.querySelectorAll('.plan ol li').length === 2")
         self.assertFalse(target.exists(), "the plan step changed nothing")
+        self.picture("3kb-plan")
+        self.assertLessEqual(
+            p.evaluer("(d => d.scrollHeight - d.clientHeight)(document.querySelector('.dock'))"),
+            0,
+            "the field under the plan is whole, only what stands over it may scroll",
+        )
+        p.evaluer("document.querySelector('.plan .fold').click()")
+        p.attendre(
+            "!document.querySelector('.plan ol')?.offsetParent"
+        )  # folded to its title, to read what is behind it
+        p.evaluer("document.querySelector('.plan .fold').click()")
+        p.attendre("!!document.querySelector('.plan ol')?.offsetParent")
         if AXE.is_file():
             self.axe("on the plan card")
-        p.evaluer("[...document.querySelectorAll('.plan button')].find(b => b.innerText === 'Modifier').click()")
+        p.evaluer(
+            "[...document.querySelectorAll('.plan button')].find(b => b.innerText === 'Changer les étapes').click()"
+        )
         p.attendre("!!document.querySelector('.plan textarea')")
         p.evaluer(
             "(() => { const box = document.querySelector('.plan textarea');"
@@ -510,7 +524,7 @@ class Chat(unittest.TestCase):
             [{"content": "Fait selon le plan."}],
         ]
         p.evaluer(
-            "[...document.querySelectorAll('.plan button')].find(b => b.innerText.startsWith('Approuver ce plan')).click()"
+            "[...document.querySelectorAll('.plan button')].find(b => b.innerText === 'Lancer avec ces étapes').click()"
         )
         p.attendre("!!document.querySelector('.card .button.primary')")
         p.evaluer("document.querySelector('.card .button.primary').click()")
@@ -3110,9 +3124,7 @@ class Chat(unittest.TestCase):
                 lambda ident: [{"chemin": "C:/w/facturation", "role": "travail"}],
             ),
             mock.patch.object(produced_files, "opening_possible", lambda: True),
-            mock.patch.object(
-                produced_files, "open_folder_conversation", lambda ident, path: opened.append(path) or {"ok": True}
-            ),
+            mock.patch.object(produced_files, "open_folder", lambda ident, *rest: opened.append(ident) or {"ok": True}),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -3123,16 +3135,11 @@ class Chat(unittest.TestCase):
         p.attendre("!!document.querySelector('.mission-banner')")
         self.assertIn("Facturation", p.evaluer("document.querySelector('.mission-banner').innerText"))
         self.press("document.querySelector('.tools-button')")
-        p.attendre("!!document.querySelector('.conversation-tools .modes h3')")
-        self.assertFalse(
-            p.evaluer("!!document.querySelector('.conversation-tools input[type=radio]')"),
-            "no mode to choose: the progress sheet for every conversation (ADR 0019)",
-        )
-        # its own files and folders, as the " ⋯ " menu of the old page had them (maintainer, 2026-11-22); the button of a folder says what it does
-        p.attendre("document.querySelectorAll('.conversation-tools .files li').length === 1")
+        # what it made outside its project; the list of its own folder is tests/test_web_app_files.py
+        p.attendre("document.querySelectorAll('.conversation-tools .rows li').length === 1")
         self.assertIn(
             "devis.pdf",
-            p.evaluer("document.querySelector('.conversation-tools .files').innerText"),
+            p.evaluer("document.querySelector('.conversation-tools .rows').innerText"),
             "only the files of this conversation",
         )
         self.assertNotIn("autre.pdf", p.evaluer("document.querySelector('.conversation-tools').innerText"))
@@ -3142,11 +3149,18 @@ class Chat(unittest.TestCase):
             ),
             "no button inside carries the name of the panel",
         )
-        self.press(
-            "[...document.querySelectorAll('.conversation-tools .button')].find(b => b.innerText === 'Ouvrir le dossier')"
-        )
+        self.press("document.querySelector('.conversation-tools .rows li .more')")
+        reveal = "[...document.querySelectorAll('.menu-box [role=menuitem]')].find(b => b.innerText.includes('Montrer dans'))"
+        p.attendre("!!(%s)" % reveal)
+        p.evaluer("(%s).click()" % reveal)
         p.attendre("document.querySelector('.conversation-tools')?.innerText.includes(\"Ouvert dans l'explorateur\")")
-        self.assertEqual(opened, ["C:/w/facturation"])
+        self.assertEqual(opened, ["f1"])
+        self.press("document.querySelector('#tools-tab-follow')")
+        p.attendre("!!document.querySelector('.conversation-tools .heartbeat')")
+        self.assertFalse(
+            p.evaluer("!!document.querySelector('.conversation-tools input[type=radio]')"),
+            "no mode to choose: the progress sheet for every conversation (ADR 0019)",
+        )
         self.press(
             "[...document.querySelectorAll('.conversation-tools .button')].find(b => b.innerText === 'Modifier la fiche')"
         )
@@ -3159,10 +3173,11 @@ class Chat(unittest.TestCase):
         )
         p.attendre("document.querySelector('.conversation-tools pre.sheet')?.innerText.includes(\"Garder l'API\")")
         self.assertEqual(progress_sheet.read(c["id"])["decisions"], ["Garder l'API"])
+        self.press("document.querySelector('#tools-tab-share')")
         self.press(
             "[...document.querySelectorAll('.conversation-tools .button')].find(b => b.innerText === 'Écrire le document')"
         )
-        p.attendre("document.querySelectorAll('.conversation-tools pre.sheet').length === 2")
+        p.attendre("document.querySelectorAll('.conversation-tools pre.sheet').length === 1")
         p.evaluer(
             "window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push(this.download); };"
         )
@@ -3175,6 +3190,7 @@ class Chat(unittest.TestCase):
         if AXE.is_file():
             self.axe("on the tools of a conversation")
         self.picture("3za-tools")
+        self.press("document.querySelector('#tools-tab-follow')")
         self.press(
             "[...document.querySelectorAll('.conversation-tools .button')].find(b => b.innerText === 'Supprimer la fiche')"
         )
@@ -3223,6 +3239,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat/%s'; window.__old = true; location.reload()" % c["id"])
         p.attendre("!window.__old && !!document.querySelector('.tools-button')")
         self.press("document.querySelector('.tools-button')")
+        self.press("document.querySelector('#tools-tab-more')")
         button = (
             "[...document.querySelectorAll('[data-testid=evaluation-export] .button')].find(b => b.innerText === %s)"
         )

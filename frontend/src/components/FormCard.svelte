@@ -7,6 +7,7 @@
   import { api, ApiError } from "../lib/api";
   import { answers, missing, OTHER, startDrafts, type Draft, type Form } from "../lib/forms";
   import { t } from "../lib/messages";
+  import FoldNote from "./FoldNote.svelte";
 
   let { conversation, tick, waiting, onanswered }: { conversation: string; tick: number; waiting: boolean; onanswered: (conversation: string, message: string) => void } = $props();
 
@@ -17,6 +18,7 @@
   let tried = $state(false);
   let closing = $state(false); // Escape after something was typed: the card asks before dropping it
   let card = $state<HTMLElement | null>(null);
+  let open = $state(true); // folded to its title, to read what is behind it
 
   let sequence = 0;
   async function load(id: string): Promise<void> {
@@ -26,6 +28,7 @@
     const next = answer.form;
     if (next?.id === form?.id) return; // the same form: what the person is filling in stays
     form = next;
+    open = true;
     drafts = next ? startDrafts(next) : {};
     problem = "";
     tried = false;
@@ -98,12 +101,13 @@
 
 {#if form}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <section class="form" aria-labelledby="form-title" bind:this={card} onkeydown={onKey}>
-    <h2 id="form-title">{form.titre}</h2>
-    {#if form.intro}<p class="intro">{form.intro}</p>{/if}
-    {#if form.origine === "texte"}<p class="muted from-text">{t("form.from_text")}</p>{/if}
+  <section class="form" class:open aria-labelledby="form-title" bind:this={card} onkeydown={onKey}>
+    <div class="head"><h2 id="form-title">{form.titre}</h2><FoldNote bind:open controls="form-body" /></div>
+    <div id="form-body" class="content" hidden={!open}>
     <form onsubmit={(event) => { event.preventDefault(); void send(); }} novalidate>
       <div class="questions">
+      {#if form.intro}<p class="intro">{form.intro}</p>{/if}
+      {#if form.origine === "texte"}<p class="muted from-text">{t("form.from_text")}</p>{/if}
       {#each form.questions as question, index (question.id)}
         {@const draft = drafts[question.id]}
         {@const label = `form-${question.id}`}
@@ -139,7 +143,7 @@
       <div class="line">
         <button type="submit" class="button primary" disabled={busy || waiting} title={t("form.keys")}>{t("form.send")}</button>
         <button type="button" class="button quiet" disabled={busy} onclick={dismiss}>{t("form.dismiss")}</button>
-        {#if !closing}<span class="muted">{t("form.help")}</span>{/if}
+        {#if !closing}<span class="muted help">{t("form.help")}</span>{/if}
         {#if closing}
           <span class="closing" role="group" aria-label={t("form.close_confirm")}>
             <span>{t("form.close_confirm")}</span>
@@ -150,6 +154,7 @@
       </div>
     </form>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    </div>
   </section>
 {/if}
 
@@ -162,6 +167,39 @@
     border: 1px solid var(--color-accent);
     border-radius: var(--radius-md);
     background: var(--color-surface);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .form.open {
+    min-height: 13rem; /* the card gives way to its room, down to one question */
+  }
+
+  .head,
+  .intro,
+  .from-text,
+  .line {
+    flex: none;
+  }
+
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-height: 0;
+  }
+
+  .form:not(.open) {
+    flex: none;
+  }
+
+  .content[hidden] {
+    display: none;
   }
 
   h2 {
@@ -177,6 +215,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+    min-height: 0;
   }
 
   /* the questions scroll, the buttons and the message field stay in sight */
@@ -184,11 +223,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    max-height: max(8rem, calc(70dvh - 23rem));
+    min-height: 0;
     overflow-y: auto;
   }
 
   fieldset {
+    flex: none;
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
@@ -257,5 +297,16 @@
     color: var(--color-danger);
     margin: 0;
     font-size: var(--text-sm);
+  }
+
+  /* a phone: the room goes to the questions, the two buttons stay on one line */
+  @media (max-width: 480px) {
+    .help {
+      display: none;
+    }
+
+    form > .line .button {
+      padding-inline: var(--space-3);
+    }
   }
 </style>

@@ -3,9 +3,12 @@
   // here is about this project only, whether it is the one in use or not; the Git part alone needs it to be.
   import { t, type MessageKey } from "../lib/messages";
   import { addressOf, PROJECT_TABS, type ProjectTab } from "../lib/projects_page";
+  import { rights } from "../lib/rights.svelte";
   import type { Project, Projects } from "../lib/types";
   import type { IconName } from "./Icon.svelte";
   import Icon from "./Icon.svelte";
+  import FileBrowser from "./FileBrowser.svelte";
+  import ProjectConversations from "./ProjectConversations.svelte";
   import ProjectDecisions from "./ProjectDecisions.svelte";
   import ProjectFolder from "./ProjectFolder.svelte";
   import ProjectGit from "./ProjectGit.svelte";
@@ -28,7 +31,7 @@
     onremoved: (view: Projects) => void;
   } = $props();
 
-  const ICONS: Record<ProjectTab, IconName> = { overview: "overview", instructions: "book", decisions: "decision", tools: "skill", permissions: "shield", git: "git", folder: "projects" };
+  const ICONS: Record<ProjectTab, IconName> = { overview: "overview", conversations: "chat", files: "file", instructions: "book", decisions: "decision", tools: "skill", permissions: "shield", git: "git", folder: "projects" };
   // its settings are in the store once the data update is accepted (M-4): before, those parts would have nothing to show
   const ready = $derived(project.instructions !== null);
   const tabs = $derived(
@@ -58,6 +61,10 @@
   <div class="part">
     {#if tab === "overview" || (!ready && (tab === "instructions" || tab === "tools"))}
       <ProjectOverview {project} {canConfigure} />
+    {:else if tab === "conversations"}
+      {#key project.id}<ProjectConversations project={project.id} {current} {onuse} />{/key}
+    {:else if tab === "files"}
+      {#key project.id}<FileBrowser project={project.id} canChange={!rights.readOnly} />{/key}
     {:else if tab === "instructions"}
       <ProjectSettings {project} {canConfigure} {onchanged} />
     {:else if tab === "decisions"}

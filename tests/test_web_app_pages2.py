@@ -64,8 +64,10 @@ class Pages2(unittest.TestCase):
                 "deliverables": ["report.md"],
             },
         )
-        self.visit("#/chat/" + identifier, "!!document.querySelector('.splan')")
-        p.evaluer("document.querySelector('.splan summary').click()")
+        self.visit("#/chat/" + identifier, "!!document.querySelector('.dock .progress')")
+        self.press("document.querySelector('.tools-button')")
+        self.press("document.querySelector('#tools-tab-follow')")
+        p.attendre("!!document.querySelector('.splan')")
         said = p.evaluer("document.querySelector('.splan').innerText")
         for text in (
             "Ship the report",
@@ -85,7 +87,7 @@ class Pages2(unittest.TestCase):
             lambda: progress_sheet.structure(progress_sheet.read(identifier))["steps"][0]["state"] == "done",
             "the step is ticked in the sheet",
         )
-        p.attendre("document.querySelector('.splan summary').innerText.includes('1/2 étapes faites')")
+        p.attendre("document.querySelector('.splan .head').innerText.includes('1/2 étapes faites')")
         self.assertIn(
             "fait", p.evaluer("document.querySelector('.splan .items li').innerText"), "the state is said in words"
         )
@@ -343,6 +345,7 @@ class Pages2(unittest.TestCase):
         identifier = self.conversation()
         self.visit("#/chat/" + identifier, "!!document.querySelector('.tools-button')")
         p.evaluer("document.querySelector('.tools-button').click()")
+        self.press("document.querySelector('#tools-tab-follow')")
         p.attendre("!!document.querySelector('.heartbeat')")
         p.attendre("document.querySelector('.heartbeat').innerText.includes('pas de vérification périodique')")
         self.assertIn("Désactivée par défaut", p.evaluer("document.querySelector('.heartbeat').innerText"))

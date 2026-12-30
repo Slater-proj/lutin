@@ -298,6 +298,7 @@
   }
 
   .meter {
+    flex: none;
     min-height: 1.4em;
     font-size: var(--text-xs);
     text-align: center;
@@ -311,5 +312,12 @@
     margin-right: var(--space-2);
     vertical-align: middle;
     accent-color: var(--color-accent);
+  }
+
+  /* one line on a phone: the words say what the gauge draws */
+  @media (max-width: 480px) {
+    .context-gauge {
+      display: none;
+    }
   }
 </style>

@@ -28,7 +28,6 @@
   import FormCard from "../components/FormCard.svelte";
   import { chatAsk } from "../lib/chat_ask.svelte";
   import ReloadNotice from "../components/ReloadNotice.svelte";
-  import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
   import ModeChoice from "../components/ModeChoice.svelte";
   import ConsentCard from "../components/ConsentCard.svelte";
@@ -61,6 +60,7 @@
   import { createAttachments } from "../lib/chat_attachments.svelte";
   import { answering } from "../lib/sound_files";
   import { answerEnded } from "../lib/answer_notice";
+  import { exportConversation } from "../lib/conversation_menu";
   import { createElsewhere } from "../lib/chat_elsewhere.svelte";
   import { rejoinCut } from "../lib/resume";
   import { leavesRecall, sentHistory, takesArrow } from "../lib/recall";
@@ -78,7 +78,8 @@
   import { saveText } from "../lib/save_file";
   import { batched } from "../lib/frame_batch";
     import { applyEvent, elsewhereNotice, newTurn, standsOn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
-  import ConversationTools from "../components/ConversationTools.svelte";
+  import CloseNote from "../components/CloseNote.svelte";
+  import ConversationTools, { type Part as ToolsPart } from "../components/ConversationTools.svelte";
   import { parse } from "../lib/slash";
   import { createSlashList } from "../lib/slash_list.svelte";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
@@ -95,6 +96,23 @@
   let commandNotice = $state(""); // what a « / » command did
   let showHelp = $state(false);
   let toolsOpen = $state(false);
+  let toolsPart = $state<ToolsPart>("files");
+
+  function openTools(part: ToolsPart): void {
+    toolsPart = part;
+    toolsOpen = true;
+  }
+
+  function closeTools(): void {
+    toolsOpen = false;
+    document.querySelector<HTMLElement>(".tools-button")?.focus({ preventScroll: true });
+  }
+
+  /** A file was renamed, changed or deleted from its list: what the thread and the dock say of it is read again. */
+  async function filesChanged(): Promise<void> {
+    changesTick += 1;
+    await reloadConversation();
+  }
   let starting = $state(false); // the engine asked to start from the banner
   let verify = $state<SourceCheck | null>(null);
   let celebrating = $state(false); // the first answer of this Lutin: celebrated once (lib/first_launch.ts)
@@ -114,6 +132,8 @@
   const meterCached = $derived(shownLive ? null : (conversation?.speed?.cached_tokens ?? null)); // what the engine did not read again (2.1)
   const shownPending = $derived(liveHere ? pending : null);
   // What holds the engine while the answer being written has nothing to show yet: another answer, a scheduled task, a mission (GET /status).
+  /** The answer this page writes in another conversation: its title, and the way there. */
+  const otherAnswer = (at: { id: string; at: string }): { title: string; onopen: () => void } => ({ title: listing.conversations.find((entry) => entry.id === at.id)?.title || t("chat.untitled"), onopen: () => void open(at.id, at.at) });
   const waiting = $derived(shownLive ? waitingFor(status?.turns, liveAt?.id ?? null) : null);
   let draft = $state("");
   // The source a chip opened beside the conversation, and the chip that opened it (the focus goes back to it when the panel closes).
@@ -608,6 +628,7 @@
     if (!current || !title || title === current.title) return;
     await guarded(async () => {
       const changed = await api<Conversation>("PATCH", conversationPath(machine, current.id), { title });
+      changesTick += 1; // its folder took the new name: the changed files and the lists are read again
       if (showing(current.id, machine)) conversation = changed; // leaving the title for another conversation is what saves it
       await listing.loadList();
     });
@@ -632,6 +653,7 @@
   async function change(id: string, body: { title: string } | { pinned: boolean }): Promise<void> {
     await guarded(async () => {
       const changed = await api<Conversation>("PATCH", `/conversations/${encodeURIComponent(id)}`, body);
+      changesTick += 1;
       if (conversation?.id === id && !where) conversation = changed;
       await listing.loadList();
     });
@@ -657,13 +679,7 @@
   }
 
   async function exportAs(id: string, format: "md" | "html"): Promise<void> {
-    await guarded(async () => {
-      const read = await api<Conversation>("GET", `/conversations/${encodeURIComponent(id)}`);
-      const title = read.title || t("chat.untitled");
-      const names = { you: t("tools.you"), lutin: "Lutin", tool: t("tools.tool") };
-      if (format === "md") saveText(exportName(title, new Date()), toMarkdown(title, read.messages, names));
-      else saveText(exportHtmlName(title, new Date()), toHtml(title, read.messages, { ...names, images: t("tools.html_images", "{}") }, language()), "text/html");
-    });
+    await guarded(() => exportConversation(id, format));
   }
 
   let projects = $state<Projects | null>(null);
@@ -1387,51 +1403,51 @@
     {#if temporary}
       <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
     {/if}
-    {#if toolsOpen && conversation && !where}
-      <ConversationTools temporary={!!conversation.temporary} conversation={conversation.id} title={conversation.title || t("chat.untitled")} messages={conversation.messages} canConfigure={may()} onchanged={reloadConversation} />
-    {/if}
     {#if mission}
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn, watching.rejoined !== null) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} oncontinue={() => void send("", online, null, true)} onoffer={takeOffer} oncorrect={correctAnswer} onversion={showVersion} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} code={!!projects?.projects.find((entry) => entry.id === projectNow)?.code} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn, watching.rejoined !== null) : null} otherAnswer={live !== null && !liveHere && liveAt ? otherAnswer(liveAt) : null} {waiting} {verifying} onstartengine={startEngine} onpick={(text) => (propose(text), box?.focus())} onedit={startEdit} onregenerate={() => regenerate()} oncontinue={() => void send("", online, null, true)} onoffer={takeOffer} oncorrect={correctAnswer} onversion={showVersion} redo={redoOnline} redoFrom={(upto) => onlineLines((by) => void redoInBranch(upto, by))} {beside} advice={unanswered ? null : advice} onadvice={takeAdvice} onprepare={prepare} onrewind={askRewind} online={!!online} code={!!projects?.projects.find((entry) => entry.id === projectNow)?.code} onresearch={() => { deep = true; box?.focus(); }} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} oncreation={openCreation} {creation} onbeside={(kind, language, text) => void openBeside(kind, language, text)} onfork={forkConversation} onproduced={reloadConversation} after={research && conversation && !where ? researchCard : undefined} />
     {#snippet researchCard()}{#if research}<ResearchCard bind:research readOnly={!!status?.access.read_only} ondone={(made) => void researched(made)} />{/if}{/snippet}
 
     <div class="dock">
-      {#if problem && problem === trouble?.message}<EngineFailureCard message={problem} failure={trouble.failure} onretry={!busy && !where && !status?.access.read_only ? () => regenerate(null) : undefined} />{:else if problem}<p class="problem" role="alert">{problem}</p>{/if}
-      {#if unanswered && !busy && !where && !status?.access.read_only}
-        {#if unanswered === "here" ? advice : localModel && place?.mode !== "online_only"}<OnlineAdvice {advice} local={localModel} onadvice={takeAdvice} onprepare={prepare} />{/if}
-      {/if}
-      {#if preparing && conversation && !busy && !where}
-        {#key conversation.id}
-          <BriefCard conversation={conversation.id} providers={offered(modelList.online)} first={preparing} onsend={(choice) => ((preparing = null), regenerate(choice))} onclose={() => (preparing = null)} />
-        {/key}
-      {/if}
-      {#if refusal}
-        {#key refusal}
-          <ConsentCard {refusal} canStay={!!refusal.asked && place?.mode !== "online_only" && !!modelList.choices && modelList.choices.local.length + modelList.choices.groups.length > 0} onresend={() => regenerate(refusal?.asked ?? null)} onstay={() => (chooseOnline(null), regenerate(null))} onclose={() => (refusal = null)} />
-        {/key}
-      {/if}
-      <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} {draft} onclose={() => (verify = null)} onanswer={answerApproval} />
-      {#if status?.access.read_only}
-        <!-- a device paired without the write right (SECURITY-017): it follows, it sends nothing -->
-        <ReadOnlyHelp text={t("chat.read_only")} />
-      {:else}
-        {#if conversation && !where}
-          <MemoryWaiting tick={changesTick} />
-          <!-- keyed: what one of these panels was showing or saying of a conversation does not stay over the next one -->
+      <div class="over">
+        {#if problem && problem === trouble?.message}<EngineFailureCard message={problem} failure={trouble.failure} onclose={() => (problem = "")} onretry={!busy && !where && !status?.access.read_only ? () => regenerate(null) : undefined} />{:else if problem}<p class="problem" role="alert"><span>{problem}</span><CloseNote what={t("dock.problem")} onclose={() => (problem = "")} /></p>{/if}
+        {#if unanswered && !busy && !where && !status?.access.read_only}
+          {#if unanswered === "here" ? advice : localModel && place?.mode !== "online_only"}<OnlineAdvice {advice} local={localModel} onadvice={takeAdvice} onprepare={prepare} />{/if}
+        {/if}
+        {#if preparing && conversation && !busy && !where}
           {#key conversation.id}
-            <FormCard conversation={conversation.id} tick={changesTick} waiting={busy} onanswered={sendAnswers} />
-            <PlanCard conversation={conversation.id} tick={changesTick} waiting={busy} onapproved={carryOutPlan} />
-            <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={may()} />
-            <Changes conversation={conversation.id} tick={changesTick} canOpen={!!status?.can_open_files} onundone={reloadConversation} />
+            <BriefCard conversation={conversation.id} providers={offered(modelList.online)} first={preparing} onsend={(choice) => ((preparing = null), regenerate(choice))} onclose={() => (preparing = null)} />
           {/key}
         {/if}
-        {#if celebrating}<FirstAnswer onclose={() => (celebrating = false)} />{/if}
-        {#if options}<OptionNotes {options} />{/if}
-        {#if deep && !where}<DeepNote bind:depth offline={!!status?.offline || options?.web === false} />{/if}
-        {#if !where && !online && placeNote(place)}<PlaceNote why={placeNote(place) as Exclude<PlaceView["why"], "">} nowhere={place?.first === "nowhere"} />{/if}
-        <ComposerPanels {editing} suggested={slash.list} marked={slash.at} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
+        {#if refusal}
+          {#key refusal}
+            <ConsentCard {refusal} canStay={!!refusal.asked && place?.mode !== "online_only" && !!modelList.choices && modelList.choices.local.length + modelList.choices.groups.length > 0} onresend={() => regenerate(refusal?.asked ?? null)} onstay={() => (chooseOnline(null), regenerate(null))} onclose={() => (refusal = null)} />
+          {/key}
+        {/if}
+        <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} {draft} onclose={() => (verify = null)} onanswer={answerApproval} />
+        {#if status?.access.read_only}
+          <!-- a device paired without the write right (SECURITY-017): it follows, it sends nothing -->
+          <ReadOnlyHelp text={t("chat.read_only")} />
+        {:else}
+          {#if conversation && !where}
+            <MemoryWaiting tick={changesTick} conversation={conversation.id} />
+            <!-- keyed: what one of these panels was showing or saying of a conversation does not stay over the next one -->
+            {#key conversation.id}
+              <FormCard conversation={conversation.id} tick={changesTick} waiting={busy} onanswered={sendAnswers} />
+              <PlanCard conversation={conversation.id} tick={changesTick} waiting={busy} onapproved={carryOutPlan} onmore={() => openTools("follow")} ongoon={busy ? undefined : () => void send(t("splan.go_on_message"))} />
+              <Changes conversation={conversation.id} tick={changesTick} canOpen={!!status?.can_open_files} onundone={reloadConversation} />
+            {/key}
+          {/if}
+          {#if celebrating}<FirstAnswer onclose={() => (celebrating = false)} />{/if}
+          {#if options}<OptionNotes {options} conversation={conversation?.id ?? ""} />{/if}
+          {#if deep && !where}<DeepNote bind:depth offline={!!status?.offline || options?.web === false} />{/if}
+          {#if !where && !online && placeNote(place)}<PlaceNote why={placeNote(place) as Exclude<PlaceView["why"], "">} nowhere={place?.first === "nowhere"} conversation={conversation?.id ?? ""} />{/if}
+          <ComposerPanels {editing} suggested={slash.list} marked={slash.at} {projectCommands} bind:showHelp bind:commandNotice bind:queue elsewhere={live !== null && !liveHere} oncancel={cancelEdit} onpick={suggest} />
+        {/if}
+      </div>
+      {#if !status?.access.read_only}
         <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} oncommands={showCommands} option={slash.list.length ? "slash-" + slash.at : ""} answering={whoAnswers} conversation={where + "/" + (conversation?.id ?? conversationOf(location.hash) ?? "")}>
           {#snippet controls()}
             {#if options}
@@ -1445,6 +1461,9 @@
         </Composer>
       {/if}
     </div>
+    {#if toolsOpen && conversation && !where}
+      {#key conversation.id}<ConversationTools bind:part={toolsPart} tick={changesTick} temporary={!!conversation.temporary} conversation={conversation.id} title={conversation.title || t("chat.untitled")} messages={conversation.messages} canConfigure={may()} canChange={!status?.access.read_only} onchanged={filesChanged} onclose={closeTools} />{/key}
+    {/if}
     {#if comparing && conversation}
       {#key comparing.times}<SecondAnswer conversation={conversation.id} model={comparing.model} request={comparing.request} onchanged={reloadConversation} onclose={closeComparison} />{/key}
     {/if}
@@ -1487,32 +1506,47 @@
   .dock {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
     width: 100%;
-    max-width: var(--measure);
-    max-height: 70%;
+    max-width: var(--chat-width);
+    max-height: max(70%, min(85%, 29rem)); /* on a low screen, a question and the field together, whole */
+    min-height: 0; /* never past the bottom of a phone */
     margin: 0 auto;
-    padding: var(--space-2) var(--space-4) var(--space-3);
-    position: relative; /* the texts hidden for the eyes inside are placed here and scroll with it, never by <main> (which would scroll too) */
+    padding: 0 var(--space-4) var(--space-3);
+    position: relative; /* the texts hidden for the eyes inside are placed here, never by <main> (which would scroll too) */
+  }
+
+  /* What stands over the field may be taller than its room: it alone scrolls, the field stays whole under it. */
+  .over {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-height: 0;
+    margin: 0 calc(-1 * var(--space-4)); /* room for the ring of what has the focus */
+    padding: var(--space-2) var(--space-4) 0;
+    position: relative;
     overflow-y: auto;
   }
 
-  /* What stands over the field may be taller than its room: it scrolls behind the field, which never leaves the screen. */
+  .over:has(> :global(*)) {
+    padding-bottom: var(--space-2);
+  }
+
   .dock > :global(.composer) {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
     flex: none;
   }
 
   /* One thing at a time over the field: a question to answer first, then the changed files, then what is only good to know. */
-  .dock:has(> :global(:is(.approval, .form, .plan, .consent, .brief))) > :global(:is(.changes, .memory-waiting, .first-answer)),
-  .dock:has(> :global(.changes)) > :global(:is(.memory-waiting, .first-answer)),
-  .dock:has(> :global(.memory-waiting)) > :global(.first-answer) {
+  .over:has(> :global(:is(.approval, .form, .plan, .consent, .brief))) > :global(:is(.changes, .memory-waiting, .first-answer)),
+  .over:has(> :global(.changes)) > :global(:is(.memory-waiting, .first-answer)),
+  .over:has(> :global(.memory-waiting)) > :global(.first-answer) {
     display: none;
   }
 
   .problem {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-danger);
     border-radius: var(--radius-md);

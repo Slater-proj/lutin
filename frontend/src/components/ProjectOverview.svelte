@@ -46,8 +46,8 @@
 
   type Figure = { id: string; icon: IconName; value: string; label: string; href?: string };
   const figures = $derived<Figure[]>([
-    { id: "conversations", icon: "chat", value: String(project.conversations), label: t(project.conversations === 1 ? "poverview.conversations_one" : "poverview.conversations") },
-    ...(preview && !preview.error ? [{ id: "files", icon: "file" as const, value: preview.files + (preview.truncated ? "+" : ""), label: t(preview.files === 1 ? "poverview.files_one" : "poverview.files") }] : []),
+    { id: "conversations", icon: "chat", value: String(project.conversations), label: t(project.conversations === 1 ? "poverview.conversations_one" : "poverview.conversations"), href: addressOf(id, "conversations") },
+    ...(preview && !preview.error ? [{ id: "files", icon: "file" as const, value: preview.files + (preview.truncated ? "+" : ""), label: t(preview.files === 1 ? "poverview.files_one" : "poverview.files"), href: addressOf(id, "files") }] : []),
     ...(decisions === null ? [] : [{ id: "decisions", icon: "decision" as const, value: String(decisions), label: t(decisions === 1 ? "poverview.decisions_one" : "poverview.decisions"), href: addressOf(id, "decisions") }]),
     ...(skills === null ? [] : [{ id: "skills", icon: "skill" as const, value: String(skills), label: t(skills === 1 ? "poverview.skills_one" : "poverview.skills"), href: addressOf(id, "tools") }]),
   ]);
@@ -66,47 +66,50 @@
   </ul>
 
   <div class="sides">
-    <section aria-labelledby="poverview-recent">
-      <h3 id="poverview-recent">{t("poverview.recent")}</h3>
-      {#if recent?.length}
-        <ul class="recent">
-          {#each recent as conversation (conversation.id)}
-            <li><a href={"#/chat/" + conversation.id}><span class="title">{conversation.title || t("chat.untitled")}</span><span class="muted">{formatDay(conversation.updated_at, language())}</span></a></li>
-          {/each}
-        </ul>
-      {:else if recent}
-        <p class="empty">{t("poverview.no_conversation")}</p>
-      {/if}
-    </section>
+    <div class="column">
+      <section aria-labelledby="poverview-recent">
+        <h3 id="poverview-recent">{t("poverview.recent")}</h3>
+        {#if recent?.length}
+          <ul class="recent">
+            {#each recent as conversation (conversation.id)}
+              <li><a href={"#/chat/" + conversation.id}><span class="title">{conversation.title || t("chat.untitled")}</span><span class="muted">{formatDay(conversation.updated_at, language())}</span></a></li>
+            {/each}
+          </ul>
+          <div><a class="button quiet" href={addressOf(id, "conversations")}>{t("poverview.all_conversations")}</a></div>
+        {:else if recent}
+          <p class="empty">{t("poverview.no_conversation")}</p>
+        {/if}
+      </section>
+
+      <section aria-labelledby="poverview-found">
+        <h3 id="poverview-found">{t("poverview.found")}</h3>
+        {#if taken.length}<ul class="taken" role="status">{#each taken as line, index (index)}<li>{line}</li>{/each}</ul>{/if}
+        {#if preview?.error}
+          <p class="problem">{preview.error}</p>
+        {:else if preview}
+          <ul class="facts">
+            <li><a href={addressOf(id, "files")}>{preview.files === 1 ? t("projects.files_one") : t(preview.truncated ? "projects.files_many" : "projects.files", preview.files)}</a></li>
+            {#each preview.reads as read (read)}<li>{t("projects.reads", read)}</li>{/each}
+            {#if preview.conversation_copies}<li>{t("projects.copies", preview.conversation_copies)}</li>{/if}
+            {#if preview.git}<li>{t("projects.git")}</li>{/if}
+          </ul>
+          {#if preview.previous_assistant?.to_take_over && canConfigure}
+            <p>{t("projects.previous", preview.previous_assistant.conversations, preview.previous_assistant.skills)}</p>
+            <Takeover path={preview.previous_assistant.folder} ondone={(summary) => ((taken = summary), void look())} />
+          {:else if preview.previous_assistant}
+            <p class="muted">{t("projects.previous_done")}</p>
+          {/if}
+        {:else if !problem}
+          <p class="muted" role="status">{t("projects.reading")}</p>
+        {/if}
+      </section>
+    </div>
 
     <section aria-labelledby="poverview-instructions">
       <h3 id="poverview-instructions">{t("psettings.instructions")}</h3>
       {#if project.instructions}<p class="instructions">{project.instructions}</p>{:else}<p class="muted">{t("poverview.no_instructions")}</p>{/if}
       {#if project.agents_md}<p class="muted">{t("psettings.agents_md")}</p>{/if}
       <div><a class="button quiet" href={addressOf(id, "instructions")}>{t(project.instructions ? "poverview.change_instructions" : "poverview.write_instructions")}</a></div>
-    </section>
-
-    <section aria-labelledby="poverview-found">
-      <h3 id="poverview-found">{t("poverview.found")}</h3>
-      {#if taken.length}<ul class="taken" role="status">{#each taken as line, index (index)}<li>{line}</li>{/each}</ul>{/if}
-      {#if preview?.error}
-        <p class="problem">{preview.error}</p>
-      {:else if preview}
-        <ul class="facts">
-          <li>{preview.files === 1 ? t("projects.files_one") : t(preview.truncated ? "projects.files_many" : "projects.files", preview.files)}</li>
-          {#each preview.reads as read (read)}<li>{t("projects.reads", read)}</li>{/each}
-          {#if preview.conversation_copies}<li>{t("projects.copies", preview.conversation_copies)}</li>{/if}
-          {#if preview.git}<li>{t("projects.git")}</li>{/if}
-        </ul>
-        {#if preview.previous_assistant?.to_take_over && canConfigure}
-          <p>{t("projects.previous", preview.previous_assistant.conversations, preview.previous_assistant.skills)}</p>
-          <Takeover path={preview.previous_assistant.folder} ondone={(summary) => ((taken = summary), void look())} />
-        {:else if preview.previous_assistant}
-          <p class="muted">{t("projects.previous_done")}</p>
-        {/if}
-      {:else if !problem}
-        <p class="muted" role="status">{t("projects.reading")}</p>
-      {/if}
     </section>
   </div>
 </div>
@@ -185,6 +188,12 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
     align-items: start;
     gap: var(--space-4);
+  }
+
+  .column {
+    display: grid; /* one under the other, whatever the height of what stands beside */
+    gap: var(--space-4);
+    min-width: 0;
   }
 
   section {
