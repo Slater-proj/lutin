@@ -10,8 +10,8 @@ from unittest import mock
 
 import context  # noqa: F401
 from lutin import app_context, core, page_player
-from lutin.agent import closing_rounds, loop
-from lutin.tools import page_check, paths, syntax_check, writing
+from lutin.agent import closing_rounds, loop, room
+from lutin.tools import backups, page_check, paths, syntax_check, writing
 
 
 class InAFolder(unittest.TestCase):
@@ -80,7 +80,80 @@ class WhatIsSeen(InAFolder):
         )
 
 
+class WhatIsLeftAlone(InAFolder):
+    """A page that a program makes or sends does not open by a double-click: nothing is said about it."""
+
+    BODY = '<script type="module" src="/src/main.js"></script><script>fetch("/api/list"); new THREE.Scene();</script>'
+
+    def test_the_pages_of_a_project_with_its_own_server(self):
+        page = self.page(self.BODY.replace("/src", "src"))
+        self.assertTrue(page_check.problems(page))
+        for name, body in (
+            ("package.json", '{"devDependencies": {"vite": "^7.0.0"}}'),
+            ("requirements.txt", "Flask==3.1\n"),
+            ("manage.py", ""),
+        ):
+            self.page(body, name)
+            self.assertEqual(page_check.problems(page), [], name)
+            self.assertTrue(
+                page_check.problems(page, finished=True), "what was asked for on its own is still looked at"
+            )
+            (self.root / name).unlink()
+
+    def test_a_template_and_addresses_from_the_root(self):
+        self.assertEqual(page_check.problems(self.page("<p>{{ name }}</p>" + self.BODY, "a.html")), [])
+        self.assertEqual(page_check.problems(self.page(self.BODY, "views/b.html")), [])
+        self.assertEqual(page_check.problems(self.page(self.BODY, "c.html")), [])
+
+    def test_a_page_filled_in_by_the_browser_is_not_a_template(self):
+        vue = '<script src="https://cdn.example/vue.global.js"></script><p>{{ name }}</p><script>new THREE.Scene();</script>'
+        self.assertTrue(page_check.problems(self.page(vue)))
+
+    def test_what_was_already_wrong_belongs_to_the_person(self):
+        page = self.page("<script>new THREE.Scene();</script>")
+        ctx = {"tour": {"id": "page-before", "fichiers": {}}}
+        backups.back_up(page, ctx)
+        self.addCleanup(shutil.rmtree, core.DATA / "sauvegardes" / "page-before", True)
+        self.page("<script>new THREE.Scene(); new PIXI.Application();</script>")
+        ((_name, told),) = page_check.last_look(dict(ctx, **{page_check.PAGES: [page]}))
+        self.assertEqual(len(told), 1)
+        self.assertIn("PIXI", told[0])
+        self.assertTrue(page_check.were_there([("index.html", told)], ctx))
+
+    def test_the_version_that_worked_never_replaces_the_work_of_the_person(self):
+        page = self.page("good")
+        ctx = {"tour": {"id": "page-hand", "conversation": "", "fichiers": {}}, page_check.GOOD: {page: b"good"}}
+        self.addCleanup(shutil.rmtree, core.DATA / "sauvegardes" / "page-hand", True)
+        backups.back_up(page, ctx)
+        self.page("worse")
+        backups.record_after(ctx, page)
+        self.page("written by hand meanwhile")
+        self.assertFalse(page_check.put_back(ctx))
+        self.assertEqual(page.read_text(encoding="utf-8"), "written by hand meanwhile")
+
+    def test_a_library_kept_in_the_folder_is_not_unfinished_work(self):
+        self.page("function a(){}" * 300, "lib/three.min.js")
+        page = self.page('<script src="lib/three.min.js"></script>')
+        self.assertEqual(page_check.problems(page, finished=True), [])
+
+
 class WhatTheModelIsTold(InAFolder):
+    def test_a_colour_changed_is_not_played_and_a_stop_is_heard(self):
+        page = self.page('<link rel="stylesheet" href="a.css"><script src="a.js"></script>')
+        style, script = self.page("p{}", "a.css"), self.page("var a;", "a.js")
+        ctx = {"outils_autorises": {"apercu_page"}, "stop": threading.Event()}
+        with mock.patch.object(page_player, "play", return_value=page_player.Seen()) as play:
+            page_check.noted(style, "p{}", ctx)
+            page_check.last_look(ctx)
+            play.assert_not_called()
+            page_check.noted(script, "var a;", ctx)
+            page_check.last_look(ctx)
+            self.assertIs(play.call_args.kwargs["stop"], ctx["stop"])
+        page_check.noted(page, page.read_text(encoding="utf-8"), ctx)
+        ctx["stop"].set()
+        with mock.patch.object(page_player, "play", side_effect=page_player.PlayerError("stopped")):
+            self.assertRaises(core.TurnStopped, page_check.last_look, ctx)
+
     def test_the_result_of_a_write_says_it_for_the_page_and_for_its_script(self):
         page = self.page('<script src="game.js"></script>')
         ctx = {}
@@ -189,13 +262,11 @@ class BeforeTheAnswer(InAFolder):
                 "id": "c",
                 "messages": [{"role": "user", "content": request}, {"role": "user", "content": "thanks"}],
             }
-            with (
-                mock.patch.object(fit_assistant, "roomier_window", lambda *_a: 65536),
-                mock.patch.object(loop, "fit_window"),
-            ):
-                loop._room_to_work(conv, r, lambda _e: None)
-                loop.ROOMY.clear()
-            self.assertEqual(r["num_ctx"], expected, request)
+            with mock.patch.object(fit_assistant, "roomier_window", lambda *_a: 65536):
+                room.give(conv, r)
+            given = room.wanted(r, chosen)
+            room.GIVEN.clear()
+            self.assertEqual(given, expected, request)
 
     def test_a_page_written_in_the_answer_is_saved_not_asked_again(self):
         page, asked, rounds = "<!doctype html><html>" + "<p>x</p>" * 100 + "</html>", [], []

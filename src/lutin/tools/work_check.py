@@ -11,6 +11,7 @@ import re
 from .. import app_context as _context
 from ..i18n import t as _t
 from . import page_check
+from .backups import before_turn
 from .paths import rel
 from .syntax_check import check_syntax
 
@@ -60,15 +61,17 @@ def progress(ctx):
     return (ctx.get(WORK) or {}).get("order", 0)
 
 
-def _unread(files):
-    """[(name, error)] for the files written in this turn that cannot even be read by their language."""
+def _unread(files, ctx):
+    """[(name, error)] for the files this turn left unreadable by their language. One that was so before is the person's
+    way of writing it, or theirs to correct."""
     found = []
     for file in files:
         try:
             error = check_syntax(file, file.read_bytes().decode("utf-8").replace("\r\n", "\n"))
         except (OSError, UnicodeDecodeError):
             continue
-        if error:
+        before = before_turn(ctx, file) if error else None
+        if error and (before is None or not check_syntax(file, before)):
             found.append((rel(file), error))
     return found
 
@@ -79,7 +82,7 @@ def last_look(ctx, can_run):
     if not work or ctx.get("essai"):
         return ""
     files = [f for f in work["written"] if f.is_file()]
-    broken = _unread(files)[:MAX_FILES]
+    broken = _unread(files, ctx)[:MAX_FILES]
     if broken:
         return (
             "Avant de répondre, Lutin a relu les fichiers que tu viens d'écrire : ils contiennent une erreur de syntaxe.\n"
@@ -90,7 +93,7 @@ def last_look(ctx, can_run):
         return ""
     at, command, code, end = work["ran"] or (0, "", 0, "")
     # The scripts of a page are tried with the page (`page_check`), not by a command.
-    code_files = [f for f in files if CODE.fullmatch(f.suffix) and not page_check.pages_of(f)]
+    code_files = [f for f in files if CODE.fullmatch(f.suffix) and not page_check.played_with(f, ctx)]
     since = [f for f in code_files if work["written"][f] > at]
     if since:
         return _untried([rel(f) for f in since], command if code else "")

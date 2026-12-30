@@ -157,7 +157,7 @@ class Recommended(unittest.TestCase):
 
 class SingleCard(unittest.TestCase):
     """ExLlamaV3 never spills into the computer's memory and reserves the cache of the conversation window at once
-    (maintainer, 2026-11-21, RTX 4090 24 GB: a 40B at 22.8 GB, judged "Juste" (borderline), failed with
+    (seen 2026-11-21 on a 24 GB card: a 40B at 22.8 GB, judged "Juste" (borderline), failed with
     "Insufficient VRAM in split for model and cache")."""
 
     def profile(self, vram=24.0):

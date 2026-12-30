@@ -25,6 +25,7 @@ import threading
 import time
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
+from . import room
 from .engine import _estimate_before_load
 from .context import fit_window, history_room, overflows
 from .scribe import SCRIBE_MESSAGES, _signature, cancel_scribe, scribe, start_scribe, unread_messages
@@ -173,6 +174,7 @@ def _fit_window(state):
     trained for 8,192 tokens is sent 24,576 and answers worse past its own length. The person is told once per
     conversation and per figure, with the way to a larger window.
     """
+    room.give(state.conv, state.r)  # before the history is cut to the window
     fit_window(state.r, state.emit, state.conv.get("id"))
 
 

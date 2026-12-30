@@ -19,13 +19,11 @@ from .. import turn_state
 from .. import web
 from .. import prompt_layout
 from .. import creation_brief
-from .. import fit_assistant
 from .. import measured_speed
 from .. import model_advice
 from ..tools import page_check, work_check
 from ..i18n import t as _t
 import types
-from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .prompts import (
@@ -61,8 +59,8 @@ from .context import (
 )
 from .summaries import rephrase_search
 from .turn import timestamp
-from .model_call import UNFINISHED, _call_model, stamped
-from . import brief
+from .model_call import THINKS_AT_MOST, UNFINISHED, _call_model, stamped
+from . import brief, room
 from .closing_rounds import ClosingRounds
 
 
@@ -273,46 +271,6 @@ def with_secret_instruction(history, since):
     return told
 
 
-# (engine, model) -> the longer window it was given. Every conversation keeps it from then on: two windows for one model
-# would have the engine load it again each time the person goes from one conversation to the other.
-ROOMY = {}
-WORK_TOOLS = {"ecrire", "modifier", "modifier_plusieurs", "executer"}
-
-
-def _works(conv):
-    """True for a conversation where something is made or changed: asked for, or already going on."""
-    return any(
-        creation_brief.kind(m.get("content"))
-        if m.get("role") == "user"
-        else any((call.get("function") or {}).get("name") in WORK_TOOLS for call in m.get("tool_calls") or ())
-        for m in conv["messages"]
-    )
-
-
-def _room_to_work(conv, r, emit):
-    """A longer window for a conversation where something is made: a program, the thoughts before it, its files read again
-    and its repairs do not fit in the usual one. Only when the window is the one Lutin chose, and when the model keeps its
-    place and its speed (`fit_assistant.roomier_window`)."""
-    asked = int(r.get("_num_ctx_asked") or r["num_ctx"])
-    if asked != _m.DEFAULT_SETTINGS["num_ctx"] or r.get("machine") or r.get("_mission"):
-        return
-    engine = agent.current_engine(r)
-    key = (getattr(engine, "id", ""), r["modele"])
-    window = ROOMY.get(key, asked)
-    if window == asked:
-        if not _works(conv):
-            return
-        try:
-            window = fit_assistant.roomier_window(engine, r["modele"], asked)
-        except Exception as error:  # noqa: BLE001  (an estimate must never prevent answering)
-            _m.log_event(f"Fenêtre de travail : {error!r}")
-            return
-    if window > asked:
-        ROOMY[key] = window
-        r["num_ctx"] = r["_num_ctx_asked"] = window
-        fit_window(r, emit, conv.get("id"))
-
-
 def _nothing_to_make(r, ctx):
     """True for a turn that writes no page: no writing tool, a dry run, a mission (it has its own instructions), a plan."""
     return bool(
@@ -405,6 +363,7 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim, closin
     return prompt_layout.attach_tail(msgs, _m.text_tasks(conv))
 
 
+THINKING_S = 5 * 60  # seconds of thoughts before a creation, for a model that writes slowly
 FAST = 15  # words (tokens) a second under which a long reflection keeps the person waiting too long
 
 
@@ -460,7 +419,11 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
     context_report = {}
     # Something to make deserves the long reflection, where it takes minutes and not an hour: the work is tried afterwards
     # anyway, and that is worth more than the thoughts before it.
-    effort = r.get("_effort") or ("high" if thinks and ctx.get(page_check.CREATION) and _writes_fast(r) else "")
+    creates = thinks and bool(ctx.get(page_check.CREATION))
+    fast = creates and _writes_fast(r)
+    effort = r.get("_effort") or ("high" if fast else "")
+    # On a slow machine a model writes the whole program in its thoughts, several times: after a while it is told to write.
+    ctx[THINKS_AT_MOST] = THINKING_S if creates and not fast and not r.get("_effort") else 0
     body = {
         "model": r["modele"],
         "messages": adjust_context(msgs, r["num_ctx"], 1.0, tools, context_report),
@@ -527,7 +490,8 @@ def agent_loop(conv, r, emit, ctx, stop):
         continuation.answer(conv, r, emit, ctx, stop)  # the rest of the last answer, added to it
         return
     _choose_model(conv, r, emit, _last_request(conv))
-    _room_to_work(conv, r, emit)
+    if room.give(conv, r):  # the router may have chosen a model the start of the turn did not know
+        fit_window(r, emit, conv.get("id"))
     p = _prepare_loop(conv, r, emit, ctx)
     closing = ClosingRounds(conv, r, emit, ctx)
     try:
@@ -537,8 +501,13 @@ def agent_loop(conv, r, emit, ctx, stop):
         raise
 
 
+FENCE_REMINDER = (
+    "Rien n'est enregistré pour {} : on ne sait pas où ce fichier s'arrête, coupé avant sa fin ou parce qu'il contient "
+    "lui-même des lignes ```. Écris-le de nouveau en entier, entre deux lignes de QUATRE accents graves (````langage fichier=chemin … ````)."
+)
 # A turn whose number of steps was left to Lutin goes on by itself while it advances, up to this many steps.
 STEPS_AT_MOST = 200
+READING_BLOCKS = 3  # blocks of steps given to a turn that only reads
 
 
 class _Steps:
@@ -547,17 +516,20 @@ class _Steps:
 
     def __init__(self, r, ctx, guard, limit):
         self.block, self.limit = limit, limit
-        self.free = limit == _m.DEFAULT_SETTINGS["tours_max"] and not r.get("_mission")
-        self.ctx, self.guard, self.before = ctx, guard, 0
+        self.free = limit == _m.DEFAULT_SETTINGS["tours_max"] and not (r.get("_mission") or r.get("_sans_personne"))
+        self.ctx, self.guard, self.worked, self.learnt = ctx, guard, 0, 0
 
     def last(self, index):
         """True when step `index` must be the last one; a turn that advances is given another block of steps."""
         if index < self.limit - 1:
             return False
-        done = work_check.progress(self.ctx) + self.guard.learnt
-        advances = done - self.before >= self.block // 3
+        worked, learnt = work_check.progress(self.ctx), self.guard.learnt
+        # Files written and commands run are work; reading alone is only a preparation, which must end.
+        advances = worked - self.worked >= 2 or (
+            learnt - self.learnt >= self.block // 3 and self.limit < READING_BLOCKS * self.block
+        )
         if self.free and advances and not self.guard.abandon and self.limit < STEPS_AT_MOST:
-            self.before, self.limit = done, self.limit + self.block
+            self.worked, self.learnt, self.limit = worked, learnt, self.limit + self.block
             return False
         return True
 
@@ -620,6 +592,13 @@ def _steps(conv, r, emit, ctx, stop, p, closing):
                     )
         if not calls and not last_round and "ecrire" in ctx["outils_autorises"]:
             calls, content = _written_in_the_answer(conv, ctx, content, emit, msgs)
+        cut_files = [] if calls or last_round else creation_brief.files_in(content)[2]
+        if cut_files and unread_calls < 2:
+            unread_calls += 1
+            false_claim = (content, FENCE_REMINDER.format(", ".join(cut_files)))
+            observatory.record("relance", conv["id"], motif="bloc ambigu", modele=r["modele"])
+            emit({"type": "etat", "texte": _t("Je relance le modèle…")})
+            continue
         if not calls and raw_call_at(content) is not None:
             # A call nobody could read (or asked when there is no tool any more): never shown, never kept.
             content, held = without_raw_calls(content), ""
@@ -700,7 +679,7 @@ def _steps(conv, r, emit, ctx, stop, p, closing):
                 }
             )
             continue
-        if not calls and closing.goes_on(content, caps, last_round):
+        if not calls and _goes_on(closing, content, caps, last_round):
             continue
         if not calls:
             message["content"] = web.with_sources(content, ctx, last_request)
@@ -755,6 +734,17 @@ def _steps(conv, r, emit, ctx, stop, p, closing):
             continue
 
 
+def _goes_on(closing, content, caps, last_round):
+    """`closing.goes_on`, whose failure (a file held by another program, a browser that dies) never costs the answer."""
+    try:
+        return closing.goes_on(content, caps, last_round)
+    except _m.TurnStopped:
+        raise
+    except Exception as error:  # noqa: BLE001
+        _m.log_event(f"Vérification du travail impossible : {error!r}")
+        return False
+
+
 def _received(conv, msgs):
     """What the model read, as one text: the documents joined to the messages it was sent (what they hold is a quotation, not
     its own words), and the tool results since the user's last request (files, web pages), whole even when they were sent
@@ -768,17 +758,30 @@ def _received(conv, msgs):
     return " ".join(received)
 
 
+def _read_not_typed(conv, msgs):
+    """`_received` without the person's own words."""
+    text = _received(conv, msgs)
+    for message in conv["messages"]:
+        typed = str(message.get("content") or "") if message.get("role") == "user" else ""
+        if typed.strip():
+            text = text.replace(typed, " ")
+    return text
+
+
 def _written_in_the_answer(conv, ctx, content, emit, msgs):
     """(calls, the rest of the answer): the files written in plain sight are saved by the same tool, with the same approval."""
-    files, rest = creation_brief.files_in(content)
+    files, rest, unsafe = creation_brief.files_in(content)
     asked = ctx.get(page_check.CREATION)
-    if not files and asked:
+    if not files and asked and not unsafe:
         page = creation_brief.page_in(content)
         if page:
             files, rest = [page[:2]], page[2]
-    read = _received(conv, msgs) if files else ""
-    if not files or any(code.strip() in read for _path, code in files):
-        return [], content  # nothing written, or a file it quotes: a document must not have itself saved
+    # A file it quotes from what it read is not one it writes: a document must not have itself saved. What the person typed is
+    # theirs to have saved.
+    read = _read_not_typed(conv, msgs) if files else ""
+    files = [one for one in files if one[1].strip() not in read]
+    if not files:
+        return [], content
     # a page made for the conversation goes with what the conversation produced; the code of a project stays in the project
     paths = [
         produced_files.path_for(conv, path) if asked in ("game", "thing") and "/" not in path else path
@@ -806,6 +809,3 @@ def _stopped_at_the_limit(emit):
             "texte": _t("Beaucoup d'étapes d'outils dans ce tour : écris « continue » pour que je poursuive."),
         }
     )
-
-
-_context.register(__name__, ROOMY)

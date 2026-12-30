@@ -12,6 +12,8 @@ The text goes at the end of the person's message, so what comes before it stays 
 
 import re
 
+from . import offline
+
 _MAKE = (
     r"(?:fai(?:s|re|tes)|cr[ée]{1,2}(?:r|s|z)?|code[rz]?|programme[rz]?|d[ée]veloppe[rz]?|r[ée]alise[rz]?|construi(?:s|re)|"
     r"[ée]cri(?:s|re)|g[ée]n[èe]re[rz]?|g[ée]n[ée]rer|imagine|make|build|create|write|code|design|develop|generate|program)"
@@ -35,18 +37,25 @@ _LANGUAGE = (
     r"java|kotlin|swift|php|laravel|symfony|ruby|rails|lua|love2d|godot|unity|unreal|bash|powershell|batch|react|vue|svelte|angular|"
     r"next\.?js|typescript|flutter|android|ios|arduino|esp32|docker|sql)"
 )
-_BETWEEN = r"\b[^.\n]{0,80}\b"
-GAME = re.compile(r"\b" + _MAKE + _BETWEEN + _GAME + r"\b", re.I)
-THING = re.compile(r"\b" + _MAKE + _BETWEEN + _THING + r"\b", re.I)
-# right after the verb: « write an article about this tool » asks for no program
-PROGRAM = re.compile(
-    r"\b"
+# The thing asked for comes right after the verb: « make me a pinball ». « Make a summary of this page » asks for no page, so
+# nothing between them may begin another complement.
+_OTHER = r"(?:de|du|des|d|sur|pour|par|dans|avec|et|à|au|aux|en|cette|ce|cet|ces|of|on|about|for|this|that|these|with|in|and|the|to|from)"
+_ASKED = (
+    r"\b(?:"
     + _MAKE
-    + r"(?:[- ]?(?:moi|nous|me|us))?\s+(?:une?|le|la|an?|the|my|mon|ma)\s+(?:[\w'-]+\s+){0,2}"
-    + _PROGRAM
+    + r"(?:[- ]?(?:moi|nous|me|us))?|je (?:veux|voudrais)|j['’]aimerais|i(?: want|['’]d like| would like))\s+"
+    r"(?:une?|le|la|an?|mon|ma|my)\s+(?:(?!" + _OTHER + r"\b)[\w'’-]+\s+){0,3}"
+)
+GAME = re.compile(_ASKED + _GAME + r"\b(?!\s+de\s+(?:société|cartes?|mots|rôle))", re.I)
+# « write a page about Napoleon » is a text
+THING = re.compile(
+    _ASKED
+    + r"(?!(?<=crire une )page\b(?! web)|(?<=cris une )page\b(?! web)|(?<=write a )page\b(?! web))"
+    + _THING
     + r"\b",
     re.I,
 )
+PROGRAM = re.compile(_ASKED + _PROGRAM + r"\b", re.I)
 LANGUAGE = re.compile(r"(?<![\w.])" + _LANGUAGE + r"(?![\w+#])", re.I)
 # A change to something already there, or a question about it, is not a creation.
 CHANGE = re.compile(
@@ -68,8 +77,14 @@ BRIEF = (
     "lignes sont normales : la longueur du code n'est pas limitée, seule ta phrase de fin est courte.\n"
     "3. Soigne ce qu'on voit : une palette choisie, des ombres, de la lumière, des dégradés, des animations douces, une "
     "typographie lisible, une mise en page qui remplit bien la fenêtre et s'adapte à sa taille.\n"
+)
+WITH_A_LIBRARY = (
     "4. Une bibliothèque connue quand elle rend le résultat vraiment meilleur (3D, physique, graphiques), sinon aucune. Elle "
     "se charge par une adresse complète de cdn.jsdelivr.net ou cdnjs.cloudflare.com, en version « classique », pas en module."
+)
+WITHOUT_INTERNET = (
+    "4. Aucune adresse d'internet dans la page, ni bibliothèque ni police ni image : cette machine travaille hors ligne. Écris "
+    "toi-même ce qu'il faut."
 )
 FOR_A_GAME = (
     "\n5. Pour un jeu : un écran de départ avec les commandes écrites, un vrai début, un score, des vies ou un but, une "
@@ -131,31 +146,82 @@ def page_in(answer):
     return named.group(1) if named else "index.html", found.group(1).strip() + "\n", rest
 
 
-# A file written in plain sight: ```python fichier=src/app.py. A longer fence may hold shorter ones (a Markdown file).
+# A file written in plain sight: ```python fichier=src/app.py. It ends at a bare fence as long as the first one; a fence with a
+# language inside (a README) opens a block of its own.
 _FILE = re.compile(
-    r"^(?P<fence>`{3,})[\w+#.-]*[ \t]+(?:fichier|file|path|chemin)[ \t]*=[ \t]*[\"']?(?P<path>[^\s\"'`]+)[\"']?[ \t]*\r?\n"
-    r"(?P<code>.*?)^(?P=fence)[ \t]*$",
-    re.S | re.M | re.I,
+    r"^(`{3,})[\w+#.-]*[ \t]+(?:fichier|file|path|chemin)[ \t]*=[ \t]*[\"']?([^\s\"'`]+)[\"']?[ \t]*$", re.I
 )
 FILES_AT_ONCE = 12
+_FENCE = re.compile(r"^(`{3,})([^`\n]*)$")
 
 
 def files_in(answer):
-    """([(path, content)], the rest of the answer) for the files a model wrote in its answer with their path. Writing long
-    code inside the text of a call means escaping every quote and every line: local models spend their thoughts on it, and
-    often fail."""
+    """([(path, content)], the rest of the answer, [paths not sure]) for the files a model wrote in its answer with their path.
+
+    Writing long code inside the text of a call means escaping every quote and every line: local models spend their thoughts on
+    it, and often fail. A file whose end is not sure is not taken: half a README must not replace a whole one."""
     text = str(answer or "")
-    found = list(_FILE.finditer(text))[:FILES_AT_ONCE]
-    if not found:
-        return [], text
-    rest = text
-    for one in reversed(found):
-        rest = rest[: one.start()].rstrip() + "\n\n" + rest[one.end() :].lstrip()
-    return [(one.group("path"), one.group("code")) for one in found], rest.strip()
+    if "```" not in text:
+        return [], text, []
+    files, rest = [], []
+    path, fence, body, inside, document = "", "", [], False, ""
+    for line in text.replace("\r\n", "\n").split("\n"):
+        opened = _FILE.match(line)
+        if not path and opened and len(files) < FILES_AT_ONCE:
+            fence, path, body, inside = opened.group(1), opened.group(2), [], False
+            continue
+        if not path:
+            fenced = document and _FENCE.match(line.rstrip())
+            if fenced and not fenced.group(2).strip():
+                return [], text, [document]  # its own blocks have no language: which fence ended it is not known
+            document = "" if fenced else document
+            rest.append(line)
+            continue
+        mark = _FENCE.match(line.rstrip())
+        if mark and len(mark.group(1)) >= len(fence):
+            if mark.group(2).strip():
+                inside = True
+            elif inside:
+                inside = False
+            else:
+                files.append((path, "\n".join(body) + "\n"))
+                document = path if path.lower().endswith((".md", ".mdx", ".markdown", ".rst")) else ""
+                path = ""
+                rest.append("")
+                continue
+        body.append(line)
+    if path:  # never closed: cut short, or closed by a fence that was one of its own
+        return [], text, [path]
+    left = "\n".join(rest)
+    if files and sum(1 for line in left.split("\n") if _FENCE.match(line.rstrip())) % 2:
+        return [], text, [files[-1][0]]
+    return files, re.sub(r"\n{3,}", "\n\n", left).strip() if files else text, []
+
+
+_LEFT_OUT = re.compile(r"^\s*(?://|/\*|<!--|#)?\s*(?:\.\.\.|…)", re.M)
+DRAFT = 2500  # characters: below, a page in the thoughts is a sketch
+
+
+def drafted(thoughts):
+    """(name, page, what comes before) when these thoughts end with a whole page, with nothing left out; None otherwise."""
+    text = str(thoughts or "").rstrip().removesuffix("```").rstrip()
+    lower = text.lower()
+    if not lower.endswith("</html>"):
+        return None
+    start = lower.rfind("<!doctype html")
+    start = start if start >= 0 else lower.rfind("<html")
+    page = text[start:] if start >= 0 else ""
+    if len(page) < DRAFT or _LEFT_OUT.search(page):
+        return None
+    named = re.search(r"fichier=([\w-]{1,60}\.html?)", text)
+    return named.group(1) if named else "index.html", page, text[:start].rstrip()
 
 
 def instruction(asked):
     """What is added to the request, "" for anything that is not a creation."""
     if asked == "program":
         return FOR_A_PROGRAM
-    return BRIEF + (FOR_A_GAME if asked == "game" else "") + "]" if asked else ""
+    if not asked:
+        return ""
+    fourth = WITHOUT_INTERNET if offline.is_active() else WITH_A_LIBRARY
+    return BRIEF + fourth + (FOR_A_GAME if asked == "game" else "") + "]"

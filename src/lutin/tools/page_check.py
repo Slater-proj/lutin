@@ -15,13 +15,17 @@ import re
 import urllib.parse
 
 from .. import app_context as _context
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
+from .backups import back_up, before_turn, ours, record_after
+from .syntax_check import TEMPLATE
 
 # In the turn's context:
 PAGES = "pages_written"  # the pages written or touched, since the last look
 CREATION = "creation"  # what the person asked to make (`creation_brief.kind`): "game", "thing" or ""
 LOOK = "page_look"  # what was seen of the last page played: {"page", "facts", "picture"}
 GOOD = "page_good"  # the files of the last version that worked: {path: bytes}
+PLAYED = "pages_to_play"  # those a script or the page itself changed: a colour changed in a style is not played again
 MAX_PAGES = 3
 MAX_LINES = 8
 MAX_READ = 1_500_000
@@ -72,6 +76,61 @@ LEFT = re.compile(
 )
 EMPTY = re.compile(r"\bfunction\s+([\w$]+)\s*\([^)]*\)\s*\{\s*\}")
 FETCHED = re.compile(r"""\b(?:fetch|\.load|\.open\(\s*["']GET["']\s*,)\s*\(?\s*["'`]([^"'`$]+?)["'`]""")
+
+
+# A page these make or send is not opened by a double-click: it has its modules, its addresses and its data from them.
+_MAKERS = re.compile(
+    r'"(?:vite|webpack|parcel|rollup|esbuild|next|nuxt|astro|gatsby|react-scripts|express|fastify|koa|serve|http-server|live-server|'
+    r'browser-sync|electron|@angular/[\w-]+|@sveltejs/[\w-]+|@tauri-apps/[\w-]+)"\s*:'
+)
+_SERVERS = re.compile(
+    r"\b(?:flask|django|fastapi|starlette|bottle|tornado|aiohttp|http\.server|streamlit|jinja2)\b", re.I
+)
+
+
+# These fill {{ name }} in the browser itself, on a page opened by a double-click.
+_IN_BROWSER = re.compile(r"<script\b[^>]*\bsrc\s*=[^>]*(?:vue|angular|alpine|handlebars|mustache)", re.I)
+_FROM_THE_ROOT = re.compile(
+    r"""<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["']/(?!/)[^"']+\.(?:[mc]?[jt]sx?|css)\b""", re.I
+)
+
+
+def served(page, text=None, own=False):
+    """True for a page a program makes or sends (a template, the page of a Vite or Flask project): what is true of a page
+    opened by a double-click is not true of it, and it is tried by running that program.
+
+    `own`: a page the person asked for on its own; what lies beside it in the folder says nothing about it."""
+    text = _read(page) if text is None else text
+    if page.parent.name in ("templates", "views", "layouts", "_includes"):
+        return True
+    if TEMPLATE.search(text) and not _IN_BROWSER.search(text):
+        return True
+    if own:
+        return False
+    if _FROM_THE_ROOT.search(text):
+        return True
+    folder, root = page.parent, _context.root()
+    while _inside(folder):
+        if _MAKERS.search(_read(folder / "package.json")) or any(
+            (folder / n).is_file() for n in ("manage.py", "artisan")
+        ):
+            return True
+        named = [_read(folder / n) for n in ("requirements.txt", "pyproject.toml", "app.py", "server.py", "main.py")]
+        if any(_SERVERS.search(one) for one in named):
+            return True
+        if folder == root:
+            break
+        folder = folder.parent
+    return False
+
+
+def played_with(path, ctx):
+    """True for a script that is tried with the page that loads it, and not by a command."""
+    return any(not served(page, own=_own(ctx)) for page in pages_of(path))
+
+
+def _own(ctx):
+    return ctx.get(CREATION) in ("game", "thing")
 
 
 def _local(address):
@@ -133,6 +192,8 @@ def problems(page, text=None, finished=False):
     """What keeps this page from working when it is opened by a double-click, one sentence each; [] when nothing is
     seen. `finished`: what is not written yet counts too."""
     text = _read(page) if text is None else text
+    if served(page, text, finished):
+        return []
     found, sources, codes, modules, mapped = [], [], [], [], False
     without_comments = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
     for script in SCRIPT.finditer(without_comments):
@@ -147,7 +208,7 @@ def problems(page, text=None, finished=False):
         else:
             sources.append(script.group("code"))  # an import map names the libraries
             mapped = mapped or "importmap" in attrs.lower()
-    missing = []
+    missing, bundled = [], []
     for address in sources + LINKED.findall(without_comments):
         local = _local(address) if "\n" not in address and "{" not in address else ""
         if not local:
@@ -159,8 +220,11 @@ def problems(page, text=None, finished=False):
             if address not in missing:
                 missing.append(address)
         elif target.suffix.lower() in (".js", ".mjs") and address in sources:
-            codes.append(_read(target))
-    undone = _unfinished(codes) if finished else []
+            code = _read(target)
+            codes.append(code)
+            if ".min." in target.name or len(code) > 500 * (code.count("\n") + 1):
+                bundled.append(code)  # a library: its empty functions are not the model's
+    undone = _unfinished([code for code in codes if code not in bundled]) if finished else []
     if undone:
         found.append(
             _t("le code n'est pas fini, écris vraiment ces parties : {}").format(", ".join(undone[:MAX_LINES]))
@@ -241,9 +305,12 @@ def noted(path, text, ctx):
     if ctx is not None:
         kept = ctx.setdefault(PAGES, [])
         kept += [p for p in pages if p not in kept]
+        play = ctx.setdefault(PLAYED, set())
+        if path.suffix.lower() != ".css" or ctx.get(CREATION):
+            play.update(pages)
     lines = []
     for page in pages:
-        seen = problems(page, text if page == path else None, bool(ctx and ctx.get(CREATION)))
+        seen = problems(page, text if page == path else None, _own(ctx or {}))
         if seen:
             name = page.relative_to(_context.root()).as_posix()
             lines.append(_t("⚠ {} ne marchera pas telle quelle :").format(name))
@@ -266,8 +333,10 @@ def _played(page, ctx, known):
 
     code = "\n".join(_read(f) for f in _files(page) if f != page)
     try:
-        seen = page_player.play(page.as_uri(), code)
+        seen = page_player.play(page.as_uri(), code, stop=ctx.get("stop"))
     except (page_player.PlayerError, OSError):
+        if ctx.get("stop") is not None and ctx["stop"].is_set():
+            raise _m.TurnStopped() from None
         return []
     seen.missing = [name for name in seen.missing if name not in known]
     look = {"page": page.relative_to(_context.root()).as_posix(), "facts": page_player.facts(seen)}
@@ -282,6 +351,7 @@ def _played(page, ctx, known):
 def last_look(ctx):
     """[(page, what is wrong)] for the pages written since the last look, before the model says that it is done."""
     pages = [p for p in ctx.pop(PAGES, []) if p.is_file()][:MAX_PAGES]
+    play = ctx.pop(PLAYED, pages)
     if ctx.get("essai"):
         return []
     from .. import page_player
@@ -291,8 +361,12 @@ def last_look(ctx):
     )
     found = []
     for page in pages:
-        seen = problems(page, finished=bool(ctx.get(CREATION)))
-        if plays:
+        seen = problems(page, finished=_own(ctx))
+        before = None if _own(ctx) else before_turn(ctx, page)
+        if before is not None:  # a page of the person's: what was already so is theirs
+            already = problems(page, before)
+            seen = [one for one in seen if one not in already]
+        if plays and page in play and not served(page, own=_own(ctx)):
             seen += _played(page, ctx, "\n".join(seen))
         if seen:
             found.append((page.relative_to(_context.root()).as_posix(), seen[:MAX_LINES]))
@@ -301,14 +375,21 @@ def last_look(ctx):
     return found
 
 
+def were_there(found, ctx):
+    """True when all these pages were in the project before this turn."""
+    return all(before_turn(ctx, _context.root() / name) is not None for name, _problems in found)
+
+
 def put_back(ctx):
     """Write again the version that worked, when the page is broken since: True when something was put back."""
-    from .backups import back_up, record_after
+    from .writing import write_patiently
 
     changed = [(f, content) for f, content in (ctx.pop(GOOD, None) or {}).items() if not _same(f, content)]
+    if not all(ours(ctx, f) for f, _content in changed):
+        return False  # the person has changed it since: their work is not written over
     for file, content in changed:
         back_up(file, ctx)
-        file.write_bytes(content)
+        write_patiently(file, content)
         record_after(ctx, file)
     return bool(changed)
 

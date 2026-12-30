@@ -186,7 +186,13 @@ first point below is why.
 - **Long files are written in plain sight** in the answer, and saved by Lutin with the usual approval: putting code inside a call meant escaping every
   quote, and models spent most of their time on it. A file quoted from a document is never saved this way.
 - **A folder that is not there yet is said so**, with what is around it, instead of an error that sent the model looking elsewhere.
-
+- **A model that writes its whole page while thinking is taken at its word**: the page is saved and tried at once, instead of waiting for a second and a
+  third draft; on a slow machine, one that thinks for more than five minutes is asked to write, with what it prepared.
+- **Your project is left as it is**: the page of a site with its own server (Vite, Flask, Django…) and a template are not judged as a page opened by a
+  double-click, what was already wrong before the request is not given to the model to correct, and a file you change by hand meanwhile is never written over.
+- **Strict offline mode reaches the browser too**: the page Lutin tries loads nothing from the Internet, and a page asked for offline is written without
+  any address. Out of that mode, « Preview a page » only reaches this machine and the public libraries.
+- **The messages name the places as they are**: thirteen of them sent you to screens that no longer have that name.
 - **A game, a page or an application is asked for finished**: « make me a pinball » gave a skeleton, whatever the model. What is expected is now said
   beside the request, the model thinks longer and has more room when it keeps its speed.
 - **A page the model wrote in its answer is saved**, with the same approval as any file, instead of being asked for again from the start.
@@ -1267,7 +1273,7 @@ From here on the changelog is written in English ([ADR 0001](docs/adr/0001-engli
 - **Plus d'avertissement « seulement 0 % du modèle tient sur la carte graphique » à chaque réponse** sur une machine sans carte graphique (tout tourne sur le processeur, c'est connu). Sur une machine avec carte, il n'apparaît plus qu'une fois par modèle et par demi-heure.
 - **Banc d'essai : une bonne réponse n'est plus comptée fausse à cause d'un point final.** « Le résultat est 14. » était refusé (le point collé au 14) ; la valeur est aussi acceptée en première ligne suivie d'une explication. Les scores de code des petits modèles étaient sous-estimés (jusqu'à 1/8 pour des réponses justes) : relance tes mesures.
 - **Mission longue : on voit ce qu'elle fait.** Pendant un tour (des minutes sur une petite machine), la bannière disait seulement « tour 1 en cours… » : on ne savait pas si quelque chose se passait. Elle indique maintenant ce que fait le modèle (« il réfléchit… 1 200 caractères », « il écrit sa réponse… », l'outil lancé) et garde un « Activité récente » avec les dernières actions et leurs résultats. Le modèle reçoit aussi la consigne de terminer chaque tour par un court point d'avancement écrit dans la conversation.
-- **Huit modèles de plus au catalogue**, avec leur version sans filtre quand elle existe : Granite 4.1 (3 et 8 milliards, + versions sans filtre), Granite 4 hybride 3 milliards, Qwen 3 4 milliards « sans réflexion » (`qwen3:4b-instruct`), Ministral 3 (3 milliards, avec images), Phi-4 mini sans filtre. `granite4:tiny-h`, mesuré le plus rapide d'un mini-PC Core Ultra (25 jetons/s, outils 6/6), devient le polyvalent conseillé sans carte graphique. Il n'existe pas de version sans filtre vérifiée de `granite4:tiny-h`, du Granite hybride ni de Ministral 3.
+- **Huit modèles de plus au catalogue**, avec leur version sans filtre quand elle existe : Granite 4.1 (3 et 8 milliards, + versions sans filtre), Granite 4 hybride 3 milliards, Qwen 3 4 milliards « sans réflexion » (`qwen3:4b-instruct`), Ministral 3 (3 milliards, avec images), Phi-4 mini sans filtre. `granite4:tiny-h`, mesuré le plus rapide d'un mini-PC sans carte (25 jetons/s, outils 6/6), devient le polyvalent conseillé sans carte graphique. Il n'existe pas de version sans filtre vérifiée de `granite4:tiny-h`, du Granite hybride ni de Ministral 3.
 
 **English.** No more “0% of the model fits on the graphics card” warning on every answer on a machine without a graphics card (once per model per half hour otherwise). A correct benchmark answer is no longer marked wrong because of a final period. Eight more models in the catalogue, with the unfiltered version when one exists; `granite4:tiny-h` becomes the recommended all-rounder without a graphics card.
 
@@ -1405,7 +1411,7 @@ From here on the changelog is written in English ([ADR 0001](docs/adr/0001-engli
 
 ## 0.10.11
 
-- Documentation Intel : résultat mesuré sur un Core Ultra 5 125H — la puce graphique intégrée fonctionne (`100% GPU`) mais est plus lente que le processeur pour générer du texte (environ 8 contre 11 jetons/s sur `qwen3:4b`). **English.** Intel documentation: measured result, the integrated chip works but is slower than the processor.
+- Documentation Intel : résultat mesuré sur une puce intégrée — la puce graphique intégrée fonctionne (`100% GPU`) mais est plus lente que le processeur pour générer du texte (environ 8 contre 11 jetons/s sur `qwen3:4b`). **English.** Intel documentation: measured result, the integrated chip works but is slower than the processor.
 
 ## 0.10.10
 

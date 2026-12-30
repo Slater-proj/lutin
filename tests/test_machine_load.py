@@ -121,7 +121,7 @@ class LoadSettings(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertEqual(
-            source.count('{"num_ctx": r["num_ctx"]'),
+            source.count('{"num_ctx": '),
             1,
             "toute requête passe par options_modele (la seule construction du dictionnaire) : un jeu d'options différent ferait recharger le modèle",
         )

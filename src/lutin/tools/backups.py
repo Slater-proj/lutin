@@ -88,6 +88,25 @@ def record_after(ctx, f):
     )
 
 
+def before_turn(ctx, f):
+    """The text of this file before the turn touched it; None when it was not there, or is not known."""
+    turn = (ctx or {}).get("tour")
+    kept = turn and turn["fichiers"].get(rel(f))
+    if not kept or not kept.get("avant"):
+        return None
+    try:
+        return (_m.DATA / "sauvegardes" / turn["id"] / rel(f)).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def ours(ctx, f):
+    """True when the file is still as the turn last wrote it: the person has not changed it meanwhile."""
+    turn = (ctx or {}).get("tour")
+    kept = turn and turn["fichiers"].get(rel(f))
+    return not kept or not kept.get("apres") or kept["apres"] == file_sha(f)
+
+
 BACKUP_DAYS = 60
 
 

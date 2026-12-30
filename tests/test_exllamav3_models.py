@@ -479,7 +479,7 @@ class ContexteBorne(Base):
         self.assertIn("max_seq_len: 262144", X.config_yaml(5000, self.tmp / "modeles", 10**9))
 
     def test_model_loaded_on_demand_inherits_length_and_cache_size(self):
-        """Seen on a real RTX 4090 (24 GB) with a 27B model: TabbyAPI logged « cache_size is undefined. Defaulting to 262144 tokens » and « Models loaded by request ignore these options
+        """Seen on a real 24 GB card with a 27B model: TabbyAPI logged « cache_size is undefined. Defaulting to 262144 tokens » and « Models loaded by request ignore these options
         unless they are in model.use_as_default », then failed with « Insufficient VRAM in split for model and cache ». The three options must be named there, and the cache sized."""
         for contexte in (0, 10, 24576, 30000, 10**9):
             lignes = dict(

@@ -24,6 +24,7 @@ from .context import ADDED
 REPAIRS = 4  # times a page that does not work is given back before the answer is kept
 # The answer given before a remark is not shown: without this, « checked, it works » would be all that the person reads.
 UNSEEN = "\n(La personne n'a pas vu ta réponse précédente et ne verra pas ce message : ta dernière réponse doit se suffire à elle-même.)"
+SAME_REMARK = 2
 WORK_ROUNDS = 10  # times the rest of the work is given back in one turn, each after something was done
 
 
@@ -31,6 +32,7 @@ class ClosingRounds:
     def __init__(self, conv, r, emit, ctx):
         self.conv, self.r, self.emit, self.ctx = conv, r, emit, ctx
         self.repairs, self.improved = 0, False
+        self.remarks = {}  # what was already said, and how many times: twice the same is enough
         self.rounds, self.told_at = 0, {}  # remark -> what had been done when it was made
         self.said = []  # (how many messages the conversation held then, the pair of messages)
 
@@ -64,7 +66,9 @@ class ClosingRounds:
             return False
         broken = page_check.last_look(self.ctx)
         look = self.ctx.pop(page_check.LOOK, None) or {}
-        if broken and self.repairs < REPAIRS and not last_round:
+        # A page that was there before is given back twice at most: what is wrong may not come from this work.
+        most = REPAIRS // 2 if page_check.were_there(broken, self.ctx) else REPAIRS
+        if broken and self.repairs < most and not last_round:
             self.repairs += 1
             self._say(answer, page_check.reminder(broken, look), caps, look.get("picture"))
             observatory.record("relance", self.conv["id"], motif="page qui ne marche pas", modele=self.r["modele"])
@@ -109,7 +113,7 @@ class ClosingRounds:
             ("work", work_check.last_look(self.ctx, can_run)),
             ("tasks", work_check.tasks_left(self.conv, self.ctx)),
         ):
-            if not text or self.told_at.get(kind, -1) >= done:
+            if not text or self.told_at.get(kind, -1) >= done or not self._new(text):
                 continue
             self.rounds += 1
             self.told_at[kind] = done
@@ -119,6 +123,11 @@ class ClosingRounds:
             self.emit({"type": "info", "texte": line, "quiet": line})
             return True
         return False
+
+    def _new(self, remark):
+        """False when this very remark was already made twice: a model that cannot do it is not asked for ever."""
+        self.remarks[remark] = self.remarks.get(remark, 0) + 1
+        return self.remarks[remark] <= SAME_REMARK
 
     def interrupted(self):
         """The person stopped the turn: a page that worked is not left half changed."""

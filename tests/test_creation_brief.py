@@ -1,6 +1,7 @@
 """What is asked for: a creation gets the bar said beside the request, anything else is left as it was."""
 
 import unittest
+from unittest import mock
 
 import context  # noqa: F401
 from lutin import creation_brief
@@ -79,6 +80,29 @@ class APageInTheAnswer(unittest.TestCase):
             "```js\n" + "x();" * 400 + "\n```",
         ):
             self.assertIsNone(creation_brief.page_in(answer), answer)
+
+    def test_a_question_about_a_page_or_a_game_creates_nothing(self):
+        for request in (
+            "Fais-moi un résumé de cette page",
+            "Fais un résumé du site https://example.org",
+            "Regarde le code de cette page et dis-moi",
+            "What does the code of this app do?",
+            "Écris un mail pour annoncer notre nouvelle application",
+            "Write a review of this game",
+            "Fais une liste des meilleurs jeux de société",
+            "Qu'est-ce que je peux faire avec cette application ?",
+        ):
+            self.assertEqual(creation_brief.kind(request), "", request)
+
+
+class WithoutTheInternet(unittest.TestCase):
+    def test_a_page_made_offline_asks_for_no_address(self):
+        for strict in (True, False):
+            with mock.patch.object(creation_brief.offline, "is_active", return_value=strict):
+                told = creation_brief.instruction("game")
+            self.assertEqual("cdn.jsdelivr.net" in told, not strict)
+            self.assertIn("5. Pour un jeu", told)
+            self.assertTrue(told.endswith("]"))
 
 
 if __name__ == "__main__":

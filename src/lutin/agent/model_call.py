@@ -15,9 +15,13 @@ from .. import images
 from .. import speech
 from .. import provider_retry
 from .. import thinking
+from .. import creation_brief
+from ..tools import page_check
+from . import room
 from ..i18n import t as _t
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -114,6 +118,7 @@ class _CallState:
     retry_tool: bool = False
     retry_empty: bool = False
     retry_repetition: bool = False
+    retry_write: str = ""  # the end of thoughts that never came to the answer
     # The last attempt's output, which is what the call returns.
     content: str = ""
     reasoning: str = ""
@@ -136,6 +141,8 @@ class _Attempt:
     cut: bool = False
     cut_calls: bool = False
     loops_in_a_row: int = 0
+    started: float = field(default_factory=time.monotonic)
+    thought_long: bool = False
     # An event came back: from here the request may have been read, it is never sent again as it is (RUNTIME-012).
     received: bool = False
 
@@ -177,6 +184,9 @@ def _run_attempt(call, attempt, attempt_body):
     _take_pieces(call, current.splitter.fin())
     if current.cut:
         return _handle_cut_answer(call, attempt)
+    if current.thought_long:
+        call.retry_write = call.reasoning[-THOUGHTS_KEPT:]
+        return True
     if current.looping and _handle_looping(call, attempt):
         return True
     if current.cut_calls:
@@ -244,11 +254,58 @@ def _reminder_message(call):
     return []
 
 
+THINKS_AT_MOST = (
+    "thinks_at_most"  # in the turn's context: seconds of thoughts before being told to write, 0 for no limit
+)
+THOUGHTS_KEPT = 6000  # characters of them given back
+
+
+def _write_now(call):
+    return {
+        "role": "user",
+        "content": "Tu as assez réfléchi. Voici la fin de ce que tu as préparé :\n<reflexion>\n"
+        + call.retry_write.replace("</reflexion>", "")
+        + "\n</reflexion>\nÉcris maintenant le résultat complet dans ta réponse, directement, sans recommencer à réfléchir.",
+    }
+
+
+def _thought_enough(call, current):
+    """True when the thoughts already hold the whole page asked for (it becomes the answer: it is tried, then corrected,
+    which is worth more than a third draft), or when they last too long on a slow machine."""
+    if call.content.strip() or call.calls:
+        return False
+    if call.ctx.get(page_check.CREATION) in ("game", "thing") and "</html>" in call.reasoning[-200:].lower():
+        found = creation_brief.drafted(call.reasoning)
+        known = {
+            str(((one.get("function") or {}).get("arguments") or {}).get("contenu") or "").strip()
+            for message in call.conv["messages"][-40:]
+            for one in message.get("tool_calls") or ()
+            if isinstance((one.get("function") or {}).get("arguments"), dict)
+        }
+        if found and found[1].strip() not in known:
+            name, page, before = found
+            call.reasoning = before
+            call.content = f"```html fichier={name}\n{page}\n```"
+            text = _t("Le modèle a déjà écrit toute la page en réfléchissant : je la prends et je l'essaie.")
+            call.emit({"type": "info", "texte": text, "quiet": text})
+            return True
+    limit = call.ctx.get(THINKS_AT_MOST)
+    if limit and not call.retry_write and time.monotonic() - current.started > limit:
+        current.thought_long = True
+        text = _t("Le modèle réfléchit depuis longtemps : je lui demande d'écrire, avec ce qu'il a préparé.")
+        call.emit({"type": "info", "texte": text, "quiet": text})
+        return True
+    return False
+
+
 def _attempt_body(call, attempt):
     """The request of an attempt: the first one as built, later ones with less context and a reminder."""
     body = call.body
     if attempt == 0:
         attempt_body = body
+    elif call.retry_write and not (call.retry_tool or call.retry_empty or call.retry_repetition):
+        attempt_body = dict(body, messages=[*call.base_messages, _write_now(call)], think=False)
+        attempt_body.pop("effort", None)
     else:
         attempt_body = dict(
             body,
@@ -382,6 +439,8 @@ def _read_stream_once(call, current):
             if message.get("thinking"):
                 call.reasoning += message["thinking"]
                 call.emit({"type": "pensee", "texte": message["thinking"]})
+                if _thought_enough(call, current):
+                    break
             _take_pieces(call, current.splitter.alimenter(message.get("content")))
             call.calls += message.get("tool_calls") or []
             if _goes_in_circles(call, current):
@@ -847,6 +906,8 @@ def _restart_stopped_engine(call, attempt, error, is_http):
 def _fall_back(call, kind):
     """Switch to another installed model for this request, if there is one. True: the call ends, to be redone."""
     r = call.r
+    if kind != "outil":
+        room.forget(r)  # memory: not the longer window again
     fallback = fallback_model(r["modele"], kind)
     if not fallback:
         return False

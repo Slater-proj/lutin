@@ -26,6 +26,7 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import offline
 from .i18n import t as _t
 
 # Where pages load their libraries and their fonts from.
@@ -41,6 +42,8 @@ LIBRARIES = (
 )
 SIZE = (1200, 800)
 LONGEST = 45.0  # seconds for the whole look
+ALIVE = 8.0  # seconds a page is given to answer « 1 » once an order got no answer: past them, it is stuck
+SMALL = 0.25  # the pictures that are only compared are taken small: they are read here, byte by byte
 STARTING = 20.0  # for the browser to be ready
 SHOWN = 6  # errors kept
 # The buttons that begin something, in the languages of the pages people ask for.
@@ -61,8 +64,8 @@ KEY_CODES = {
 }
 RE_KEYS = re.compile(r"""["'](Key[A-Z]|Digit\d|Arrow(?:Left|Right|Up|Down)|Space|Enter|Shift(?:Left|Right))["']""")
 RE_LETTER = re.compile(r"""\bkey(?:\.toLowerCase\(\))?\s*={2,3}\s*["'](\w| )["']""")
-SAME = 0.985  # share of one colour above which a drawing shows nothing
-MOVED = 0.0008  # share of the pixels that changed above which something moved
+SAME = 0.9995  # share of one colour above which a picture shows nothing: a ball and two bats are less than 1 %
+MOVED = 0.0004  # share of the pixels that changed above which something moved
 
 
 class PlayerError(Exception):
@@ -190,7 +193,8 @@ class _Socket:
 class _Tab:
     """One page of the browser: orders sent, what the page says kept."""
 
-    def __init__(self, port, path, end, reachable):
+    def __init__(self, port, path, end, reachable, stop=None):
+        self.stop = stop
         self.socket, self.number, self.end = _Socket(port, path), 0, end
         self.reachable = (*reachable, "127.0.0.1", "localhost")
         self.errors, self.missing, self.asked = [], [], {}
@@ -233,12 +237,30 @@ class _Tab:
         self.socket.send(json.dumps({"id": self.number, "method": method, "params": told}))
         return self.number
 
+    def _next(self, end):
+        """The next message before this moment, or None; the person's stop is heard meanwhile."""
+        while (left := end - time.monotonic()) > 0:
+            if self.stop is not None and self.stop.is_set():
+                raise PlayerError("stopped")
+            message = self.socket.receive(min(left, 0.5))
+            if message is not None:
+                return message
+        return None
+
+    def stuck(self):
+        """True when the page does not even answer « 1 »: one of its loops never ends. A slow one answers."""
+        self.end = time.monotonic() + ALIVE
+        try:
+            self.order("Runtime.evaluate", expression="1")
+        except TimeoutError:
+            return True
+        return False
+
     def order(self, method, **told):
         """Send one order and return its answer; what the page says meanwhile is kept."""
         mine = self._send(method, **told)
         while True:
-            left = self.end - time.monotonic()
-            message = self.socket.receive(left) if left > 0 else None
+            message = self._next(self.end)
             if message is None:
                 raise TimeoutError
             if message.get("id") == mine:
@@ -247,10 +269,8 @@ class _Tab:
 
     def wait(self, seconds):
         until = min(self.end, time.monotonic() + seconds)
-        while (left := until - time.monotonic()) > 0:
-            message = self.socket.receive(left)
-            if message is not None:
-                self._hear(message)
+        while (message := self._next(until)) is not None:
+            self._hear(message)
 
     def value(self, expression):
         answer = self.order("Runtime.evaluate", expression=expression, returnByValue=True)
@@ -268,7 +288,8 @@ class _Tab:
             self.order("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
 
     def picture(self, box=None):
-        clip = {"clip": dict(box, scale=1)} if box else {}
+        """A small picture of a part of the page, to compare; the whole page as it is without a box."""
+        clip = {"clip": dict(box, scale=SMALL)} if box else {}
         return base64.b64decode(self.order("Page.captureScreenshot", format="png", **clip).get("data") or "")
 
 
@@ -383,6 +404,7 @@ def _look(tab, address, more_code, seen):
     tab.wait(1.0)
     # The page may have shown its drawing only once started.
     box = (tab.value(FACTS.replace("BEGIN", json.dumps(BEGIN))) or {}).get("box") or box
+    drawing, box = box, box or {"x": 0, "y": 0, "width": SIZE[0], "height": SIZE[1]}
     first = pixels(tab.picture(box))
     tab.wait(0.8)
     second = pixels(tab.picture(box))
@@ -398,7 +420,9 @@ def _look(tab, address, more_code, seen):
     tab.wait(1.0)
     last = tab.picture(box)
     drawn = pixels(last)
-    seen.empty = drawn is not None and one_colour(drawn) > SAME
+    still = not seen.moves and not seen.answers
+    # Words beside an empty drawing are the frame of a game that does not draw; on a page without drawing they are the page.
+    seen.empty = drawn is not None and still and one_colour(drawn) > SAME and bool(drawing or not seen.text)
     seen.shot = tab.picture()
     seen.errors_playing = [one for one in tab.errors if one not in seen.errors]
     seen.missing = tab.missing[:SHOWN]
@@ -414,13 +438,13 @@ def _port(profile, process):
     raise PlayerError(_t("Le navigateur ne s'est pas ouvert."))
 
 
-def _tab(port, end, reachable):
+def _tab(port, end, reachable, stop=None):
     while time.monotonic() < end:
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=5) as answer:  # noqa: S310 — this machine
                 for one in json.loads(answer.read()):
                     if one.get("type") == "page":
-                        return _Tab(port, one["webSocketDebuggerUrl"].split(str(port), 1)[1], end, reachable)
+                        return _Tab(port, one["webSocketDebuggerUrl"].split(str(port), 1)[1], end, reachable, stop)
         except (OSError, ValueError):
             pass
         time.sleep(0.1)
@@ -432,10 +456,19 @@ def sandboxed():
     return not (hasattr(os, "geteuid") and os.geteuid() == 0)
 
 
-def play(address, code="", browser=None, reachable=LIBRARIES):
+def only(hosts):
+    """The option of the browser that makes every other host unknown to it. The browser is another program: the guard of the
+    strict offline mode does not hear it."""
+    return "--host-resolver-rules=MAP * ~NOTFOUND" + "".join(f" , EXCLUDE {host}" for host in hosts)
+
+
+def play(address, code="", browser=None, reachable=LIBRARIES, stop=None):
     """Open the page at this address, start it, press its keys. `code`: the text of its own scripts, to know its keys.
-    `reachable`: the hosts it may load from. PlayerError when it could not be looked at."""
+    `reachable`: the hosts it may load from, none in strict offline mode. PlayerError when it could not be looked at,
+    or when `stop` was set meanwhile."""
     from . import page_preview
+
+    reachable = () if offline.is_active() else reachable
 
     if os.environ.get("LUTIN_TESTS") and not os.environ.get("LUTIN_TESTS_BROWSER"):
         raise PlayerError("a test that writes a page opens no browser")
@@ -443,7 +476,6 @@ def play(address, code="", browser=None, reachable=LIBRARIES):
     if not program:
         raise PlayerError(_t("Aucun navigateur n'est installé."))
     folder = Path(tempfile.mkdtemp(prefix="lutin-player-"))
-    rules = "MAP * ~NOTFOUND" + "".join(f" , EXCLUDE {host}" for host in reachable)
     command = [
         *program,
         "--headless=new",
@@ -455,7 +487,7 @@ def play(address, code="", browser=None, reachable=LIBRARIES):
         "--mute-audio",
         "--hide-scrollbars",
         "--remote-debugging-port=0",
-        "--host-resolver-rules=" + rules,
+        only(reachable),
         "--user-data-dir=" + str(folder / "profile"),
         "--window-size=%d,%d" % SIZE,
         *([] if sandboxed() else ["--no-sandbox"]),
@@ -466,18 +498,23 @@ def play(address, code="", browser=None, reachable=LIBRARIES):
         process = subprocess.Popen(
             command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
-        tab = _tab(_port(folder / "profile", process), time.monotonic() + LONGEST, reachable)
+        tab = _tab(_port(folder / "profile", process), time.monotonic() + LONGEST, reachable, stop)
         try:
             _look(tab, address, code, seen)
         except TimeoutError:
+            if not tab.stuck():
+                raise PlayerError("too slow here to say anything") from None
             seen.errors_playing.append(_t("la page ne répond plus : une boucle ne finit jamais"))
         return seen
-    except OSError as error:
+    except (OSError, ValueError, KeyError, zlib.error, subprocess.SubprocessError) as error:
         raise PlayerError(_t("Le navigateur ne s'est pas ouvert.")) from error
     finally:
         if tab:
             tab.socket.close()
         if process:
             process.kill()
-            process.wait(10)
+            try:
+                process.wait(10)
+            except subprocess.TimeoutExpired:
+                pass
         page_preview._clean(folder)

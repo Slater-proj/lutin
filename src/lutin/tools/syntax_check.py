@@ -31,7 +31,7 @@ def check_syntax(f, texte):
             compile(texte, rel(f), "exec")
             CHECK_DONE[rel(f)] = True
         elif suffix == ".json":
-            json.loads(texte.lstrip("\ufeff"))
+            read_json(f.name, texte.lstrip("\ufeff"))
             CHECK_DONE[rel(f)] = True
         elif suffix in (".js", ".html"):
             return check_js(f, texte, suffix)
@@ -44,6 +44,29 @@ def check_syntax(f, texte):
     except ValueError as error:
         return ("JSON invalide : {}" if suffix == ".json" else _t("Fichier illisible par Python : {}")).format(error)
     return ""
+
+
+# JSON files whose own programs take comments and a comma too many.
+WITH_COMMENTS = re.compile(
+    r"^(?:tsconfig|jsconfig)[\w.-]*\.json$|^(?:settings|launch|tasks|extensions|devcontainer|\.eslintrc|\.babelrc)\.json$"
+)
+_NOT_JSON = re.compile(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', re.S)
+# What a program turns into JavaScript or into a page before a browser reads it: node would refuse it, wrongly.
+_JSX = re.compile(r"(?:\breturn\s*\(?|=>\s*\(?|[=(?:]\s*)<(?:[A-Za-z][\w.]*[\s/>]|>)")
+# A value put in by a template: {{ name }}, {{ data | tojson }}; not ${{a: 1}} nor style={{color: x}}.
+TEMPLATE = re.compile(r"(?<![$=])\{\{-?\s*[\w.]+(?:\s*\|[^{}]*)?\s*-?\}\}|\{%|<%|<\?(?:php|=)")
+_MODULE = re.compile(r"^\s*(?:import\s*[\w*{\"']|export\s+(?:default|const|let|var|function|class|async|\{|\*))", re.M)
+
+
+def read_json(name, text):
+    """Raise when this JSON cannot be read by the program it is for."""
+    try:
+        json.loads(text)
+    except json.JSONDecodeError:
+        if not WITH_COMMENTS.match(name):
+            raise
+        bare = _NOT_JSON.sub(lambda found: found.group(1) or " ", text)
+        json.loads(re.sub(r",(\s*[}\]])", r"\1", bare))
 
 
 def around(texte, number, before=6, after=3):
@@ -76,10 +99,12 @@ def check_js(f, texte, suffixe):
                 and m.group("code").strip()
             ):
                 pieces.append((texte.count("\n", 0, m.start("code")) + 1, m.group("code")))
+    pieces = [(line, code) for line, code in pieces if not TEMPLATE.search(code) and not _JSX.search(code)]
     if not pieces:
         return ""
     for first_line, code in pieces:
-        tmp = _m.DATA / ("verif-" + secrets.token_hex(3) + ".js")
+        # by its name, node knows a script from a module whatever its version
+        tmp = _m.DATA / ("verif-" + secrets.token_hex(3) + (".mjs" if _MODULE.search(code) else ".js"))
         try:
             tmp.parent.mkdir(parents=True, exist_ok=True)
             tmp.write_text(code, encoding="utf-8")

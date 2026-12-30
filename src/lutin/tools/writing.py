@@ -42,7 +42,11 @@ def write_exact(f, texte, eol):
     texte = texte.replace("\r\n", "\n")
     if eol == "\r\n":
         texte = texte.replace("\n", "\r\n")
-    content = texte.encode("utf-8")
+    write_patiently(f, texte.encode("utf-8"))
+
+
+def write_patiently(f, content):
+    """Write these bytes, trying again for a moment when another program holds the file."""
     for wait in (*WRITE_RETRIES, None):
         try:
             f.write_bytes(content)

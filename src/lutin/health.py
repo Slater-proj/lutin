@@ -256,7 +256,7 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             else "Risque de plantage de Windows : libère de la mémoire, ou agrandis le fichier d'échange (Paramètres système avancés)."
         )
         if charge is not None and n == "critique":
-            # Windows counts the card's memory in the commit (llama-server: 20.8 GB on an RTX 4090, 21.9 GB of commit): the loaded model is most of it
+            # Windows counts the card's memory in the commit (llama-server: 20.8 GB on a 24 GB card, 21.9 GB of commit): the loaded model is most of it
             n, advice = (
                 "attention",
                 "Le modèle chargé en occupe la plus grande partie (sous Windows, sa place sur la carte graphique y est comptée) : une demande n'en prend pas plus. Pour charger un autre modèle, Lutin déchargera d'abord celui-ci ; agrandir le fichier d'échange laisse plus de marge.",

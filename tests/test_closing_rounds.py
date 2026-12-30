@@ -4,14 +4,16 @@ something is still to do. A large project goes on by itself, and one that no lon
 import shutil
 import tempfile
 import threading
+import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import context  # noqa: F401
 from lutin import app_context, core, creation_brief, loop_detection, project_permissions
-from lutin.agent import closing_rounds, loop
-from lutin.tools import commands, page_check, reading, work_check
+from lutin.agent import closing_rounds, loop, model_call, room
+from lutin.tools import backups, commands, page_check, reading, work_check
 
 
 class InAFolder(unittest.TestCase):
@@ -70,6 +72,34 @@ class WhatIsKnownOfTheWork(InAFolder):
         self.assertLess(len(told), 2500)
         self.wrote("app.py", "print(2)\n")
         self.assertIn("`python -m unittest`", self.look(), "corrected: the same command is run again")
+
+    def test_what_was_already_so_is_not_the_work_of_this_turn(self):
+        page = self.root / "old.py"
+        page.write_text("def f(:\n", encoding="utf-8")
+        self.ctx["tour"] = {"id": "turn-before", "fichiers": {}}
+        backups.back_up(page, self.ctx)
+        self.addCleanup(shutil.rmtree, core.DATA / "sauvegardes" / "turn-before", True)
+        self.wrote("old.py", "def f(:\n# one more line\n")
+        self.assertEqual(self.look(can_run=False), "", "Python 2, a template: the person's way of writing it")
+        self.wrote("new.py", "def f(:\n")
+        self.assertIn("new.py", self.look(can_run=False))
+
+    def test_files_only_their_own_programs_read(self):
+        self.wrote("tsconfig.json", '{\n  // strict\n  "a": "http://x", /* y */\n  "b": [1, 2,],\n}')
+        self.wrote("App.js", "export default function App() {\n  return <div className='x'>hi</div>;\n}\n")
+        self.wrote("templates/page.html", "<script>const user = {{ user | tojson }};</script>")
+        self.wrote("lib/tool.js", "import fs from 'node:fs';\nexport const a = 1;\n")
+        self.assertEqual(self.look(can_run=False), "")
+        self.wrote("package.json", '{"a": 1,}')
+        self.assertIn("package.json", self.look(can_run=False))
+
+    def test_the_scripts_of_a_served_page_are_tried_by_the_program(self):
+        (self.root / "app.py").write_text("from flask import Flask\n", encoding="utf-8")
+        (self.root / "index.html").write_text('<script src="app.js"></script>', encoding="utf-8")
+        self.wrote("app.js", "const a = 1;\n")
+        self.assertIn("app.js", self.look())
+        (self.root / "app.py").write_text("print(1)\n", encoding="utf-8")
+        self.assertEqual(self.look(), "", "the page is opened by Lutin")
 
     def test_what_is_not_a_failure(self):
         self.wrote("app.py", "print(1)\n")
@@ -195,6 +225,17 @@ class TheRounds(InAFolder):
         asked, *_ = self.turn(lambda n, _ctx: self.call(chemin="same"), tours_max=usual)
         self.assertLessEqual(len(asked), usual)
 
+    def test_a_turn_that_only_reads_ends_and_so_does_one_nobody_watches(self):
+        usual = core.DEFAULT_SETTINGS["tours_max"]
+        asked, *_ = self.turn(lambda n, _ctx: self.call(chemin=f"f{n}.txt"), tours_max=usual)
+        self.assertEqual(len(asked), usual * loop.READING_BLOCKS)
+
+        def writes(n, _ctx):
+            return self.call(chemin=f"f{n}.txt", contenu="x")
+
+        asked, *_ = self.turn(writes, tours_max=usual, _sans_personne=True)
+        self.assertEqual(len(asked), usual)
+
     def test_a_page_stopped_half_way_goes_back_to_the_one_that_worked(self):
         page = self.root / "index.html"
         page.write_text("<p>good</p>", encoding="utf-8")
@@ -211,10 +252,24 @@ class FilesInTheAnswer(InAFolder):
     )
 
     def test_each_one_is_found_and_the_rest_stays(self):
-        files, rest = creation_brief.files_in(self.ANSWER)
+        files, rest, _unsure = creation_brief.files_in(self.ANSWER)
         self.assertEqual(files, [("src/a.py", "print('a \"b\"')\n"), ("README.md", "# x\n```\ncode\n```\n")])
         self.assertEqual(rest, "Two files.\n\nAnd\n\nRun it.\n```bash\npython src/a.py\n```")
-        self.assertEqual(creation_brief.files_in("```python fichier=a.py\nprint(1)")[0], [], "cut short: not saved")
+        for cut in (
+            "```python fichier=a.py\nprint(1)",  # cut short
+            "```markdown fichier=README.md\n# x\n```\npip install x\n```\nThe end.\n```",  # which fence ends it?
+        ):
+            files, rest, unsure = creation_brief.files_in(cut)
+            self.assertEqual(
+                (files, rest, unsure),
+                ([], cut, [cut.split("=")[1].split("\n")[0]]),
+                "half a file never replaces a whole one",
+            )
+
+    def test_a_readme_with_its_own_blocks(self):
+        inside = "# x\n```bash\npip install x\n```\n## Use\n```python\nimport x\n```\nThe end."
+        files, rest, unsure = creation_brief.files_in(f"Here.\n```markdown fichier=README.md\n{inside}\n```\nDone.")
+        self.assertEqual((files, rest, unsure), ([("README.md", inside + "\n")], "Here.\n\nDone.", []))
 
     def test_they_are_saved_by_the_tool_but_not_when_they_are_quoted(self):
         conv = {"id": "", "messages": [{"role": "user", "content": "q"}]}
@@ -222,6 +277,14 @@ class FilesInTheAnswer(InAFolder):
         self.assertEqual([c["function"]["arguments"]["chemin"] for c in calls], ["src/a.py", "README.md"])
         read = [{"role": "user", "content": "A document: " + self.ANSWER}]
         self.assertEqual(loop._written_in_the_answer(conv, {}, self.ANSWER, lambda _e: None, read), ([], self.ANSWER))
+        # what the person typed is theirs to have saved, and one quotation does not lose the other files
+        typed = "Save this for me: " + self.ANSWER
+        conv["messages"][0]["content"] = typed
+        asked = [{"role": "user", "content": typed}]
+        self.assertEqual(len(loop._written_in_the_answer(conv, {}, self.ANSWER, lambda _e: None, asked)[0]), 2)
+        asked.append({"role": "user", "content": "A document: # x\n```\ncode\n```\n"})
+        calls, _rest = loop._written_in_the_answer(conv, {}, self.ANSWER, lambda _e: None, asked)
+        self.assertEqual([c["function"]["arguments"]["chemin"] for c in calls], ["src/a.py"])
 
 
 class Around(InAFolder):
@@ -254,21 +317,68 @@ class Around(InAFolder):
         self.assertIn("dotnet test", found)
 
     def test_the_longer_window_stays_with_the_model(self):
-        self.addCleanup(loop.ROOMY.clear)
+        self.addCleanup(room.GIVEN.clear)
         usual = core.DEFAULT_SETTINGS["num_ctx"]
         work = {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "modifier"}}]}
-        with (
-            mock.patch.object(loop.fit_assistant, "roomier_window", lambda *_a: 49152),
-            mock.patch.object(loop, "fit_window"),
+        settings = {"num_ctx": usual, "modele": "m", "moteur": "e"}
+        with mock.patch.object(room.fit_assistant, "roomier_window", lambda *_a: 49152):
+            self.assertFalse(room.give({"messages": [{"role": "user", "content": "hello"}]}, dict(settings)))
+            self.assertEqual(room.wanted(settings, usual), usual)
+            made = {"messages": [{"role": "user", "content": "correct it"}, work]}
+            self.assertTrue(room.give(made, dict(settings)))
+            self.assertFalse(room.give(made, dict(settings)), "given once")
+        # the next turn, another conversation, a title: the same window, or the engine loads the model again
+        self.assertEqual(room.wanted(settings, usual), 49152)
+        self.assertEqual(room.wanted(dict(settings, modele="other"), usual), usual)
+        self.assertEqual(room.wanted(dict(settings, num_ctx=8192), 8192), 8192, "the person's own choice")
+        room.forget(settings)  # it ran out of memory
+        with mock.patch.object(room.fit_assistant, "roomier_window", lambda *_a: 49152):
+            self.assertFalse(room.give(made, dict(settings)))
+        self.assertEqual(room.wanted(settings, usual), usual)
+
+
+class WhatTheThoughtsHold(unittest.TestCase):
+    PAGE = "<!DOCTYPE html>\n<html><body>" + "<p>a line of the game</p>\n" * 150 + "</body></html>"
+
+    def call(self, reasoning, **ctx):
+        self.said = []
+        return types.SimpleNamespace(
+            content="",
+            calls=[],
+            reasoning=reasoning,
+            ctx=ctx,
+            conv={"messages": []},
+            retry_write="",
+            emit=self.said.append,
+        )
+
+    def test_a_whole_page_becomes_the_answer(self):
+        current = model_call._Attempt({})
+        call = self.call("Plan.\n```html fichier=game.html\n" + self.PAGE, **{page_check.CREATION: "game"})
+        self.assertTrue(model_call._thought_enough(call, current))
+        self.assertEqual(creation_brief.files_in(call.content)[0], [("game.html", self.PAGE + "\n")])
+        self.assertNotIn("a line of the game", call.reasoning)
+        self.assertEqual(len(self.said), 1)
+
+    def test_a_sketch_and_an_ordinary_question_do_not(self):
+        current = model_call._Attempt({})
+        for reasoning, kind in (
+            (self.PAGE, ""),
+            (self.PAGE[:900] + "</html>", "game"),
+            (self.PAGE.replace("<body>", "<body>\n<!-- ... the rest -->"), "game"),
+            (self.PAGE + "\nNow I check it.", "game"),
         ):
-            for messages, expected in (
-                ([{"role": "user", "content": "hello"}], usual),
-                ([{"role": "user", "content": "correct it"}, work], 49152),
-                ([{"role": "user", "content": "hello"}], 49152),  # no reload when going back to this conversation
-            ):
-                r = {"num_ctx": usual, "modele": "m"}
-                loop._room_to_work({"id": "c", "messages": messages}, r, lambda _e: None)
-                self.assertEqual(r["num_ctx"], expected)
+            self.assertFalse(model_call._thought_enough(self.call(reasoning, **{page_check.CREATION: kind}), current))
+
+    def test_long_thoughts_are_cut_once_and_given_back(self):
+        current = model_call._Attempt({}, started=time.monotonic() - 400)
+        call = self.call("x" * 9000, **{model_call.THINKS_AT_MOST: 300})
+        self.assertTrue(model_call._thought_enough(call, current))
+        self.assertTrue(current.thought_long)
+        call.retry_write = "my plan"
+        self.assertIn("my plan", model_call._write_now(call)["content"])
+        self.assertFalse(model_call._thought_enough(call, current), "once")
+        self.assertFalse(model_call._thought_enough(self.call("x"), current), "no limit was set")
 
 
 if __name__ == "__main__":

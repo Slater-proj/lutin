@@ -21,7 +21,7 @@ import urllib.parse
 from pathlib import Path
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from . import images, tools
+from . import images, offline, page_player, tools
 from .i18n import t
 
 TIMEOUT = 40  # seconds at most per browser launch
@@ -66,6 +66,10 @@ def browser():
         if found:
             return [found]
     return None
+
+
+HERE = ("127.0.0.1", "localhost", "[::1]")
+UNREACHED = "ERR_NAME_NOT_RESOLVED"
 
 
 def address(cible):
@@ -126,6 +130,8 @@ def screenshot(url, largeur=1200, hauteur=800, navigateur_=None):
             "--disable-extensions",
             "--hide-scrollbars",
             "--mute-audio",
+            "--disable-background-networking",
+            page_player.only(HERE if offline.is_active() else (*HERE, *page_player.LIBRARIES)),
             "--user-data-dir=" + str(Path(tmp) / "profil"),
             "--window-size=%d,%d" % (largeur, hauteur),
             "--virtual-time-budget=%d" % WAIT_MS,
@@ -164,12 +170,9 @@ def screenshot(url, largeur=1200, hauteur=800, navigateur_=None):
 
 
 def _is_error(line):
-    return bool(re.search(r"Uncaught|Error|erreur|Failed|refused|blocked|404|not defined", line, re.I))
-
-
-def errors_of(url):
-    """The errors the browser reports when it opens this address; [] when there are none."""
-    return [line for line in screenshot(url)[3] if _is_error(line)]
+    return UNREACHED not in line and bool(
+        re.search(r"Uncaught|Error|erreur|Failed|refused|blocked|404|not defined", line, re.I)
+    )
 
 
 def tool_preview(cible, largeur, hauteur, ctx, navigateur_=None):
@@ -210,4 +213,10 @@ def tool_preview(cible, largeur, hauteur, ctx, navigateur_=None):
         lines += ["- " + c for c in console]
     else:
         lines.append(t("Console du navigateur : aucun message."))
+    if any(UNREACHED in c for c in console):
+        lines.append(
+            t(
+                "« {} » : dans cet aperçu, la page n'atteint que cette machine et les bibliothèques publiques (seulement cette machine en mode hors ligne strict). Ce n'est pas forcément une erreur de la page."
+            ).format(UNREACHED)
+        )
     return "\n".join(lines)

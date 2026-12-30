@@ -92,7 +92,9 @@ def model_options(r, temperature, **extra):
     """
     if temperature is None:  # left to Lutin: `sampling_options` gives the one of a model that thinks
         temperature = model_advice.temperature(r["modele"], False)
-    options = {"num_ctx": r["num_ctx"], "temperature": temperature}
+    from .agent import room
+
+    options = {"num_ctx": room.wanted(r, r["num_ctx"]), "temperature": temperature}
     if r.get("num_thread"):
         options["num_thread"] = r["num_thread"]
     else:

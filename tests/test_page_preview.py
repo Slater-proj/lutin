@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import context  # noqa: F401
 
@@ -77,6 +78,27 @@ class Preview(unittest.TestCase):
         before = set(glob.glob(os.path.join(tempfile.gettempdir(), "lutin-apercu-*")))
         change_review.call_tool("apercu_page", {"chemin": "page.html"}, self.make_ctx())
         self.assertEqual(set(glob.glob(os.path.join(tempfile.gettempdir(), "lutin-apercu-*"))) - before, set())
+
+    def test_the_browser_only_reaches_this_machine_and_the_public_libraries(self):
+        """The browser is another program: the guard of the strict offline mode does not hear it, its own option does."""
+        for strict, libraries in ((False, True), (True, False)):
+            with (
+                mock.patch.object(page_preview.offline, "is_active", return_value=strict),
+                mock.patch.object(page_preview, "_launch", side_effect=OSError("seen")) as launch,
+            ):
+                self.assertRaises(_m.ToolError, page_preview.screenshot, "http://127.0.0.1:1/")
+            (rule,) = [a for a in launch.call_args.args[0] if a.startswith("--host-resolver-rules=")]
+            self.assertIn("MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", rule)
+            self.assertEqual("cdn.jsdelivr.net" in rule, libraries)
+
+    def test_an_address_left_out_is_not_a_mistake_of_the_page(self):
+        line = "Failed to load resource: net::ERR_NAME_NOT_RESOLVED"
+        self.assertFalse(page_preview._is_error(line))
+        with mock.patch.object(
+            page_preview, "screenshot", return_value=(b"\x89PNG\r\n\x1a\n" + b"x" * 200, "text", "t", [line])
+        ):
+            told = page_preview.tool_preview("page.html", 800, 600, self.make_ctx())
+        self.assertIn("hors ligne strict", told)
 
     def test_refusal_and_dry_run_open_nothing(self):
         ctx = self.make_ctx(granted=False)

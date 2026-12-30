@@ -16,7 +16,7 @@ from lutin import hardware, machine_probe as probe
 GIB = 1 << 30
 
 SMI = """NVIDIA GeForce RTX 4090, 24564, 22310, 4, 16, 581.29
-Quadro P1000, 4096, 3161, 3, 16, 581.29
+NVIDIA T400, 4096, 3161, 3, 16, 581.29
 NVIDIA H100, 80 GB, 81559, [N/A], [N/A], [N/A], [N/A]
 broken line
 """
@@ -66,7 +66,7 @@ class Cards(unittest.TestCase):
     def test_nvidia(self):
         cards = probe.parse_nvidia(SMI)
         self.assertEqual(
-            [card["name"] for card in cards], ["NVIDIA GeForce RTX 4090", "Quadro P1000", "NVIDIA H100, 80 GB"]
+            [card["name"] for card in cards], ["NVIDIA GeForce RTX 4090", "NVIDIA T400", "NVIDIA H100, 80 GB"]
         )
         self.assertEqual(cards[0]["vram_total"], 24564 << 20)
         self.assertEqual(cards[1]["vram_free"], 3161 << 20)

@@ -8,6 +8,7 @@ from ..i18n import t as _t
 import json
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
+from . import room
 from .prompts import system_instructions
 from .tool_calls import mode_tools, removed_result_line
 from .. import app_context as _context
@@ -211,7 +212,8 @@ def fit_window(r, emit, conv_id):
     if not r.get("num_ctx"):
         return False
     asked = r.setdefault("_num_ctx_asked", int(r["num_ctx"]))
-    r["num_ctx"] = asked
+    # the longer window belongs to one model: another one that takes its place starts from the setting (`agent/room.py`)
+    r["num_ctx"] = asked = room.wanted(r, asked)
     window, source = effective_window(r)
     if not source:
         return False

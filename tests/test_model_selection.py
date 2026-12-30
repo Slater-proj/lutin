@@ -168,7 +168,7 @@ class Selection(unittest.TestCase):
         )
 
     def test_a_moe_fits_if_the_card_keeps_the_essentials_and_measured_ram_the_rest(self):
-        """Maintainer's request (2026-11-20): consistent with the measured machine. RTX 4090 (24 GB) and 32 GB of RAM, 22 free."""
+        """Maintainer's request (2026-11-20): consistent with the measured machine. A 24 GB card and 32 GB of RAM, 22 free."""
         by_id = {m["id"]: m for m in CAT["modeles"]}
         budget = 24 * 0.85
         ctx, need, fits = model_selection.best_context(by_id["qwen3.6:35b"], budget, 22)

@@ -103,11 +103,11 @@ class RealPages(unittest.TestCase):
         real.start()
         self.addCleanup(real.stop)
 
-    def play(self, body):
+    def play(self, body, **more):
         with tempfile.TemporaryDirectory() as folder:
             page = Path(folder) / "index.html"
             page.write_text(body, encoding="utf-8")
-            return page_player.play(page.as_uri(), reachable=())
+            return page_player.play(page.as_uri(), **{"reachable": (), **more})
 
     def test_a_game_that_works(self):
         seen = self.play(GAME.replace("BODY", ""))
@@ -115,6 +115,36 @@ class RealPages(unittest.TestCase):
         self.assertTrue(seen.moves and seen.canvas)
         self.assertEqual((seen.started_with, seen.keys), ("Jouer", ("KeyM",)))
         self.assertTrue(seen.shot.startswith(b"\x89PNG"))
+
+    def test_a_game_of_a_few_lines_and_a_page_of_words_are_not_empty(self):
+        """A ball, two bats and black all around; a snake that waits for a key; a title on white: none of them is broken."""
+        frame = "<body style='margin:0;background:#000'><canvas id=c width=1200 height=800></canvas><script>const x = c.getContext('2d');"
+        pong = (
+            frame
+            + """let b = 20; setInterval(() => { b = (b + 9) % 1100; x.fillStyle = '#000'; x.fillRect(0, 0, 1200, 800);
+          x.fillStyle = '#fff'; x.fillRect(b, 300, 14, 14); x.fillRect(10, 300, 10, 90); x.fillRect(1180, 300, 10, 90); }, 16);</script>"""
+        )
+        snake = (
+            frame
+            + """let p = 300; const d = () => { x.fillStyle = '#000'; x.fillRect(0, 0, 1200, 800);
+          x.fillStyle = '#0f0'; x.fillRect(p, 300, 60, 20); }; onkeydown = (e) => { if (e.key === 'q') { p -= 20; d(); } }; d();</script>"""
+        )
+        for body, game in ((pong, True), (snake, True), ("<h1>Hello</h1><p>The menu of the day.</p>", False)):
+            seen = self.play(body)
+            self.assertEqual(page_player.problems(seen, game=game), [], body[-60:])
+
+    def test_the_stop_of_the_person_is_heard(self):
+        stop = threading.Event()
+        threading.Timer(1.5, stop.set).start()
+        with self.assertRaises(page_player.PlayerError):
+            self.play(GAME.replace("BODY", ""), stop=stop)
+
+    def test_nothing_is_loaded_in_strict_offline_mode(self):
+        with mock.patch.object(page_player.offline, "is_active", return_value=True):
+            seen = self.play(
+                "<p>x</p><script src='https://cdn.jsdelivr.net/npm/none.js'></script>", reachable=page_player.LIBRARIES
+            )
+        self.assertEqual(seen.errors_playing, [])
 
     def test_a_game_that_dies_once_started(self):
         seen = self.play(GAME.replace("BODY", "world.step();"))
