@@ -32,6 +32,7 @@ from lutin import agent, engine_capabilities, engines  # noqa: E402
 from lutin.agent import engine as agent_engine  # noqa: E402
 from lutin.agent import model_call, prompts  # noqa: E402
 from lutin.engine_capabilities import EngineCapabilities  # noqa: E402
+from lutin.hardware import Gpu  # noqa: E402
 
 TOOL = {"type": "function", "function": {"name": "read", "description": "d", "parameters": {"type": "object"}}}
 CALL = {"function": {"name": "read", "arguments": {"path": "a.txt"}}}
@@ -294,6 +295,8 @@ class Answers(Base):
 
     def test_a_model_that_does_not_fit_the_card_gets_one_warning(self):
         class Profile:
+            gpus = (Gpu(nom="Card", fabricant="nvidia", vram_go=8),)
+
             def sans_gpu(self):
                 return False
 
@@ -305,6 +308,15 @@ class Answers(Base):
         self.assertEqual(len(warnings), 1)
         self.assertIn("seulement 40 % du modèle tient sur la carte graphique", warnings[0])
         self.assertFalse([e for e in again if e.get("type") == "info"], "once per half hour and per model")
+        # a model larger than the card: there is nothing to close, and nothing went wrong
+        engine = Scripted([[chunk("ok"), done()]], loaded={"taille": 20 * 1024**3, "vram": 8 * 1024**3})
+        with (
+            mock.patch("lutin.model_fit.ready_profile", lambda: Profile()),
+            mock.patch.object(model_call, "_warn_once", return_value=True),
+        ):
+            _result, events, *_ = self.call(engine)
+        (told,) = [e["texte"] for e in events if e.get("type") == "info"]
+        self.assertIn("C'est prévu", told)
 
     def test_the_guard_and_the_answer_do_not_warn_twice(self):
         """Seen in a real conversation: two notices in a row, both saying that half of the model is on the card."""
@@ -320,7 +332,7 @@ class Answers(Base):
             mock.patch.object(health, "assess_health", lambda *_a: {"items": [item]}),
             mock.patch.object(health, "_cache_reserve", lambda *_a: 0),
             mock.patch.dict(health.ALERTS_SEEN, clear=True),
-            mock.patch("lutin.model_fit.ready_profile", lambda: mock.Mock(sans_gpu=lambda: False)),
+            mock.patch("lutin.model_fit.ready_profile", lambda: mock.Mock(sans_gpu=lambda: False, gpus=[])),
         ):
             self.assertEqual(health._blockers(settings, told.append, "c"), [])
             _result, events, *_ = self.call(engine)

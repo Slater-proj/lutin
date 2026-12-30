@@ -494,6 +494,15 @@ def _keep_pace(r, speed):
         _m.log_event(f"Vitesse de la réponse non gardée : {error!r}")
 
 
+def _larger_than_the_card(size):
+    """True for a model that no program to close would bring back whole on the card."""
+    from .. import hardware, model_fit
+
+    profile = model_fit.ready_profile()
+    cards = [card.vram_go or 0 for card in profile.gpus if not hardware.integrated_is(card)] if profile else []
+    return bool(cards) and size > sum(cards) * 1024**3
+
+
 def _warn_if_short_of_card(call):
     """Once per model and half hour: say when the model does not fit on the graphics card."""
     r = call.r
@@ -513,8 +522,14 @@ def _warn_if_short_of_card(call):
         call.emit(
             {
                 "type": "info",
-                "texte": _t(
-                    "Attention : seulement {} % du modèle tient sur la carte graphique, le reste tourne sur le processeur, donc c'est lent. Ferme ComfyUI et le navigateur d'images, ou baisse le contexte dans Réglages."
+                "texte": (
+                    _t(
+                        "Ce modèle est plus grand que la carte graphique : {} % y tiennent, le processeur calcule le reste. C'est prévu, il répond seulement plus lentement."
+                    )
+                    if _larger_than_the_card(loaded["taille"])
+                    else _t(
+                        "Attention : seulement {} % du modèle tient sur la carte graphique, le reste tourne sur le processeur, donc c'est lent. Ferme les programmes qui occupent la carte (jeu, ComfyUI, navigateur), ou baisse la fenêtre de contexte dans Réglages."
+                    )
                 ).format(round(100 * loaded["vram"] / loaded["taille"])),
             }
         )
