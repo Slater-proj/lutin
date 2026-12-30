@@ -454,7 +454,9 @@ def folder_of_conversation(ident, titre="", creer=False, root=None):
     return folder
 
 
-_NAMED = re.compile(r".+(-\w{4,6})")
+# As `_name_folder_conversation` ends a name (storage.conv_new): a project may have a folder « conversations » of its own, with
+# « chat-list » beside « side-list ».
+_NAMED = re.compile(r".+(-[0-9a-f]{6})")
 
 
 def moved(path):

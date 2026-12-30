@@ -25,7 +25,7 @@
     const mine = ++sequence;
     const answer = await api<Plan>("GET", `/conversations/${encodeURIComponent(id)}/plan`).catch(() => null);
     if (mine !== sequence || !answer) return; // not read: what is on screen stays
-    if (JSON.stringify(answer.proposal) !== JSON.stringify(plan?.proposal ?? null)) editing = false; // the same plan: what the person changes in it stays
+    if (JSON.stringify(answer.proposal) !== JSON.stringify(plan?.proposal ?? null)) (editing = false), (open = true); // the same plan: what the person changes in it stays, folded or not
     plan = answer;
   }
 

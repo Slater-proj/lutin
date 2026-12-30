@@ -155,6 +155,15 @@ class TheFilesOfAProject(unittest.TestCase):
         self.assertEqual((place["project"], place["exists"]), ("jeu", False))
         self.assertTrue(place["path"].startswith("conversations/un-flipper-"))
 
+    def test_only_the_folder_of_a_conversation_is_looked_for_under_another_name(self):
+        base = self.root / "conversations"
+        for name in ("side-list", "un-flipper-ab12cd"):
+            (base / name).mkdir(parents=True)
+        self.assertEqual(
+            produced_files.moved(base / "chat-list/a.ts"), base / "chat-list/a.ts", "a folder of the project"
+        )
+        self.assertEqual(produced_files.moved(base / "page-ab12cd/a.html"), base / "un-flipper-ab12cd/a.html")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -52,7 +52,7 @@ LOGIN_PAGE = (
 <img src="/logo.svg" alt=""><h1>Lutin</h1><p>Cet appareil n'est pas associé à Lutin, ou ne l'est plus. Entre le code à 6 chiffres affiché par la commande <code>lutin pin --write</code>, sur l'ordinateur où tourne Lutin (avec Docker : <code>docker exec lutin lutin pin --write</code>). Sans <code>--write</code>, l'appareil ne fera que lire.</p>
 <form id="f"><label for="pin">Code à 6 chiffres</label><input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus><label for="nom">Nom de cet appareil (facultatif)</label><input id="nom" autocomplete="off"><button>Se connecter</button></form><div id="m" role="alert"></div>
 <script>document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('/api/appairer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:document.getElementById('pin').value,nom:document.getElementById('nom').value})});
-const d=await r.json().catch(()=>({}));if(r.ok)location.replace('/'+(location.pathname==='/connexion'?'':location.hash));else document.getElementById('m').textContent=d.erreur||'Erreur '+r.status;});
+const d=await r.json().catch(()=>({}));if(r.ok)location.pathname==='/connexion'?location.replace('/'):location.reload();else document.getElementById('m').textContent=d.erreur||'Erreur '+r.status;});
 const q=(location.hash.match(/pin=([0-9]{6})/)||[])[1];if(q){document.getElementById('pin').value=q;history.replaceState(null,'',location.pathname);document.querySelector('#f button').click();}</script></main></body></html>"""
 )
 

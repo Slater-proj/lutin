@@ -209,7 +209,7 @@ def write(project, relative, text, stamp):
     text = text.replace("\r\n", "\n")
     if "\r\n" in before["text"]:
         text = text.replace("\n", "\r\n")
-    data = text.encode("utf-8")
+    data = text.encode("utf-8", "replace")  # half of a character, as a page can send one
     if len(data) > TEXT_MAX:
         raise FolderFileError(_t("Ce fichier est trop gros pour être modifié ici : ouvre-le avec son application."))
     beside = found.with_name(found.name + "." + secrets.token_hex(3) + ".tmp")

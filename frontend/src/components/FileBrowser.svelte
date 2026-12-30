@@ -100,7 +100,7 @@
     refused = "";
     try {
       await api("POST", actionPath(project, "rename"), { path: file.path, name });
-      renaming = null;
+      renaming = gone = null;
       notice = t("files.renamed", name);
       await load();
       onchanged?.();

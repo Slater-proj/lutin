@@ -326,6 +326,7 @@ first point below is why.
   without use, one year at most.
 - **The first device of a container may write.** **Changed**: the code shown at its start gave reading only, with no way out from the page. A device that
   only reads now says which command to run and where to type the code (`/connexion`); `lutin devices write <id>` gives the right without a new code.
+- **A code typed at the address of a conversation opens it**: the right code left the page of the code on screen.
 - **« Devices and access » shows what is in use**: the level in use looked like an empty box to a device that may not change it. It is now marked, nothing
   is shown that cannot be pressed, and in a container each change comes with the command to copy.
 

@@ -317,6 +317,29 @@ class TheListsOfAProject(unittest.TestCase):
         self.axe("on the access of a container")
         self.clean()
 
+    def test_8_a_code_typed_at_the_address_of_a_conversation_opens_it(self):
+        """An address with a « # » replaced by itself loads nothing: the right code left the page of the code on screen."""
+        from lutin import security
+
+        conv = self.conversation("Après le code")
+        for patched in (
+            mock.patch.object(T.A.SECURITY, "niveau", security.RESEAU),
+            mock.patch.object(T.A.Handler, "_on_this_machine", lambda handler: False),
+        ):
+            patched.start()
+            self.addCleanup(patched.stop)
+        p = self.page
+        self.addCleanup(p.commande, "Network.clearBrowserCookies")
+        self.addCleanup(T.A.DEVICES.revoquer)
+        p.aller(T.BASE + "/#/chat/" + conv["id"])
+        p.attendre("!!document.querySelector('#pin')")
+        self.assertIn("lutin pin --write", p.evaluer("document.body.innerText"))
+        code = T.A.DEVICES.nouveau_pin(write=True)
+        p.evaluer("document.querySelector('#pin').value = %s" % js(code))
+        self.press("document.querySelector('#f button')")
+        p.attendre("!!document.querySelector('.composer textarea, .dock textarea')")
+        self.assertTrue(p.evaluer("location.hash").endswith(conv["id"]))
+
 
 if __name__ == "__main__":
     unittest.main()
