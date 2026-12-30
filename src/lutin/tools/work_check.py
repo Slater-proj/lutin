@@ -115,20 +115,20 @@ def _untried(names, failed):
     except OSError:
         known = []
     how = (
-        f"Relance la commande qui avait échoué : `{failed}`."
+        f"Appelle maintenant l'outil « executer » avec la commande qui avait échoué : `{failed}`."
         if failed
-        else "Ce projet a ces commandes : {}. Prends celle qui vérifie ce que tu as changé.".format(
+        else "Appelle maintenant l'outil « executer » avec celle de ces commandes qui vérifie ce que tu as changé : {}.".format(
             ", ".join(f"`{one}`" for one in known[:6])
         )
         if known
-        else "Lance le programme, ou un petit exemple qui passe par ce que tu as écrit."
+        else "Appelle maintenant l'outil « executer » pour lancer le programme, ou un petit exemple qui passe par ce que tu as écrit."
     )
     return (
         "Tu as écrit {} et rien n'a été lancé depuis : tu ne sais pas encore si cela marche.\n{} Lis ce qui s'affiche, corrige, "
         "et recommence jusqu'à ce que cela marche.\n"
         "N'essaie jamais sur les vraies données de la personne ce qui supprime, envoie, remplace ou coûte : prends des données "
-        "inventées dans un dossier à part, ou un mode sans effet. Si l'essai n'est pas possible ici, relis ton code en entier et dis "
-        "dans ta réponse ce qui n'a pas été essayé."
+        "inventées dans un dossier à part, ou un mode sans effet. Relire ton code n'est pas l'essayer : lance-le. Seulement si la "
+        "commande est refusée ou impossible ici, dis dans ta réponse ce qui n'a pas été essayé."
     ).format(", ".join(names[:MAX_FILES]) + (" …" if len(names) > MAX_FILES else ""), how)
 
 
