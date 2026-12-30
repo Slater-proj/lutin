@@ -83,6 +83,7 @@ class Seen:
     answers: bool = False  # something changes when a key or the mouse is used
     started_with: str = ""  # the button that was pressed
     keys: tuple = ()
+    idle_keys: tuple = ()  # those of its movements, when none of them changed anything but what moved already
     text: str = ""
     shot: bytes = b""  # the last picture, PNG
 
@@ -114,7 +115,16 @@ def facts(seen):
     if seen.keys:
         told.append(_t("touches essayées : {}").format(", ".join(seen.keys)))
     told.append(_t("l'image bouge toute seule") if seen.moves else _t("rien ne bouge tout seul"))
-    told.append(_t("les touches changent l'image") if seen.answers else _t("aucune touche ne change nettement l'image"))
+    if seen.idle_keys:
+        told.append(
+            _t(
+                "en tenant {} enfoncée, l'une après l'autre, rien n'a changé à part ce qui bougeait déjà : vérifie dans le code que ces touches agissent vraiment"
+            ).format(", ".join(seen.idle_keys))
+        )
+    else:
+        told.append(
+            _t("les touches changent l'image") if seen.answers else _t("aucune touche ne change nettement l'image")
+        )
     if seen.text:
         told.append(_t("texte affiché : {}").format(seen.text[:400]))
     return " ; ".join(told)
@@ -276,12 +286,17 @@ class _Tab:
         answer = self.order("Runtime.evaluate", expression=expression, returnByValue=True)
         return (answer.get("result") or {}).get("value")
 
-    def press(self, code):
+    def key(self, kind, code):
+        """`kind`: "keyDown" or "keyUp"."""
         key, number = KEY_CODES.get(code) or (code[-1].lower(), ord(code[-1]))
         same = {"key": key, "code": code, "windowsVirtualKeyCode": number}
-        self.order("Input.dispatchKeyEvent", type="keyDown", **same, **({"text": key} if len(key) == 1 else {}))
+        written = {"text": key} if len(key) == 1 and kind == "keyDown" else {}
+        self.order("Input.dispatchKeyEvent", type=kind, **same, **written)
+
+    def press(self, code):
+        self.key("keyDown", code)
         self.wait(0.12)
-        self.order("Input.dispatchKeyEvent", type="keyUp", **same)
+        self.key("keyUp", code)
 
     def click(self, x, y):
         for kind in ("mousePressed", "mouseReleased"):
@@ -371,6 +386,71 @@ def keys_of(code):
     return tuple(one for one, _times in counted.most_common(8)) or USUAL_KEYS
 
 
+def elsewhere(natural, after):
+    """True when `after` = (before, now) changed away from what changed by itself in `natural` = (before, now); None when it
+    cannot be said: too much moves by itself, or the pictures cannot be compared."""
+    import numpy
+
+    masks = []
+    for one, two in (natural, after):
+        if one is None or two is None or one.shape != two.shape:
+            return None
+        masks.append(numpy.abs(one.astype(numpy.int16) - two.astype(numpy.int16)).max(axis=2) > 24)
+    around, new = masks
+    for axis in (0, 1):  # what moves is somewhere near, one moment later
+        summed = numpy.cumsum(numpy.pad(around, [(NEAR + 1, NEAR) if a == axis else (0, 0) for a in (0, 1)]), axis=axis)
+        ahead, behind = [slice(None)] * 2, [slice(None)] * 2
+        ahead[axis], behind[axis] = slice(2 * NEAR + 1, None), slice(None, -2 * NEAR - 1)
+        around = summed[tuple(ahead)] - summed[tuple(behind)] > 0
+    if around.mean() > 0.5:
+        return None
+    return bool((new & ~around).sum() > 3)
+
+
+# The time of a drawing can be held between two pictures: they take longer than what a key changes. The clock the page reads
+# is held with it, so that nothing jumps afterwards.
+HOLD = """(() => { const raf = requestAnimationFrame.bind(window), now = performance.now.bind(performance); let since = 0, lost = 0, line = [];
+  performance.now = () => (since || now()) - lost;
+  window.requestAnimationFrame = (f) => since ? (line.push(f), 0) : raf(() => f(performance.now()));
+  Object.defineProperty(window, "__lutinHold", { value: (held) => { if (held && !since) since = now(); else if (!held && since) { lost += now() - since; since = 0; const all = line; line = []; all.forEach((f) => requestAnimationFrame(f)); } } }); })()"""
+NEAR = 20  # points of the small pictures: how far something that moves goes in one moment
+MOMENT = 0.06  # seconds
+TRIES = 3
+MOVEMENTS = ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyA", "KeyD", "KeyQ", "KeyW", "KeyS", "KeyZ")
+
+
+def _idle(tab, box, keys, again):
+    """The keys of the movements, when holding them changed nothing but what moved already; () when one does something, or
+    when it cannot be said. Each is held `TRIES` times: a ball that comes back or a score that changes at that very moment
+    looks like an answer once, not every time."""
+    keys = [key for key in keys if key in MOVEMENTS or key.startswith("Shift")][:4]
+
+    def moment():
+        tab.value("__lutinHold(false)")
+        tab.wait(MOMENT)
+        tab.value("__lutinHold(true)")
+        return pixels(tab.picture(box))
+
+    done, nothing = dict.fromkeys(keys, 0), dict.fromkeys(keys, 0)
+    for _turn in range(TRIES):
+        again()
+        tab.wait(0.3)
+        for key in keys:
+            tab.value("__lutinHold(true)")
+            one = pixels(tab.picture(box))
+            two = moment()
+            tab.key("keyDown", key)
+            three = moment()
+            tab.key("keyUp", key)
+            tab.value("__lutinHold(false)")
+            told = elsewhere((one, two), (two, three))
+            done[key] += told is True
+            nothing[key] += told is False
+            if done[key] > 1:
+                return ()
+    return tuple(keys) if keys and min(nothing.values()) > 1 else ()
+
+
 FACTS = """(() => {
   const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 4 && b.height > 4 && getComputedStyle(e).visibility !== "hidden"; };
   const middle = (e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
@@ -386,6 +466,7 @@ FACTS = """(() => {
 def _look(tab, address, more_code, seen):
     for name in ("Runtime", "Page", "Network"):
         tab.order(name + ".enable")
+    tab.order("Page.addScriptToEvaluateOnNewDocument", source=HOLD)
     tab.order("Page.navigate", url=address)
     tab.wait(2.5)
     facts = tab.value(FACTS.replace("BEGIN", json.dumps(BEGIN))) or {}
@@ -398,9 +479,13 @@ def _look(tab, address, more_code, seen):
         tab.click(x, y)
     elif box:
         tab.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    for code in ("Enter", "Space"):
-        if code in seen.keys and not seen.started_with:
-            tab.press(code)
+
+    def begin():
+        for code in ("Enter", "Space"):
+            if code in seen.keys and not seen.started_with:
+                tab.press(code)
+
+    begin()
     tab.wait(1.0)
     # The page may have shown its drawing only once started.
     box = (tab.value(FACTS.replace("BEGIN", json.dumps(BEGIN))) or {}).get("box") or box
@@ -417,6 +502,8 @@ def _look(tab, address, more_code, seen):
         most = max(most, changed(before, pixels(tab.picture(box))))
     # Something that moves by itself changes anyway: a key answers when it changes clearly more than that.
     seen.answers = most > max(MOVED, alone * 1.5)
+    if seen.moves and drawing:
+        seen.idle_keys = _idle(tab, box, seen.keys, begin)
     tab.wait(1.0)
     last = tab.picture(box)
     drawn = pixels(last)

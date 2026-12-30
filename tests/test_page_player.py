@@ -146,6 +146,18 @@ class RealPages(unittest.TestCase):
             )
         self.assertEqual(seen.errors_playing, [])
 
+    def test_keys_that_do_nothing_are_told_even_when_a_ball_moves(self):
+        """Seen in a real trial: a pinball whose flippers never moved was said to answer, because its ball did."""
+        body = """<canvas id=c width=1000 height=700></canvas><script>const x = c.getContext('2d'); let b = 0, up = 0;
+          onkeydown = (e) => { if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') up = WHAT; }; onkeyup = () => { up = 0; };
+          (function f() { b = (b + 5) % 900; x.fillStyle = '#111'; x.fillRect(0, 0, 1000, 700); x.fillStyle = '#fff'; x.fillRect(b, 100, 20, 20);
+          x.fillRect(400, 600 - up, 140, 16); requestAnimationFrame(f); })();</script>"""
+        dead = self.play(body.replace("WHAT", "0"))
+        self.assertEqual(dead.idle_keys, ("ArrowLeft", "ArrowRight"))
+        self.assertIn("ArrowLeft", page_player.facts(dead))
+        self.assertEqual(page_player.problems(dead, game=True), [], "said, not called broken: it may be seen wrong")
+        self.assertEqual(self.play(body.replace("WHAT", "60")).idle_keys, ())
+
     def test_a_game_that_dies_once_started(self):
         seen = self.play(GAME.replace("BODY", "world.step();"))
         self.assertEqual(seen.errors, [], "nothing is wrong until it is started")

@@ -4301,5 +4301,6 @@
 "J'enregistre ce que le modèle a écrit…": "Saving what the model wrote…",
 "Le modèle a déjà écrit toute la page en réfléchissant : je la prends et je l'essaie.": "The model has already written the whole page while thinking: I take it and try it.",
 "Le modèle réfléchit depuis longtemps : je lui demande d'écrire, avec ce qu'il a préparé.": "The model has been thinking for a long time: I ask it to write, with what it has prepared.",
-"« {} » : dans cet aperçu, la page n'atteint que cette machine et les bibliothèques publiques (seulement cette machine en mode hors ligne strict). Ce n'est pas forcément une erreur de la page.": "“{}”: in this preview, the page only reaches this machine and the public libraries (only this machine in strict offline mode). It is not necessarily a mistake in the page."
+"« {} » : dans cet aperçu, la page n'atteint que cette machine et les bibliothèques publiques (seulement cette machine en mode hors ligne strict). Ce n'est pas forcément une erreur de la page.": "“{}”: in this preview, the page only reaches this machine and the public libraries (only this machine in strict offline mode). It is not necessarily a mistake in the page.",
+"en tenant {} enfoncée, l'une après l'autre, rien n'a changé à part ce qui bougeait déjà : vérifie dans le code que ces touches agissent vraiment": "holding {} down, one after the other, changed nothing but what was moving already: check in the code that these keys really do something"
 }

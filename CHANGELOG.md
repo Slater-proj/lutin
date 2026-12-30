@@ -199,7 +199,7 @@ first point below is why.
 - **Lutin plays the game before it is called ready**: it opens the page in a browser without a window, starts it,
   presses its keys, compares the pictures and tells the model what happened, with the picture for a model that sees. Four repairs at most, then one round
   to finish what works; if that breaks it, the version that worked is put back. The page reaches no address but the
-  public libraries, and the browser keeps its own sandbox; the tool « Preview a page » turned off, no page is opened. You can use the page while it is finished.
+  public libraries, and the browser keeps its own sandbox; keys that change nothing are noticed even when a ball moves by itself; the tool « Preview a page » turned off, no page is opened. You can use the page while it is finished.
 - **A page is checked before the assistant says that it is done**: a library used and never loaded, a file named and not there, an element the script
   looks for and the page does not have, code a browser refuses after a double click. What is found goes back to the model, and stays under its eyes until
   the repair is done; when it is still wrong, the line under the answer says what.

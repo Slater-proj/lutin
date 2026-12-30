@@ -371,14 +371,19 @@ class WhatTheThoughtsHold(unittest.TestCase):
             self.assertFalse(model_call._thought_enough(self.call(reasoning, **{page_check.CREATION: kind}), current))
 
     def test_long_thoughts_are_cut_once_and_given_back(self):
-        current = model_call._Attempt({}, started=time.monotonic() - 400)
-        call = self.call("x" * 9000, **{model_call.THINKS_AT_MOST: 300})
+        current = model_call._Attempt({}, thinking_since=time.monotonic() - 400, thoughts=2000)
+        ctx = {model_call.THINKS_AT_MOST: 300}
+        call = self.call("x" * 9000, **ctx)
         self.assertTrue(model_call._thought_enough(call, current))
         self.assertTrue(current.thought_long)
         call.retry_write = "my plan"
         self.assertIn("my plan", model_call._write_now(call)["content"])
         self.assertFalse(model_call._thought_enough(call, current), "once")
         self.assertFalse(model_call._thought_enough(self.call("x"), current), "no limit was set")
+        current.thoughts = 12000
+        self.assertFalse(
+            model_call._thought_enough(self.call("x", **ctx), current), "a machine that writes fast may think"
+        )
 
 
 if __name__ == "__main__":

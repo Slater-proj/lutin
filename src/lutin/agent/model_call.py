@@ -141,7 +141,8 @@ class _Attempt:
     cut: bool = False
     cut_calls: bool = False
     loops_in_a_row: int = 0
-    started: float = field(default_factory=time.monotonic)
+    thinking_since: float = 0.0
+    thoughts: int = 0  # pieces of them received: about one word (token) each
     thought_long: bool = False
     # An event came back: from here the request may have been read, it is never sent again as it is (RUNTIME-012).
     received: bool = False
@@ -257,6 +258,7 @@ def _reminder_message(call):
 THINKS_AT_MOST = (
     "thinks_at_most"  # in the turn's context: seconds of thoughts before being told to write, 0 for no limit
 )
+SLOW = 15  # words (tokens) a second under which a long reflection keeps the person waiting too long
 THOUGHTS_KEPT = 6000  # characters of them given back
 
 
@@ -290,7 +292,11 @@ def _thought_enough(call, current):
             call.emit({"type": "info", "texte": text, "quiet": text})
             return True
     limit = call.ctx.get(THINKS_AT_MOST)
-    if limit and not call.retry_write and time.monotonic() - current.started > limit:
+    current.thoughts += 1
+    current.thinking_since = current.thinking_since or time.monotonic()
+    spent = time.monotonic() - current.thinking_since
+    # The pace is the one of these very thoughts: an estimate made before the first answer may be far from it.
+    if limit and not call.retry_write and spent > limit and current.thoughts / spent < SLOW:
         current.thought_long = True
         text = _t("Le modèle réfléchit depuis longtemps : je lui demande d'écrire, avec ce qu'il a préparé.")
         call.emit({"type": "info", "texte": text, "quiet": text})

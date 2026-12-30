@@ -59,7 +59,7 @@ from .context import (
 )
 from .summaries import rephrase_search
 from .turn import timestamp
-from .model_call import THINKS_AT_MOST, UNFINISHED, _call_model, stamped
+from .model_call import SLOW, THINKS_AT_MOST, UNFINISHED, _call_model, stamped
 from . import brief, room
 from .closing_rounds import ClosingRounds
 
@@ -364,7 +364,6 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim, closin
 
 
 THINKING_S = 5 * 60  # seconds of thoughts before a creation, for a model that writes slowly
-FAST = 15  # words (tokens) a second under which a long reflection keeps the person waiting too long
 
 
 def _writes_fast(r):
@@ -376,7 +375,7 @@ def _writes_fast(r):
     except Exception as error:  # noqa: BLE001  (an estimate must never prevent answering)
         _m.log_event(f"Vitesse du modèle : {error!r}")
         return True
-    return speed is None or speed >= FAST
+    return speed is None or speed >= SLOW
 
 
 def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
@@ -420,10 +419,9 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
     # Something to make deserves the long reflection, where it takes minutes and not an hour: the work is tried afterwards
     # anyway, and that is worth more than the thoughts before it.
     creates = thinks and bool(ctx.get(page_check.CREATION))
-    fast = creates and _writes_fast(r)
-    effort = r.get("_effort") or ("high" if fast else "")
+    effort = r.get("_effort") or ("high" if creates and _writes_fast(r) else "")
     # On a slow machine a model writes the whole program in its thoughts, several times: after a while it is told to write.
-    ctx[THINKS_AT_MOST] = THINKING_S if creates and not fast and not r.get("_effort") else 0
+    ctx[THINKS_AT_MOST] = THINKING_S if creates and not r.get("_effort") else 0
     body = {
         "model": r["modele"],
         "messages": adjust_context(msgs, r["num_ctx"], 1.0, tools, context_report),
