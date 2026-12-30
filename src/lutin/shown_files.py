@@ -98,9 +98,21 @@ def _key(folder, only):
     return key
 
 
+def follow(before, after):
+    """The folder `before` is now `after`: a page already open in a browser keeps its address."""
+    with _LOCK:
+        for key, (folder, only, until) in _FOLDERS.items():
+            if folder == before or before in folder.parents:
+                _FOLDERS[key] = (after / folder.relative_to(before), only, until)
+
+
 def address(conversation, path="", file_id=""):
-    """Where the browser finds this file. ValueError when the conversation does not have it."""
-    if file_id:
+    """Where the browser finds this file. ValueError when the conversation, or the project (`@id`), does not have it."""
+    if conversation.startswith("@"):  # a file of a project's folder, from its list
+        from . import folder_files
+
+        found = folder_files.to_show(conversation[1:], path)
+    elif file_id:
         found = produced_files.check(produced_files.find(conversation, file_id)[2])
     else:
         found = produced_files.named_in(conversation, path)

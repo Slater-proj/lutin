@@ -242,6 +242,7 @@ BY_CLASS = {
     "lutin.research.ResearchError": VALIDATION,  # by its code: see `ERROR_CODES`
     "lutin.research._Stopped": CANCEL,
     "lutin.research._GiveWay": CANCEL,  # not a failure: the person talks first, the step is asked again
+    "lutin.folder_files.FolderFileError": VALIDATION,  # `code`: `not_found`, `exists`, `changed`, `not_text`
     "lutin.trash.TrashError": VALIDATION,  # `code` refused: a path that leaves its folder, answered `path_refused`
     "lutin.turn_runner.TurnRefused": RATE_LIMIT,  # by its code: see `_by_code`
     "lutin.updates.VerificationError": SECURITY,
@@ -332,6 +333,7 @@ ERROR_CODES = {
     "no_pending_choice": VALIDATION,
     "workspace_conflict": VALIDATION,
     "git_init_refused": VALIDATION,  # git init in a folder it must not touch (home, a root, Lutin's data) or already a repository
+    "not_text": VALIDATION,
     "path_refused": SECURITY,  # a path that leaves its folder (a link or a junction on the way, `..`): never followed
     "cannot_open": DEPENDENCY,
     "local_only": SECURITY,

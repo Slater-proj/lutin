@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .. import app_context as _context
 from .. import ephemeral as _ephemeral
-from .. import failures, fs_guard
+from .. import failures, fs_guard, produced_files
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 
@@ -21,7 +21,7 @@ def safe_path(rel, ecriture=False):
     """
     rel = str(rel or ".").replace("\\", "/").strip()
     root = _context.root()  # the folder of the turn that calls (F-3a), read once
-    p = (root / _without_project_name(root, rel, ecriture)).resolve()
+    p = produced_files.moved((root / _without_project_name(root, rel, ecriture)).resolve()).resolve()
     if p != root and root not in p.parents:
         raise _m.ToolError(
             _t("Chemin refusé : en dehors du projet (« {} »).").format(rel) + path_hint(), category=failures.SECURITY
@@ -55,7 +55,7 @@ def safe_path(rel, ecriture=False):
                 category=failures.SECURITY,
             )
     if ecriture:
-        _refuse_runtime_and_policy(p, parts)
+        refuse_runtime_and_policy(p, parts)
     if ecriture and p.suffix.lower() in (
         ".safetensors",
         ".png",
@@ -95,7 +95,7 @@ def _without_project_name(root, rel, writing):
 PACKAGE = Path(__file__).resolve().parent.parent
 
 
-def _refuse_runtime_and_policy(p, parts):
+def refuse_runtime_and_policy(p, parts):
     """SECURITY-013: what the model writes never changes Lutin's code, its configuration or a project's approval
     rules, whatever the approval: those change through the normal development process or by the person."""
     if p == PACKAGE or PACKAGE in p.parents:

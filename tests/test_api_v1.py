@@ -323,7 +323,8 @@ class Status(unittest.TestCase):
         )
         self.assertEqual(answer["turns"], [], "no turn runs")
         self.assertEqual(
-            answer["access"], {"level": "network", "can_configure": True, "read_only": False, "here": True}
+            answer["access"],
+            {"level": "network", "can_configure": True, "read_only": False, "here": True, "docker": False},
         )
         self.assertEqual(sorted(answer["engine"]), ["id", "name", "place", "running"])
         self.assertEqual(
@@ -419,7 +420,7 @@ class Status(unittest.TestCase):
         status, answer = call("GET", "/api/v1/status", DEVICE)
         self.assertEqual(
             (status, answer["access"]),
-            (200, {"level": "network", "can_configure": False, "read_only": False, "here": False}),
+            (200, {"level": "network", "can_configure": False, "read_only": False, "here": False, "docker": False}),
         )
 
 

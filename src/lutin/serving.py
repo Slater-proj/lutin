@@ -14,6 +14,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 
+from . import access
 from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import security as _sec
@@ -206,13 +207,20 @@ def main():
     print(_t("Lutin        : {}   (niveau de sécurité : {})").format(address, _m.SECURITY.niveau))
     pin = ""
     if _m.SECURITY.niveau == _sec.RESEAU:
-        pin = _m.DEVICES.nouveau_pin()
+        # In a container nobody sits in front of Lutin: whoever reads its log owns it, and the first device is theirs. It may write;
+        # the next ones read, as everywhere (SECURITY-017).
+        first = access.in_docker() and not _m.DEVICES.one_writes()
+        pin = _m.DEVICES.nouveau_pin(write=first)
         print(
             _t("Code PIN     : {}   (valable {} min ; pour appairer un appareil)").format(
                 pin, _sec.DURATION_PIN_S // 60
             )
         )
-        print(_t("               lecture seule ; « lutin pin --write » donne un code pour un appareil qui écrit"))
+        print(
+            _t("               cet appareil pourra écrire : aucun autre ne le peut encore")
+            if first
+            else _t("               lecture seule ; « lutin pin --write » donne un code pour un appareil qui écrit")
+        )
     if _m.SECURITY.niveau == _sec.PROXY:
         print(
             _t("Adresse publique : {}   (proxy de confiance : {})").format(

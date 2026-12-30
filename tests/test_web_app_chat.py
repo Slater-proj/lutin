@@ -806,7 +806,7 @@ class Chat(unittest.TestCase):
         launched = []
         for patch in (
             mock.patch.object(produced_files, "opening_possible", lambda: True),
-            mock.patch.object(produced_files, "_launch", launched.append),
+            mock.patch.object(produced_files, "launch", launched.append),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -5656,7 +5656,11 @@ class Chat(unittest.TestCase):
         try:
             p.evaluer("window.__old = true; location.reload()")
             p.attendre("!window.__old && !!document.querySelector('.dock .read-only')")
+            p.evaluer("document.querySelector('.dock .read-only summary').click()")
             self.assertIn("Appareils", p.evaluer("document.querySelector('.dock .read-only').innerText"))
+            self.assertEqual(
+                p.evaluer("document.querySelector('.dock .read-only a').getAttribute('href')"), "/connexion"
+            )
             self.assertFalse(p.evaluer("!!document.querySelector('#message')"), "no composer on a read-only device")
         finally:
             patch.stop()

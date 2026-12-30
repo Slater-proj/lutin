@@ -120,10 +120,16 @@ def _check_right(handler, right):
     if not handler._is_authenticated():
         raise ApiError(401, "no_session", _t("Connexion requise."))
     if getattr(handler, "command", "GET") in (*WITH_BODY, "DELETE") and handler._read_only_device():
+        from .. import access
+
         raise ApiError(
             403,
             "read_only_device",
             _t(
+                "Cet appareil est en lecture seule : il suit les conversations mais ne change rien. Pour lui donner le droit d'écrire, lance « docker exec lutin lutin pin --write » sur la machine du conteneur, puis tape le code à l'adresse /connexion."
+            )
+            if access.in_docker()
+            else _t(
                 "Cet appareil est en lecture seule : il suit les conversations mais ne change rien. Sur l'ordinateur de Lutin, ouvre Machines › Appareils et accès pour lui donner le droit d'écrire."
             ),
         )

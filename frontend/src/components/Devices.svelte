@@ -6,7 +6,7 @@
   import { api, ApiError } from "../lib/api";
   import { language, t } from "../lib/messages";
   import { qrPath } from "../lib/qr";
-  import { may } from "../lib/rights.svelte";
+  import { may, rights } from "../lib/rights.svelte";
   import RightsNote from "./RightsNote.svelte";
 
   type Device = { id: string; name: string; paired_at: number; seen_at: number; write: boolean };
@@ -90,7 +90,7 @@
 
   {#if view}
     {#if !compact}
-      <RightsNote />
+      {#if rights.readOnly}<p class="muted">{t("readonly.not_from_here")}</p>{:else}<RightsNote />{/if}
       {#if view.devices.length === 0}
         <p class="muted">{t("devices.none")}</p>
       {:else}
@@ -98,7 +98,7 @@
           {#each view.devices as device (device.id)}
             <li>
               <span class="what"><strong>{device.name}</strong> <span class="muted">{t("devices.seen", seen(device.seen_at))}</span></span>
-              <label class="write"><input type="checkbox" checked={device.write} disabled={busy || !may()} onchange={(event) => setWrite(device, event.currentTarget)} /> {t("devices.can_write")}</label>
+              <label class="write"><input type="checkbox" checked={device.write} disabled={busy || rights.readOnly || !may()} onchange={(event) => setWrite(device, event.currentTarget)} /> {t("devices.can_write")}</label>
               {#if removing === device.id}
                 <span class="confirm" role="group" aria-label={t("devices.remove_confirm", device.name)}>
                   <span>{t("devices.remove_confirm", device.name)}</span>
@@ -106,7 +106,7 @@
                   <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <button type="button" class="button" disabled={busy || !may()} onclick={() => (removing = device.id)}>{t("devices.remove")}</button>
+                <button type="button" class="button" disabled={busy || rights.readOnly || !may()} onclick={() => (removing = device.id)}>{t("devices.remove")}</button>
               {/if}
             </li>
           {/each}
@@ -118,7 +118,7 @@
             <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
           </p>
         {:else}
-          <div class="actions"><button type="button" class="button" disabled={busy || !may()} onclick={() => (removing = "*")}>{t("devices.remove_all")}</button></div>
+          <div class="actions"><button type="button" class="button" disabled={busy || rights.readOnly || !may()} onclick={() => (removing = "*")}>{t("devices.remove_all")}</button></div>
         {/if}
       {/if}
     {/if}

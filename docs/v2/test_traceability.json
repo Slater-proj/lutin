@@ -625,6 +625,10 @@
   "test_follow_up": [
    "memory"
   ],
+  "test_folder_files": [
+   "unit",
+   "security"
+  ],
   "test_followed_jobs": [
    "execution",
    "recovery"

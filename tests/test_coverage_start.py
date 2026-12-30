@@ -500,6 +500,15 @@ class Main(CoreState, unittest.TestCase):
         timers = [t for t in self.threads.started if isinstance(t, FakeTimer)]
         self.assertEqual(len(timers), 1, "the browser of this machine opens the page with the code")
 
+    def test_in_a_container_the_first_device_may_write_and_the_next_ones_read(self):
+        with mock.patch.object(serving.access, "in_docker", return_value=True):
+            for already, may_write in ((False, True), (True, False)):
+                with self.subTest(already=already), mock.patch.object(A.DEVICES, "one_writes", return_value=already):
+                    self.run_main(niveau="reseau")
+                    self.assertIs(bool(A.DEVICES.pin_write), may_write)
+        self.run_main(niveau="reseau")
+        self.assertFalse(A.DEVICES.pin_write, "outside a container, the person is in front of Lutin")
+
     def test_an_imposed_address_is_the_one_bound_at_the_network_level(self):
         self.run_main(niveau="reseau", ecoute="0.0.0.0")
         self.assertEqual(self.binds, ["0.0.0.0"])

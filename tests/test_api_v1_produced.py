@@ -103,7 +103,7 @@ class Produced(unittest.TestCase):
         path = "{}/files/{}/open".format(self.base, self.entry["id"])
         launched = []
         with (
-            mock.patch.object(produced_files, "_launch", launched.append),
+            mock.patch.object(produced_files, "launch", launched.append),
             mock.patch.object(produced_files, "opening_possible", lambda: True),
         ):
             self.assertEqual(send("POST", path, V.DEVICE, {})[0], 403, "a paired phone opens nothing on this machine")
@@ -121,7 +121,7 @@ class Produced(unittest.TestCase):
             )
             self.assertEqual(len(launched), 1)
         with (
-            mock.patch.object(produced_files, "_launch", launched.append),
+            mock.patch.object(produced_files, "launch", launched.append),
             mock.patch.object(produced_files, "opening_possible", lambda: False),
         ):
             status, answer, _ = send("POST", path, V.OWNER, {})
@@ -137,7 +137,7 @@ class Produced(unittest.TestCase):
         script.write_text("1", encoding="utf-8")
         self.addCleanup(shutil.rmtree, page.parent, True)
         with (
-            mock.patch.object(produced_files, "_launch", launched.append),
+            mock.patch.object(produced_files, "launch", launched.append),
             mock.patch.object(produced_files, "opening_possible", lambda: True),
         ):
             for named in (

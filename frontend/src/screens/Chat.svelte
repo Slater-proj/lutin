@@ -34,6 +34,7 @@
   import ConsentCard from "../components/ConsentCard.svelte";
   import type { MenuLine } from "../components/Menu.svelte";
   import { onlineNow } from "../lib/online_now.svelte";
+  import ReadOnlyHelp from "../components/ReadOnlyHelp.svelte";
   import ModelChoice from "../components/ModelChoice.svelte";
   import { nextPlace, otherPlace, picked, placeNote, type PlaceView } from "../lib/answer_place";
   import OtherPlace from "../components/OtherPlace.svelte";
@@ -1414,7 +1415,7 @@
       <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} {draft} onclose={() => (verify = null)} onanswer={answerApproval} />
       {#if status?.access.read_only}
         <!-- a device paired without the write right (SECURITY-017): it follows, it sends nothing -->
-        <p class="read-only" role="note">{t("chat.read_only")}</p>
+        <ReadOnlyHelp text={t("chat.read_only")} />
       {:else}
         {#if conversation && !where}
           <MemoryWaiting tick={changesTick} />
@@ -1468,14 +1469,6 @@
 {/if}
 
 <style>
-  .read-only {
-    margin: 0;
-    padding: var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    color: var(--color-text-muted);
-  }
-
   .chat {
     display: grid;
     grid-template-columns: var(--chat-list) minmax(0, 1fr);

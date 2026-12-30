@@ -148,7 +148,7 @@ LISTED = {
     ("power.py", "startup_state"): (1, "default argument: schtasks / systemctl"),
     ("power.py", "install_startup"): (1, "default argument: schtasks / systemctl"),
     ("power.py", "remove_startup"): (1, "default argument: schtasks / systemctl"),
-    ("produced_files.py", "_launch"): (3, "the system's default application on a document or a medium"),
+    ("produced_files.py", "launch"): (3, "the system's default application on a document or a medium"),
     ("serving.py", "main"): (1, "the browser on Lutin's own address"),
     ("setup_wizard.py", ""): (1, "subprocess.run kept as the launcher of the setup checks"),
     ("tools/syntax_check.py", "check_js"): (1, "node --check on a temporary file"),

@@ -11,7 +11,7 @@ export interface Status {
   new_version: NewVersion | null; // a newer Lutin found by the check made at launch, not ignored: the banner
   restart: { needed: boolean; possible: boolean }; // a change waits for the next start; `possible`: something starts Lutin again
   language: string;
-  access: { level: string; can_configure: boolean; read_only?: boolean; here?: boolean };
+  access: { level: string; can_configure: boolean; read_only?: boolean; here?: boolean; docker?: boolean };
   offline: boolean;
   engine: { id: string; name: string; running: boolean; place?: Place | "this_machine" };
   model: string;

@@ -78,6 +78,8 @@ def status(request):
             "read_only": bool(request.handler._read_only_device()),
             # what only this machine may change (access level, pairing, remote administration): the `local` routes
             "here": bool(request.handler._strict_configurator()),
+            # in a container, what is done « on Lutin's machine » is a command: the page gives it
+            "docker": bool(access.in_docker()),
         },
         "offline": bool(offline.is_active()),
         # `place`: this_machine, local_network or internet, so that every screen says where the answers come from

@@ -196,6 +196,37 @@ class Pairing(unittest.TestCase):
         self.h.t += s.DURATION_SESSION_S + 1
         self.assertFalse(a.valide(j3))
 
+    def test_a_device_in_use_stays_paired_and_one_forgotten_does_not(self):
+        """Paired 30 days ago and used every day: it must not be cut in the middle of its work."""
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "appareils.json"
+            a = Devices(f, clock=self.h)
+            used = a.appairer(a.nouveau_pin(write=True), "Used")
+            forgotten = a.appairer(a.nouveau_pin(), "Forgotten")
+            for _day in range(45):
+                self.h.t += 24 * 3600 + 1
+                self.assertTrue(a.valide(used))
+            self.assertFalse(a.valide(forgotten))
+            self.assertTrue(a.one_writes())
+            again = Devices(f, clock=self.h)  # a restart does not forget the last use
+            self.assertTrue(again.valide(used))
+            self.assertFalse(again.read_only(used))
+            for _day in range(330):  # used or not, a year at most
+                self.h.t += 24 * 3600
+                again.valide(used)
+            self.assertFalse(again.valide(used))
+            self.assertFalse(again.one_writes())
+
+    def test_a_browser_paired_again_is_one_device(self):
+        a = Devices(clock=self.h)
+        first = a.appairer(a.nouveau_pin(), "PC")
+        second = a.appairer(a.nouveau_pin(write=True), "PC")
+        a.replaced(first)
+        a.replaced("unknown")
+        self.assertEqual([d["ecriture"] for d in a.liste()], [True])
+        self.assertTrue(a.valide(second))
+        self.assertFalse(a.valide(first))
+
     def test_the_file_does_not_contain_the_tokens(self):
         with tempfile.TemporaryDirectory() as t:
             f = Path(t) / "appareils.json"

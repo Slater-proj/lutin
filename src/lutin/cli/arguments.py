@@ -18,7 +18,7 @@ HELP_COMMANDS = (
     ('lutin run "tâche"', "une tâche sans personne pour répondre (--json : événements NDJSON, code de sortie)"),
     ("lutin models", "modèles conseillés pour ta machine, installés, mises à jour"),
     ("lutin pin", "code PIN pour connecter un appareil (niveau « réseau »)"),
-    ("lutin devices", "appareils connectés / révoquer"),
+    ("lutin devices", "appareils connectés / révoquer, donner ou retirer l'écriture"),
     ("lutin security", "niveau d'accès actuel"),
     ("lutin offline", "mode hors ligne strict (aucune connexion vers Internet)"),
     ("lutin workspaces", "dossiers de travail (lister, ajouter, retirer, actif)"),
@@ -242,7 +242,9 @@ def parser():
         action="store_true",
         help=_t("l'appareil pourra écrire (envoyer, accepter, régler) ; sans cela il ne fait que lire"),
     )
-    device_actions, mv_devices = values({"lister": ("list",), "revoquer": ("revoke",)})
+    device_actions, mv_devices = values(
+        {"lister": ("list",), "revoquer": ("revoke",), "ecriture": ("write",), "lecture": ("read",)}
+    )
     a = command("devices", help=_t("appareils connectés"))
     a.add_argument("action", nargs="?", type=device_actions, metavar=mv_devices, default="lister")
     a.add_argument("id", nargs="?")

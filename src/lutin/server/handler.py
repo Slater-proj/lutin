@@ -89,6 +89,8 @@ class Handler(
         # Another machine asks whether this Lutin can run a model: node token, nothing else is open.
         if chemin == "/api/noeud/etat":
             return self._node_state()
+        if chemin == "/connexion":
+            return self._send(200, _standalone.login_page(), "text/html; charset=utf-8")
         # The new interface (ADR 0002), also served at "/" since 1.0.
         if chemin.startswith("/app/"):
             return self._new_interface(chemin)
@@ -140,7 +142,7 @@ class Handler(
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             try:
                 asked = [(query.get(name) or [""])[0] for name in ("path", "file")]
-                where = shown_files.address(chemin[len("/open/") :], *asked)
+                where = shown_files.address(urllib.parse.unquote(chemin[len("/open/") :]), *asked)
             except ValueError as error:
                 return self._send(404, _standalone.message_page(str(error)), "text/html; charset=utf-8")
             return self._send(302, b"", "text/plain; charset=utf-8", {"Location": where})

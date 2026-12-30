@@ -48,6 +48,7 @@ from .page_layout import *  # noqa: F403
 from .lutin_version import *  # noqa: F403
 from .system_health import *  # noqa: F403
 from .files import *  # noqa: F403
+from .folder_files import *  # noqa: F403
 from .dictation import *  # noqa: F403
 from .turns import *  # noqa: F403
 from .data_migrations import *  # noqa: F403

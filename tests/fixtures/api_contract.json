@@ -4,6 +4,7 @@
    "/",
    "/api/conversation",
    "/api/noeud/etat",
+   "/connexion",
    "/icone.svg",
    "/index.html",
    "/logo.svg",

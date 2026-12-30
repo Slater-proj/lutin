@@ -1810,6 +1810,41 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/folder",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/folder/delete",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/folder/download",
+  "right": "read"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/folder/open",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/folder/rename",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/folder/text",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/projects/{id}/folder/text",
+  "right": "configurator"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/projects/{id}/import",
   "right": "configurator"

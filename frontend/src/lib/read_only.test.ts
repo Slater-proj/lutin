@@ -33,8 +33,9 @@ describe("a device that only reads", () => {
       for (const key of ["readonly.note", "readonly.refused"] as const) {
         const sentence = language[key] ?? "";
         expect(sentence.length).toBeGreaterThan(40);
-        expect(sentence).toMatch(/Machines › Devices and access|Machines › Appareils et accès/);
       }
+      expect(language["readonly.computer_step"] ?? "").toMatch(/Machines › Devices and access|Machines › Appareils et accès/);
+      expect(language["readonly.refused"]).toContain(language["readonly.how"]);
     }
     expect(catalogue.en["readonly.refused"]).toMatch(/refused/i);
     expect(catalogue.fr["readonly.refused"] ?? "").toMatch(/refusé/i);

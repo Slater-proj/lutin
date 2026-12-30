@@ -1002,7 +1002,9 @@ class Stories(unittest.TestCase):
                     "document.querySelector('main').innerText.length > 0 && location.hash === %s" % js("#/" + area)
                 )
                 self.assertEqual(p.evaluer(notes), 1, "said once on " + area)
-                self.assertIn("Machines › Appareils et accès", self.text(".read-only-note"))
+                self.assertIn("ne fait que lire", self.text(".read-only-note"))
+            p.evaluer("document.querySelector('.read-only-note summary').click()")
+            self.assertIn("Machines › Appareils et accès", self.text(".read-only-note"))
             # a change the server refuses: the page says why, in words
             p.attendre("!!document.querySelector('#rule-command')")
             self.fill("#rule-command", "npm publish *")
@@ -1017,7 +1019,7 @@ class Stories(unittest.TestCase):
             # the Chat says it where its composer would be: one note, not two
             self.go("#/chat")
             p.attendre("!!document.querySelector('.dock .read-only')")
-            self.assertEqual(p.evaluer("document.querySelectorAll('.read-only, .read-only-note').length"), 1)
+            self.assertEqual(p.evaluer("document.querySelectorAll('.read-only').length"), 1)
         finally:
             patch.stop()
         # a device that writes is told nothing

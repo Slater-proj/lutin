@@ -4393,5 +4393,22 @@
 "aucun modèle n'est chargé ici": "no model is loaded here",
 "créé": "created",
 "modifié": "changed",
-"supprimé": "deleted"
+"supprimé": "deleted",
+"[À propos de Lutin, le programme qui te fait tourner (vrai maintenant, réponds avec cela) :\n{}\nQuand la personne parle de « toi » en mémoire, il s'agit du modèle chargé dans la carte ou la mémoire vive de sa machine, pas de l'historique.]": "[About Lutin, the program that runs you (true now, answer with this):\n{}\nWhen the person speaks of “you” in memory, they mean the model loaded in the graphics card or the main memory of their machine, not the history.]",
+"               cet appareil pourra écrire : aucun autre ne le peut encore": "               this device will be able to write: no other can yet",
+"Cet appareil est en lecture seule : il suit les conversations mais ne change rien. Pour lui donner le droit d'écrire, lance « docker exec lutin lutin pin --write » sur la machine du conteneur, puis tape le code à l'adresse /connexion.": "This device is read-only: it follows the conversations but changes nothing. To give it the write right, run “docker exec lutin lutin pin --write” on the machine of the container, then type the code at the address /connexion.",
+"Indique l'appareil : son numéro est au début de sa ligne (lutin devices).": "Name the device: its number is at the start of its line (lutin devices).",
+"Cet appareil n'est pas associé à Lutin, ou ne l'est plus. Entre le code à 6 chiffres affiché par la commande <code>lutin pin --write</code>, sur l'ordinateur où tourne Lutin (avec Docker : <code>docker exec lutin lutin pin --write</code>). Sans <code>--write</code>, l'appareil ne fera que lire.": "This device is not paired with Lutin, or is no longer. Type the 6-digit code shown by the command <code>lutin pin --write</code>, on the computer where Lutin runs (with Docker: <code>docker exec lutin lutin pin --write</code>). Without <code>--write</code>, the device will only read.",
+"appareils connectés / révoquer, donner ou retirer l'écriture": "connected devices / revoke, give or take back the write right",
+"Ce fichier a changé depuis que tu l'as ouvert : rien n'a été écrit.": "This file changed since you opened it: nothing was written.",
+"Ce fichier est trop gros pour être modifié ici : ouvre-le avec son application.": "This file is too big to be changed here: open it with its application.",
+"Ce n'est pas un fichier texte : il ne se modifie pas ici.": "This is not a text file: it cannot be changed here.",
+"Ce dossier n'existe plus.": "This folder no longer exists.",
+"Ce dossier ne se lit pas : {}": "This folder cannot be read: {}",
+"Le fichier n'a pas pu être enregistré : {}": "The file could not be saved: {}",
+"Le fichier n'a pas pu être renommé : {}": "The file could not be renamed: {}",
+"Le fichier n'a pas pu être supprimé : {}": "The file could not be deleted: {}",
+"Ce nom de fichier n'est pas possible : évite les caractères < > : \" / \\ | ? *.": "This file name is not possible: avoid the characters < > : \" / \\ | ? *.",
+"« {} » existe déjà dans ce dossier.": "“{}” already exists in this folder.",
+"supprimé par toi dans la liste des fichiers": "deleted by you in the list of files"
 }

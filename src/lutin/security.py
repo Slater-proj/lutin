@@ -26,7 +26,9 @@ from .i18n import t as _t
 LOCAL, RESEAU, PROXY = "local", "reseau", "proxy"
 LEVELS = (LOCAL, RESEAU, PROXY)
 NAME_COOKIE = "lutin_session"
-DURATION_SESSION_S = 30 * 24 * 3600
+DURATION_SESSION_S = 30 * 24 * 3600  # without being used: a device used every day stays paired
+SESSION_MAX_S = 365 * 24 * 3600  # used or not
+SEEN_EVERY_S = 24 * 3600  # how often the last use is written to disk, and the cookie renewed
 DURATION_PIN_S = 600
 ATTEMPTS_PIN = 5
 LOCK_OUT_S = 300
@@ -265,6 +267,11 @@ class Devices:
         self.pin_write = False  # does the device paired with the current code get the write right (SECURITY-017)?
         self.echecs, self.bloque_jusqua = 0, 0.0
         self.sessions = self._lire()
+        self._written = {key: self._last_use(entry) for key, entry in self.sessions.items()}
+
+    @staticmethod
+    def _last_use(entry):
+        return max(entry.get("vu") or 0, entry["cree"])
 
     def _lire(self):
         """The sessions stored on disk (none when the file is missing or unreadable)."""
@@ -325,13 +332,32 @@ class Devices:
         entry = self.sessions.get(_digest(token))
         if not entry:
             return False
-        now = self.horloge()
-        if now - entry["cree"] > DURATION_SESSION_S:
-            self.sessions.pop(_digest(token), None)
+        now, key = self.horloge(), _digest(token)
+        if now - self._last_use(entry) > DURATION_SESSION_S or now - entry["cree"] > SESSION_MAX_S:
+            self.sessions.pop(key, None)
+            self._written.pop(key, None)
             self._ecrire()
             return False
         entry["vu"] = now
+        if now - self._written.get(key, 0) > SEEN_EVERY_S:
+            self._written[key] = now
+            self._ecrire()  # a restart does not forget that the device is in use
         return True
+
+    def replaced(self, token):
+        """The browser that held `token` has just been paired again: its former session ends, it is one device."""
+        if token and self.sessions.pop(_digest(token), None) is not None:
+            self._ecrire()
+
+    def one_writes(self):
+        """Is there a device, still paired, that may write?"""
+        now = self.horloge()
+        return any(
+            entry.get("ecriture", True) is not False
+            and now - self._last_use(entry) <= DURATION_SESSION_S
+            and now - entry["cree"] <= SESSION_MAX_S
+            for entry in self.sessions.values()
+        )
 
     def read_only(self, token):
         """True if `token` is the session of a device paired without the write right.

@@ -7,6 +7,7 @@ import re
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import i18n as _i18n
+from .. import security as _sec
 from .. import standalone_pages as _standalone
 from .. import web_app as _web_app
 
@@ -40,7 +41,12 @@ class PagesMixin:
         page = _web_app.page(_m.TOKEN, _m.VERSION, _i18n.language())
         if page is None:
             return self._send(404, _web_app.NOT_BUILT, "text/html; charset=utf-8")
-        return self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": _web_app.CSP})
+        headers = {"Content-Security-Policy": _web_app.CSP}
+        token = _sec.cookie_session(self.headers.get("Cookie"))
+        if token and _m.DEVICES.valide(token):
+            # The browser drops the cookie 30 days after it was given: given again at each opening, a device in use stays paired.
+            headers["Set-Cookie"] = _sec.set_cookie_header(token, _m.SECURITY.url_publique.startswith("https://"))
+        return self._send(200, page, "text/html; charset=utf-8", headers)
 
     def _pwa_static(self, path):
         """Manifest, icons and service worker of the installed application: public, nothing of the user's in them.

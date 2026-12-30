@@ -70,7 +70,7 @@ def command_pin(args):
 
 
 def command_devices(args):
-    """`lutin devices`: list the connected devices, or revoke one (or all)."""
+    """`lutin devices`: list the connected devices, revoke one (or all), give one the write right or take it back."""
     local_client = ready_client()
     if not local_client:
         return 1
@@ -80,6 +80,14 @@ def command_devices(args):
             after = local_client.delete("/devices/" + args.id if args.id else "/devices")
             print(_t("{} appareil(s) déconnecté(s).").format(before - len(after["devices"])))
             return 0
+        if args.action in ("ecriture", "lecture"):
+            if not args.id:
+                print(
+                    "✘ " + _t("Indique l'appareil : son numéro est au début de sa ligne (lutin devices)."),
+                    file=sys.stderr,
+                )
+                return 1
+            local_client.send("/devices/" + args.id, {"write": args.action == "ecriture"}, "PATCH")
         reply = local_client.get("/devices")
     except client.ClientError as error:
         print("✘ " + str(error), file=sys.stderr)

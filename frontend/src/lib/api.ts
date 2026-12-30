@@ -59,7 +59,8 @@ async function failure(response: Response): Promise<ApiError> {
   const answer: unknown = await response.json().catch(() => null);
   const error = (answer as { error?: { code?: unknown; message?: unknown } & Record<string, unknown> } | null)?.error;
   const code = typeof error?.code === "string" ? error.code : "unknown";
-  if (code === "page_token") pageRefused(); // Lutin restarted since this page was loaded
+  // Lutin restarted since this page was loaded, or this device is no longer paired: loaded again, the page goes on, or asks for a code and says why.
+  if (code === "page_token" || code === "no_session") pageRefused();
   // A change refused to a device that only reads says why in the language of the page: every screen shows an error's message as it is.
   return new ApiError(response.status, code, refusalText(code, typeof error?.message === "string" ? error.message : ""), error && typeof error === "object" ? error : {});
 }

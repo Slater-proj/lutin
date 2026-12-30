@@ -13,6 +13,7 @@ from datetime import datetime
 import hashlib
 import json
 import mimetypes
+import re
 import threading
 import time
 import os
@@ -128,6 +129,8 @@ def check(item):
     except OSError as error:
         raise ValueError(_t("Fichier introuvable.")) from error
     if not r.is_file():
+        r = moved(r).resolve()
+    if not r.is_file():
         raise ValueError(_t("Ce fichier n'existe plus (déplacé ou supprimé)."))
     if not any(root == r or root in r.parents for root in allowed_roots()):
         raise ValueError(_t("Ce fichier est en dehors des dossiers de travail : refusé."))
@@ -157,7 +160,7 @@ def open_item(ident, file_id):
                 "Ce type de fichier ne s'ouvre pas d'ici (seuls les documents et les médias le permettent) : ouvre-le depuis son dossier."
             )
         )
-    _launch(p)
+    launch(p)
     return {"ok": True}
 
 
@@ -169,8 +172,6 @@ def named_in(ident, address):
     """
     from urllib.parse import unquote
 
-    from . import workspaces
-
     text = str(address or "").strip()
     if text.lower().startswith("file:"):
         text = unquote(text[5:])
@@ -178,19 +179,16 @@ def named_in(ident, address):
     parts = [part for part in text.split("/") if part and part != "."]
     if not parts or ".." in parts or "\0" in text:
         raise ValueError(_t("Fichier introuvable."))
-    config = _m.read_config()
-    conv = _m.conv_read(ident)
-    workspace = workspaces.by_id(config, conv["travail"]) if conv.get("travail") else None
-    workspace = workspace or workspaces.active(config)
-    folder = Path(workspace["chemin"]) if workspace else _context.root()
+    folder = working_folder(_m.conv_read(ident))
     # From the whole path to its last part: the first that exists in the folder of the conversation is the one meant.
     for start in range(len(parts)):
         tail = parts[start:]
         if ":" in tail[0]:
             continue
         try:
-            if (folder / Path(*tail)).is_file():
-                return check({"chemin": str(folder / Path(*tail))})
+            found = moved(folder / Path(*tail))
+            if found.is_file():
+                return check({"chemin": str(found)})
         except OSError:
             continue
     raise ValueError(_t("« {} » n'est pas dans le dossier de travail de cette conversation.").format(parts[-1]))
@@ -201,13 +199,13 @@ def open_named(ident, address):
     Return "file" or "folder"."""
     p = named_in(ident, address)
     if p.suffix.lower() in OPENABLE:
-        _launch(p)
+        launch(p)
         return "file"
-    _launch(p.parent)
+    launch(p.parent)
     return "folder"
 
 
-def _launch(p):
+def launch(p):
     """Open a file with the system's default application. Raise ValueError if the system refuses."""
     try:
         if sys.platform.startswith("win"):
@@ -288,6 +286,8 @@ def save(entrees, conversation):
         known = {e.get("id") for e in listed}
         for e in entrees:
             if e.get("id") and e["id"] not in known:
+                # written again after its folder was renamed: the same file, once
+                listed = [other for other in listed if other.get("chemin") != e.get("chemin")]
                 listed.append(dict(e, conversation=conversation, date=int(time.time())))
         reg["liste"] = listed[-MAX_REGISTRY:]
         _write_registry(reg)
@@ -423,11 +423,10 @@ def remove_selection(ids):
 
 
 def _name_folder_conversation(title, ident):
-    """Return "<short title>-<end of the identifier>": readable, and stable even when the title changes.
+    """Return "<short title>-<end of the identifier>": readable, and found again by its end whatever the title.
 
-    The folder is found again by the end of the identifier.
+    The title changes: the folder follows it (`follow_title`).
     """
-    import re
     import unicodedata
 
     raw = unicodedata.normalize("NFKD", str(title or "")).encode("ascii", "ignore").decode("ascii").lower()
@@ -435,13 +434,13 @@ def _name_folder_conversation(title, ident):
     return "{}-{}".format(slug, re.sub(r"\W", "", str(ident))[-6:] or "conv")
 
 
-def folder_of_conversation(ident, titre="", creer=False):
+def folder_of_conversation(ident, titre="", creer=False, root=None):
     """Return the folder where this conversation's output goes (documents, exports, images, audio...).
 
-    It sits in the working folder, next to the other conversations but never mixed with them. An existing folder is
-    found by the end of the identifier. It is created only when `creer` is true.
+    It sits in the working folder (`root`: the one of the turn unless said), next to the other conversations but never
+    mixed with them. An existing folder is found by the end of the identifier. It is created only when `creer` is true.
     """
-    base = _context.root() / "conversations"
+    base = Path(root or _context.root()) / "conversations"
     end = "-" + _name_folder_conversation("", ident).rsplit("-", 1)[-1]
     try:
         for folder in base.iterdir() if base.is_dir() else ():
@@ -453,6 +452,156 @@ def folder_of_conversation(ident, titre="", creer=False):
     if creer:
         folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+_NAMED = re.compile(r".+(-\w{4,6})")
+
+
+def moved(path):
+    """`path`, or where it is now when the folder of its conversation took another name since: an old link, a path the model
+    read before, what a request kept to be undone, all still lead to the file."""
+    path = Path(path)
+    parts = path.parts
+    for at in range(len(parts) - 1, 0, -1):
+        end = _NAMED.fullmatch(parts[at])
+        if parts[at - 1] != "conversations" or not end:
+            continue
+        base = Path(*parts[:at])
+        try:
+            if (base / parts[at]).exists() or not base.is_dir():
+                return path
+            now = next((one for one in base.iterdir() if one.name.endswith(end.group(1)) and one.is_dir()), None)
+        except OSError:
+            return path
+        return now.joinpath(*parts[at + 1 :]) if now else path
+    return path
+
+
+def working_folder(conv):
+    """The folder of the project this conversation works in, whichever project is in use."""
+    from . import workspaces
+
+    config = _m.read_config()
+    workspace = workspaces.by_id(config, conv["travail"]) if conv.get("travail") else None
+    workspace = workspace or workspaces.active(config)
+    return Path(workspace["chemin"]) if workspace else _context.root()
+
+
+def place_of(conv):
+    """The project this conversation works in and its own folder there: `{project, path, exists}`, None without a project."""
+    from . import workspaces
+
+    config = _m.read_config()
+    workspace = workspaces.by_id(config, conv["travail"]) if conv.get("travail") else None
+    workspace = workspace or workspaces.active(config)
+    if workspace is None:
+        return None
+    folder = folder_of_conversation(conv["id"], conv.get("titre", ""), root=workspace["chemin"])
+    return {
+        "project": workspace["id"],
+        "path": folder.relative_to(Path(workspace["chemin"])).as_posix(),
+        "exists": folder.is_dir(),
+    }
+
+
+def follow_title(conv):
+    """The folder of `conv` takes the name of its title, and what the conversation says of it follows: its messages, its links,
+    the requests that can be undone, the list of the files made. `conv` is changed, not saved.
+
+    True when the folder was renamed. A folder in use (a program runs in it, Windows holds a file) keeps its name: nothing is
+    lost, it is found by its end."""
+    folder = folder_of_conversation(conv["id"], conv.get("titre", ""), root=working_folder(conv))
+    name = _name_folder_conversation(conv.get("titre", ""), conv["id"])
+    target = folder.with_name(name)
+    if folder.name == name or not folder.is_dir() or folder.is_symlink() or target.exists():
+        return False
+    try:
+        folder.rename(target)
+    except OSError as error:
+        _m.log_event(f"Le dossier de la conversation garde son nom : {error}")
+        return False
+    old = folder.name
+    for key, value in list(conv.items()):
+        if key not in ("id", "titre", "travail"):
+            conv[key] = _renamed(value, old, name)
+    _rename_backups(conv, old, name)
+    from . import shown_files
+
+    shown_files.follow(folder, target)
+    with LOCK_REGISTRY:
+        reg = _registry()
+        if isinstance(reg.get("liste"), list):
+            for e in reg["liste"]:
+                if isinstance(e, dict) and folder in Path(str(e.get("chemin", ""))).parents:
+                    e["chemin"] = str(target / Path(e["chemin"]).relative_to(folder))
+            _write_registry(reg)
+    return True
+
+
+def made_by(path):
+    """The conversation that made this file, or « »."""
+    with LOCK_REGISTRY:
+        listed = _registry().get("liste")
+    return next((e.get("conversation", "") for e in listed or () if Path(str(e.get("chemin", ""))) == Path(path)), "")
+
+
+def follow_file(before, after):
+    """The file `before` is now `after`: the list of the files made and the card in its conversation lead to it."""
+    before, after = Path(before), Path(after)
+    conversation = made_by(before)
+    with LOCK_REGISTRY:
+        reg = _registry()
+        found = [e for e in reg.get("liste") or () if Path(str(e.get("chemin", ""))) == before]
+        for e in found:
+            e.update(chemin=str(after), nom=after.name)
+        if found:
+            _write_registry(reg)
+    if not conversation or not _m.conv_exists(conversation):
+        return
+    conv = _m.conv_read(conversation)
+    cards = [
+        e for m in conv["messages"] for e in m.get("fichiers_joints") or () if Path(str(e.get("chemin", ""))) == before
+    ]
+    for e in cards:
+        e.update(chemin=str(after), nom=after.name)
+    if cards:
+        _m.conv_write_as_is(conv)
+
+
+def _renamed(value, old, new):
+    """`value` with the name of the folder replaced in every text it holds. The name ends like the identifier of the
+    conversation: it is never an ordinary word."""
+    if isinstance(value, str):
+        return value.replace(old, new) if old in value else value
+    if isinstance(value, list):
+        return [_renamed(one, old, new) for one in value]
+    if isinstance(value, dict):
+        return {key: _renamed(one, old, new) for key, one in value.items()}
+    return value
+
+
+def _rename_backups(conv, old, new):
+    """What each request kept of its files is under their path: moved with them, so that « undo » shows and finds the new name."""
+    from . import change_review
+
+    before, after = f"conversations/{old}/", f"conversations/{new}/"
+    for turn in change_review.undoable_turns(conv):
+        kept = _m.DATA / "sauvegardes" / turn["id"]
+        manifest = _m.read_json(kept / "_tour.json", None)
+        if not isinstance(manifest, dict) or not any(
+            str(path).startswith(before) for path in manifest.get("fichiers") or ()
+        ):
+            continue
+        try:
+            if (kept / before).is_dir():
+                (kept / before).rename(kept / after)
+        except OSError:
+            continue  # its old paths still lead to the files (`moved`)
+        manifest["fichiers"] = {
+            after + path[len(before) :] if path.startswith(before) else path: state
+            for path, state in manifest["fichiers"].items()
+        }
+        _m.write_atomic(kept / "_tour.json", json.dumps(manifest, ensure_ascii=False, indent=1))
 
 
 def path_for(conv, name):
@@ -512,7 +661,7 @@ def folders_conversation(ident):
         out.append({"chemin": str(r), "role": role})
 
     try:
-        folder = folder_of_conversation(ident, conv.get("titre", ""))
+        folder = folder_of_conversation(ident, conv.get("titre", ""), root=working_folder(conv))
         if folder.is_dir():
             # this conversation's own folder, when it exists (it is created at the first write)
             add(folder, "conversation")
@@ -541,7 +690,7 @@ def open_folder_conversation(ident, path):
     allowed = {d["chemin"] for d in folders_conversation(ident)}
     if str(path) not in allowed:
         raise ValueError(_t("Ce dossier n'est pas un dossier de cette conversation."))
-    _launch(Path(path))
+    launch(Path(path))
     return {"ok": True}
 
 
@@ -551,5 +700,5 @@ def open_folder(file_id):
     if e is None:
         raise ValueError(_t("Ce fichier n'est plus dans la liste."))
     p = check(e)
-    _launch(p.parent)
+    launch(p.parent)
     return {"ok": True}

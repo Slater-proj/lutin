@@ -1051,6 +1051,10 @@ def conv_delete(ident):
 def conv_rename(ident, title):
     c = conv_read(ident)
     c["titre"] = title.strip()[:120]
+    if ident not in TEMPORARY:
+        from . import produced_files
+
+        produced_files.follow_title(c)
     conv_write(c)
     return c
 

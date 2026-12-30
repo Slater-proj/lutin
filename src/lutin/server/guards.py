@@ -164,6 +164,7 @@ class GuardsMixin:
             return self._send(
                 403, {"erreur": "Code incorrect ou expiré. Demande-en un nouveau sur l'ordinateur (lutin pin)."}
             )
+        _m.DEVICES.replaced(_sec.cookie_session(self.headers.get("Cookie")))
         return self._send(
             200,
             {"ok": True},
