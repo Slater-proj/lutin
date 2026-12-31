@@ -333,6 +333,9 @@ first point below is why.
 
 **Models**
 
+- **A model keeps the verdict it was advised with once it is installed**: Qwen 4 became « does not fit here », its table of words, which stays on the disk,
+  being counted as memory. An installed model is now judged on its own file.
+- **A conversation longer than the model's window says so once**, in plain words, instead of coming back under the answers.
 - **Gemini writes files again**: a call made by another model, or by Lutin, is accepted after a change of model (« missing a thought_signature »).
 - **A page whose name stands under its opening fence** is recognised and saved.
 - **The model knows how Lutin runs it**: its engine, when it leaves the memory, and where that is changed.

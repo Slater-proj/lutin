@@ -113,6 +113,42 @@ class Verdicts(Known):
         dense = fit_assistant.from_catalogue(20 * GIB, name="Gemma-27B-Q4_K_M.gguf")
         self.assertEqual(dense["bytes"]["experts"], 0)
 
+    def test_a_model_keeps_the_verdict_it_was_advised_with_once_it_is_here(self):
+        """Maintainer's report (2026-12-31): Qwen 4 advised, downloaded, then « does not fit here ». Named after its file, it was no longer found in
+        the catalogue, and its table of words, which stays on the disk, counted as memory."""
+        from lutin.llamacpp_engine.model_files import installed_name
+
+        without_card = hardware.demo_profile()
+        without_card.gpus = []
+        judged = 0
+        for profile in (hardware.demo_profile(), without_card):
+            with known_machine(profile):
+                for model in A._CATALOGUE["modeles"]:
+                    for one in model.get("precisions") or ():
+                        size, name = one["go"] * 1e9, installed_name(one["fichier"])
+                        advised = fit_assistant.verdict(LLAMACPP, size, model)
+                        here = fit_assistant.verdict(LLAMACPP, size, name=name, download=False)
+                        self.assertEqual(
+                            (here["niveau"], here["placement"]["speed"]),
+                            (advised["niveau"], advised["placement"]["speed"]),
+                            name,
+                        )
+                        judged += 1
+        self.assertGreater(judged, 20)
+
+    def test_a_model_that_is_here_is_judged_on_its_file(self):
+        head, size = small_model()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "small.gguf"
+            path.write_bytes(head + bytes(size - len(head)))
+            with mock.patch.object(fit_assistant, "file_of", lambda engine, name: path):
+                self.assertEqual(
+                    fit_assistant.verdict(LLAMACPP, 400e9, name="small", download=False)["niveau"], "ideal"
+                )
+                self.assertEqual(
+                    fit_assistant.verdict(LLAMACPP, 400e9, name="small")["niveau"], "trop_gros", "to download"
+                )
+
     def test_what_the_person_keeps_for_the_pc_moves_the_verdict(self):
         free = fit_assistant.verdict(OLLAMA, 8.5e9)["placement"]
         self.addCleanup(settings(usage_pc="games"))

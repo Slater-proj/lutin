@@ -122,7 +122,6 @@ from .context import (  # noqa: F401
     apply_window,
     CUTS_TOLD,
     TOLD,
-    NO_NEW_NOTICE,
     announce_reduction,
     adjust_context,
     overflows,

@@ -102,18 +102,25 @@ class Truncations(unittest.TestCase):
         agent.adjust_context(msgs[:4], 100_000, 1.0, [], report)
         self.assertEqual(sum(report.values()), 0, "rien à réduire : rien n'est dit")
 
-    def test_the_reduction_is_said_once_then_only_if_it_grows(self):
-        said, ctx = [], {}
+    def test_the_reduction_is_said_once_in_a_conversation(self):
+        """Maintainer's report (2026-12-31): « this message comes back at every request »."""
+        said, conv = [], A.conv_new()
         report = {"raccourcis": 2, "retires": 1, "tronques": 0, "tours": 0}
-        agent.announce_reduction(report, said.append, ctx, 8192)
-        agent.announce_reduction(report, said.append, ctx, 8192)
+        nothing = dict.fromkeys(report, 0)
+        agent.announce_reduction(nothing, said.append, {"conv": conv}, 8192)
+        self.assertEqual(said, [], "rien de réduit : rien de dit")
+        agent.announce_reduction(report, said.append, {"conv": conv}, 8192)
         self.assertEqual(len(said), 1)
         self.assertIn("8192", said[0]["texte"])
         self.assertIn("2 anciens résultats", said[0]["texte"])
-        agent.announce_reduction(dict(report, raccourcis=9), said.append, ctx, 8192)
-        self.assertEqual(len(said), 2)
-        agent.announce_reduction({"raccourcis": 0, "retires": 0, "tronques": 0, "tours": 0}, said.append, {}, 8192)
-        self.assertEqual(len(said), 2, "rien de réduit : rien de dit")
+        agent.announce_reduction(dict(report, tours=40), said.append, {"conv": conv}, 8192)
+        A.conv_write(conv)
+        self.addCleanup(A.conv_delete, conv["id"])
+        agent.TOLD["reduction"].clear()  # Lutin was started again
+        agent.announce_reduction(dict(report, tours=60), said.append, {"conv": A.conv_read(conv["id"])}, 8192)
+        self.assertEqual(len(said), 1, "however much it grows, and after a restart")
+        agent.announce_reduction(report, said.append, {"conv": {"id": "another"}}, 8192)
+        self.assertEqual(len(said), 2, "another conversation has not been told")
 
     def test_ollama_repetition_loop_is_recognised(self):
         """ "prediction aborted, token repeat limit reached": the model repeats itself and Ollama cuts it. It is neither a crash nor a full context."""

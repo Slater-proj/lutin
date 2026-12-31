@@ -295,23 +295,21 @@ TOLD = {
     "connecteurs": {},
     "fenetre": {},
 }
-# A context reduction is told again only if it grew by at least this much (shortened results + removed messages).
-NO_NEW_NOTICE = 6
+# In the conversation itself: its reduction was told. A window that is full stays full, and what is said again under every
+# answer is noise (maintainer, 2026-12-31), after a restart of Lutin too.
+REDUCTION_TOLD = "reduction_dite"
 
 
 def announce_reduction(report, emit, ctx, num_ctx):
-    """Tell the user, with figures, what was shortened or removed to fit the context window (instead of silently).
-
-    Only once per conversation while the situation does not change: a new notice only if the reduction clearly grew
-    (the context is full all the time in a long conversation, saying it with every answer is noise).
-    """
-    total = sum(report.values()) if report else 0
-    ident = (ctx.get("conv") or {}).get("id") or ctx.get("conversation") or "?"
-    already = TOLD["reduction"].get(ident, 0)
-    if not total or total <= ctx.get("reduction_dite", 0) or (already and total < already + NO_NEW_NOTICE):
+    """Tell the user, with figures, what was shortened or removed to fit the context window (instead of silently): once in
+    a conversation."""
+    conv = ctx.get("conv") or {}
+    ident = conv.get("id") or ctx.get("conversation") or "?"
+    if not report or not sum(report.values()) or conv.get(REDUCTION_TOLD) or TOLD["reduction"].get(ident):
         return
-    ctx["reduction_dite"] = total
-    TOLD["reduction"][ident] = total
+    TOLD["reduction"][ident] = True
+    if ctx.get("conv"):
+        conv[REDUCTION_TOLD] = True
     parts = []
     if report["raccourcis"] or report["tronques"]:
         parts.append(
@@ -320,12 +318,12 @@ def announce_reduction(report, emit, ctx, num_ctx):
     if report["retires"]:
         parts.append(_t("{} échange(s) d'outils retiré(s)").format(report["retires"]))
     if report["tours"]:
-        parts.append(_t("{} ancien(s) message(s) retiré(s)").format(report["tours"]))
+        parts.append(_t("{} ancien(s) message(s) mis de côté").format(report["tours"]))
     emit(
         {
             "type": "info",
             "texte": _t(
-                "↧ Pour tenir dans la fenêtre de contexte ({} jetons) : {}. Ce qui a été raccourci peut se relire (outil « lire »). Une fenêtre plus grande (Réglages › Général › Réponses) évite cela."
+                "↧ La conversation dépasse ce que le modèle relit d'un coup ({} jetons) : {}. Rien n'est effacé, et Lutin retrouve le début quand il en a besoin. Ce message ne reviendra pas. Pour que le modèle en relise plus : Réglages › Général › Réponses (plus de mémoire, et des réponses plus lentes sans carte graphique)."
             ).format(num_ctx, ", ".join(parts)),
         }
     )

@@ -191,6 +191,21 @@ def catalogue_entry(ref):
     return max(known, key=lambda model: len(model["id"]), default=None)
 
 
+def entry_of_installed(name):
+    """What the catalogue says of a model that is here: by its name, or by the file it was downloaded as (the engine then
+    names it after the file, « Qwen4-35B-A3B-UD-Q4_K_XL », which no entry of the catalogue is called)."""
+    from .llamacpp_engine.model_files import installed_name
+
+    return catalogue_entry(name) or next(
+        (
+            model
+            for model in _m._CATALOGUE["modeles"]
+            if any(installed_name(one["fichier"]) == name for one in model.get("precisions") or ())
+        ),
+        None,
+    )
+
+
 def of_file(path):
     """The facts read in the header of this file, {} when it is not a GGUF; read again only when the file changes."""
     try:
@@ -363,11 +378,16 @@ def draft_bytes(path, context):
 def verdict(engine, size, entry=None, name="", download=True, profile=None, facts=None, **can):
     """{"niveau", "texte", "placement"} of a model of `size` bytes with this engine; None while the machine is not known
     or when the size is not. `download`: it would have to be downloaded first. `can`: what the engine does, when the
-    caller knows it better than `engine_capabilities`. `facts`: those of its file, when it was read."""
+    caller knows it better than `engine_capabilities`. `facts`: those of its file, when it was read. A model that is here is
+    judged on its own file, or it would no longer get the verdict it was advised with."""
     profile = profile or model_fit.ready_profile()
     on = machine(profile, models_folder(engine)) if profile is not None and size else None
     if on is None:
         return None
+    if not facts and not download and name:
+        path = file_of(engine, name)
+        facts = of_file(path) if path else {}
+        entry = entry or entry_of_installed(name)
     facts = facts or from_catalogue(round(size), entry, name)
     plan = _plan(engine, facts, _settled(on), profile, download=round(size) if download else 0, **can)
     if not download:
@@ -510,7 +530,7 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
     if not facts and exact and not installed:
         facts = of_remote(engine, ref, revision)
     read = bool(facts)
-    entry = catalogue_entry(ref)
+    entry = entry_of_installed(ref) if installed else catalogue_entry(ref)
     if not facts:
         if not size:
             raise ValueError(_t("La taille de ce modèle n'est pas connue : je ne peux pas dire où il irait."))
@@ -568,7 +588,7 @@ def plan_of_installed(engine, name, context, conversations=1):
     path = file_of(engine, name)
     facts = of_file(path) if path else {}
     if not facts:
-        entry = catalogue_entry(name)
+        entry = entry_of_installed(name)
         size = (engine.models().get("tailles") or {}).get(name) or (entry["go"] * GB if entry else 0)
         if not size:
             return None

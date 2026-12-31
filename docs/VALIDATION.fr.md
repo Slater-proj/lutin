@@ -84,7 +84,7 @@ Réussi le 6 novembre 2026 (0.16.5, Windows, NVIDIA, version CUDA) : environ 247
 |---|---|---|
 | Défilement | Pendant qu'un modèle réfléchit longtemps, remonte dans la conversation | Le fil reste où tu l'as mis ; un bouton ↓ permet de redescendre ; envoyer un message te ramène en bas |
 | Boucle | Demande de lire, modifier puis relire un fichier plusieurs fois | Aucune coupure tant que le résultat change ; si le modèle redit vraiment la même chose, il est arrêté et le dit |
-| Fenêtre pleine | Avec une petite fenêtre (8 k), enchaîne plusieurs recherches web | Un message « Pour tenir dans la fenêtre de contexte… » dit ce qui a été raccourci |
+| Fenêtre pleine | Avec une petite fenêtre (8 k), enchaîne plusieurs recherches web | Un message « La conversation dépasse ce que le modèle relit d'un coup… » dit, une seule fois, ce qui a été raccourci |
 | Essai à blanc | Active-le, demande de créer un fichier | Le modèle dit « voici ce que je ferais », jamais « c'est créé » ; le fichier n'existe pas |
 | Travail de fond | Crée un travail sur un dossier de plus de 3 documents, case « M'arrêter après les 3 premiers » cochée | Il s'arrête à « à valider » ; le rapport se lit ; « Valider » traite le reste |
 
