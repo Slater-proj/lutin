@@ -55,11 +55,16 @@ class Assessment(unittest.TestCase):
         self.assertIn("mémoire vive", comfortable["texte"])
         borderline = model_fit.judge(
             CAT["qwen3.6:35b"],
-            Profile(systeme="windows", ram_go=32, ram_libre_go=16, gpus=[Gpu("NVIDIA GeForce RTX 4070", "nvidia", 12)]),
+            Profile(systeme="windows", ram_go=21, ram_libre_go=15, gpus=[Gpu("NVIDIA GeForce RTX 4070", "nvidia", 12)]),
         )
         self.assertEqual(
-            borderline["niveau"], "limite", "13 Go d'experts en mémoire vive sur 16 libres : il ne reste presque rien"
+            borderline["niveau"], "limite", "13 Go d'experts en mémoire vive sur 16 utiles : il ne reste presque rien"
         )
+        crowded = model_fit.judge(
+            CAT["qwen3.6:35b"],
+            Profile(systeme="windows", ram_go=32, ram_libre_go=6, gpus=[Gpu("NVIDIA GeForce RTX 4070", "nvidia", 12)]),
+        )
+        self.assertEqual(crowded["niveau"], "bien", "la machine est jugée, pas les programmes ouverts en ce moment")
         self.assertIn("juste", borderline["texte"])
         self.assertEqual(
             model_fit.judge(CAT["qwen3-next:80b"], rtx4090)["niveau"],
@@ -186,7 +191,7 @@ class Folders(unittest.TestCase):
         preview = workspace_manager.work_preview(t["id"])
         self.assertEqual(preview["ancien"]["conversations"], 1)
         self.assertEqual(preview["ancien"]["skills"], 1)
-        self.assertIn("skills/ : 1 fiche(s)", preview["lus"], "les skills lus par Lutin sont dits")
+        self.assertIn("skills/ : 1 fiche", preview["lus"], "les skills lus par Lutin sont dits")
         self.assertGreaterEqual(preview["fichiers"], 3)
 
     def test_preview_of_an_ordinary_folder(self):

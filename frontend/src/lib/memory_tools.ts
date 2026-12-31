@@ -1,6 +1,6 @@
 // The tools around the durable memory (V2 UI-002): the doctor (MEMORY-016), the export and import (MEMORY-018) and the search of the original
 // messages. Pure functions, tested in memory_tools.test.ts; the screens never invent what the server did not say.
-import { catalogue, t, type MessageKey } from "./messages";
+import { known, t } from "./messages";
 
 export interface Detail {
   id: string;
@@ -73,7 +73,7 @@ export function textsOf(diagnosis: Doctor["diagnosis"]): Record<string, string> 
 /** The sentence of `prefix + value`, or the value as the server wrote it when this version has none: never hidden. */
 export function wordOr(prefix: string, value: string): string {
   const key = prefix + value;
-  return key in catalogue.en ? t(key as MessageKey) : value;
+  return known(key) ?? value;
 }
 
 export type Parsed = { text: string } | { error: "empty" | "not_json" | "not_object" };

@@ -244,7 +244,7 @@ def backup(connection: sqlite3.Connection, names: list[str]) -> Path:
         finally:
             copy.close()
         store.export_database(work / "export", path=work / "lutin.db")
-        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
             archive.write(work / "lutin.db", "lutin.db")
             for file in sorted((work / "export").rglob("*.json")):
                 archive.write(file, file.relative_to(work / "export").as_posix())

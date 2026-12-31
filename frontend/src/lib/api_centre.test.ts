@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { authenticationOf, daysLeft, deviceCounts, exampleCommand, parseDays, tokenState, whenText } from "./api_centre";
-import { catalogue } from "./messages";
+import { catalogue } from "./messages.all";
 
 const DAY = 86400;
 

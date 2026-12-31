@@ -129,19 +129,34 @@ class Buffer:
         return bytes(self.head) + middle + bytes(self.queue)
 
 
-def read_stream(stream, buffer):
-    """Read a stream to its end into a Buffer (run in a thread); a closed or broken stream just ends the loop."""
+def read_stream(stream, buffer, watch=None):
+    """Read a stream to its end into a Buffer (run in a thread); a closed or broken stream just ends the loop. `watch` is
+    given each chunk as it comes."""
     try:
         while True:
             chunk = stream.read1(65536)
             if not chunk:
                 break
             buffer.add(chunk)
+            if watch is not None:
+                watch(chunk)
     except (OSError, ValueError):
         pass
 
 
-def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=None, on_kill=None, limits=None):
+def start_process(
+    cmd,
+    shell,
+    cwd,
+    stop=None,
+    timeout=240,
+    limite_ram=0,
+    env=None,
+    on_kill=None,
+    limits=None,
+    stdin=None,
+    watch=None,
+):
     """Start a command; return (code, output, reason), with reason None, "delai", "stop" (stop asked by the user) or
     "limit" (a limit of `limits` was hit: `limits.hit()` says which; the tree is killed).
 
@@ -149,7 +164,8 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=Non
     process and the number of processes; without it, `limite_ram` (bytes) alone. The command gets the minimal
     environment of `child_env`, never Lutin's own (V2 F-7); `env` gives the one the caller built the same way (the
     docker program). `on_kill` runs after the process tree is killed on a stop, a timeout or a limit: a `docker exec`
-    that dies leaves what it started in the container, which `on_kill` then stops (V2 X-2).
+    that dies leaves what it started in the container, which `on_kill` then stops (V2 X-2). `stdin`: an open file the
+    program reads (default: Lutin's own); `watch`: called with each chunk of its output, not of its errors, as it comes.
     """
     from .. import process_limits
 
@@ -160,6 +176,7 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=Non
         shell=shell,
         cwd=cwd,
         env=child_env.minimal() if env is None else env,
+        stdin=stdin,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         **({} if os.name == "nt" else {"start_new_session": True}),
@@ -168,7 +185,7 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=Non
     limits.attach(p)
     stdout_buffer, stderr_buffer = Buffer(BOUNDED_OUTPUT), Buffer(BOUNDED_OUTPUT)
     readers = [
-        threading.Thread(target=read_stream, args=(p.stdout, stdout_buffer), daemon=True),
+        threading.Thread(target=read_stream, args=(p.stdout, stdout_buffer, watch), daemon=True),
         threading.Thread(target=read_stream, args=(p.stderr, stderr_buffer), daemon=True),
     ]
     for reader in readers:

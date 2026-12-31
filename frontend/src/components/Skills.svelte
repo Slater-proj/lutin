@@ -2,13 +2,17 @@
   // The skills: sheets of your own saying how you want something done. The model sees only the title and the « read when… » line of each, and opens a sheet when it needs it.
   // Adding, changing and deleting need the configurator right (this machine or its declared administrator): see RightsNote.
   // V2 A-2: each change is a version that can be put back, and a skill can be locked so that the model never changes it.
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t } from "../lib/messages";
+  import { held } from "../lib/held";
+  import { language, t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
   import Learning from "./Learning.svelte";
   import Proposals from "./Proposals.svelte";
   import RightsNote from "./RightsNote.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
+  import NewForm from "./NewForm.svelte";
 
   type Skill = { name: string; title: string; read_when: string; locked: boolean; hidden: number };
   type Version = { version: number; text: string; author: string; source: string; time: string };
@@ -17,6 +21,7 @@
   let skills = $state<Skill[] | null>(null);
   let gone = $state<Gone[]>([]);
   let problem = $state("");
+  let making = $state(false); // the form is open
   let busy = $state(false);
   let deleting = $state("");
   // The sheet being changed (empty: a new one is being written). A new sheet needs a name; a name cannot be changed afterwards.
@@ -64,8 +69,13 @@
   let readings = $state(0);
   // after every change: the list, the skills that can come back, and the archive and history below
   async function relist(): Promise<void> {
-    skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
-    gone = (await api<{ skills: Gone[] }>("GET", "/deleted-skills").catch(() => ({ skills: [] as Gone[] }))).skills;
+    // both at once, shown together: with the list alone, the form is on screen while what is sent from it is still refused
+    const [list, deleted] = await Promise.all([
+      api<{ skills: Skill[] }>("GET", "/skills"),
+      api<{ skills: Gone[] }>("GET", "/deleted-skills").catch(() => ({ skills: [] as Gone[] })),
+    ]);
+    skills = list.skills;
+    gone = deleted.skills;
     readings += 1;
   }
   const load = (): Promise<void> => act(relist);
@@ -141,7 +151,7 @@
 
   {#if skills}
     {#if skills.length === 0}
-      <p class="empty skills-empty">{t("skills.none")}</p>
+      {#if !making && !editing}<EmptyGuide icon="extensions" text={t("skills.none")} mark="skills-empty" action={may() ? t("skills.add_title") : ""} onaction={() => (making = true)} />{/if}
     {:else}
       {#if skills.length > 5}
         <label class="filter"><span>{t("skills.filter")}</span> <input id="skills-filter" type="search" bind:value={filter} /></label>
@@ -167,13 +177,13 @@
                 <button type="button" class="button" disabled={busy || !may()} onclick={() => (deleting = skill.name)}>{t("skills.delete")}</button>
               {/if}
               <button type="button" class="button quiet" disabled={busy} aria-expanded={open === skill.name} onclick={() => showVersions(skill)}>{t("skills.versions")}</button>
-              <label class="lock"><input type="checkbox" checked={skill.locked} disabled={busy || !may()} onchange={(event) => lock(skill, event.currentTarget.checked)} /> {t("skills.locked")}</label>
+              <label class="lock"><input type="checkbox" checked={skill.locked} use:held={{ value: skill.locked, busy }} disabled={busy || !may()} onchange={(event) => lock(skill, event.currentTarget.checked)} /> {t("skills.locked")}</label>
             </div>
             {#if open === skill.name}
               <ol class="versions">
                 {#each versions as version, index (version.version)}
                   <li>
-                    <span class="muted">{t("mcentre.version", version.version, version.time.replace("T", " "), author(version.author), version.source || "—")}</span>
+                    <span class="muted">{t("mcentre.version", version.version, formatMoment(version.time, language()), author(version.author), version.source || "—")}</span>
                     {#if !version.text}<span class="muted">{t("skills.deleted")}</span>{/if}
                     {#if index > 0 && version.text}
                       <button type="button" class="button quiet" disabled={busy || !may()} onclick={() => restore(skill, version.version)}>{t("mcentre.back_to")}</button>
@@ -194,7 +204,7 @@
           {#each gone as skill (skill.name)}
             <li class="line">
               <span>{skill.name}</span>
-              <span class="muted">{t("skills.gone_when", skill.deleted.replace("T", " "))}</span>
+              <span class="muted">{t("skills.gone_when", formatMoment(skill.deleted, language()))}</span>
               <button type="button" class="button quiet" disabled={busy || !may()} onclick={() => bringBack(skill)}>{t("skills.bring_back")}</button>
             </li>
           {/each}
@@ -203,6 +213,7 @@
     {/if}
 
     {#if may()}
+    <NewForm title={editing ? t("skills.edit_title", editing) : t("skills.add_title")} empty={skills.length === 0} forceOpen={!!editing} bind:opened={making}>
     <form class="add" onsubmit={save}>
       <h3>{editing ? t("skills.edit_title", editing) : t("skills.add_title")}</h3>
       {#if !editing}
@@ -218,6 +229,7 @@
         {#if editing}<button type="button" class="button" onclick={reset}>{t("chat.cancel")}</button>{/if}
       </div>
     </form>
+    </NewForm>
     {/if}
   {:else if !problem}
     <p class="muted">{t("skills.loading")}</p>
@@ -279,12 +291,6 @@
     gap: var(--space-2);
   }
 
-  .empty {
-    padding: var(--space-4);
-    border: 1px dashed var(--color-border-strong);
-    border-radius: var(--radius-lg);
-    color: var(--color-text-muted);
-  }
 
   label {
     font-weight: 600;

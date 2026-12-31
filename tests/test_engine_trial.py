@@ -64,7 +64,7 @@ class Essai(unittest.TestCase):
         self.assertTrue(all(e["ok"] for e in r["etapes"]), r["etapes"])
         self.assertIn("jetons/s", etapes["Conversation en flux"]["detail"])
         self.assertIn(
-            "20.0",
+            "20,0",
             etapes["Conversation en flux"]["detail"],
             "vitesse d'après les durées du serveur (8 jetons en 0,4 s)",
         )

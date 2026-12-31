@@ -7,10 +7,10 @@ import shutil
 
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import child_env, command_safety, docker_workspace, failures, project_permissions, safe_commands
+from .. import child_env, command_safety, docker_workspace, failures, model_trust, project_permissions, safe_commands
 from ..command_safety import build_outside_project
 from ..i18n import t as _t
-from . import process
+from . import process, work_check
 from .approvals import refusal
 from .paths import safe_path
 from .reading import list_tool, read_tool
@@ -150,8 +150,9 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
             ).format(_t("la tienne") if origin == "yours" else _t("celle du projet")),
             category=failures.SECURITY,
         )
-    if plan is None:
-        # a command the list or a rule wants confirmed has no plan: it is asked, even with the automatic approval on
+    if plan is None or not model_trust.of_turn(ctx):
+        # a command the list or a rule wants confirmed has no plan: it is asked, even with the automatic approval on. A model
+        # that is not trusted asks for the reading ones too (ADR 0059)
         auto = effect == command_safety.ALLOW or (
             effect == command_safety.DEFAULT and bool(ctx.get("auto_commandes", False))
         )
@@ -172,6 +173,7 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
             ctx.pop("sujet_accord", None)
             ctx.pop("accord_par", None)
         if not accepted:
+            work_check.refused(ctx)
             return refusal(ctx, _t("Refusé par l'utilisateur : la commande n'a pas été lancée."))
         if ctx.get("tour") is not None:
             # what it did is not undone with the turn's files: undoing says so (ADR 0030)
@@ -229,6 +231,7 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
     try:
         return _run_decided(commande, ctx, shell, plan, launch, contained=workspace is not None, secrets=secrets)
     except _Followed as followed:
+        work_check.ran(ctx, commande)
         return _t(
             "Commande lancée en tâche suivie {} : elle tourne en arrière-plan, continue ton travail. Lis son état et la fin de sa sortie avec l'outil commande_suivie (action « etat »), arrête-la avec l'action « annuler »."
         ).format(followed.state["id"])
@@ -300,6 +303,7 @@ def _run_decided(commande, ctx, shell, plan, launch, contained=False, secrets=No
     if reason == "stop":
         raise _m.TurnStopped()
     if reason == "delai":
+        work_check.ran(ctx, commande)
         ctx["failure_category"] = failures.TIMEOUT  # a result, not an error: its category for the event (RUNTIME-011)
         return _t("La commande a dépassé {} s et a été arrêtée (avec ses sous-processus).").format(_m.COMMAND_TIMEOUT_S)
     limit_note = ""
@@ -329,6 +333,8 @@ def _run_decided(commande, ctx, shell, plan, launch, contained=False, secrets=No
             ).format(len(text) - max_output)
             + text[-max_output // 2 :]
         )
+    if plan is None:
+        work_check.ran(ctx, commande, code, text)
     if limit_note:
         return limit_note + text
     return _t("Code de sortie {}.\n{}").format(code, text)

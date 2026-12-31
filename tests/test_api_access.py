@@ -15,7 +15,6 @@ import re
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -39,6 +38,7 @@ for folder in ("project", "donnees", "memoire"):
 from lutin import access, power  # noqa: E402
 from lutin import core as A  # noqa: E402
 from lutin import security as S  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 
 CONTRACT = json.loads((Path(__file__).resolve().parent / "fixtures" / "api_contract.json").read_text(encoding="utf-8"))
 ELSEWHERE = {
@@ -50,9 +50,11 @@ OPEN_TO_NOBODY = {
     ("POST", "/api/noeud/appairer"): (400, 403),  # another machine exchanging a code: no code, no token
     ("GET", "/"): (200,),  # the sign-in page (see test_the_page_itself_is_the_sign_in_page)
     ("GET", "/index.html"): (200,),
+    ("GET", "/connexion"): (200,),  # the same page, for a device already paired that has a new code
     ("GET", "/manifest.webmanifest"): (
         200,
     ),  # what a phone needs to offer « add to home screen »: a name and icons, nothing of the user's
+    ("GET", "/service-worker.js"): (200,),  # the page shown when Lutin is stopped: the same for everyone
     ("GET", "/icone.svg"): (200,),
     ("GET", "/logo.svg"): (200,),
 }
@@ -113,7 +115,7 @@ def setUpModule():
     for patch in patches:
         patch.start()
         unittest.addModuleCleanup(patch.stop)
-    SERVER = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+    SERVER = LutinServer(("127.0.0.1", 0), A.Handler)
     threading.Thread(target=SERVER.serve_forever, daemon=True).start()
     unittest.addModuleCleanup(SERVER.shutdown)
     PORT = SERVER.server_address[1]
@@ -149,6 +151,9 @@ class Nobody(unittest.TestCase):
         status, page = request("GET", "/")
         self.assertEqual(status, 200)
         self.assertNotIn(A.TOKEN, page, "the page token is only in the page given to a signed-in device")
+        self.assertNotIn(
+            A.TOKEN, request("GET", "/connexion", {"Cookie": DEVICE["Cookie"]})[1], "nor in this one, ever"
+        )
         self.assertIn(A.TOKEN, request("GET", "/", {"Cookie": DEVICE["Cookie"]})[1])
 
 

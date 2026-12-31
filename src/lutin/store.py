@@ -13,6 +13,7 @@ functions keep the dictionaries of 0.x (French keys: they are the stored format,
 from __future__ import annotations
 
 import atexit
+import hashlib
 import json
 import os
 import shutil
@@ -31,7 +32,7 @@ SCHEMA_VERSION = 1
 LOCK = (
     threading.RLock()
 )  # one connection per database, shared by the threads: sqlite3 serialises them, the lock keeps a write in one piece
-_STATE = {"path": None, "connection": None, "fts": False, "set_aside": None}
+_STATE = {"path": None, "connection": None, "fts": False, "set_aside": None, "unreadable": {}}
 SUMMARY = ("id", "titre", "maj", "messages", "epingle", "memoire", "origine")
 
 
@@ -78,6 +79,37 @@ def _open_or_set_aside(path: Path) -> sqlite3.Connection:
 
         _m.log_event(f"Base des conversations illisible ({error}) : mise de côté dans {folder}, nouvelle base vide.")
         return _open(path)
+
+
+_CORRUPT = (11, 26)  # SQLITE_CORRUPT, SQLITE_NOTADB
+_NOT_DAMAGED = (3, 5, 6, 7, 8, 9, 10, 13, 14, 23)  # refused, locked, out of memory, disk full or gone: nothing to move
+
+
+def damaged(error: Exception) -> bool:
+    """True when `error`, raised while the database in use was read, comes from a database damaged after it was opened
+    (some pages of the file), which `_open_or_set_aside` cannot see."""
+    code = getattr(error, "sqlite_errorcode", None)
+    if code is not None and code & 0xFF in _CORRUPT:
+        return True
+    if code is not None and code & 0xFF in _NOT_DAMAGED:
+        return False
+    try:
+        with LOCK:
+            return connection().execute("PRAGMA quick_check(1)").fetchone()[0] != "ok"
+    except sqlite3.Error as found:
+        return getattr(found, "sqlite_errorcode", 0) & 0xFF in _CORRUPT
+
+
+def set_aside_damaged(error: Exception) -> Path:
+    """The database in use moved to donnees/archives/ (closed first: Windows does not move an open file); the next
+    access makes a new one."""
+    from . import core as _m
+
+    with LOCK:
+        close()
+        folder = _set_aside(database_path())
+    _m.log_event(f"Base des conversations abîmée ({error}) : mise de côté dans {folder} pour remettre une sauvegarde.")
+    return folder
 
 
 def _set_aside(path: Path) -> Path:
@@ -296,7 +328,29 @@ def _pending() -> bool:
     """A 0.x file waits in donnees/conversations/ (dropped there by `lutin migrate`, a restore or a person): cheap, one
     directory listing."""
     folder = _data_folder() / "conversations"
-    return folder.is_dir() and next(folder.glob("*.json"), None) is not None
+    return folder.is_dir() and any(not _known_unreadable(f) for f in folder.glob("*.json"))
+
+
+def _signature(f: Path) -> tuple | None:
+    try:
+        stat = f.stat()
+        return stat.st_size, stat.st_mtime_ns
+    except OSError:
+        return None
+
+
+def _opens(f: Path) -> bool:
+    try:
+        with open(f, "rb"):
+            return True
+    except OSError:
+        return False
+
+
+def _known_unreadable(f: Path) -> bool:
+    """A file that did not read and has not changed since: it was reported, and is not read again at every access."""
+    known = _STATE["unreadable"].get(str(f))
+    return known is not None and known == _signature(f)
 
 
 def ready() -> sqlite3.Connection:
@@ -321,6 +375,20 @@ def close() -> None:
 atexit.register(close)  # the database is closed when Lutin stops: nothing waits in the journal
 
 
+def _sound(text: str) -> str:
+    """`text` without the half characters that UTF-8 has no form for (an emoji cut in two by a page, a badly named file):
+    SQLite refuses the whole write for one of them. Two halves that follow each other make their character again."""
+    try:
+        text.encode("utf-8")
+        return text
+    except UnicodeEncodeError:
+        return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
+def _json(value) -> str:
+    return _sound(json.dumps(value, ensure_ascii=False))
+
+
 def _text(message: dict) -> str:
     """What the search reads of a message: its content and its thinking, not the JSON around them."""
     parts = [message.get("content"), message.get("thinking")]
@@ -329,7 +397,7 @@ def _text(message: dict) -> str:
 
 def _summary_row(c: dict) -> tuple:
     return (
-        str(c.get("titre", "")),
+        _sound(str(c.get("titre", ""))),
         str(c.get("maj", c.get("date", ""))),
         1 if c.get("epingle") else 0,
         len(c.get("messages") or []),
@@ -345,7 +413,7 @@ def _write(con: sqlite3.Connection, c: dict) -> None:
         "INSERT INTO conversations (id, fields, titre, maj, epingle, nb_messages, memoire, origine) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(id) DO UPDATE SET fields = excluded.fields, titre = excluded.titre, maj = excluded.maj, epingle = excluded.epingle,"
         " nb_messages = excluded.nb_messages, memoire = excluded.memoire, origine = excluded.origine",
-        (c["id"], json.dumps(fields, ensure_ascii=False), *_summary_row(c)),
+        (c["id"], _json(fields), *_summary_row(c)),
     )
     if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'projects'").fetchone():
         # after M-4: the project of the conversation is the one of the work folder it kept ('' : none, or a folder gone)
@@ -356,13 +424,17 @@ def _write(con: sqlite3.Connection, c: dict) -> None:
     con.execute("DELETE FROM messages WHERE conversation = ?", (c["id"],))
     con.executemany(
         "INSERT INTO messages (conversation, position, body) VALUES (?, ?, ?)",
-        [(c["id"], position, json.dumps(message, ensure_ascii=False)) for position, message in enumerate(messages)],
+        [(c["id"], position, _json(message)) for position, message in enumerate(messages)],
     )
     if _STATE["fts"]:
         con.execute("DELETE FROM search WHERE conversation = ?", (c["id"],))
         con.execute(
             "INSERT INTO search (conversation, titre, texte) VALUES (?, ?, ?)",
-            (c["id"], str(c.get("titre", "")), "\n".join(_text(m) for m in messages if isinstance(m, dict))),
+            (
+                c["id"],
+                _sound(str(c.get("titre", ""))),
+                _sound("\n".join(_text(m) for m in messages if isinstance(m, dict))),
+            ),
         )
 
 
@@ -430,8 +502,12 @@ def listing() -> list[dict]:
     conversations."""
     con = ready()
     with LOCK:
+        # the project of each, known after M-4 (the column came with the table of the projects)
+        known = con.execute("SELECT 1 FROM sqlite_master WHERE name = 'projects'").fetchone()
         rows = con.execute(
-            "SELECT id, titre, maj, nb_messages, epingle, memoire, origine FROM conversations ORDER BY epingle DESC, maj DESC"
+            "SELECT id, titre, maj, nb_messages, epingle, memoire, origine, "
+            + ("project" if known else "'' AS project")
+            + " FROM conversations ORDER BY epingle DESC, maj DESC"
         ).fetchall()
     return [
         {
@@ -442,6 +518,7 @@ def listing() -> list[dict]:
             "epingle": bool(r["epingle"]),
             "memoire": r["memoire"],
             "origine": r["origine"],
+            "project": r["project"] or "",
         }
         for r in rows
     ]
@@ -466,6 +543,19 @@ def summary(ident: str) -> dict | None:
         "memoire": r["memoire"],
         "origine": r["origine"],
     }
+
+
+def fingerprint(ident: str) -> str:
+    """What the conversation holds, in a few characters: it changes with any word of it, even under the same date."""
+    con, found = ready(), hashlib.sha256()
+    with LOCK:
+        for query in (
+            "SELECT fields FROM conversations WHERE id = ?",
+            "SELECT body FROM messages WHERE conversation = ? ORDER BY position",
+        ):
+            for (text,) in con.execute(query, (ident,)):
+                found.update(text.encode("utf-8") + b"\0")
+    return found.hexdigest()[:32]
 
 
 def ids() -> list[str]:
@@ -525,7 +615,7 @@ def options_write(ident: str, fields: dict) -> None:
     with LOCK:
         con.execute(
             "INSERT INTO options (conversation, fields) VALUES (?, ?) ON CONFLICT(conversation) DO UPDATE SET fields = excluded.fields",
-            (ident, json.dumps(fields, ensure_ascii=False)),
+            (ident, _json(fields)),
         )
 
 
@@ -555,7 +645,7 @@ def _backup(files: list[Path]) -> Path | None:
     folder = _data_folder() / "sauvegardes"
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / "avant-import-{}.zip".format(datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
         for f in files:
             archive.write(f, arcname=f.parent.name + "/" + f.name)
     return target
@@ -585,12 +675,14 @@ def import_files(replace: bool = False) -> dict:
     """Imports the conversation files found in donnees/conversations/ (and their options in donnees/options/), after a
     zip backup of them. A file put there is taken as it is: it comes from the first migration, a restore, `lutin
     migrate` (which leaves out what is already here) or a person putting a conversation back; it is moved away once
-    imported, so nothing is imported twice. A file that cannot be read stays where it is and is reported. `replace` (a
+    imported, so nothing is imported twice. A file that cannot be read stays where it is and is reported, once until it
+    changes: nothing is saved nor recorded for it alone. `replace` (a
     restore): the file wins even over a newer stored conversation. Returns {imported, skipped, unreadable, backup}."""
     from . import core as _m
 
     folder, options = _data_folder() / "conversations", _data_folder() / "options"
     files = sorted(f for f in folder.glob("*.json") if f.is_file()) if folder.is_dir() else []
+    files = [f for f in files if not _known_unreadable(f)]
     option_files = sorted(f for f in options.glob("*.json") if f.is_file()) if options.is_dir() else []
     replace = replace or bool(_STATE.pop("replace", False))  # asked by a restore, whatever opens the database first
     report = {"imported": 0, "skipped": 0, "unreadable": [], "backup": ""}
@@ -598,17 +690,22 @@ def import_files(replace: bool = False) -> dict:
         return report
     con = _STATE["connection"]
     with LOCK:
-        backup = _backup(
-            files + option_files + [Path(str(f) + ".bak") for f in files if Path(str(f) + ".bak").is_file()]
-        )
-        report["backup"] = str(backup or "")
+
+        def save_first():
+            if not report["backup"]:
+                copies = [Path(str(f) + ".bak") for f in files if Path(str(f) + ".bak").is_file()]
+                report["backup"] = str(_backup(files + option_files + copies) or "")
+
         for f in files:
             c = _read_json(f)
             if c is None:
                 c = _read_json(Path(str(f) + ".bak"))  # a damaged file: its copy of the time before, as 0.x did
             if not isinstance(c, dict) or not isinstance(c.get("messages", []), list) or str(c.get("id", "")) != f.stem:
                 report["unreadable"].append(f.name)
+                if _opens(f):  # held by another program for now: tried again at the next access
+                    _STATE["unreadable"][str(f)] = _signature(f)
                 continue
+            save_first()
             known = con.execute("SELECT fields FROM conversations WHERE id = ?", (f.stem,)).fetchone()
             if (
                 known is not None
@@ -632,23 +729,28 @@ def import_files(replace: bool = False) -> dict:
         for f in option_files:
             value = _read_json(f)
             if isinstance(value, dict):
+                save_first()
                 con.execute(
                     "INSERT INTO options (conversation, fields) VALUES (?, ?) ON CONFLICT(conversation) DO UPDATE SET fields = excluded.fields",
-                    (f.stem, json.dumps(value, ensure_ascii=False)),
+                    (f.stem, _json(value)),
                 )
                 _move(f)
-        con.execute(
-            "INSERT INTO migrations (name, done_at, report) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET done_at = excluded.done_at, report = excluded.report",
-            (
-                "import-json-" + datetime.now().strftime("%Y%m%d%H%M%S%f"),
-                datetime.now().isoformat(timespec="seconds"),
-                json.dumps(report, ensure_ascii=False),
-            ),
-        )
+        if report["backup"]:
+            con.execute(
+                "INSERT INTO migrations (name, done_at, report) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET done_at = excluded.done_at, report = excluded.report",
+                (
+                    "import-json-" + datetime.now().strftime("%Y%m%d%H%M%S%f"),
+                    datetime.now().isoformat(timespec="seconds"),
+                    _json(report),
+                ),
+            )
     if report["imported"] or report["unreadable"]:
         _m.log_event(
             "Conversations importées dans la base : {} (déjà là : {}, illisibles : {}). Sauvegarde : {}".format(
-                report["imported"], report["skipped"], ", ".join(report["unreadable"]) or "aucune", report["backup"]
+                report["imported"],
+                report["skipped"],
+                ", ".join(report["unreadable"]) or "aucune",
+                report["backup"] or "aucune",
             )
         )
     return report

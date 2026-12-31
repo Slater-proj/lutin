@@ -61,7 +61,7 @@ class Files(unittest.TestCase):
             "le dossier où elle a créé des fichiers ; pas celui hors des dossiers de travail",
         )
         with (
-            mock.patch.object(produced_files, "_launch", lambda p: self.ouvertures.append(str(p))),
+            mock.patch.object(produced_files, "launch", lambda p: self.ouvertures.append(str(p))),
             mock.patch.object(produced_files, "opening_possible", lambda: True),
         ):
             produced_files.open_folder_conversation(ident, str(f.parent.resolve()))

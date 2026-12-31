@@ -4,10 +4,12 @@
   // use this one (revoked with a second click), what it shares and allows, and autostart. Read again every 5 s; after each reading the number of
   // things waiting is announced (event `lutin-node`) for the badge of Settings in the navigation.
   // The server has the last word on rights: what may only be changed from this machine itself answers 403 elsewhere, and that answer is shown.
+  import { seenInterval } from "../lib/seen_interval";
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { RIGHTS, type Right } from "../lib/machines";
-  import { t, type MessageKey } from "../lib/messages";
+  import { frenchSpaces, language, t, type MessageKey } from "../lib/messages";
   import { requestPath, SHARES, waiting, type NodeView, type Share } from "../lib/node";
   import { may } from "../lib/rights.svelte";
   import type { Status } from "../lib/types";
@@ -102,7 +104,7 @@
     void load().catch((cause) => (problem = explain(cause)));
     api<Status>("GET", "/status").then((status) => (level = status.access.level), () => undefined);
     api<{ address: string }>("GET", "/devices").then((devices) => (address = devices.address), () => undefined);
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (alive && !busy) void load().catch(() => undefined);
     }, 5000);
     return () => {
@@ -127,7 +129,7 @@
         <ul>
           {#each node.requests as request (request.machine + request.right)}
             <li>
-              <p>{t("lend.request", request.machine, rightName(request.right))} <span class="muted">{request.date}</span></p>
+              <p>{t("lend.request", request.machine, rightName(request.right))} <span class="muted">{formatMoment(request.date, language())}</span></p>
               <div class="actions">
                 <button type="button" class="button primary" disabled={busy || !may("here")} onclick={() => answer(request, true)}>{t("lend.accept")}</button>
                 <button type="button" class="button" disabled={busy || !may("here")} onclick={() => answer(request, false)}>{t("lend.refuse")}</button>
@@ -146,7 +148,7 @@
     {/if}
 
     {#if level === "local" && !node.lending}
-      <p class="closed" role="note">{t("lend.local_level")} <a href="#/settings/devices">{t("lend.open_access")}</a></p>
+      <p class="closed" role="note">{t("lend.local_level")} <a href="#/machines/devices">{t("lend.open_access")}</a></p>
     {:else}
       <div class="row switch">
         <label for="lend-on">{t("lend.on")}</label>
@@ -173,7 +175,7 @@
           <ul class="authorized">
             {#each node.authorized as allowed (allowed.name)}
               <li>
-                <span><strong>{allowed.name}</strong> <span class="muted">{t("lend.since", allowed.date)}</span></span>
+                <span><strong>{allowed.name}</strong> <span class="muted">{t("lend.since", formatMoment(allowed.date, language()))}</span></span>
                 {#if renaming === allowed.name}
                   <form class="confirm rename" onsubmit={(event) => rename(event, allowed.name)}>
                     <label class="visually-hidden" for="lend-rename">{t("lend.rename_label", allowed.name)}</label>
@@ -225,7 +227,7 @@
       <div class="row switch">
         <label for="lend-autostart">{t("lend.autostart")}</label>
         <input id="lend-autostart" type="checkbox" role="switch" checked={node.startup.installed} disabled={busy || !node.startup.possible || !may("here")} onchange={(event) => permit({ autostart: event.currentTarget.checked }, event.currentTarget)} aria-describedby="lend-autostart-help" />
-        <p class="help" id="lend-autostart-help">{node.startup.limits}</p>
+        <p class="help" id="lend-autostart-help">{frenchSpaces(node.startup.limits)}</p>
       </div>
     </div>
   {/if}
@@ -307,8 +309,9 @@
   .row {
     display: grid;
     grid-template-columns: 1fr;
+    align-content: start; /* beside a taller row, its label, its switch and its help stay together */
     gap: var(--space-1);
-    padding-top: var(--space-2);
+    padding-block: var(--space-2);
   }
 
   .row.switch {

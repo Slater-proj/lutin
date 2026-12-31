@@ -8,7 +8,7 @@
 
 <aside class="banner">
   <p>{t(mode === "skills" ? "store.banner_skills" : "store.banner_connectors")}</p>
-  <a class="button primary" href={mode === "skills" ? "#/agents/store" : "#/agents/store/connectors"}>{t("store.open")}</a>
+  <a class="button primary" href={mode === "skills" ? "#/extensions/store" : "#/extensions/store/connectors"}>{t("store.open")}</a>
 </aside>
 
 <style>

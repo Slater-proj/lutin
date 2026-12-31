@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogue } from "./messages";
+import { catalogue } from "./messages.all";
 import type { TurnState } from "./types";
 import { holders, waitingFor } from "./waiting_for";
 

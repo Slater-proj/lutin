@@ -9,9 +9,12 @@ import urllib.error
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import github as _github
 from .. import invisible_text
+from .. import network_words
 from .. import offline as _offline
+from .. import operations as _operations
 from .. import skill_versions as _versions
 from .. import storage as _storage
+from .. import store as _store
 from .. import third_party_skills as _skills
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
@@ -178,8 +181,9 @@ def memory(request):
 @route("PATCH", "/memory", CONFIGURATOR)
 def change_memory(request):
     """{"context": text} and/or {"memory": text}: replaces the note (60 000 characters at most). With `base`
-    ({"context": text, "memory": text}, the notes as the caller read them), a note that changed since (a note added in
-    the memory centre, another tab, the model) is not overwritten: 409 `stale`, nothing written."""
+    ({"context": text, "memory": text}, the notes as the caller read them), what changed since (a note added in the
+    memory centre, another tab, the model) is kept with what is written; when both changed the same text: 409 `stale`,
+    nothing written."""
     body = dict(request.body or {})
     base = body.pop("base", None)
     if (
@@ -189,18 +193,25 @@ def change_memory(request):
         or (base is not None and (not isinstance(base, dict) or not all(isinstance(v, str) for v in base.values())))
     ):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("context, memory, base"))
-    for key in body:
-        if base is not None and key in base and _m.read_memory(MEMORY_NOTES[key]) != base[key]:
-            raise ApiError(
-                409,
-                "stale",
-                _t("Cette note a changé depuis que tu l'as ouverte : recharge-la, puis refais ta modification."),
-            )
-    for key, text in body.items():
-        try:
-            _m.write_memory(MEMORY_NOTES[key], text)
-        except ValueError as refused:  # too long, or (after M-4) a note that holds a secret: nothing was written
-            raise ApiError(400, "invalid_request", str(refused)) from refused
+    with _store.LOCK:  # a note added between the reading and the writing would be lost
+        for key in body:
+            if base is None or key not in base:
+                continue
+            merged = _storage.merge_edit(base[key], body[key], _m.read_memory(MEMORY_NOTES[key]))
+            if merged is None:
+                raise ApiError(
+                    409,
+                    "stale",
+                    _t(
+                        "Cette note a changé ailleurs pendant que tu l'écrivais. Rien n'est perdu : choisis ton texte ou l'autre."
+                    ),
+                )
+            body[key] = merged
+        for key, text in body.items():
+            try:
+                _m.write_memory(MEMORY_NOTES[key], text)
+            except ValueError as refused:  # too long, or (after M-4) a note that holds a secret: nothing was written
+                raise ApiError(400, "invalid_request", str(refused)) from refused
     return memory(request)
 
 
@@ -250,7 +261,7 @@ def _skill_project(identifier):
     identifier = identifier or _m.works_state()["actif"]
     if identifier not in roots:
         raise ApiError(
-            400, "invalid_request", _t("Choisis le dossier de travail où installer le skill (écran Projets).")
+            400, "invalid_request", _t("Choisis le dossier de travail où installer la skill (écran Projets).")
         )
     return identifier, roots[identifier]
 
@@ -336,7 +347,7 @@ def translate_text(request):
     except ValueError as failed:
         raise ApiError(502, "engine_failed", str(failed)) from None
     except (OSError, urllib.error.URLError) as failed:
-        raise ApiError(503, "engine_unreachable", str(failed)) from None
+        raise ApiError(503, "engine_unreachable", network_words.plain(failed)) from None
 
 
 @route("POST", "/third-party-skills/sources", CONFIGURATOR)
@@ -468,7 +479,7 @@ def resolve_directory_skill(request):
     """`?repo=owner/name&skill=name`: the folder of a repository of the sources where the skill of that name is (the
     directory gives a name, the card needs a folder). `{"repo", "dir"}`; 404 `not_found` when the repository has no
     such skill any more. The repository must be in the sources: the same gate as the card."""
-    _require_online(_t("chercher un skill dans son dépôt"))
+    _require_online(_t("chercher une skill dans son dépôt"))
     repo = _skill_repo(request.query.get("repo", ""))
     try:
         return {"repo": repo, "dir": _skills.resolve_skill_dir(repo, request.query.get("skill", ""))}
@@ -496,7 +507,7 @@ def third_party_skill_card(request):
     copied: the text of SKILL.md, the files, the licence, the weight for a small
     model (`heavy`) and the `findings` of the analysis (`severity` `danger` or `attention`; `severity` of the card is
     `none`, `attention` or `danger`). `installable` says the size is allowed."""
-    _require_online(_t("lire la fiche d'un skill"))
+    _require_online(_t("lire la fiche d'une skill"))
     card = _skills.card(_skill_repo(request.query.get("repo", "")), request.query.get("dir", ""))
     return {
         "repo": card["depot"],
@@ -597,7 +608,7 @@ def third_party_skill_updates(request):
 
 
 def _skill_done(done, repo, folder):
-    _m.log_event(_t("Skill tiers installé : {} ({}, {}).").format(done["nom"], repo, folder))
+    _m.log_event(_t("Skill tierce installée : {} ({}, {}).").format(done["nom"], repo, folder))
     return {"name": done["nom"], "folder": done["dossier"], "files": done["fichiers"], "ignored": done["ignores"]}
 
 
@@ -615,19 +626,20 @@ def install_third_party_skill(request):
             400,
             "confirmation_required",
             _t(
-                "Installer copie les fichiers de ce skill depuis GitHub dans ton dossier de travail : confirme pour continuer."
+                "Installer copie les fichiers de cette skill depuis GitHub dans ton dossier de travail : confirme pour continuer."
             ),
         )
-    _require_online(_t("installer un skill"))
+    _require_online(_t("installer une skill"))
     repo = _skill_repo(body.get("repo"))
     _, root = _skill_project(body.get("project"))
-    done = _skills.install(
-        repo,
-        body.get("dir", ""),
-        root,
-        danger_ok=bool(body.get("accept_danger")),
-        licence_ok=bool(body.get("accept_no_license")),
-    )
+    with _operations.track("skill", str(body.get("dir") or repo).rstrip("/").rpartition("/")[2], "install"):
+        done = _skills.install(
+            repo,
+            body.get("dir", ""),
+            root,
+            danger_ok=bool(body.get("accept_danger")),
+            licence_ok=bool(body.get("accept_no_license")),
+        )
     return 201, _skill_done(done, repo, body.get("dir", ""))
 
 
@@ -642,24 +654,25 @@ def update_third_party_skill(request):
         raise ApiError(
             400,
             "confirmation_required",
-            _t("Mettre à jour copie de nouveau les fichiers de ce skill depuis GitHub : confirme pour continuer."),
+            _t("Mettre à jour copie de nouveau les fichiers de cette skill depuis GitHub : confirme pour continuer."),
         )
-    _require_online(_t("mettre à jour un skill"))
+    _require_online(_t("mettre à jour une skill"))
     project, root = _skill_project(body.get("project"))
     current = next(
         (skill for skill in _skills.installed({project: root}) if skill["nom"] == request.params["name"]), None
     )
     if current is None:
-        raise ApiError(404, "not_found", _t("Ce skill n'a pas été installé par Lutin."))
-    done = _skills.install(
-        current["depot"],
-        current["dir"],
-        root,
-        danger_ok=bool(body.get("accept_danger")),
-        licence_ok=bool(body.get("accept_no_license")),
-        remplacer=True,
-        nom=current["nom"],
-    )
+        raise ApiError(404, "not_found", _t("Cette skill n'a pas été installée par Lutin."))
+    with _operations.track("skill", current["nom"], "update"):
+        done = _skills.install(
+            current["depot"],
+            current["dir"],
+            root,
+            danger_ok=bool(body.get("accept_danger")),
+            licence_ok=bool(body.get("accept_no_license")),
+            remplacer=True,
+            nom=current["nom"],
+        )
     return _skill_done(done, current["depot"], current["dir"])
 
 
@@ -674,16 +687,16 @@ def validate_third_party_skill(request):
         raise ApiError(
             400,
             "confirmation_required",
-            _t("Valider laisse l'assistant lire et suivre ce skill : confirme après avoir lu son rapport."),
+            _t("Valider laisse l'assistant lire et suivre cette skill : confirme après avoir lu son rapport."),
         )
     project, root = _skill_project(body.get("project"))
     if not any(skill["nom"] == request.params["name"] for skill in _skills.installed({project: root})):
-        raise ApiError(404, "not_found", _t("Ce skill n'a pas été installé par Lutin."))
+        raise ApiError(404, "not_found", _t("Cette skill n'a pas été installée par Lutin."))
     try:
         _skills.validate(root, request.params["name"])
     except ValueError as refused:
         raise ApiError(409, "skill_changed", str(refused)) from refused
-    _m.log_event(_t("Skill tiers validé : {}.").format(request.params["name"][:60]))
+    _m.log_event(_t("Skill tierce validée : {}.").format(request.params["name"][:60]))
     return installed_third_party_skills(request)
 
 
@@ -693,7 +706,7 @@ def remove_third_party_skill(request):
     signature is never touched. Answers the list of what is left."""
     project, root = _skill_project(request.query.get("project", ""))
     if not any(skill["nom"] == request.params["name"] for skill in _skills.installed({project: root})):
-        raise ApiError(404, "not_found", _t("Ce skill n'a pas été installé par Lutin."))
+        raise ApiError(404, "not_found", _t("Cette skill n'a pas été installée par Lutin."))
     _skills.remove(root, request.params["name"])
-    _m.log_event(_t("Skill tiers retiré : {}.").format(request.params["name"][:60]))
+    _m.log_event(_t("Skill tierce retirée : {}.").format(request.params["name"][:60]))
     return installed_third_party_skills(request)

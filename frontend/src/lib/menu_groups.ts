@@ -10,26 +10,48 @@ export type MenuGroup<T extends string = string> = { readonly id: string; readon
 /** Settings: what a person changes every day first, what only an expert touches last. */
 export const SETTINGS_GROUPS = [
   { id: "daily", ids: ["general", "knowledge", "tools"] },
-  { id: "safety", ids: ["safety", "devices"] },
-  { id: "machine", ids: ["machine", "health", "data"] },
-  { id: "expert", ids: ["api", "diagnostics", "advanced"] },
+  { id: "safety", ids: ["safety", "data"] },
+  { id: "expert", ids: ["diagnostics", "advanced"] },
 ] as const satisfies readonly MenuGroup[];
 
-/** Agents: what is going on, then the work given to Lutin, then what extends it. */
+/** Memory: what is kept and what waits to be, what is always read, what it is drawn from, and its upkeep. */
+export const MEMORY_GROUPS = [{ id: "all", ids: ["memories", "waiting", "context", "documents", "checkup", "learning"] }] as const satisfies readonly MenuGroup[];
+
+/** Machines: this one, the others, and who may reach it. */
+export const MACHINES_GROUPS = [
+  { id: "here", ids: ["health", "limits"] },
+  { id: "others", ids: ["paired", "lending"] },
+  { id: "reach", ids: ["devices", "api"] },
+] as const satisfies readonly MenuGroup[];
+
+/** Agents: what is going on, then the work given to Lutin. */
 export const AGENTS_GROUPS = [
-  { id: "overview", ids: ["overview", "automation"] },
-  { id: "work", ids: ["tasks", "goals", "missions", "team", "jobs"] },
-  { id: "abilities", ids: ["store", "addons", "connectors"] },
+  { id: "overview", ids: ["overview"] },
+  { id: "work", ids: ["goals", "missions", "team", "jobs"] },
 ] as const satisfies readonly MenuGroup[];
 
-/** Models: the models themselves, then what they run on. */
+/** Automations: what starts by itself, seen together, the scheduled tasks, the recipes they can run, and whom they tell. */
+export const AUTOMATIONS_GROUPS = [{ id: "all", ids: ["automation", "tasks", "recipes", "notifications"] }] as const satisfies readonly MenuGroup[];
+
+/** Extensions: what gives Lutin new abilities, the store first. */
+export const EXTENSIONS_GROUPS = [{ id: "all", ids: ["store", "skills", "connectors", "addons", "prompts"] }] as const satisfies readonly MenuGroup[];
+
+/** Log: what left this machine, what may leave, then what it costs. */
+export const JOURNAL_GROUPS = [{ id: "all", ids: ["timeline", "sends", "permissions", "budget"] }] as const satisfies readonly MenuGroup[];
+
+/** Models: those of this machine, what they run on, then those of a provider: this machine always comes first. */
 export const MODELS_GROUPS = [
   { id: "mine", ids: ["installed", "recommended", "search"] },
-  { id: "hardware", ids: ["measures", "engines", "machines"] },
+  { id: "hardware", ids: ["measures", "engines"] },
+  { id: "online", ids: ["online"] },
 ] as const satisfies readonly MenuGroup[];
 
 export type SettingsSection = (typeof SETTINGS_GROUPS)[number]["ids"][number];
+export type MemoryTab = (typeof MEMORY_GROUPS)[number]["ids"][number];
+export type MachinesTab = (typeof MACHINES_GROUPS)[number]["ids"][number];
 export type AgentsTab = (typeof AGENTS_GROUPS)[number]["ids"][number];
+export type AutomationsTab = (typeof AUTOMATIONS_GROUPS)[number]["ids"][number];
+export type ExtensionsTab = (typeof EXTENSIONS_GROUPS)[number]["ids"][number];
 export type ModelsTab = (typeof MODELS_GROUPS)[number]["ids"][number];
 
 /** The groups to show in a menu: the group of experts is left out while advanced mode is off, unless the part being read is in it (an address, a

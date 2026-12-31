@@ -4,6 +4,7 @@
   // continuing (with more budget), accepting and cancelling are for a session with the configurator right (the controls are not drawn otherwise). A goal
   // starts only here or through the API, never because the model decided it. Read again every 3 s while one is at work, every 15 s otherwise.
   import NewForm from "./NewForm.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
   import { onDestroy, onMount } from "svelte";
   import { api } from "../lib/api";
   import {
@@ -28,7 +29,9 @@
   let data = $state<Listing | null>(null);
   const allowed = $derived(may());
   let busy = $state(false);
-  let problem = $state("");
+  let problem = $state(""); // why the last action was refused: it stays until the next one
+  let unread = $state(""); // why the goals could not be read: gone with the next reading
+  let left = false; // the screen was closed: a reading still on its way sets no new timer
   let notice = $state("");
   let asking = $state(""); // "<goal id>:<action>": the action waiting for its second click, or the form of « continue »
   let projects = $state<{ id: string; name: string }[]>([]);
@@ -41,6 +44,13 @@
   let hours = $state<number>(HOURS_RANGE.start);
   let cycles = $state<number>(CYCLES_RANGE.start);
   let autonomous = $state(false);
+  let making = $state(false); // the form is open
+
+  function start(key: "notes" | "guide"): void {
+    title = t(`goals.start_${key}`);
+    goalText = t(`goals.start_${key}_goal`);
+    criteria = t(`goals.start_${key}_criteria`);
+  }
   let note = $state("");
   let moreHours = $state<number | null>(null);
   let moreCycles = $state<number | null>(null);
@@ -53,10 +63,11 @@
     clearTimeout(timer);
     try {
       data = await api<Listing>("GET", "/goals");
-      problem = "";
+      unread = "";
     } catch (cause) {
-      problem = explainError(cause);
+      unread = explainError(cause);
     }
+    if (left) return;
     timer = setTimeout(() => void load(), goalsDelay(data?.goals ?? []));
   }
 
@@ -115,22 +126,28 @@
       })
       .catch(() => undefined);
   });
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => {
+    left = true;
+    clearTimeout(timer);
+  });
 </script>
 
 <section class="goals" aria-labelledby="goals-title">
   <h2 id="goals-title">{t("goals.title")}</h2>
   <p class="muted">{t("goals.intro")}</p>
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if problem || unread}<p class="problem" role="alert">{problem || unread}</p>{/if}
   {#if notice}<p class="muted" role="status">{notice}</p>{/if}
   {#if data && !data.available && data.notice}<p class="muted" role="status">{data.notice}</p>{/if}
 
   {#if data === null}
     <p class="muted">{t("diag.loading")}</p>
   {:else}
-    <p class="summary" role="status">{t("goals.summary", working, waiting)}</p>
+    {#if working || waiting}<p class="summary" role="status">{t("goals.summary", working, waiting)}</p>{/if}
     {#if data.goals.length === 0}
-      <p class="empty">{t("goals.none")}</p>
+      {#if !making}
+        <EmptyGuide icon="agents" text={t("goals.none")} mark="goals-empty" action={allowed ? t("goals.new") : ""} onaction={() => (making = true)}
+          starts={[{ label: t("goals.start_notes"), use: () => start("notes") }, { label: t("goals.start_guide"), use: () => start("guide") }]} />
+      {/if}
     {:else}
       <ul class="cards" aria-label={t("goals.list")}>
         {#each data.goals as goal (goal.id)}
@@ -223,7 +240,7 @@
     {/if}
 
     {#if allowed}
-      <NewForm title={t("goals.new")} empty={data.goals.length === 0}>
+      <NewForm title={t("goals.new")} empty={data.goals.length === 0} bind:opened={making}>
       <form class="add" onsubmit={create}>
         <h3>{t("goals.new")}</h3>
         <label for="goal-title">{t("goals.f_title")}</label>

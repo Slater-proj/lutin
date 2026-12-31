@@ -9,6 +9,7 @@ refuse answers 409 `check_refused`. Everything is checked by `recipes`; a recipe
 from __future__ import annotations
 
 from .. import mission as _mission
+from .. import ready_recipes as _ready
 from .. import recipes as _recipes
 from ..i18n import t as _t
 from .automation import _mission_view, recipe_failure
@@ -37,9 +38,11 @@ def _summary(recipe: dict) -> dict:
 
 @route("GET", "/recipes", SESSION)
 def recipe_list(request):
-    """{"recipes": [{name, title, version, goal (300 characters), parameters, checks, skills, tools, attempts, hours, steps}]},
-    by name. A file that does not read is listed with its `error`."""
-    return {"recipes": [_summary(recipe) for recipe in _recipes.listing()]}
+    """{"recipes": [{name, title, version, goal (300 characters), parameters, checks, skills, tools, attempts, hours, steps}],
+    "ready": [the whole recipes Lutin offers and that are not saved under that name: `POST /recipes` with one of them adds it]}, by name. A file that
+    does not read is listed with its `error`."""
+    saved = _recipes.listing()
+    return {"recipes": [_summary(recipe) for recipe in saved], "ready": _ready.offered({r["name"] for r in saved})}
 
 
 @route("GET", "/recipes/{name}", SESSION)
@@ -73,7 +76,7 @@ def recipe_delete(request):
         _recipes.delete(request.params["name"])
     except _recipes.RecipeError as error:
         return _fail(error)
-    return recipe_list(request)
+    return {"recipes": recipe_list(request)["recipes"]}
 
 
 @route("POST", "/recipes/{name}/tasks", CONFIGURATOR)

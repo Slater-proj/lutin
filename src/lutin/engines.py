@@ -19,13 +19,13 @@ wraps.
 
 import os
 import queue
-import re
 import socket
 import sys
 import threading
 import time
 
 from . import engine_capabilities
+from . import locality
 from .i18n import t as _t
 from . import app_context as _context
 
@@ -99,8 +99,8 @@ CONTEXT = {
 
 
 def is_local(adresse):
-    """Does the address designate this machine (127.0.0.1, localhost, ::1)?"""
-    return bool(re.match(r"^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(/|$)", str(adresse or ""), re.I))
+    """Does the address designate this machine (see `locality`, which also knows the containers beside Lutin's)?"""
+    return locality.is_this_machine(adresse)
 
 
 class Engine:
@@ -114,6 +114,10 @@ class Engine:
     strengths = ()
     weaknesses = ()
     editable_address = False  # true: the engine address is set in the page (external engine)
+    online = False  # true: a provider on the Internet that wants a key and bills each request (providers/)
+    # true: on the Internet, each request may be billed: it needs a price and room in the month's budget. A program the
+    # person runs on a machine of their own (Ollama, llama.cpp) bills nothing, wherever it is.
+    bills = False
 
     # -- what Lutin asks to chat
     def is_active(self):
@@ -156,6 +160,25 @@ class Engine:
         """
         return 0
 
+    # `chat`, `chat_stream` and `embeddings` are called by the outbound gate only (gate.py): it knows where the engine is
+    # and what the project lets leave.
+    def destination(self):
+        """The address the requests go to, or "" for an engine that runs in this process. An engine reached over the network
+        MUST say it: the gate decides on it."""
+        address = getattr(self, "address", None)
+        return str(address() or "") if callable(address) else ""
+
+    def wire(self, method, body):
+        """The JSON body this engine sends for `method` ("chat", "chat_stream", "embeddings"): what the outbound log keeps."""
+        return body
+
+    def price(self, model):
+        """What this model costs when the engine is on the Internet (`providers.prices.of`), or None when nobody gave it: the
+        gate then sends it nothing."""
+        from .providers import prices
+
+        return prices.of(self.id, model)
+
     def chat(self, body, timeout=60):
         """A complete answer (no stream): returns the answer dictionary, in Ollama's format."""
         raise NotImplementedError
@@ -169,7 +192,9 @@ class Engine:
 
     # -- what the page asks to manage the engine
     def status(self):
-        """{installe, actif, version, detail}: the state of the engine itself."""
+        """{installe, actif, version, detail}: the state of the engine itself.
+
+        `a_la_demande`, when it is there and true: nothing runs yet, the first request starts it (see `ready`)."""
         return {"installe": True, "actif": bool(self.is_active()), "version": "", "detail": ""}
 
     def actions(self):
@@ -213,6 +238,18 @@ class Engine:
     def embeddings(self, model, texts, timeout=60):
         """The vectors (lists of numbers) of these texts, for search by meaning. Raises ValueError if unsupported."""
         raise ValueError(_t("Ce moteur ne fournit pas d'embeddings."))
+
+    # -- what a person says (lutin.speech); called by the outbound gate only, which never lets a recording leave
+    audio_kinds = ("wav",)  # what `transcribe` reads
+    audio_in_chat = False  # true: a message may carry a recording, for a model that hears
+
+    def hears(self, model):
+        """True when the engine says that this model understands a recording. Never a guess: False when it does not say."""
+        return False
+
+    def transcribe(self, data, kind, model, context=0, timeout=600):
+        """The words said in this recording (`data`, of the kind "wav", "mp3" or "flac"). Raises ValueError if unsupported."""
+        raise ValueError(_t("Ce moteur n'écoute pas les enregistrements."))
 
     def downloadable(self):
         """How to get models with this engine: {possible, raison, genre} (genre: "bibliotheque", "huggingface", "aucun")."""
@@ -298,6 +335,22 @@ def abandon(reponse):
         pass
 
 
+def cut_answer():
+    """The last event of a stream that ended before its answer did (the engine crashed, the network dropped): an error, so
+    that nobody takes the half received for the whole."""
+    return {"error": _t("La réponse a été coupée avant la fin."), "cut": True}
+
+
+def until_done(events):
+    """The events of a stream in Ollama's format, then `cut_answer()` when it ends without having said that it was done."""
+    ended = False
+    for event in events:
+        ended = ended or (isinstance(event, dict) and bool(event.get("done") or event.get("error")))
+        yield event
+    if not ended:
+        yield cut_answer()
+
+
 class InterruptibleStream:
     """The events of a streamed answer, read in a separate thread so that the Stop button ALWAYS works.
 
@@ -376,6 +429,14 @@ def entries():
         return list(ENGINES.values())
 
 
+def ready(status):
+    """Can an engine with this `status()` be asked something now? It runs, or it starts by itself at the first request.
+
+    « Does it run » is another question: llama.cpp is stopped whenever nobody uses it, and has no button to start it. What
+    asked it to run first refused to measure a model that « Optimise », beside, started without a word."""
+    return bool(status.get("actif") or status.get("a_la_demande"))
+
+
 def by_id(ident):
     """The engine with this identifier; Ollama if the identifier is unknown or empty.
 
@@ -416,6 +477,14 @@ def all_tasks():
     """A copy of the tasks of every engine."""
     with LOCK:
         return {ident: dict(entry) for ident, entry in TASKS.items()}
+
+
+class StartFailed(ValueError):
+    """An engine could not start a model, for a reason it knows: the message says it in plain words.
+
+    `reason`: a short code; `actions`: what the page offers beside the message (`frontend/src/lib/engine_failure.ts`)."""
+
+    reason, actions = "unknown", ()
 
 
 class TaskCancelled(ValueError):

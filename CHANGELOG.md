@@ -2,6 +2,366 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc8`, published on 2026-12-31)
+
+What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
+
+- **New interface**: areas in a rail, one queue of approvals, a page per project, panels whose width the server keeps for each device, a map with
+  decisions, changed files and menus, changed files kept, put back or compared side by side, six recipes ready to use; a conversation of
+  thousands of messages opens at once; the last request answered by a second model, beside the first answer.
+- **One button at the first launch**: Lutin looks at the machine, says what it will install and how big it is, and does it all after one yes, the page
+  closed or not. The most capable model, a light one, or both, and Lutin picks one for each question: « Automatic » in the menu of the models.
+  In the terminal, the first `lutin` asks one question: go on in the browser, or set everything there.
+  **Changed**: picking a model by hand turns the automatic choice off, and a project's own model is never replaced.
+- **Forecasts checked against real runs**: what Ollama leaves free on a card, and the trips of experts between the card and the memory, now count:
+  the models timed answer within the range announced.
+- **Deep research with a small model gives its sources**: Lutin finds itself, by their words, the page behind a sentence the model left without a
+  number, then checks it like the others; the report says how many sentences have no source.
+- **An answer from the web says where it comes from**, even when the model forgets: each sentence a page says takes its number, found by the words or
+  the figures; a sentence no page says keeps none.
+- **The model of the search by meaning** is no longer offered to answer, neither in the menu of the models nor to compare.
+- **A figure the model made up shows**: under an answer from the web, the dates and numbers that no page read holds are named, without a model.
+- **What a small model gets wrong is caught**: « the file was corrected » with no edit made is sent back to it; a file looked for by its name in the
+  search of contents is pointed at; a page wrapped in Markdown is opened as a page; an edit that changes nothing is refused before it is shown for approval, instead of « done »; a page asked
+  for without a file name opens beside the conversation, whichever tool the model picked.
+- **Room for what is open beside**: on an ordinary screen the list of conversations gives its place to a creation or a source; a button brings it back.
+- **A model that always thinks** (`qwen3:4b` since its new edition) no longer writes its reflection as a title, a summary or an answer, and is no
+  longer advised as the light model.
+- **Lighter on Windows**: the state of the machine is read from the system itself, in a few milliseconds; it started PowerShell for several seconds,
+  every fifteen seconds, as long as a page was open and an engine ran.
+- **The Log says what happened**: answers, agents, tasks, changes and sends on one timeline, over an hour or a week.
+- **Code in answers** has the colours of a code editor (Shiki), for 37 languages, line by line while it is written.
+- **Formulas in answers** are laid out as in a book (KaTeX), and more of LaTeX is understood.
+- **Models**: a plan of where a model goes before any download, the settings of llama.cpp taken from it, measures that correct the estimates, trust
+  per model, « Optimise » and « How far it follows » (to be tried on real cards), Strata, Basalt and Basalt-Ada for very large models.
+- **Online models by choice**: five providers with your key, a consent card, masked secrets and replaced personal data, budgets, a log of what left.
+- **A backup holds your work too**: scheduled tasks, missions, goals and recipes, put back paused.
+- **Deep research**: a question becomes a plan you can change, pages read one by one, a report with its sources, and a check of each claim against the
+  passage it cites. It runs on the model of your machine, survives a restart, and lets your messages go first.
+- **Creations beside the chat**: a letter, a page, a diagram or a script opens in a panel, with its versions; select a passage and ask for a change of
+  that passage only; a page runs in a closed frame. All of them are in a new area of the rail.
+- **Web sources you can check**: each fact carries a number that opens the exact passage, with the closest sentence highlighted.
+- **Where to answer is yours**: only this machine, this machine first, online first or only online; one message or one answer can go the other way.
+- **Agents**: several at once, experimental and off by default; Aider, Claude Code (API key) and Codex as one of them; back to a point of a
+  conversation, or a branch from it.
+- **Safety**: an encrypted store of secrets; nothing of 2.2 is rewritten before you say so (Settings › Safety).
+- **A backup holds the memory of your projects**: before, only the 40 latest notes of the person were in it.
+- **Needs Python 3.12** at least; four Python packages and what they need, pinned with their hashes (ADR 0053).
+- **Closed further after two reviews**: a page made in the conversation can no longer open a socket or a frame that sends something; what is typed in
+  a creation is kept whatever the model writes meanwhile; a deep research paused while it reads loses no page, searches again when nothing was found, and
+  never turns a document of a project into a search on the web; a change of yours stays protected after a small change of the model; « Stop » at the
+  first launch also reaches a download that is just starting; a figure of a web answer that no page holds is named under it.
+- **Fixed**: the precisions of a model of experts (`qwen4:35b-a3b`) are offered; dates and numbers follow the language of the interface, not of the
+  browser; two pages no longer scroll sideways on a phone; `LUTIN_HOME` holds the data even for a script that imports Lutin; a last line without
+  an end no longer runs into the next one in the differences of a file.
+
+### Since 3.0.0rc1
+
+A second complete review, of the data, the security, the page and the engines. **With rc1, do not restore a backup over data you still use**: the
+first point below is why.
+
+- **A backup put back takes nothing away**: the notes added since stay; it also works when the database is damaged; who may enter the machine
+  (password, administration from another device) is no longer changed by it. A note or a part of `MEMOIRE.md` written by hand is never lost by its export.
+- **Tasks**: a weekly or one-time task missed while the machine was off is caught up for a week, then only reported; a task turned on again starts from
+  now; the hours of a mission leave out the time it waits for you.
+- **Your question is stored before the model answers**: a machine that stops in the middle loses the answer, not the question.
+- **What you type stays in its conversation**: drafts, attachments, waiting messages, forms and plans no longer pass from one conversation to another,
+  nor vanish during an answer; an answer followed by the page goes on after a cut; a page left open while Lutin restarts loads itself again.
+  A message being edited and a file still on its way are kept with it too, and an answer asked from another tab or a phone shows as it is written.
+- **Speak and listen, on your machine**: the microphone of the message box writes what you say at the cursor, with a local model that hears or
+  VoiceStudio, and sends nothing by itself; answers are read aloud by the voices of your device, never the online ones; a WAV, MP3 or FLAC recording
+  can be attached. A recording never goes to an online model nor to another machine. Off by default: a notification when a long answer is ready.
+- **An image is changed, not only made** (ComfyUI): attach a photo, or press « Change » under an image, and say what to change; lightly, moderately or strongly.
+  It works with the workflows delivered, for checkpoints, Flux, Qwen-Image and Z-Image.
+- **Your own model files** (llama.cpp): a `.gguf` already on this PC, LM Studio's for example, is used where it is or copied; taking it off the list never
+  deletes it. **LoRA adapters** are put on a model, each with its strength. A small **helper model** guesses the next words of a bigger one, and is kept
+  only when measured faster. The cache type and flash attention are in the advanced settings, automatic by default.
+- **An answer goes on, is corrected, comes back**: « Continue » under an answer without an end takes it up at its last word; a pencil corrects an answer,
+  and the model goes on from your text; asking again keeps the former answer and what followed, with arrows to come back to it.
+- **What you delete is deleted** (Windows): a style, a created file, a model or a GitHub token that something else was reading at that instant could stay on
+  the disk, sometimes without a word; Lutin tries again, and says so when it cannot.
+- **Ctrl + K finds what Lutin can do** with the words of another tool: « incognito », « top p », « system prompt », « phone », « OpenAI API », « rag »; it opens over
+  a menu that was left open.
+- **The style of the answers**: in the mode menu, one conversation gets its own instruction, model, time to think and fine settings (temperature, Top P,
+  penalties, DRY, XTC, seed, texts that end the answer); five styles are ready and yours are kept under a name.
+  The instruction is also repeated beside each request, where a small model follows it far more often; and a small model no longer ends a plain
+  answer with questions nobody needed.
+- **Your memory, written in two places**: a note added while you edit your memory is kept with your text; when both changed the same words, both are
+  shown and you choose.
+- **An answer that was cut says so**: a connection lost in the middle was shown as a complete answer, and half a tool call could run.
+- **Engines**: llama.cpp models that always think have room for their answer; the fallback engine gets a request of its own size; a team can be stopped
+  while it plans; Mistral gets call ids in its own format; what Claude puts in its cache is counted at its price.
+- **Security**: the commands always asked about are known by every spelling a shell accepts; a key in a connector's command or address is masked for
+  the other devices; a key no longer follows a redirect; a paired device cannot lift « only this machine »; an import is bounded as a whole.
+- **Installers**: an environment made by an older Python is rebuilt; an Intel Mac is told why it cannot run; whoever tries a pre-release is offered
+  its final version.
+- **Look**: the first launch opens on one picture and one choice; each creation shows what it looks like on its card (nothing of it runs); an empty map
+  shows what it will be and the next step; the commands behind « / » are chosen with the arrows; an approval fits the screen of a laptop; tables keep
+  their alignment and lists to tick their boxes; the memory of a card is written as its maker writes it (12 GB, no longer 12.9).
+- **In a terminal**: `lutin mcp add … --header NAME=VALUE` gives a connector the key it asks for.
+- **Texts**: network errors in plain words, numbers with the comma of French, plurals that agree; a hundred formulas at once no longer freeze the page.
+
+### Since 3.0.0rc2
+
+- **What is under way is seen everywhere**: a model, an engine, an add-on or an update that downloads or installs fills a banner at the top of every screen,
+  with what is done, the speed, the time left, « Details » and « Stop »; it folds to a thin line. The card of the model shows its own progress too,
+  with every engine: with llama.cpp nothing showed where the download had been asked.
+- **A console**: `lutin` in a terminal opens the same assistant there: answers laid out as they come, what Lutin reads, the change it wants to make
+  shown whole before you allow it, its questions answered with the arrows, models and downloads, a file to attach, `/` for the commands. On a
+  server without a screen, everything needed every day is there, and `/page` gives the line that opens the page through SSH.
+  **Changed**: `lutin` alone no longer prints the lines of the server; `lutin serve` does, and services are not concerned.
+- **A model larger than the card starts by itself** (llama.cpp). Lutin looks at the memory that is free at that moment, and at what Windows can still
+  promise: what does not fit stays in its file on the disk instead of being copied whole. When a start is refused all the same, this model alone is
+  tried again with less on the card, then with its experts on the disk, then on the processor, and one sentence says so.
+- **A model that cannot start says why**: too recent for the installed llama.cpp, an incomplete file, not enough memory. The card names the way out in
+  one click, and « Try again » sends the request that was kept. The last lines of the engine's log were shown instead, which did not say it.
+- **Fewer false alarms**: a model spread over the card and the memory on purpose is no longer presented as a problem, and a disk that fills up is said on
+  the page of the PC, not at the top of a conversation.
+- **An engine updated while Lutin runs** uses the options of its new version at once, not after Lutin restarts.
+- **A calmer page**: four areas in the rail and the others under « More »; the actions one rarely needs are in a « … » menu, under an answer and on the card of
+  a model; a form to add something opens when you ask for it, and an empty screen says what it is for and the next step.
+- **Security**: a tool call written inside a document you joined is never run as if the model had asked for it.
+- **Tool calls** of Mistral, Granite and Llama are read when they come as text: they were shown to you instead of being done.
+- **A turn that waits for your approval no longer keeps the others waiting**, and the title of a conversation is no longer a sentence of the model.
+- **A first start without a terminal** (a service, Docker) asks nothing and goes on in the browser; the first model chosen is one that is installed.
+- **One notice instead of two** when a model does not fit on the graphics card.
+- **The README** begins with what Lutin is for, in plain words, with a moving picture; the reference has its own page.
+
+### Since 3.0.0rc3
+
+**Models are used the way they want to be**
+
+- **Mistral Small 4, Devstral 2, Ministral 3 and Mistral Small 3.2 act instead of announcing.** Their templates refuse some orders of messages and some
+  names of calls that Lutin sent in ordinary use (a form left unanswered, a note before the question): the model was then marked as « refuses the
+  tools », for good, and kept answering « I start » without doing anything. The messages are now put in an order every template accepts, a model judged
+  wrongly gets its tools back, and one whose template really has none (Gemma 3) is told of them in words. Llama 3 gets its calls one by one.
+- **Mistral thinks when it is asked to**, at the only level its template accepts.
+- **Only what is useful in the conversation**: the raw text of a tool call never shows, not even while it is written; one that cannot be read is asked
+  again, then said plainly; what Lutin puts right by itself is a short status, no longer a technical notice. The details of a tool are lines instead
+  of JSON, and a form of the past is read as its questions.
+- **A long plan that ends with « I start » and no action** is sent back to the model once, then the person is told that nothing was done.
+
+**Models are proposed for what the machine can run**
+
+- **A full disk no longer hides a model**: its card says how much it takes and how much is left; the room is checked again when « Download » is pressed,
+  and « Try again » waits beside the answer.
+- **The programs open at this moment no longer lower the opinion on a model**: it is judged on the card and the memory of the machine, minus what is kept
+  for the rest of the PC; what is busy now is a warning.
+
+- **A model with experts is recognised in every search** (`mistral-5-nano:95b`, `medgemma2:26b`): only a small part of it works for each word, so it
+  answers much faster than its size says. Lutin reads it in the first kilobytes of the file instead of calling the model too big and hiding it. The
+  memory of the conversation comes from there too.
+
+**Lutin without an update for months keeps working**: what the others publish in the meantime no longer stops it.
+
+- **The catalogues read online are understood in part** rather than refused whole: a capability, a role, a field or an engine this version does not
+  know is left out, and the models and engines published since arrive. The signature of the engine catalogue is checked first, as before.
+- **llama.cpp keeps the graphics card**: the build is chosen from what is published and from what the NVIDIA driver accepts, so the day CUDA 12 is no
+  longer published, the next one is taken. An update never moves a machine from its card to its processor without a word: it says why, and the
+  version in place stays. Vulkan is taken on a card too old for the published CUDA. NVIDIA on ARM processors is served too.
+- **ExLlamaV3 with Python 3.14**: the group of dependencies is read in TabbyAPI's own code; the one written in Lutin had no file for this Python.
+- **A model newer than your Ollama** is said in plain words, in the download and in the chat, with the button that updates the engine.
+- **Ollama's library, as its site is today**: the models whose sizes are not in the list (`qwen4`, `mistral-5-nano`) were missing from the search, the
+  next pages repeated the first one, and a word sorted by date found nothing. The weights are now the real ones for these models.
+- **An update of Lutin that needs a later Python** says so before anything is changed, with what to do.
+
+**Very large models**
+
+- **The room on the disk is checked before a download**, for the whole model, several files included; a disk that fills up on the way is named.
+- **A long download survives the network**: it goes on after each cut as long as something comes in, instead of three cuts in all; the same with Ollama.
+- **A model published in several files counts whole**: its first file, often a few megabytes, was taken for the model, so a model of 100 GB was given
+  the time of a small one to start, and copied to a memory that could not hold it instead of staying on the disk.
+- **A longer silence is allowed before the first word** of a very large model, by its weight, instead of a quarter of an hour for all; Stop always works.
+- **A connection closed before the end is no longer taken for the end**, and a file replaced on the server is never mixed with the part already here.
+
+### Since 3.0.0rc4
+
+**What the assistant makes works, or it says so**
+
+- **It tries what it writes, whatever the project**: before it says that a program is done, Lutin tells it when a file does not parse, when its last
+  command failed, or when nothing was run since the last change, with the commands the project has (`npm test`, `cargo test`, `dotnet test`…). It corrects
+  and tries again. The commands stay its own, with your approval; an honest « I could not try it » is kept.
+- **A large piece of work goes on by itself**: a request stopped after 14 steps to ask you to write « continue ». It now goes on while it moves forward,
+  and until its own list of tasks is finished. A number of steps you chose is still a limit.
+- **Long files are written in plain sight** in the answer, and saved by Lutin with the usual approval: putting code inside a call meant escaping every
+  quote, and models spent most of their time on it. A file quoted from a document is never saved this way. One that is too long for a single answer
+  is asked again in smaller files, and the others are saved without waiting for it.
+- **What is typed right after Enter no longer takes the place of the message**: on a busy machine the first text was lost, and the next one left instead.
+- **« Stop » loses nothing**: an answer already written is kept when you stop while Lutin is still trying the page.
+- **A list of tasks is kept whatever the way the model sends it**: with other names, or only the number of the task that is done, it was lost without a word. A list that cannot be read is now
+  said to the model, which writes it again.
+- **A folder that is not there yet is said so**, with what is around it, instead of an error that sent the model looking elsewhere.
+- **A model that writes its whole page while thinking is taken at its word**: the page is saved and tried at once, instead of waiting for a second and a
+  third draft; on a slow machine, one that thinks for more than five minutes is asked to write, with what it prepared.
+- **Your project is left as it is**: the page of a site with its own server (Vite, Flask, Django…) and a template are not judged as a page opened by a
+  double-click, what was already wrong before the request is not given to the model to correct, and a file you change by hand meanwhile is never written over.
+- **Strict offline mode reaches the browser too**: the page Lutin tries loads nothing from the Internet, and a page asked for offline is written without
+  any address. Out of that mode, « Preview a page » only reaches this machine and the public libraries.
+- **The messages name the places as they are**: thirteen of them sent you to screens that no longer have that name.
+- **A game, a page or an application is asked for finished**: « make me a pinball » gave a skeleton, whatever the model. What is expected is now said
+  beside the request, the model thinks longer and has more room when it keeps its speed.
+- **A page the model wrote in its answer is saved**, with the same approval as any file, instead of being asked for again from the start.
+- **Lutin plays the game before it is called ready**: it opens the page in a browser without a window, starts it,
+  presses its keys, compares the pictures and tells the model what happened, with the picture for a model that sees. Four repairs at most, then one round
+  to finish what works; if that breaks it, the version that worked is put back. The page reaches no address but the
+  public libraries, and the browser keeps its own sandbox; keys that change nothing are noticed even when a ball moves by itself; the tool « Preview a page » turned off, no page is opened. You can use the page while it is finished.
+- **A page is checked before the assistant says that it is done**: a library used and never loaded, a file named and not there, an element the script
+  looks for and the page does not have, code a browser refuses after a double click. What is found goes back to the model, and stays under its eyes until
+  the repair is done; when it is still wrong, the line under the answer says what.
+- **A syntax error comes with the lines around it**, in Python, JSON and JavaScript: the model corrects the right place at the first attempt.
+- **The files named in an answer are links**, by their name or in a sentence: one click opens them.
+- **A file another program holds at that instant** is tried again, then said in plain words.
+
+**A model that thinks goes forward**
+
+- **What it thought at a step is given back to it at the next one**, within the same request, as its makers ask: it began again at every step, made the
+  same edit twice and went round in circles. Nothing of it goes to an online provider.
+- **No more `[THINK]` in an answer**: a model that thinks several times in a row has each of its reflections in its own block; the conversations already
+  stored are shown right too, and are not rewritten. The reflection no longer disappears when the page is opened again.
+- **A short sentence written over and over is stopped early**, after a few hundred characters instead of several thousand.
+
+**Each model at its best**
+
+- **The numbers of its maker**: every model ran at the same temperature, and only Qwen and Gemma had the rest of their maker's advice. **Changed**: the
+  temperature is now chosen by Lutin for each model, unless you typed one.
+- **A length of reflection a model does not know** becomes the nearest one it takes, instead of an error; and what it thought at the earlier questions goes
+  back to the models whose makers ask for it.
+- **A large model that is weak at code says so** when you ask it for a game or a page, with the one that does better.
+
+**Large models over the card, the memory and the disk** (llama.cpp)
+
+- **On Windows, the room the other programs take on the card is really left**: the NVIDIA driver hides it from the engine, which filled the card beyond what
+  it has, and a large model could become ten times slower.
+- **Qwen 4 on Windows looks for its experts the sure way**: the fast one writes broken code there (llama.cpp #34508), at the cost of about a fifth of the speed. **You choose**, « Safe » or
+  « Fast », in Models › Engines › llama.cpp.
+- **The experts are kept in a memory the card reads fast**: Lutin forced a way to load the file that made it slow; llama.cpp now chooses when it can. Two
+  processors stay free beside it.
+- **« Optimise » measures who computes the experts that are not on the card**, the processor or the card: which is faster depends on the machine.
+- **A model larger than the card is announced as such**: Lutin said that other programs were filling the card. It now says how much of the model is on the
+  card, and that the rest runs from the memory, as planned.
+- **The announced speed is closer to the real one**: the link between the memory and the card counts, and each ordinary answer corrects the next forecasts.
+
+**Models**
+
+- **« Uncensored only »**, a box in the recommended models and in the search, for every engine. The one of Ollama never found anything: those models are
+  published by other people than the ones Lutin was reading.
+- **The banner of the downloads is at the very top of the window**, on every screen, the first launch included, and appears at once. One source that
+  fails no longer hides the others.
+- **A llama.cpp started outside Lutin** is said on the page of the recommended models, which said that nothing fitted the machine.
+
+**The banner of the downloads with an ad blocker**
+
+- **The banner shows with uBlock Origin, Brave and the others**: a public list of trackers holds, word for word, the address the page read to follow
+  the downloads. The blocker cut it, the download went on, and nothing said so. The same for the local figures of the page of the PC.
+- **The page says when something in the browser keeps it from following the downloads**, and a reading that never ends no longer stops the banner.
+
+**Every setting checked, one by one**
+
+- **« Tell me when a long answer is ready » can always be ticked.** Many browsers ask with just a small bell in the address bar: the box looked ticked and
+  nothing was kept. The choice is now kept at once, the line under it says what the browser does with it, and until the browser agrees, the title of the
+  tab tells you.
+- **A box whose change is refused goes back to what is true**: the network of a project, the start of Lutin, a locked skill, the limits of a model.
+- **Two settings changed one right after the other** no longer show the second as it was before.
+- **An answer asked again just as the one before it ended** is no longer shown glued to it.
+
+**The interface no longer moves while it opens**
+
+- **A screen is shown once its first data is there**: its boxes came one after the other and each pushed the next ones down, on some fifteen screens. The
+  wait is a third of a second at most; what takes longer has its place kept.
+- **Another screen, or another part of one, opens at its top** instead of as far down as the last one was read.
+- **The list of the installed models says that it is being read**: it looked empty for a moment.
+- Buttons answer softly to the pointer and to a press, the settings stay aligned from one column to the other, the search in the messages keeps each label
+  with its field, and a French mark or quote never begins a line of an answer. « Animations » in the settings still reduces or stops all of it.
+- **With reduced animations, a change of theme turns the texts at once**: they kept the colour of the old theme for a moment.
+- **The form of a new skill can be used as soon as it shows**, and approving the plan of a team says that the workspace is being prepared.
+
+### Since 3.0.0rc6
+
+**When something is in the way, Lutin offers the change**
+
+- **One button instead of a sentence**: an action too long for the model, a lack of memory or a text that repeats itself comes with the setting concerned,
+  its value before and after, what it does, and « Apply and go on ». An action cut by its length is first asked for again in smaller parts.
+- **What Lutin says of a problem stays with the conversation**: leaving and coming back lost the message.
+- **The model knows the settings of Lutin**: asked « how do I make it faster? », it looks them up and may offer one. Nothing changes without your click,
+  and it can never offer what protects you.
+
+**Where to answer, conversation by conversation**
+
+- **The button of the model says who answers next**, and holds the choice for this conversation alone; the one for all of them stays in Models › Online.
+  **Changed**: picking a model of this machine makes that conversation answer here, even with « online first » everywhere.
+- **No more red message before the question**: a request that waits for your agreement was shown as an error for a moment. The card can now allow the whole
+  conversation.
+- **« My key is free »** for Google, Mistral and OpenRouter: Lutin counts 0 $ and asks for no budget. An account without credit, and the limit of a free
+  plan, are said in plain words.
+
+**Files**
+
+- **« Open »** beside every file made or changed, in the answer, on the line of the changes and in the comparison. In a container or from another device,
+  the file opens in a tab of the browser, and a page runs there on its own, without anything of Lutin.
+- **One slim line** for the changed files instead of a box: Open, See, Undo, Keep. It goes away once all is kept.
+- **One thing at a time over the field**: a question to answer, then the changed files, then what is only good to know. Each can be closed (×), and a plan
+  being followed is one line: the step, « Go on », and nothing to approve.
+- **All the files and all the conversations of a project** in two lists of its page: search, open, edit in place, rename, download, delete and put back.
+  The same list everywhere files are shown.
+- **« This conversation » in four parts**: its files and its folder, what follows the work, what to keep, and the rest.
+- **The folder of a conversation takes its new name**, and its links follow.
+- **A wider conversation on a wide screen**, long code folded in the answer instead of a box that scrolls on its own.
+
+**Memory**
+
+- **An unused model leaves the memory**: llama.cpp kept it until Lutin stopped. It now goes after 30 minutes, or the time you choose (up to a day), and comes
+  back with the next message. ComfyUI also gets the card from llama.cpp, no longer from Ollama only.
+
+**First launch and terminal**
+
+- **« Lutin, your way »**: the first launch ends with the few choices that matter, the advised ones already in place.
+- **The terminal does what the page does**: `/place`, `/settings`, `/files`, the online models in `/model`, the changes offered after a problem, and the
+  question before anything goes online.
+- **Each setting says what it changes**, for speed, memory or safety.
+- **The page asks less often when the server or the browser refuses**, instead of filling the console of the browser with errors.
+
+**From another device, and in Docker**
+
+- **A device stays paired while it is used**: a session ended thirty days after the pairing, in the middle of its use. It now ends after thirty days
+  without use, one year at most.
+- **The first device of a container may write.** **Changed**: the code shown at its start gave reading only, with no way out from the page. A device that
+  only reads now says which command to run and where to type the code (`/connexion`); `lutin devices write <id>` gives the right without a new code.
+- **A code typed at the address of a conversation opens it**: the right code left the page of the code on screen.
+- **« Devices and access » shows what is in use**: the level in use looked like an empty box to a device that may not change it. It is now marked, nothing
+  is shown that cannot be pressed, and in a container each change comes with the command to copy.
+
+**Models**
+
+- **Gemini writes files again**: a call made by another model, or by Lutin, is accepted after a change of model (« missing a thought_signature »).
+- **A page whose name stands under its opening fence** is recognised and saved.
+- **The model knows how Lutin runs it**: its engine, when it leaves the memory, and where that is changed.
+
+### Since 3.0.0rc8
+
+- **A conversation is found in its project from its first message**: written in a folder just added, it belonged to no project until the Projects screen
+  had been opened. Those left out go back to their project.
+- **The folder of a conversation takes its new title** even when an antivirus is reading a file in it at that moment.
+- **« Measure » works while llama.cpp sleeps**: it asked to start the engine first, which has no such button; « Optimise », beside, started it by itself.
+  « Prepare Lutin for me » waited for it in the same way.
+- **A recommended model that is already here is found**: it was looked for under the name of its repository instead of its own; its card also says when it
+  is the one in use.
+
+### Since 3.0.0rc7
+
+- **The context size follows the model**: the one worked out at the first launch stayed for every other model, and held a bigger one back. Lutin now works
+  it out for the model in use, again at each change. A size you typed is kept for all of them (Settings › General, « Fit the context size to the model »).
+  A size accepted after a lack
+  of memory is for that model alone. An installation that kept a size from before is offered the change in Machines; nothing is changed without a click.
+- **A mixture of experts larger than the memory keeps a longer conversation**: it was cut to 8,192 tokens to spare a few megabytes of disk, out of tens
+  of gigabytes.
+- **A model keeps the verdict it was advised with once it is installed**: Qwen 4 became « does not fit here », its table of words, which stays on the disk,
+  being counted as memory. An installed model is now judged on its own file.
+- **A conversation longer than the model's window says so once**, in plain words, instead of coming back under the answers.
+- **A press on a menu while a conversation opens is always followed**: it could be lost, the conversation taking its place back.
+- **A message sent just before opening another conversation is not found again as a draft**: it was kept in the field, ready to leave twice.
+- **A slow Docker is said to be slow**: its image was called missing.
+- **The lists of models are worked out faster**: llama.cpp was looked for through the whole system twice for each model.
+
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. No release candidate was published: 2.2.0 was tested in the CI
@@ -1033,7 +1393,7 @@ From here on the changelog is written in English ([ADR 0001](docs/adr/0001-engli
 - **Plus d'avertissement « seulement 0 % du modèle tient sur la carte graphique » à chaque réponse** sur une machine sans carte graphique (tout tourne sur le processeur, c'est connu). Sur une machine avec carte, il n'apparaît plus qu'une fois par modèle et par demi-heure.
 - **Banc d'essai : une bonne réponse n'est plus comptée fausse à cause d'un point final.** « Le résultat est 14. » était refusé (le point collé au 14) ; la valeur est aussi acceptée en première ligne suivie d'une explication. Les scores de code des petits modèles étaient sous-estimés (jusqu'à 1/8 pour des réponses justes) : relance tes mesures.
 - **Mission longue : on voit ce qu'elle fait.** Pendant un tour (des minutes sur une petite machine), la bannière disait seulement « tour 1 en cours… » : on ne savait pas si quelque chose se passait. Elle indique maintenant ce que fait le modèle (« il réfléchit… 1 200 caractères », « il écrit sa réponse… », l'outil lancé) et garde un « Activité récente » avec les dernières actions et leurs résultats. Le modèle reçoit aussi la consigne de terminer chaque tour par un court point d'avancement écrit dans la conversation.
-- **Huit modèles de plus au catalogue**, avec leur version sans filtre quand elle existe : Granite 4.1 (3 et 8 milliards, + versions sans filtre), Granite 4 hybride 3 milliards, Qwen 3 4 milliards « sans réflexion » (`qwen3:4b-instruct`), Ministral 3 (3 milliards, avec images), Phi-4 mini sans filtre. `granite4:tiny-h`, mesuré le plus rapide d'un mini-PC Core Ultra (25 jetons/s, outils 6/6), devient le polyvalent conseillé sans carte graphique. Il n'existe pas de version sans filtre vérifiée de `granite4:tiny-h`, du Granite hybride ni de Ministral 3.
+- **Huit modèles de plus au catalogue**, avec leur version sans filtre quand elle existe : Granite 4.1 (3 et 8 milliards, + versions sans filtre), Granite 4 hybride 3 milliards, Qwen 3 4 milliards « sans réflexion » (`qwen3:4b-instruct`), Ministral 3 (3 milliards, avec images), Phi-4 mini sans filtre. `granite4:tiny-h`, mesuré le plus rapide d'un mini-PC sans carte (25 jetons/s, outils 6/6), devient le polyvalent conseillé sans carte graphique. Il n'existe pas de version sans filtre vérifiée de `granite4:tiny-h`, du Granite hybride ni de Ministral 3.
 
 **English.** No more “0% of the model fits on the graphics card” warning on every answer on a machine without a graphics card (once per model per half hour otherwise). A correct benchmark answer is no longer marked wrong because of a final period. Eight more models in the catalogue, with the unfiltered version when one exists; `granite4:tiny-h` becomes the recommended all-rounder without a graphics card.
 
@@ -1171,7 +1531,7 @@ From here on the changelog is written in English ([ADR 0001](docs/adr/0001-engli
 
 ## 0.10.11
 
-- Documentation Intel : résultat mesuré sur un Core Ultra 5 125H — la puce graphique intégrée fonctionne (`100% GPU`) mais est plus lente que le processeur pour générer du texte (environ 8 contre 11 jetons/s sur `qwen3:4b`). **English.** Intel documentation: measured result, the integrated chip works but is slower than the processor.
+- Documentation Intel : résultat mesuré sur une puce intégrée — la puce graphique intégrée fonctionne (`100% GPU`) mais est plus lente que le processeur pour générer du texte (environ 8 contre 11 jetons/s sur `qwen3:4b`). **English.** Intel documentation: measured result, the integrated chip works but is slower than the processor.
 
 ## 0.10.10
 

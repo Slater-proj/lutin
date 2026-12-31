@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import context  # noqa: F401
+from redirecting_servers import redirecting
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-mcp-"))
 for key, value in {
@@ -102,6 +103,13 @@ class Mcp(unittest.TestCase):
         self.assertTrue(ctx["web_lu"], "après un appel externe, l'accord automatique est suspendu")
         self.assertEqual(ctx["demandes"], [], "une lecture ne demande pas d'accord")
 
+    def test_a_model_that_is_not_trusted_asks_to_read_too(self):
+        mcp.set_value(self.ident, outil="additionner", autorise=True)
+        ctx = {**make_context(granted=False), "model_trusted": lambda: False}
+        r = change_review.call_tool("mcp__demonstration__additionner", {"a": 2, "b": 3}, ctx)
+        self.assertIn("Refusé", r)
+        self.assertEqual(len(ctx["demandes"]), 1)
+
     def test_an_unauthorised_tool_cannot_be_called(self):
         with self.assertRaises(_m.ToolError):
             change_review.call_tool("mcp__demonstration__heure", {}, make_context())
@@ -130,6 +138,64 @@ class Mcp(unittest.TestCase):
         with self.assertRaises(_m.ToolError):
             change_review.call_tool("mcp__demonstration__noter", {"texte": "x"}, make_context())
         self.assertFalse(NOTES.exists())
+
+    def test_a_key_in_the_command_or_the_address_is_refused_with_the_place_to_put_it(self):
+        # the shapes are put together here, so that no key is written in the file
+        key = "ghp_" + "a1B2" * 9
+        for command, url in (
+            ("npx -y server --api-key Zq8vR2mK7p", ""),
+            ("npx -y server --api-key=Zq8vR2mK7p", ""),
+            (["npx", "server", "--token", key], ""),
+            (["npx", "server", key], ""),
+            ("npx mcp-remote https://mcp.example/sse?api_key=Zq8vR2mK7p", ""),
+            ("npx mcp-remote https://mcp.example/sse --header Authorization: Bearer Zq8vR2mK7pXw", ""),
+            (["npx", "mcp-remote", "https://mcp.example/sse", "--header", "Authorization: Bearer Zq8vR2mK7pXw"], ""),
+            (None, "https://mcp.example/mcp?token=Zq8vR2mK7p"),
+            (None, "https://mcp.example/" + key),
+            (None, "https://someone:Zq8vR2mK7p@mcp.example/mcp"),
+        ):
+            with self.subTest(command=command, url=url):
+                with self.assertRaises(ValueError) as refused:
+                    mcp.add("Clef", command, url)
+                self.assertIn("en-têtes", str(refused.exception))
+                self.assertNotIn("Zq8v", str(refused.exception))
+        self.assertNotIn("clef", mcp.read()["serveurs"])
+
+    def test_an_ordinary_command_or_address_is_not_taken_for_one_with_a_key(self):
+        for command, url in (
+            ("npx -y @modelcontextprotocol/server-filesystem C:/Users/me/token-lab", ""),
+            ("uv tool run server --token-file /run/secrets/token1", ""),
+            ("node server.js --credentials=./google-credentials.json", ""),
+            # already cut: on Linux a line of text loses these « \\ », which escape there
+            (["node", "server.js", "--credentials", "C:\\keys\\google.json"], ""),
+            ("npx server --max-tokens 200000 --api-version 2026-10-01", ""),
+            ("npx server --api-key ${API_KEY}", ""),
+            ("npx server --access-mode=restricted --secret-scan", ""),
+            (None, "https://mcp.example/mcp?profile=documentation"),
+            (None, "http://127.0.0.1:5678/mcp/0f8fad5b-d9cb-469f-a165-70867728950e"),
+        ):
+            with self.subTest(command=command, url=url):
+                mcp.remove(mcp.add("Sans clef", command, url))
+
+    def test_a_connector_kept_with_a_key_in_its_command_still_works(self):
+        ident = mcp.add("Ancien", ["programme-xyz", "arg"])
+        cfg = mcp.read()
+        cfg["serveurs"][ident]["commande"] = ["programme-xyz", "--api-key", "Zq8vR2mK7p"]
+        mcp.write(cfg)
+        self.addCleanup(mcp.remove, ident)
+        mcp.set_value(ident, actif=False)
+        self.assertEqual(mcp.read()["serveurs"][ident]["commande"][-1], "Zq8vR2mK7p", "kept as it was")
+
+    def test_a_redirect_does_not_carry_the_keys_of_a_connector_away(self):
+        with redirecting() as (address, first, second):
+            server = {"type": "http", "url": address + "/mcp", "entetes": {"Authorization": "Bearer abc", "X-Key": "k"}}
+            open_one = mcp.Connection("moved", server)
+            open_one.session_http = "session-1"
+            open_one._poster({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        names = ("authorization", "x-key", "mcp-session-id")
+        self.assertEqual([first[0].get(name) for name in names], ["Bearer abc", "k", "session-1"])
+        self.assertEqual([second[0].get(name) for name in names], [None, None, None])
+        self.assertIn("text/event-stream", second[0]["accept"], "what is not a key goes with the request")
 
     def test_program_not_found_and_bad_input(self):
         ident = mcp.add("Fantôme", ["programme-qui-n-existe-pas-xyz"])
@@ -162,11 +228,10 @@ class Mcp(unittest.TestCase):
         previous = mcp.read()
         self.addCleanup(lambda: mcp.write(previous))
 
-        def run(action, nom=None, cible=None, env=()):
+        def run(action, nom=None, cible=None, env=(), header=()):
             with contextlib.redirect_stdout(io.StringIO()) as output:
-                code = cli.command_mcp(
-                    type("A", (), {"action": action, "nom": nom, "cible": cible, "env": list(env)})()
-                )
+                given = {"action": action, "nom": nom, "cible": cible, "env": list(env), "header": list(header)}
+                code = cli.command_mcp(type("A", (), given)())
             return code, output.getvalue()
 
         code, text = run("lister")
@@ -178,6 +243,14 @@ class Mcp(unittest.TestCase):
         self.assertEqual(mcp.read()["serveurs"]["autre"]["type"], "http")
         code, text = run("ajouter", "Autre", "https://exemple.org/mcp")
         self.assertEqual(code, 1, "un nom déjà pris est refusé")
+        code, text = run("ajouter", "Avec clé", "https://exemple.org/mcp", header=["Authorization=Bearer a=b"])
+        self.assertEqual(code, 0)
+        self.assertEqual(mcp.read()["serveurs"]["avec_cle"]["entetes"], {"Authorization": "Bearer a=b"})
+        run("retirer", "Avec clé")
+        code, text = run("ajouter", "Sans nom", "https://exemple.org/mcp", header=["valeur-secrete"])
+        self.assertEqual(code, 1, "an option without its name is refused, not left out")
+        self.assertNotIn("valeur-secrete", text)
+        self.assertNotIn("sans_nom", mcp.read()["serveurs"])
         code, text = run("retirer", "Autre")
         self.assertEqual(code, 0)
         self.assertNotIn("autre", mcp.read()["serveurs"])

@@ -5,6 +5,7 @@ What must be in them is there, and what must not be is not.
 python tools/check_package.py dist/
 """
 
+import re
 import sys
 import tarfile
 import zipfile
@@ -16,13 +17,16 @@ DANS_LA_ROUE = (
     "lutin/core.py",
     "lutin/web/app/index.html",
     "lutin/web/app/build.json",
+    "lutin/web/app/licences.txt",
     "lutin/web/logo.svg",
     "lutin/web/lib/mermaid.min.js",
     "lutin/web/diagram_frame.js",
+    "lutin/web/creation_frame.js",
     "lutin/web/icones/icone-192.png",
     "lutin/web/icones/icone-512.png",
     "lutin/web/icones/icone-180.png",
     "lutin/web/lutin.ico",
+    "lutin/standalone_pages.py",
     "lutin/tray.py",
     "lutin/no_console.py",
     "lutin/model_discovery.py",
@@ -70,6 +74,7 @@ DANS_LA_ROUE = (
     "lutin/text_extraction.py",
     "lutin/qr.py",
     "lutin/data/modeles.json",
+    "lutin/data/requirements.txt",
     "lutin/data/CONTEXTE.md",
     "lutin/data/MEMOIRE.md",
     "lutin/data/en/CONTEXTE.md",
@@ -97,6 +102,13 @@ JAMAIS = (
 )
 
 
+def undeclared(metadata, lock):
+    """The dependencies the wheel declares that its own lock does not install (extras left out)."""
+    locked = {re.sub(r"[-_.]+", "-", n).lower() for n in re.findall(r"^([\w.-]+)==", lock.decode("utf-8"), re.M)}
+    wanted = re.findall(r"^Requires-Dist: ([\w.-]+)(?!.*extra ==)", metadata, re.M)
+    return sorted({re.sub(r"[-_.]+", "-", n).lower() for n in wanted} - locked)
+
+
 def problemes(dossier):
     """The problems found in the wheel and the source archive of `dossier` (an empty list when all is well)."""
     dossier = Path(dossier)
@@ -115,8 +127,11 @@ def problemes(dossier):
             and not n.startswith(("lutin/web/app/assets/", "lutin/tools/"))  # lutin/tools/ is the tools package
         )
         meta = next((n for n in names if n.endswith(".dist-info/METADATA")), None)
-        if meta and "Requires-Dist" in z.read(meta).decode("utf-8", "replace"):
-            problems.append("roue : une dépendance est déclarée (Lutin n'en a aucune)")
+        if meta and "lutin/data/requirements.txt" in names:
+            problems.extend(
+                f"roue : « {name} » est déclarée mais absente du verrou (ADR 0053)"
+                for name in undeclared(z.read(meta).decode("utf-8", "replace"), z.read("lutin/data/requirements.txt"))
+            )
         if not any(n.endswith("entry_points.txt") and b"lutin = lutin.cli:main" in z.read(n) for n in names):
             problems.append("roue : la commande « lutin » n'est pas déclarée")
     for s in sources:

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { listEntries, PER_LIST, rank, score, settingEntries, SHOWN, type Groups, type PaletteEntry } from "./palette";
-import { catalogue } from "./messages";
-import { FIELDS, SECTIONS } from "./settings";
+import { AREAS } from "./areas";
+import { iconOf, listEntries, PER_LIST, rank, score, settingEntries, SHOWN, type Groups, type PaletteEntry } from "./palette";
+import { catalogue } from "./messages.all";
+import { FIELDS, GROUP_PLACES } from "./settings";
 
 const entry = (label: string, group = "Groupe", hidden?: string): PaletteEntry => ({ kind: "section", label, group, target: "#/" + label, hidden });
 
@@ -14,12 +15,21 @@ const GROUPS: Groups = {
   useModel: (name) => "Utiliser " + name,
 };
 
+describe("the icon of an entry", () => {
+  it("is the one of its area for a screen and its parts, else of what it does", () => {
+    const icon = (kind: PaletteEntry["kind"], target: string): string => iconOf({ kind, target });
+    expect([icon("area", "#/map"), icon("section", "#/settings/safety"), icon("section", "#/models/measures")]).toEqual(["map", "settings", "models"]);
+    expect(new Set(AREAS.map((area) => icon("area", "#/" + area.id))).size).toBe(AREAS.length);
+    expect([icon("conversation", "#/chat/0123abcd"), icon("model", "model:a"), icon("action", "new"), icon("action", "queue"), icon("action", "theme:dark")]).toEqual(["chat", "models", "plus", "waiting", "dark"]);
+  });
+});
+
 describe("palette: the settings", () => {
-  const entries = settingEntries(SECTIONS, FIELDS, (name) => (catalogue.en as Record<string, string>)["settings.f." + name], (id) => id, "Settings");
+  const entries = settingEntries(GROUP_PLACES, FIELDS, (name) => (catalogue.en as Record<string, string>)["settings.f." + name], (address) => address);
 
   it("leads each setting to the one section that shows it", () => {
     for (const field of FIELDS) expect(entries.filter((entry) => entry.hidden === field.name), field.name).toHaveLength(1);
-    expect(entries.find((entry) => entry.hidden === "temperature")).toMatchObject({ target: "#/settings/general", group: "Settings â€º general" });
+    expect(entries.find((entry) => entry.hidden === "temperature")).toMatchObject({ target: "#/settings/general", group: "#/settings/general" });
   });
 
   it("finds a setting by its label", () => {

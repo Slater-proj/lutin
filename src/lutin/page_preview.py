@@ -21,7 +21,7 @@ import urllib.parse
 from pathlib import Path
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from . import images, tools
+from . import images, offline, page_player, tools
 from .i18n import t
 
 TIMEOUT = 40  # seconds at most per browser launch
@@ -66,6 +66,10 @@ def browser():
         if found:
             return [found]
     return None
+
+
+HERE = ("127.0.0.1", "localhost", "[::1]")
+UNREACHED = "ERR_NAME_NOT_RESOLVED"
 
 
 def address(cible):
@@ -121,10 +125,13 @@ def screenshot(url, largeur=1200, hauteur=800, navigateur_=None):
             *nav,
             "--headless=new",
             "--disable-gpu",
+            "--enable-unsafe-swiftshader",  # drawings in 3D without a graphics card: without it they all fail
             "--no-first-run",
             "--disable-extensions",
             "--hide-scrollbars",
             "--mute-audio",
+            "--disable-background-networking",
+            *page_player.network(HERE if offline.is_active() else (*HERE, *page_player.LIBRARIES)),
             "--user-data-dir=" + str(Path(tmp) / "profil"),
             "--window-size=%d,%d" % (largeur, hauteur),
             "--virtual-time-budget=%d" % WAIT_MS,
@@ -162,6 +169,12 @@ def screenshot(url, largeur=1200, hauteur=800, navigateur_=None):
     return png, html.unescape(text), html.unescape(title.group(1).strip()) if title else "", console[:15]
 
 
+def _is_error(line):
+    return UNREACHED not in line and bool(
+        re.search(r"Uncaught|Error|erreur|Failed|refused|blocked|404|not defined", line, re.I)
+    )
+
+
 def tool_preview(cible, largeur, hauteur, ctx, navigateur_=None):
     """The « apercu_page » tool.
 
@@ -185,7 +198,7 @@ def tool_preview(cible, largeur, hauteur, ctx, navigateur_=None):
     png, text, title, console = screenshot(url, largeur, hauteur, navigateur_)
     ident = images.save(png)
     ctx.setdefault("medias", []).append(ident)
-    errors = [c for c in console if re.search(r"Uncaught|Error|erreur|Failed|refused|404|not defined", c, re.I)]
+    errors = [c for c in console if _is_error(c)]
     lines = [
         t(
             "Capture faite ({}×{}) et montrée à l'utilisateur dans la conversation. Tu ne vois pas l'image : appuie-toi sur ce texte."
@@ -200,4 +213,10 @@ def tool_preview(cible, largeur, hauteur, ctx, navigateur_=None):
         lines += ["- " + c for c in console]
     else:
         lines.append(t("Console du navigateur : aucun message."))
+    if any(UNREACHED in c for c in console):
+        lines.append(
+            t(
+                "« {} » : dans cet aperçu, la page n'atteint que cette machine et les bibliothèques publiques (seulement cette machine en mode hors ligne strict). Ce n'est pas forcément une erreur de la page."
+            ).format(UNREACHED)
+        )
     return "\n".join(lines)

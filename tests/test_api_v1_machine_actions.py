@@ -225,7 +225,7 @@ class MachineActions(unittest.TestCase):
         paired = self.pair()
         status, answer = api("POST", "/api/v1/machines/{}/actions/shutdown".format(paired["id"]))
         self.assertEqual(status, 409)
-        self.assertIn("Autoriser les machines appairées", answer["error"]["message"])
+        self.assertIn("« Éteindre cette machine » dans Machines › Prêter cette machine", answer["error"]["message"])
 
 
 if __name__ == "__main__":

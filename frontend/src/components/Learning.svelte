@@ -1,9 +1,10 @@
 <script lang="ts">
   // Under the skills (V2 A-4, UI-003): the skills the curator archived, each one put back in one click, and the learning timeline: what Lutin
   // learned and what changed in its skills, the newest first. Before the data update M-6 the timeline answers 409 and only the archive shows.
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
 
   let { changed }: { changed: () => Promise<void> } = $props();
@@ -27,14 +28,22 @@
   let busy = $state(false);
   let problem = $state("");
 
+  const explain = (cause: unknown): string => (cause instanceof ApiError && cause.message ? cause.message : t("error.generic", String(cause instanceof ApiError ? cause.code : cause)));
+
+  let asked = 0; // the last reading asked: the answer to an earlier one is dropped
   async function reload(): Promise<void> {
-    archived = (await api<{ skills: Archived[] }>("GET", "/skill-archive")).skills;
-    try {
-      events = (await api<{ events: Event[] }>("GET", "/learning/timeline?limit=50")).events;
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "proposals_not_migrated") events = null;
-      else throw cause;
-    }
+    const mine = ++asked;
+    const { skills } = await api<{ skills: Archived[] }>("GET", "/skill-archive");
+    if (mine !== asked) return;
+    archived = skills;
+    const read = await api<{ events: Event[] }>("GET", "/learning/timeline?limit=50").then(
+      (answer) => answer.events,
+      (cause) => {
+        if (cause instanceof ApiError && cause.code === "proposals_not_migrated") return null;
+        throw cause;
+      },
+    );
+    if (mine === asked) events = read;
   }
 
   async function act(action: () => Promise<void>): Promise<void> {
@@ -44,7 +53,7 @@
       await action();
       await reload();
     } catch (cause) {
-      problem = cause instanceof ApiError && cause.message ? cause.message : t("error.generic", String(cause instanceof ApiError ? cause.code : cause));
+      problem = explain(cause);
     }
     busy = false;
   }
@@ -62,7 +71,8 @@
       : `${event.skill} · v${event.version} · ${who(event.by)}${event.deleted ? " · " + t("skills.deleted") : ""}`;
 
   onMount(() => {
-    void act(async () => {});
+    // not one of the actions that disable the buttons: the archive is shown before the timeline is read, and can be used at once
+    void reload().catch((cause) => (problem = explain(cause)));
   });
 </script>
 
@@ -88,7 +98,7 @@
       {#if events.length === 0}<p class="muted">{t("learning.timeline_none")}</p>{/if}
       <ol>
         {#each events as event, index (index)}
-          <li><span class="muted">{event.time.replace("T", " ").slice(0, 16)}</span> <span>{line(event)}</span></li>
+          <li><span class="muted">{formatMoment(event.time, language())}</span> <span>{line(event)}</span></li>
         {/each}
       </ol>
     </details>

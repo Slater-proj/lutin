@@ -13,6 +13,7 @@
   import { centreDelay, lastRun, missionEnded, missionSeconds, needsAttention, tally, type MissionSummary } from "../lib/task_centre";
   import { shownMoment, type ScheduledTask } from "../lib/tasks";
   import FollowedJobs from "./FollowedJobs.svelte";
+  import StartHere from "./StartHere.svelte";
   import TaskTree from "./TaskTree.svelte";
 
   const lang = language();
@@ -22,7 +23,9 @@
   const allowed = $derived(may());
   let stopping = $state(""); // "mission:<id>" or "task:<id>": the stop waiting for its second click
   let busy = $state(false);
-  let problem = $state("");
+  let problem = $state(""); // why the last stop was refused: it stays until the next one
+  let unread = $state(""); // why the tasks could not be read: gone with the next reading
+  let left = false; // the screen was closed: a reading still on its way sets no new timer
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const counts = $derived(tally(missions ?? [], tasks ?? []));
@@ -33,8 +36,9 @@
     if (seenMissions.status === "fulfilled") missions = seenMissions.value.missions;
     if (seenTasks.status === "fulfilled") tasks = seenTasks.value.tasks;
     const failed = [seenMissions, seenTasks].find((answer) => answer.status === "rejected");
-    problem = failed ? explainError((failed as PromiseRejectedResult).reason) : "";
+    unread = failed ? explainError((failed as PromiseRejectedResult).reason) : "";
     now = Date.now() / 1000;
+    if (left) return;
     timer = setTimeout(() => void load(), centreDelay(missions ?? [], tasks ?? []));
   }
 
@@ -66,7 +70,10 @@
     void load();
     void loadRights();
   });
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => {
+    left = true;
+    clearTimeout(timer);
+  });
 </script>
 
 {#snippet confirm(question: string, yes: string, run: () => Promise<void>)}
@@ -80,15 +87,14 @@
 <section class="centre" aria-labelledby="centre-title">
   <h2 id="centre-title">{t("centre.title")}</h2>
   <p class="muted">{t("centre.intro")}</p>
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-  <p class="summary" role="status">{missions === null && tasks === null ? t("diag.loading") : t("centre.summary", counts.working, counts.waiting)}</p>
+  {#if problem || unread}<p class="problem" role="alert">{problem || unread}</p>{/if}
+  {#if missions === null && tasks === null}<p class="summary" role="status">{t("diag.loading")}</p>
+  {:else if counts.working || counts.waiting}<p class="summary" role="status">{t("centre.summary", counts.working, counts.waiting)}</p>{/if}
 
-  <h3>{t("centre.missions")}</h3>
-  {#if missions === null}
-    <p class="muted">{t("diag.loading")}</p>
-  {:else if missions.length === 0}
-    <p class="empty">{t("centre.none_missions")}</p>
-  {:else}
+  {#if missions?.length === 0 && tasks?.length === 0}<p class="empty">{t("centre.nothing")}</p>{/if}
+
+  {#if missions?.length}
+    <h3>{t("centre.missions")}</h3>
     <ul class="cards" aria-label={t("centre.missions")}>
       {#each missions as mission (mission.id)}
         {@const seconds = missionSeconds(mission, now)}
@@ -118,14 +124,9 @@
       {/each}
     </ul>
   {/if}
-  <p><a href="#/agents/missions">{t("centre.manage")} : {t("centre.missions")}</a></p>
 
-  <h3>{t("centre.tasks")}</h3>
-  {#if tasks === null}
-    <p class="muted">{t("diag.loading")}</p>
-  {:else if tasks.length === 0}
-    <p class="empty">{t("centre.none_tasks")}</p>
-  {:else}
+  {#if tasks?.length}
+    <h3>{t("centre.tasks")}</h3>
     <ul class="cards" aria-label={t("centre.tasks")}>
       {#each tasks as task (task.id)}
         {@const run = lastRun(task)}
@@ -136,7 +137,11 @@
             {#if !task.active}<span class="tag">{t("centre.paused")}</span>{/if}
           </p>
           <p class="muted">
-            {#if task.next_run && task.active}{t("centre.next", shownMoment(task.next_run))}{/if}{#if task.last_run_at}{" "}· {t("centre.last_run", shownMoment(task.last_run_at))}{/if}{#if run && run.seconds && !task.running}{" "}· {t("centre.last_took", duration(run.seconds, lang))}{/if}
+            {[
+              task.next_run && task.active ? t("centre.next", shownMoment(task.next_run)) : "",
+              task.last_run_at ? t("centre.last_run", shownMoment(task.last_run_at)) : "",
+              run && run.seconds && !task.running ? t("centre.last_took", duration(run.seconds, lang)) : "",
+            ].filter(Boolean).join(" · ")}
           </p>
           {#if task.last_error && needsAttention(task)}<p class="problem">{t("centre.error", task.last_error)}</p>{/if}
           <div class="line">
@@ -153,11 +158,20 @@
       {/each}
     </ul>
   {/if}
-  <p><a href="#/agents/tasks">{t("centre.manage")} : {t("centre.tasks")}</a></p>
 
   <TaskTree />
 
   <FollowedJobs compact />
+
+  <StartHere
+    title={t("start.agents")}
+    items={[
+      { icon: "flag", name: t("agents.tab.missions"), help: t("start.mission"), href: "#/agents/missions" },
+      { icon: "focus", name: t("agents.tab.goals"), help: t("start.goal"), href: "#/agents/goals" },
+      { icon: "agents", name: t("agents.tab.team"), help: t("start.team"), href: "#/agents/team" },
+      { icon: "automations", name: t("agents.tab.tasks"), help: t("start.task"), href: "#/automations/tasks" },
+    ]}
+  />
 </section>
 
 <style>

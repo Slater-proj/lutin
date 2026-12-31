@@ -5,6 +5,7 @@ The token sits in a file only the user can read. Every path goes through /api/v1
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from .i18n import t
@@ -30,15 +31,18 @@ class LocalClient:
         except (OSError, ValueError, KeyError):
             return False
 
-    def _request(self, path, body=None, timeout=30, method=None):
+    def _request(self, path, body=None, timeout=30, method=None, raw=None, name=""):
         """Build and send one /api/v1 request; return the response. Errors are raised as ClientError."""
         if not self.address and not self.read_file():
             raise ClientError(t("Lutin ne tourne pas. Lance « lutin serve » dans une autre fenêtre."))
-        payload = None if body is None else json.dumps(body).encode("utf-8")
+        payload = raw if raw is not None else None if body is None else json.dumps(body).encode("utf-8")
+        headers = {"Content-Type": "application/json", "X-Token": self.token}
+        if raw is not None:
+            headers.update({"Content-Type": "application/octet-stream", "X-Name": urllib.parse.quote(name)})
         request = urllib.request.Request(
             self.address + "/api/v1" + path,
             data=payload,
-            headers={"Content-Type": "application/json", "X-Token": self.token},
+            headers=headers,
             method=method,
         )
         try:
@@ -78,6 +82,11 @@ class LocalClient:
     def send(self, path, body, methode="POST"):
         """Send a JSON body (POST by default) and return the decoded answer, or {} when empty."""
         with self._request(path, body, method=methode) as r:
+            return json.loads(r.read().decode("utf-8") or "{}")
+
+    def upload(self, path, data, name):
+        """Send the bytes of a file, its name in `X-Name`, and return the decoded answer."""
+        with self._request(path, timeout=300, raw=data, name=name) as r:
             return json.loads(r.read().decode("utf-8") or "{}")
 
     def delete(self, path):

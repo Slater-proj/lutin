@@ -1,16 +1,18 @@
 <script lang="ts">
-  // The store of secrets (ADR 0046), in the section « Safety » of Settings, below the security overview: the names, their date and, for whoever
+  // The secrets of the projects (ADR 0046) and the encrypted store behind them (SecretStore, ADR 0061), in the section « Safety » of Settings, below the security overview: the names, their date and, for whoever
   // may configure, the last four characters of each value (GET /secrets, GET /secrets/ends). A value is typed in once (PUT /secrets/{name}) and never shown again;
   // deleting asks first (DELETE /secrets/{name}). The names projects list that the store lacks (after a restore, on another machine) are said, to
   // be typed again: the backup and the project export never carry a value. A project chooses its secrets in its own settings (Projects).
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { language, t } from "../lib/messages";
   import { loadRights, may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
+  import SecretStore, { type Migration, type Store } from "./SecretStore.svelte";
 
   type Secret = { name: string; updated: number; protection: string; readable: boolean };
-  type Vault = { protection: string; secrets: Secret[]; missing: { name: string; projects: string[] }[] };
+  type Vault = { secrets: Secret[]; missing: { name: string; projects: string[] }[]; store: Store; migration: Migration };
 
   let vault = $state<Vault | null>(null);
   let ends = $state<Record<string, string>>({}); // the last four characters of each value, read by whoever may configure (GET /secrets/ends)
@@ -23,7 +25,7 @@
   let problem = $state("");
 
   const lang = language();
-  const moment = (seconds: number): string => new Date(seconds * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+  const moment = (seconds: number): string => formatMoment(seconds, language());
 
   async function readEnds(): Promise<void> {
     if (!configure) return;
@@ -72,6 +74,11 @@
     busy = false;
   }
 
+  function changed(answer: unknown): void {
+    vault = answer as Vault;
+    void readEnds();
+  }
+
   function retype(secret: string): void {
     name = secret;
     value = "";
@@ -87,7 +94,7 @@
   <h2 id="vault-title">{t("vault.title")}</h2>
   <p class="muted">{t("vault.intro")}</p>
   {#if vault}
-    <p class={vault.protection === "dpapi" ? "muted" : "warn"}>{t(vault.protection === "dpapi" ? "vault.dpapi" : "vault.plain")}</p>
+    <SecretStore store={vault.store} migration={vault.migration} {configure} onchange={changed} />
     {#if vault.secrets.length === 0}
       <p class="muted">{t("vault.none")}</p>
     {:else}

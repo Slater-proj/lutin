@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
+  import Icon from "./Icon.svelte";
 
   type Level = "local" | "network" | "proxy";
   type View = {
@@ -88,33 +89,46 @@
       <p class="muted">{t("access.only_here")}</p>
     {/if}
 
-    <form onsubmit={save}>
-      <fieldset disabled={!view.can_change || busy}>
-        <legend>{t("access.level")}</legend>
+    {#if view.can_change}
+      <form onsubmit={save}>
+        <fieldset disabled={busy}>
+          <legend>{t("access.level")}</legend>
+          {#each view.levels as level (level.id)}
+            <label class="choice">
+              <input type="radio" name="access-level" value={level.id} bind:group={chosen} />
+              <span><strong>{level.title}</strong><small>{level.detail}</small></span>
+            </label>
+          {/each}
+          {#if chosen === "proxy"}
+            <label class="field">{t("access.public_url")}<input type="url" placeholder="https://lutin.example.org" autocomplete="off" bind:value={publicUrl} /></label>
+            <label class="field">{t("access.proxies")}<input type="text" placeholder="192.168.1.10" autocomplete="off" bind:value={proxies} /></label>
+          {/if}
+          {#if chosen !== "local" && changed}
+            <p class="warn">{chosen === "proxy" ? view.warnings.proxy : view.warnings.network}</p>
+            <label class="choice"><input type="checkbox" bind:checked={understood} /><span>{t("access.understood")}</span></label>
+          {/if}
+          <div class="actions">
+            <button type="submit" class="button primary" disabled={!changed || (chosen !== "local" && !understood)}>{t("access.save")}</button>
+          </div>
+        </fieldset>
+      </form>
+    {:else}
+      <!-- not changed from here: said, not drawn as choices one cannot press -->
+      <h3>{t("access.level")}</h3>
+      <ul class="levels">
         {#each view.levels as level (level.id)}
-          <label class="choice">
-            <input type="radio" name="access-level" value={level.id} bind:group={chosen} />
-            <span><strong>{level.title}</strong><small>{level.detail}</small></span>
-          </label>
+          <li class:now={level.id === view.level}>
+            <span class="mark">{#if level.id === view.level}<Icon name="check" size={18} />{/if}</span>
+            <span><strong>{level.title}</strong>{#if level.id === view.level}{" "}<span class="tag">{t("access.now")}</span>{/if}<small>{level.detail}</small></span>
+          </li>
         {/each}
-        {#if chosen === "proxy"}
-          <label class="field">{t("access.public_url")}<input type="url" placeholder="https://lutin.example.org" autocomplete="off" bind:value={publicUrl} /></label>
-          <label class="field">{t("access.proxies")}<input type="text" placeholder="192.168.1.10" autocomplete="off" bind:value={proxies} /></label>
-        {/if}
-        {#if chosen !== "local" && changed}
-          <p class="warn">{chosen === "proxy" ? view.warnings.proxy : view.warnings.network}</p>
-          <label class="choice"><input type="checkbox" bind:checked={understood} /><span>{t("access.understood")}</span></label>
-        {/if}
-        <div class="actions">
-          <button type="submit" class="button primary" disabled={!changed || (chosen !== "local" && !understood)}>{t("access.save")}</button>
-        </div>
-      </fieldset>
-    </form>
+      </ul>
+    {/if}
 
     <div class="part">
       <h3>{t("access.remote_title")}</h3>
-      <p class="muted">{t("access.remote_help")}</p>
-      <p role="status">{view.remote_admin.active ? t("access.remote_on") : t("access.remote_off")}</p>
+      <p class="muted">{t(view.docker ? "access.remote_help_docker" : "access.remote_help")}</p>
+      <p role="status">{view.remote_admin.active ? t("access.remote_on") : t(view.docker ? "access.remote_off_docker" : "access.remote_off")}</p>
       {#if view.remote_admin.can_change}
         <div class="actions">
           {#if opening && !view.remote_admin.active}
@@ -205,6 +219,40 @@
     flex-direction: column;
   }
 
+  .levels {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .levels li {
+    display: flex;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+  }
+
+  .levels .now {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+    color: var(--color-text);
+  }
+
+  .levels small {
+    display: block;
+  }
+
+  .levels .mark {
+    flex: none;
+    width: 1.25rem;
+    color: var(--color-accent-text);
+  }
+
   .field {
     display: flex;
     flex-direction: column;
@@ -224,5 +272,13 @@
     gap: var(--space-2);
     padding-top: var(--space-3);
     border-top: 1px solid var(--color-border);
+  }
+
+  .tag {
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+    font-weight: 600;
   }
 </style>

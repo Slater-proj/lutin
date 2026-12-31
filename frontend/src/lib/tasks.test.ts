@@ -16,8 +16,10 @@ describe("tasks", () => {
     expect(chosenDays([false, false, false, false, false, false, false])).toEqual([]);
   });
 
-  it("shows a moment without the T", () => {
-    expect(shownMoment("2026-12-31T07:00")).toBe("2026-12-31 07:00");
+  it("writes the moment of a run like every other moment", () => {
+    const today = new Date(2026, 11, 23);
+    expect(shownMoment("2026-12-31T07:00", "fr", today)).toBe("31 déc., 07:00");
+    expect(shownMoment("2027-01-02T07:00", "en", today)).toBe("2 Jan 2027, 07:00");
     expect(shownMoment("")).toBe("");
   });
 });

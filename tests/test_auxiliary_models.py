@@ -18,6 +18,8 @@ from unittest import mock
 
 import test_agent_model_call as MC  # its temporary folders and scripted engine (its tests do not run here)
 
+from outbound_rules import allowing  # noqa: E402
+
 from lutin import agent, auxiliary_models, engines  # noqa: E402
 from lutin.agent import summaries  # noqa: E402
 
@@ -167,9 +169,17 @@ class WhoAnswers(Base):
         (only,) = self.choices(modeles_annexes={"summaries": "aux-local:absent:1b"})
         self.assertEqual(only.skipped, [("aux-local:absent:1b", auxiliary_models.MISSING)])
 
-    def test_a_remote_engine_is_used_when_it_is_asked_for(self):
-        first, _last = self.choices(modeles_annexes={"summaries": "aux-cloud:big:1"})
+    def test_a_remote_engine_is_used_when_it_is_asked_for_and_the_project_lets_text_leave(self):
+        allowing(self, "open", internet=True)
+        first, _last = self.choices(modeles_annexes={"summaries": "aux-cloud:big:1"}, _project="open")
         self.assertEqual(first.engine, self.cloud)
+
+    def test_a_remote_engine_is_left_aside_when_the_project_lets_nothing_leave(self):
+        allowing(self, "open", internet=True)
+        for closed in ({"_project": "closed"}, {"_project": ""}, {}):  # another project, none, and one nobody can name
+            with self.subTest(closed):
+                (only,) = self.choices(modeles_annexes={"summaries": "aux-cloud:big:1"}, **closed)
+                self.assertEqual(only.skipped, [("aux-cloud:big:1", auxiliary_models.POLICY)])
 
 
 class NoAuxiliaryCallLeavesTheMachineOffline(Base):
@@ -190,9 +200,38 @@ class NoAuxiliaryCallLeavesTheMachineOffline(Base):
         self.assertEqual(reply["message"]["content"], "local answer")
 
     def test_the_same_request_reaches_the_remote_engine_when_online(self):
-        settings = self.settings(modeles_annexes={"summaries": "aux-cloud:big:1"})
+        allowing(self, "open", internet=True)
+        settings = self.settings(modeles_annexes={"summaries": "aux-cloud:big:1"}, _project="open")
         reply = agent.side_chat(settings, "summaries", {"messages": []}, 5)
         self.assertEqual(reply["message"]["content"], "cloud answer")
+
+
+class WhatDoesNotLeaveIsNotSentToAnAuxiliaryModel(Base):
+    """A long document, an answer reread and a request being prepared are said not to leave: an online auxiliary model does not get them."""
+
+    def asked(self, **extra):
+        return agent.near_chat(self.settings(**extra), "extraction", {"messages": []}, 5)["message"]["content"]
+
+    def test_an_online_model_is_passed_over_even_when_the_project_allows_it(self):
+        allowing(self, "open", internet=True)
+        online = {"modeles_annexes": {"extraction": "aux-cloud:big:1"}, "_project": "open"}
+        self.assertEqual(
+            agent.side_chat(self.settings(**online), "extraction", {"messages": []}, 5)["message"]["content"],
+            "cloud answer",
+        )
+        self.cloud.bodies.clear()
+        self.assertEqual(self.asked(**online), "main answer")
+        self.assertEqual(self.cloud.bodies, [])
+
+    def test_a_model_of_this_machine_still_serves(self):
+        self.assertEqual(self.asked(modeles_annexes={"extraction": "aux-local:small:1b"}), "local answer")
+
+    def test_with_an_online_engine_in_use_nobody_is_asked(self):
+        allowing(self, "open", internet=True)
+        self.main = self.cloud
+        with self.assertRaises(ValueError):
+            self.asked(modele="big:1", moteur="aux-cloud", _project="open")
+        self.assertEqual(self.cloud.bodies, [])
 
 
 class TheMainModelIsTheFallback(Base):
@@ -288,6 +327,30 @@ class TheCallSites(Base):
             self.assertEqual(summaries.proposed_title(conv, settings), "Voyage à Lisbonne")
             self.main.text = "Titre : <b>Voyage</b> à Lisbonne"
             self.assertEqual(summaries.proposed_title(conv, settings), "Voyage à Lisbonne")
+
+    def test_a_sentence_is_no_title_and_an_empty_conversation_has_none(self):
+        """A small model answered the request for a title: « Bien sûr, je suis prêt à vous aider. Veuillez fournir la con »."""
+        settings = self.settings(modeles_annexes={"summaries": "tiny:1b"})
+        conv = {"messages": [{"role": "user", "content": "bonjour"}, {"role": "assistant", "content": "salut"}]}
+        with mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)):
+            for text in (
+                "Bien sûr, je suis prêt à vous aider. Veuillez fournir la conversation.",
+                "Voici un titre qui résume très bien toute la conversation que nous venons d'avoir",
+            ):
+                self.main.text = text
+                with self.assertRaises(ValueError):
+                    summaries.proposed_title(conv, settings)
+            self.main.text = "**Menu de la semaine**\n\nCe titre résume la demande."
+            self.assertEqual(summaries.proposed_title(conv, settings), "Menu de la semaine")
+            before = len(self.main.bodies)
+            self.assertEqual(summaries.proposed_title({"messages": []}, settings), "")
+            self.assertEqual(len(self.main.bodies), before, "nothing is asked for an empty conversation")
+
+    def test_a_long_request_is_cut_at_a_word(self):
+        text = "Aide-moi à écrire un court mail à ma dentiste pour décaler mon rendez-vous de mardi à jeudi."
+        self.assertEqual(summaries.short_title(text), "Aide-moi à écrire un court mail à ma dentiste pour décaler…")
+        self.assertEqual(summaries.short_title(" Un\ntitre "), "Un titre")
+        self.assertEqual(len(summaries.short_title("a" * 200)), 60)
 
     def test_the_title_is_asked_in_the_language_of_the_conversation(self):
         """The title follows what the person writes, not the language of the interface."""

@@ -103,7 +103,7 @@ class Detection(unittest.TestCase):
         )
         self.assertEqual([a["nom"] for a in d["agents"]], ["revue"])
         self.assertEqual(d["regles"], [".claude/rules/style.md"])
-        self.assertEqual(claude_project.summary(d), "CLAUDE.md, 1 skill(s), 2 commande(s), 1 agent(s), 1 règle(s)")
+        self.assertEqual(claude_project.summary(d), "CLAUDE.md, 1 skill, 2 commandes, 1 agent, 1 règle")
 
     def test_ordinary_folder_is_not_a_claude_project(self):
         empty = Path(self.t.name) / "vide"
@@ -245,7 +245,7 @@ class InEngine(unittest.TestCase):
         r = A.import_claude_project(str(other), "ici")
         self.assertEqual((r["mode"], r["actif"], Path(r["chemin"]).resolve()), ("ici", True, other.resolve()))
         self.assertEqual(Path(A.ROOT).resolve(), other.resolve())
-        self.assertIn("1 skill(s)", r["resume"])
+        self.assertIn("1 skill", r["resume"])
         copied = Path(self.t.name) / "ma-copie"
         r = A.import_claude_project(str(self.depot), "copie", str(copied), "Copie du homelab")
         self.assertEqual(Path(r["chemin"]).resolve(), copied.resolve())
@@ -294,7 +294,7 @@ class CommandLine(unittest.TestCase):
         code, output = self.run_cli("importer", str(self.depot), "--copie", "--vers", str(dest))
         self.assertEqual(code, 0, output)
         self.assertIn("Trouvé dans", output)
-        self.assertIn("1 skill(s)", output)
+        self.assertIn("1 skill", output)
         self.assertTrue((dest / "CLAUDE.md").is_file())
         self.assertEqual([Path(t["chemin"]).resolve() for t in self.works()], [dest.resolve()])
 

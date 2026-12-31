@@ -4,6 +4,8 @@ Status: accepted, implemented (plan step 4, last item of the Chat). Code: `src/l
 `src/lutin/web/diagram_frame.js`, `frontend/src/lib/diagram.ts`, `frontend/src/components/Diagram.svelte`, `frontend/src/lib/math.ts`,
 `frontend/src/components/Formula.svelte`; tests: `tests/test_web_app.py`, `tests/test_web_app_chat.py` (3i, 3j), `frontend/src/lib/*.test.ts`.
 
+The part on formulas is replaced since 2026-12-25: KaTeX draws them ([ADR 0058](0058-front-end-libraries.md)). The part on diagrams stands.
+
 ## Context
 
 The present page draws the ` ```mermaid ` blocks of an answer with the Mermaid library shipped in `web/lib/mermaid.min.js` (3.5 MB). The new interface

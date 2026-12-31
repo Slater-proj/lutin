@@ -17,8 +17,10 @@ import urllib.parse
 from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard
+from . import network_words
 from . import web_search
-from . import outbound
+from . import outbound, outbound_log
+from . import passages
 
 
 # ------------------------------------------------------------------- web access (no key, no account, no installation)
@@ -139,7 +141,9 @@ def web_download(url, data=None, *, hote_autorise=None, headers=None, octets=Fal
         except (urllib.error.URLError, OSError) as error:
             if attempt == 1 and ("timed out" in str(error) or isinstance(error, TimeoutError)):
                 continue
-            raise _m.ToolError(_t("Impossible de joindre le site : {}").format(str(error)[:150])) from None
+            raise _m.ToolError(
+                _t("Impossible de joindre le site : {}").format(network_words.plain(error)[:150])
+            ) from None
     if octets:
         return final, type_, raw
     try:
@@ -328,20 +332,80 @@ def address_result(href):
 
 # Number of first results whose excerpt is read right away.
 AUTO_READ = 3
-EXCERPT_CHARACTERS = 700
+# What is kept of each one: the passages that answer the search (lutin.passages). Longer passages support more of what the answer
+# says; a small window gets less (`_excerpt_room`).
+EXCERPT_CHARACTERS = 1500
+EXCERPT_MIN = 700
 # A preview only needs the start of the page: the rest is neither downloaded nor parsed (faster, less memory).
 EXCERPT_BYTES = 500_000
 # Seconds for all the reads together.
 TIMEOUT_EXCERPTS = 12.0
 
 
-def page_excerpt(url):
-    """The readable start of a page (without menus or short lines), or '' if it cannot be read.
+def _page_download(url, **options):
+    """`web_download` for a page to read: its address leaves this machine, so it has its line in the outbound log (a search
+    has its own, `outbound.record`)."""
+    ok = False
+    try:
+        result = web_download(url, **options)
+        ok = True
+        return result
+    finally:
+        outbound_log.note(
+            outbound_log.PAGE, service=urllib.parse.urlparse(url).hostname or "", address=url, detail=url, ok=ok
+        )
+
+
+def _excerpt_room(ctx):
+    """The characters kept of each page, from what one tool result may take in the window of the turn."""
+    room = ctx.get("plafond_resultat")
+    return max(EXCERPT_MIN, min(EXCERPT_CHARACTERS, int(room) // 6)) if room else EXCERPT_CHARACTERS
+
+
+def cite_number(ctx, url):
+    """The number of a page in the answers of this turn: the same page keeps it from one search to the next, so that
+    « [2] » in the answer names one page (the page shows it as a chip, frontend/src/lib/sources.ts)."""
+    with LOCK_SEARCH:
+        known = ctx.setdefault("web_sources", {})
+        return known.setdefault(web_search.key_of_duplicate(url), len(known) + 1)
+
+
+def keep_page(ctx, url, title, text):
+    """Keep what a numbered page gave the model in this turn (`with_sources` compares the answer with it)."""
+    number = cite_number(ctx, url)
+    with LOCK_SEARCH:
+        page = ctx.setdefault("web_pages", {}).setdefault(number, {"n": number, "title": title or "", "text": ""})
+        page["text"] += "\n" + text
+
+
+def with_sources(text, ctx, asked):
+    """The answer with the number of the page after each sentence a page of this turn says.
+
+    A small model reads the pages, answers right and forgets the numbers: the person then has no way to check. An answer
+    that holds one number already is left as the model wrote it; so are code, titles and tables. A sentence no page says
+    gets nothing."""
+    from . import research_steps
+
+    pages = list(ctx.get("web_pages", {}).values())
+    if not pages or not text.strip() or research_steps.RE_CITE.search(text):
+        return text
+    known = research_steps.held(pages)
+    out, code = [], False
+    for line in text.split("\n"):
+        fence = line.lstrip().startswith(("```", "~~~"))
+        code ^= fence
+        kept = fence or code or line.lstrip().startswith(("#", "|")) or line.startswith("    ")
+        out.append(line if kept or not line.strip() else research_steps.attribute(line, known, asked))
+    return "\n".join(out)
+
+
+def page_excerpt(url, question="", limit=EXCERPT_CHARACTERS):
+    """The passages of a page that answer `question` (without menus or short lines), or '' if it cannot be read.
 
     It lets the model ANSWER from the content, not only list addresses.
     """
     try:
-        _, type_, raw = web_download(url, max_octets=EXCERPT_BYTES)
+        _, type_, raw = _page_download(url, max_octets=EXCERPT_BYTES)
     except _m.ToolError:
         return ""
     if "html" in type_ or raw.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
@@ -352,8 +416,7 @@ def page_excerpt(url):
         text = raw
     else:
         return ""
-    lines = [line.strip() for line in text.splitlines() if len(line.strip()) >= 40]
-    return " ".join(" ".join(lines).split())[:EXCERPT_CHARACTERS]
+    return passages.best(text, question, limit)
 
 
 def parallel_excerpts(urls, reader=None, timeout=None):
@@ -626,7 +689,9 @@ def tool_web_search(requete, nombre, ctx, reader=None, periode=None, site=None, 
     found, reasons = search_results(requete, nombre, options=options)
     lines, urls = [], []
     for item in found:
-        line = "{}. {}\n   {}\n   {}".format(len(lines) + 1, item["titre"], item["url"], item["extrait"])
+        line = "[{}] {}\n   {}\n   {}".format(
+            cite_number(ctx, item["url"]), item["titre"], item["url"], item["extrait"]
+        )
         if item.get("date"):
             line += "\n   " + _t("Date : ") + item["date"]
         lines.append(line)
@@ -640,9 +705,12 @@ def tool_web_search(requete, nombre, ctx, reader=None, periode=None, site=None, 
         to_read = AUTO_READ if reader is None else max(0, min(5, int(reader)))
     except (TypeError, ValueError):
         to_read = AUTO_READ
-    excerpts = parallel_excerpts(urls[:to_read])
+    room = _excerpt_room(ctx)
+    excerpts = parallel_excerpts(urls[:to_read], lambda url: page_excerpt(url, requete, room))
     for i, excerpt in excerpts.items():
-        lines[i] += "\n   " + _t("Début de la page : ") + excerpt
+        lines[i] += "\n   » " + excerpt
+    for i, item in enumerate(found):
+        keep_page(ctx, item["url"], item["titre"], f"{item['extrait']}\n{excerpts.get(i, '')}")
     details = [
         detail
         for detail in (
@@ -654,10 +722,12 @@ def tool_web_search(requete, nombre, ctx, reader=None, periode=None, site=None, 
     ]
     instruction = (
         _t(
-            "\nRésultats pour « {} » (extraits des premières pages inclus ; lis une page entière avec web_lire). Réponds par une synthèse de ces extraits, en citant tes sources, pas par une liste d'adresses :\n\n"
+            "\nRésultats pour « {} » (» : passages exacts des premières pages ; lis une page entière avec web_lire). Réponds par une synthèse, pas par une liste d'adresses, et mets après chaque information le numéro de sa source entre crochets, comme [1] :\n\n"
         )
         if excerpts
-        else _t("\nRésultats pour « {} » (lis une page avec web_lire) :\n\n")
+        else _t(
+            "\nRésultats pour « {} » (lis une page avec web_lire ; cite une source par son numéro entre crochets, comme [1]) :\n\n"
+        )
     )
     footer = _t("\n\nMoteur : {}").format(found[0].get("source", "?")) + (
         " (" + ", ".join(details) + ")" if details else ""
@@ -688,7 +758,7 @@ def read_pdf(url):
     import tempfile
     from . import text_extraction, attachments
 
-    final, _, raw = web_download(url, octets=True, max_octets=PDF_MAX_BYTES)
+    final, _, raw = _page_download(url, octets=True, max_octets=PDF_MAX_BYTES)
     if len(raw) >= PDF_MAX_BYTES:
         raise _m.ToolError(_t("Ce PDF est trop gros pour être lu ({} Mo au plus).").format(PDF_MAX_BYTES // 1_000_000))
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
@@ -720,7 +790,7 @@ def cached_page(url, now=time.time):
     if urllib.parse.urlsplit(url).path.lower().endswith(".pdf"):
         result = read_pdf(url)
     else:
-        result = web_download(url)
+        result = _page_download(url)
         # A PDF without ".pdf" in the address: known from its type, read again as bytes.
         if result[1] == "application/pdf":
             result = read_pdf(url)
@@ -818,9 +888,15 @@ def tool_web_read(url, debut, ctx, liens=False):
             + _t("\nPage vide (elle est peut-être construite par JavaScript, que je ne peux pas exécuter).")
         )
     page = text[debut : debut + WEB_PAGE]
+    keep_page(ctx, url, title, page)
     end = debut + len(page)
     header = _t("{}\n{}{}\ncaractères {} à {} sur {}").format(
-        WARNING_WEB, final, ("\nTitre : " + title) if title else "", debut, end, len(text)
+        WARNING_WEB,
+        f"[{cite_number(ctx, url)}] {final}",
+        ("\nTitre : " + title) if title else "",
+        debut,
+        end,
+        len(text),
     )
     if end < len(text):
         header += _t(" — suite : web_lire avec debut={}").format(end)
@@ -833,10 +909,46 @@ STATES_TASK = ("a_faire", "en_cours", "fait")
 TASK_SIGNS = {"a_faire": "[ ]", "en_cours": "[>]", "fait": "[x]"}
 
 
-def normalize_tasks(liste):
+TASK_SHAPE = '[{"texte": "...", "etat": "a_faire|en_cours|fait"}]'
+# The names models give to the fields of a task when they do not follow those of the tool.
+TASK_TEXT = ("texte", "tache", "titre", "title", "text", "task", "content", "nom", "name", "description")
+TASK_STATE = ("etat", "statut", "status", "state")
+TASK_DONE = ("fait", "faite", "done", "completed", "termine", "terminee")  # a box: true or false
+
+
+def _field(task, names):
+    return next((str(task[name]).strip() for name in names if str(task.get(name) or "").strip()), "")
+
+
+def tasks_given(args):
+    """The list in the arguments of a call of `taches`, under whatever name. ToolError when there is none: read as nothing, it
+    would erase the tasks."""
+    given = args.get("liste")
+    if given is not None and str(given).strip():
+        return given
+    for value in args.values():
+        if isinstance(value, str) and value.lstrip().startswith("["):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                continue
+        if isinstance(value, list):
+            return value
+    raise _m.ToolError(_t("« liste » doit être une liste de tâches : {}.").format(TASK_SHAPE))
+
+
+def _task_number(task, known):
+    """The number of the known task an entry names without writing it again, 0 otherwise."""
+    if not isinstance(task, dict) or _field(task, TASK_TEXT):
+        return 0
+    number = _field(task, ("id", "numero", "number"))
+    return int(number) if number.isdigit() and 0 < int(number) <= len(known) else 0
+
+
+def normalize_tasks(liste, known=()):
     """Accept a list of texts or of {texte, etat} (or the same JSON as a string, as some models send it).
 
-    Returns a clean list of at most 12 tasks.
+    Returns a clean list of at most 12 tasks. `known`: the present list, whose tasks may be named by their number alone.
     """
     if isinstance(liste, str):
         try:
@@ -844,29 +956,46 @@ def normalize_tasks(liste):
         except ValueError:
             liste = [line.strip("-* \t") for line in liste.splitlines() if line.strip()]
     if not isinstance(liste, list):
-        raise _m.ToolError(
-            '« liste » doit être une liste de tâches : [{"texte": "...", "etat": "a_faire|en_cours|fait"}].'
-        )
+        raise _m.ToolError(_t("« liste » doit être une liste de tâches : {}.").format(TASK_SHAPE))
+    numbers = [_task_number(task, known) for task in liste]
+    if liste and all(numbers):  # « the second is done »: the others stay as they are
+        named = dict(zip(numbers, liste, strict=True))
+        liste = [
+            dict(named.get(at, {"etat": task["etat"]}), texte=task["texte"]) for at, task in enumerate(known, start=1)
+        ]
     clean = []
     for task in liste[:12]:
         if isinstance(task, dict):
-            text, state = (
-                str(task.get("texte") or task.get("tache") or "").strip(),
-                str(task.get("etat") or "a_faire").strip().lower().replace(" ", "_").replace("é", "e"),
+            text = _field(task, TASK_TEXT)
+            ticked = any(task.get(name) is True or str(task.get(name)).lower() == "true" for name in TASK_DONE)
+            state = (
+                (_field(task, TASK_STATE) or ("fait" if ticked else "a_faire"))
+                .lower()
+                .replace(" ", "_")
+                .replace("é", "e")
             )
+            number = _task_number(task, known)
+            if number:
+                text = known[number - 1]["texte"]
         else:
             text, state = str(task).strip(), "a_faire"
         state = {
             "termine": "fait",
             "terminee": "fait",
             "done": "fait",
+            "faite": "fait",
+            "completed": "fait",
+            "complete": "fait",
             "en_attente": "a_faire",
             "todo": "a_faire",
+            "pending": "a_faire",
             "encours": "en_cours",
             "in_progress": "en_cours",
         }.get(state, state)
         if text:
             clean.append({"texte": text[:140], "etat": state if state in STATES_TASK else "a_faire"})
+    if liste and not clean:  # an empty list ends the tasks; one that cannot be read must not
+        raise _m.ToolError(_t("Aucune tâche lisible : envoie la liste ainsi, {}.").format(TASK_SHAPE))
     return clean
 
 
@@ -900,7 +1029,7 @@ def tool_tasks(liste, ctx):
     conv = ctx.get("conv")
     if conv is None:
         raise _m.ToolError(_t("Pas de conversation active."))
-    conv["taches"] = normalize_tasks(liste)
+    conv["taches"] = normalize_tasks(liste, conv.get("taches") or ())
     conv["taches_age"] = 0
     ctx["taches_maj"] = True
     from . import plan_step, progress_sheet

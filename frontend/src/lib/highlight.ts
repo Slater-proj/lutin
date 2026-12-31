@@ -1,141 +1,205 @@
-// Colours for code in answers, without a dependency: a small scanner that cuts a piece of code into runs of text, each with a kind
-// (comment, string, number, keyword, plain). It never produces HTML: components/Markdown.svelte draws each run as a <span class>.
-// It is not a parser: it only needs to be right about quotes and comments, and to leave the rest alone. An unknown language is left plain.
-// Called again at each piece of an answer that arrives, so an unfinished string or comment must simply run to the end.
+// Colours for the code of an answer. What is here is small and loaded with the page: the names of the languages, and the cutting of a block of code into
+// lines that are coloured once and never again. The grammars and what reads them (Shiki, ADR 0058) run in a worker (highlight_worker.ts), started with the
+// first block whose language is known: reading a grammar takes up to a third of a second the first time, and no text written by a model can hold the page.
+// No HTML is ever produced: components/Code.svelte draws each run of text as a text node in a <span class>.
 
-export type Kind = "plain" | "comment" | "string" | "number" | "keyword" | "literal";
+export type Kind = "plain" | "comment" | "string" | "number" | "keyword" | "function" | "type" | "inserted" | "deleted";
 export type Run = { kind: Kind; text: string };
+export type Line = readonly Run[];
+// The names the models write after ``` for each grammar of highlight_engine.ts (its own name first).
+const LANGUAGES = `javascript js mjs cjs node|typescript ts mts cts|jsx|tsx|python py python3|shellscript sh bash zsh shell console|powershell ps1 pwsh|json|jsonc json5
+  yaml yml|toml|html htm|css|scss|less|sql mysql postgresql postgres sqlite|rust rs|go golang|java|c h|cpp c++ cc hpp cxx|csharp cs c#|php|ruby rb|kotlin kt kts|swift
+  markdown md|diff patch|docker dockerfile|svelte|vue|xml svg|ini properties conf|lua|r|scala|dart`;
+const GRAMMARS = new Map(LANGUAGES.split(/[|\n]/).flatMap((group) => {
+  const names = group.trim().split(/\s+/);
+  return names.map((name): [string, string] => [name, names[0]]);
+}));
 
-type Family = {
-  line: string[]; // markers that start a comment up to the end of the line
-  block?: [string, string]; // a comment between two markers
-  quotes: string[];
-  keywords: Set<string>;
-  literals: Set<string>;
-  nocase?: boolean;
-};
+export const MAX_LENGTH = 100_000; // beyond that, plain
 
-const words = (list: string): Set<string> => new Set(list.split(/\s+/).filter(Boolean));
-
-const C_LIKE = "break case catch class const continue default do else enum export extends finally for function if implements import in instanceof interface let new of private protected public return static super switch this throw try type typeof var void while with yield async await from as";
-const FAMILIES: Record<string, Family> = {
-  script: { line: ["//"], block: ["/*", "*/"], quotes: ['"', "'", "`"], keywords: words(C_LIKE + " declare namespace readonly abstract delete"), literals: words("true false null undefined NaN Infinity") },
-  python: {
-    line: ["#"],
-    quotes: ['"""', "'''", '"', "'"],
-    keywords: words("and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case"),
-    literals: words("True False None self cls"),
-  },
-  json: { line: [], quotes: ['"'], keywords: words(""), literals: words("true false null") },
-  shell: {
-    line: ["#"],
-    quotes: ['"', "'"],
-    keywords: words("if then else elif fi for while until do done case esac in function select time return exit export local readonly set unset source alias cd echo"),
-    literals: words("true false"),
-  },
-  yaml: { line: ["#"], quotes: ['"', "'"], keywords: words(""), literals: words("true false null yes no on off") },
-  sql: {
-    line: ["--"],
-    block: ["/*", "*/"],
-    quotes: ["'", '"'],
-    keywords: words("select from where insert into values update set delete create table drop alter add index primary key foreign references join left right inner outer on group by order having limit offset union all distinct as and or not in is like between exists case when then else end"),
-    literals: words("null true false"),
-    nocase: true,
-  },
-  css: { line: [], block: ["/*", "*/"], quotes: ['"', "'"], keywords: words("important media import font-face keyframes supports"), literals: words("") },
-  markup: { line: [], block: ["<!--", "-->"], quotes: ['"', "'"], keywords: words(""), literals: words("") },
-  c: {
-    line: ["//"],
-    block: ["/*", "*/"],
-    quotes: ['"', "'"],
-    keywords: words("auto break case char const continue default do double else enum extern float for goto if inline int long register return short signed sizeof static struct switch typedef union unsigned void volatile while class namespace template typename public private protected virtual new delete using this try catch throw bool final override fn let mut impl trait pub use mod match loop where move ref crate func go defer chan map package interface range select var string byte rune error"),
-    literals: words("true false null nullptr NULL nil None"),
-  },
-};
-
-const ALIASES: Record<string, string> = {
-  js: "script", javascript: "script", jsx: "script", ts: "script", typescript: "script", tsx: "script", mjs: "script", svelte: "script", java: "c", kotlin: "c", swift: "c", scala: "c", dart: "script", php: "c",
-  py: "python", python3: "python", json: "json", jsonc: "json", sh: "shell", bash: "shell", zsh: "shell", shell: "shell", console: "shell", powershell: "shell", ps1: "shell",
-  yml: "yaml", yaml: "yaml", toml: "yaml", ini: "yaml", sql: "sql", css: "css", scss: "css", less: "css", html: "markup", xml: "markup", svg: "markup",
-  c: "c", cpp: "c", "c++": "c", h: "c", cs: "c", csharp: "c", rust: "c", rs: "c", go: "c", golang: "c",
-};
-
-for (const name of Object.keys(FAMILIES)) ALIASES[name] = name;
-
-export const MAX_LENGTH = 20000; // beyond that, plain: the scan is run again at every piece of an answer being written
-
-export function supports(language: string): boolean {
-  return (language.toLowerCase() in ALIASES);
+/** The grammar that reads a language as a model names it, or null: its code stays plain. */
+export function grammarOf(language: string): string | null {
+  return GRAMMARS.get(language.toLowerCase()) ?? null;
 }
 
-const NUMBER = /^(?:0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)/;
-const WORD = /^[A-Za-z_$][\w$-]*/;
+/** Colours the lines of one block, in order: each call goes on from what the one before left open (a comment, a string of several lines).
+ * Null when it cannot be done: the code stays plain. */
+export type Reader = { read: (code: string) => Promise<readonly Line[] | null>; close: () => void };
 
-function push(runs: Run[], kind: Kind, text: string): void {
-  if (!text) return;
-  const last = runs[runs.length - 1];
-  if (last && last.kind === kind) last.text += text;
-  else runs.push({ kind, text });
+export type Asked = { block: number; grammar: string; code: string | null }; // to the worker; null: the block is finished
+export type Answered = { block: number; lines: Line[] | null };
+
+const PATIENCE = 20_000; // milliseconds without a word from the worker, the time to fetch a grammar included: then it is stopped, and the next block starts another
+
+let worker: Worker | null = null;
+let blocks = 0;
+const asked = new Map<number, (lines: Line[] | null) => void>();
+let watch: ReturnType<typeof setTimeout> | undefined;
+
+function giveUp(): void {
+  clearTimeout(watch);
+  worker?.terminate();
+  worker = null;
+  const left = [...asked.values()];
+  asked.clear();
+  for (const answer of left) answer(null);
 }
 
-export function highlight(code: string, language: string): Run[] {
-  const name = ALIASES[language.toLowerCase()];
-  if (!name || code.length > MAX_LENGTH) return [{ kind: "plain", text: code }];
-  const family = FAMILIES[name];
-  const runs: Run[] = [];
-  let i = 0;
-  while (i < code.length) {
-    const rest = code.slice(i);
-    const block = family.block;
-    if (block && rest.startsWith(block[0])) {
-      const end = code.indexOf(block[1], i + block[0].length);
-      const stop = end < 0 ? code.length : end + block[1].length;
-      push(runs, "comment", code.slice(i, stop));
-      i = stop;
-      continue;
+function wait(): void {
+  clearTimeout(watch);
+  if (asked.size) watch = setTimeout(giveUp, PATIENCE);
+}
+
+function start(): Worker {
+  const started = new Worker(new URL("./highlight_worker.ts", import.meta.url), { type: "module" });
+  started.onmessage = ({ data }: MessageEvent<Answered>) => {
+    const answer = asked.get(data.block);
+    asked.delete(data.block);
+    wait();
+    answer?.(data.lines);
+  };
+  started.onerror = giveUp;
+  return started;
+}
+
+/** What colours one block of code in the worker. */
+export function readerOf(grammar: string): Reader {
+  const block = (blocks += 1);
+  let mine: Worker | null = null; // what a block left open is known by the worker that read it, and by no other
+  return {
+    read(code) {
+      return new Promise((resolve) => {
+        try {
+          worker ??= start();
+        } catch {
+          return resolve(null);
+        }
+        mine ??= worker;
+        if (mine !== worker) return resolve(null);
+        asked.set(block, resolve);
+        if (asked.size === 1) wait();
+        mine.postMessage({ block, grammar, code } satisfies Asked);
+      });
+    },
+    close() {
+      asked.delete(block);
+      wait();
+      if (mine && mine === worker) mine.postMessage({ block, grammar, code: null } satisfies Asked);
+    },
+  };
+}
+
+const LINES_AT_ONCE = 60; // what the page draws in one go
+
+// The last blocks read to their end. The stored answer takes the place of the one that was being written, block for block: it has its colours at once.
+const REMEMBERED = 60;
+const remembered = new Map<string, readonly Line[]>();
+
+function remember(key: string, lines: readonly Line[]): void {
+  remembered.delete(key);
+  remembered.set(key, lines);
+  if (remembered.size > REMEMBERED) remembered.delete(remembered.keys().next().value as string);
+}
+
+// The blocks that are being read, the last ones first out. A stored answer that comes before its code was read to the end begins with the colours the
+// screen already shows, while it is read again from its first line: they never go away and come back.
+const UNDERWAY = 12;
+type Progress = { grammar: string; read: string; lines: readonly Line[] };
+const underway = new Map<object, Progress>();
+
+function begun(grammar: string, text: string): Progress | undefined {
+  let best: Progress | undefined;
+  for (const one of underway.values()) if (one.grammar === grammar && text.startsWith(one.read) && one.read.length > (best?.read.length ?? 0)) best = one;
+  return best;
+}
+
+/** The coloured lines of a block of code, and what follows them, still plain. */
+export type Coloured = { lines: readonly Line[]; rest: string };
+
+/** Colours one block of code as it is written: a line is read once, when it is whole, so an answer of any length costs the same per line and what is
+ * coloured never changes colour. Its line breaks are those of lib/markdown.ts: "\n" alone. */
+export class Colouring {
+  #read = ""; // the lines already coloured, each with its line break
+  #lines: readonly Line[] = [];
+  #before: Progress | undefined; // what another block had read of the same code: drawn until this one has read as much
+  #code = "";
+  #whole = false;
+  #reader: Reader | null = null;
+  #busy = false;
+  #over = false;
+
+  /** `changed` is called each time lines have taken their colours. */
+  constructor(private readonly grammar: string, private readonly changed: () => void, private readonly open: () => Reader = () => readerOf(grammar)) {}
+
+  /** The code as it is now. `whole`: nothing will be added to it, so its last line is coloured too. */
+  write(code: string, whole: boolean): void {
+    this.#code = code;
+    this.#whole = whole;
+    if (!this.#follows(this.#read)) this.#restart();
+    const known = whole && !this.#read ? remembered.get(this.grammar + "\n" + code) : undefined;
+    if (known) {
+      this.#read = code + "\n";
+      this.#lines = known;
+      this.changed();
+    } else if (!this.#read && !this.#before) {
+      this.#before = begun(this.grammar, code + "\n");
+      if (this.#before) this.changed();
     }
-    const marker = family.line.find((m) => rest.startsWith(m));
-    if (marker && !(name === "shell" && code[i - 1] === "$")) {
-      const end = code.indexOf("\n", i);
-      const stop = end < 0 ? code.length : end;
-      push(runs, "comment", code.slice(i, stop));
-      i = stop;
-      continue;
-    }
-    const quote = family.quotes.find((q) => rest.startsWith(q));
-    if (quote) {
-      let j = i + quote.length;
-      const multiline = quote.length === 3 || quote === "`";
-      while (j < code.length && !code.startsWith(quote, j)) {
-        if (code[j] === "\\") j += 1;
-        else if (code[j] === "\n" && !multiline) break; // an unclosed quote ends with its line
-        j += 1;
-      }
-      const stop = code.startsWith(quote, j) ? j + quote.length : Math.min(j, code.length);
-      push(runs, "string", code.slice(i, stop));
-      i = stop;
-      continue;
-    }
-    const previous = code[i - 1] ?? "";
-    if (/\d/.test(rest[0]) && !/[\w$]/.test(previous)) {
-      const number = NUMBER.exec(rest);
-      if (number) {
-        push(runs, "number", number[0]);
-        i += number[0].length;
-        continue;
-      }
-    }
-    const word = WORD.exec(rest);
-    if (word) {
-      const text = word[0];
-      const key = family.nocase ? text.toLowerCase() : text;
-      const kind: Kind = family.literals.has(key) ? "literal" : family.keywords.has(key) ? "keyword" : "plain";
-      push(runs, kind, text);
-      i += text.length;
-      continue;
-    }
-    push(runs, "plain", rest[0]);
-    i += 1;
+    void this.#advance();
   }
-  return runs;
+
+  /** What to draw for `code`: put end to end, with a line break between two lines, it is the code to the character, whatever has been coloured. */
+  shown(code: string): Coloured {
+    const text = code + "\n";
+    const before = this.#before && this.#before.read.length > this.#read.length && text.startsWith(this.#before.read) ? this.#before : null;
+    const { read, lines } = before ?? { read: this.#read, lines: this.#lines };
+    if (!read || !text.startsWith(read)) return { lines: [], rest: code };
+    return { lines, rest: code.slice(read.length - 1) };
+  }
+
+  close(): void {
+    this.#over = true;
+    this.#reader?.close();
+    this.#reader = null;
+  }
+
+  #follows(read: string): boolean {
+    return (this.#code + "\n").startsWith(read);
+  }
+
+  #restart(): void {
+    this.#reader?.close();
+    this.#reader = null;
+    this.#busy = false;
+    this.#read = "";
+    this.#lines = [];
+    this.#before = undefined;
+    underway.delete(this);
+  }
+
+  async #advance(): Promise<void> {
+    while (!this.#busy && !this.#over) {
+      const text = this.#code + "\n";
+      const end = this.#whole ? text.length : this.#code.lastIndexOf("\n") + 1;
+      const from = this.#read.length;
+      if (from >= end) return;
+      let to = from;
+      for (let n = 0; n < LINES_AT_ONCE && to < end; n += 1) to = text.indexOf("\n", to) + 1;
+      const reader = (this.#reader ??= this.open());
+      this.#busy = true;
+      const lines = await reader.read(text.slice(from, to - 1));
+      if (reader !== this.#reader) return; // closed, or started again on another code
+      this.#busy = false;
+      if (!lines) return this.close(); // what is coloured stays so, the rest stays plain
+      if (this.#follows(text.slice(0, to))) {
+        this.#read = text.slice(0, to);
+        this.#lines = [...this.#lines, ...lines];
+        underway.delete(this);
+        if (to === text.length) remember(this.grammar + "\n" + this.#code, this.#lines);
+        else underway.set(this, { grammar: this.grammar, read: this.#read, lines: this.#lines });
+        if (underway.size > UNDERWAY) underway.delete(underway.keys().next().value as object);
+        this.changed();
+      } else this.#restart();
+    }
+  }
 }

@@ -3,6 +3,7 @@
 Re-exported by `core` under the same names. The data folder and the work folder are read from `core` at call time.
 """
 
+import contextlib
 import json
 import os
 from datetime import datetime
@@ -59,7 +60,10 @@ def record_action(ctx, outil, args, issue):
         path = log_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.is_file() and path.stat().st_size > ACTION_LOG_MAX:
-            os.replace(str(path), str(path.with_name(path.name + ".1")))
+            with contextlib.suppress(
+                OSError
+            ):  # held by a reader on Windows: it turns at the next line, this one is kept
+                os.replace(str(path), str(path.with_name(path.name + ".1")))
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError:

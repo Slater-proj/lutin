@@ -23,6 +23,7 @@ from pathlib import Path
 
 from . import backup
 from . import workspaces as workspaces_module
+from .config import replace_retrying
 from .i18n import t as _t
 
 CATEGORIES = ("conversations", "memoire", "skills", "reglages")
@@ -231,7 +232,7 @@ def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
+    replace_retrying(tmp, path)
 
 
 def _read_json(path):

@@ -24,6 +24,7 @@ out of a copy (a worktree has what git tracks, plus the original's changes).
 """
 
 import contextlib
+import difflib
 import hashlib
 import json
 import os
@@ -34,6 +35,7 @@ import time
 from pathlib import Path
 
 from . import fs_guard, git_safe, trash
+from .config import replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -142,7 +144,7 @@ def _write_atomic(path, data):
     tmp = path.with_name(path.name + ".tmp")
     try:
         tmp.write_bytes(data)
-        os.replace(tmp, path)
+        replace_retrying(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             tmp.unlink()
@@ -211,6 +213,11 @@ def _files(root):
     return out
 
 
+def files_of(root):
+    """The relative paths of the regular files a workspace is made of, the skipped folders and links left out."""
+    return sorted(_files(root))
+
+
 def _check_free_space(original, fingerprints):
     """Refuse the opening when the disk cannot hold the copy (and its growth), with the numbers (ADR 0028, disk full)."""
     size = 0
@@ -224,7 +231,7 @@ def _check_free_space(original, fingerprints):
     if free < needed:
         raise EphemeralError(
             _t("Pas assez de place pour une copie de travail : {} Mo libres, {} Mo nécessaires.").format(
-                f"{free / 1e6:.1f}", f"{needed / 1e6:.1f}"
+                round(free / 1e6, 1), round(needed / 1e6, 1)
             )
         )
 
@@ -319,6 +326,34 @@ _inside = fs_guard.inside
 _is_junction = fs_guard.is_junction
 
 
+MAX_SHOWN = 400_000  # characters of a file shown line by line
+
+
+def text_diff(ident, path):
+    """What changed in one file of the workspace: {path, how: added | changed | deleted, text, readable}. Only a path that
+    `diff` lists is read, so nothing outside the workspace and its original can be asked for."""
+    changes = diff(ident)
+    how = next((name for name in ("added", "changed", "deleted") if path in changes[name]), "")
+    if not how:
+        raise EphemeralError(_t("Ce fichier n'a pas changé dans cet espace."), "not_found")
+    meta = read(ident)
+    sides = []
+    for root, there in ((meta["original"], how != "added"), (meta["work"], how != "deleted")):
+        file = Path(root) / path
+        try:
+            if there and file.is_file() and file.stat().st_size > 4 * MAX_SHOWN:  # 4 bytes at most for a character
+                return {"path": path, "how": how, "text": "", "readable": False}
+            data = file.read_bytes() if there and file.is_file() else b""
+            text = data.decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            text = "\0"
+        if "\0" in text or len(text) > MAX_SHOWN:
+            return {"path": path, "how": how, "text": "", "readable": False}
+        sides.append(text.splitlines())
+    lines = difflib.unified_diff(sides[0], sides[1], "a/" + path, "b/" + path, lineterm="", n=3)
+    return {"path": path, "how": how, "text": "\n".join(lines), "readable": True}
+
+
 def _lock_path(original):
     key = hashlib.sha256(os.path.normcase(str(Path(original).resolve())).encode("utf-8")).hexdigest()
     return folder() / "locks" / f"{key}.lock"
@@ -391,7 +426,7 @@ def _place(source, target):
     """Put `source` at `target` whole or not at all: a temporary name beside the target, then a replace."""
     tmp = target.with_name(f".{target.name}{TMP_SUFFIX}")
     shutil.copy2(source, tmp)
-    os.replace(tmp, target)
+    replace_retrying(tmp, target)
 
 
 def _journal_path(ident):

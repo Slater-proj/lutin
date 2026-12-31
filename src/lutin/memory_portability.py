@@ -166,7 +166,7 @@ def _problem(bundle: dict, row, history: list[dict]) -> str:
         return "columns"
     if (row["scope"], row["project"]) != (bundle["scope"], bundle["project"]):
         return "scope"
-    if not isinstance(row["text"], str) or not row["text"].strip() or len(row["text"]) > memory_store.TEXT_MAX:
+    if not isinstance(row["text"], str) or not row["text"].strip() or len(row["text"]) > memory_store.WRITTEN_MAX:
         return "text"
     if not isinstance(row["version"], int) or isinstance(row["version"], bool) or row["version"] < 1:
         return "history"

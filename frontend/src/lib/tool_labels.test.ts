@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogue } from "./messages";
+import { catalogue } from "./messages.all";
 import { toolAbout, toolLabel } from "./tool_labels";
 
 // The tools of src/lutin/tool_table.py (TABLE): each one has a label in both languages (a tool added there must be added here).
@@ -8,7 +8,7 @@ const TOOLS = [
   "voix_transcrire", "comfy_modeles", "memoriser", "suivi", "taches", "ecrire", "modifier", "modifier_plusieurs", "creer_document", "executer",
   "commande_suivie", "apercu_page", "voix_parler", "voix_cloner", "musique_generer", "comfy_generer", "installer_module", "etat_outil",
   "mission_terminer", "mission_bloquee", "carte", "lire_source", "sous_question", "blender_scene", "blender_rendre", "blender_script",
-  "demander", "suggerer_connecteur",
+  "demander", "aide_lutin", "suggerer_connecteur",
 ];
 
 describe("the labels of the tools", () => {

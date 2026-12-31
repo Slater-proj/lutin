@@ -12,13 +12,17 @@ from lutin import (
     agent,
     api_v1,
     engines,
+    fit_assistant,
+    hardware,
     managed_models,
     model_compat,
     model_discovery,
     model_fit,
     model_sources,
+    model_trust,
     model_variants,
 )  # noqa: E402
+from lutin.llamacpp_engine import model_files  # noqa: E402
 
 A = V.A
 ENTRY_KEYS = [
@@ -30,6 +34,8 @@ ENTRY_KEYS = [
     "in_use",
     "incomplete",
     "installed",
+    "installed_as",
+    "licence",
     "name",
     "removable",
     "revision",
@@ -247,13 +253,21 @@ class Ollama(InUse):
             "polyvalent": mock.Mock(id="qwen3:14b", modele=large),
         }
         with (
-            mock.patch.object(model_fit, "ready_profile", lambda *a: mock.Mock()),
-            mock.patch.object(model_fit, "judge", lambda *a, **k: GOOD),
+            mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()),
+            mock.patch.object(fit_assistant, "verdict", lambda *a, **k: GOOD),
             mock.patch.object(model_compat, "roles_for", lambda *a: roles),
         ):
             _status, answer = get("/engines/ollama/models/recommended")
         self.assertEqual([m["id"] for m in answer["models"]], ["qwen3:14b", "qwen3:4b"])
         self.assertEqual(answer["models"][0]["fit"], {"level": "good", "text": "Fits."})
+
+    def test_the_recommended_models_without_refusals_only_when_asked(self):
+        with mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()):
+            usual = [m["id"] for m in get("/engines/ollama/models/recommended")[1]["models"]]
+            free = [m["id"] for m in get("/engines/ollama/models/recommended?uncensored=1")[1]["models"]]
+        self.assertTrue(usual and not any(model_trust.uncensored(name) for name in usual), usual)
+        self.assertTrue(free and all(model_trust.uncensored(name) for name in free), free)
+        self.assertLessEqual(len(free), model_sources.RECOMMENDED)
 
     def test_the_recommended_models_are_described_in_the_language_of_the_person(self):
         """The catalogue is written in French: the card of a recommended model must not stay in French in English (first-start story of
@@ -268,8 +282,8 @@ class Ollama(InUse):
         }
         roles = {"polyvalent": mock.Mock(id="qwen3.6:35b", modele=french)}
         with (
-            mock.patch.object(model_fit, "ready_profile", lambda *a: mock.Mock()),
-            mock.patch.object(model_fit, "judge", lambda *a, **k: GOOD),
+            mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()),
+            mock.patch.object(fit_assistant, "verdict", lambda *a, **k: GOOD),
             mock.patch.object(model_compat, "roles_for", lambda *a: roles),
             mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}),
         ):
@@ -311,6 +325,60 @@ class LlamaCpp(InUse):
             [("Model-Q4_K_M.gguf", 4.9), ("Model-Q8_0.gguf", 8.5)],
         )
 
+    def test_a_recommended_model_that_is_here_says_the_name_it_has_on_the_engine(self):
+        """It was called after its repository, which nothing that measures it, plans it or tunes it could find."""
+        model = next(one for one in A._CATALOGUE["modeles"] if len(one.get("precisions") or ()) > 1)
+        taken = model["precisions"][1]["fichier"]
+        name = model_files.installed_name(taken)
+        roles, kept = {"polyvalent": mock.Mock(id=model["id"], modele=model)}, A.settings()
+        for here, expected in (([], (False, "", False)), ([name], (True, name, True))):
+            with (
+                mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()),
+                mock.patch.object(model_compat, "roles_for", lambda *a: roles),
+                mock.patch.object(
+                    engines.ENGINES["llamacpp"],
+                    "models",
+                    lambda here=here: {"actif": True, "installes": here, "tailles": {}},
+                ),
+                mock.patch.object(A, "settings", lambda: dict(kept, modele=name)),
+            ):
+                (shown,) = get("/engines/llamacpp/models/recommended")[1]["models"]
+            self.assertEqual(shown["id"], model["depot"])
+            self.assertEqual((shown["installed"], shown["installed_as"], shown["in_use"]), expected)
+        self.assertEqual(shown["revision"], taken, "the precision that is here, not another one")
+
+    def test_a_server_started_without_lutin_is_said_instead_of_nothing_fits(self):
+        engine = engines.ENGINES["llamacpp"]
+        self.assertIs(get("/engines/llamacpp/models/recommended")[1]["outside"], False)
+        with mock.patch.object(engine, "is_external", lambda: True):
+            self.assertIs(get("/engines/llamacpp/models/recommended")[1]["outside"], True)
+
+    def test_only_the_models_without_refusals_when_the_person_asks_for_them(self):
+        asked = []
+
+        def library(words):
+            asked.append(words)
+            if "heretic" in words:
+                raise ValueError("Hugging Face does not answer")
+            return [
+                {"id": "owner/Model-GGUF", "telechargements": 99, "likes": 1},
+                {"id": "owner/Model-Uncensored-GGUF", "telechargements": 5, "likes": 1},
+                {"id": "other/Model-abliterated-GGUF", "telechargements": 50, "likes": 1},
+            ]
+
+        with mock.patch.object(engines.ENGINES["llamacpp"], "search_models", library):
+            names = [m["id"] for m in get("/engines/llamacpp/models/search?q=model&uncensored=1")[1]["models"]]
+            self.assertEqual(names, ["other/Model-abliterated-GGUF", "owner/Model-Uncensored-GGUF"])
+            self.assertEqual(asked, ["model uncensored", "model abliterated", "model heretic"])
+            answer = get("/engines/llamacpp/models/search?uncensored=1")[1]["models"]
+            self.assertTrue(answer and all(model_trust.uncensored(m["id"]) for m in answer), "the catalogue too")
+            self.assertGreater(len(answer), 5)
+            asked.clear()
+            get("/engines/llamacpp/models/search?q=mistral+heretic&uncensored=1")
+            self.assertEqual(asked, ["mistral heretic"], "the words already say it")
+        with mock.patch.object(engines.ENGINES["llamacpp"], "search_models", side_effect=ValueError("away")):
+            self.assertNotEqual(get("/engines/llamacpp/models/search?q=zzzz&uncensored=1")[0], 200)
+
     def test_a_file_of_a_repository_is_downloaded_as_a_task_and_a_repository_alone_is_refused(self):
         tasks = []
         with mock.patch.object(
@@ -322,7 +390,7 @@ class LlamaCpp(InUse):
                 V.OWNER,
                 {"ref": "owner/Model-GGUF", "revision": "Model-Q4_K_M.gguf", "confirm": True},
             )
-            self.assertEqual((status, tasks), (202, [("llamacpp", "telecharger")]))
+            self.assertEqual((status, tasks), (202, [("llamacpp", "telecharger:owner/Model-GGUF@Model-Q4_K_M.gguf")]))
             status, answer = V.call(
                 "POST",
                 "/api/v1/engines/llamacpp/models/downloads",

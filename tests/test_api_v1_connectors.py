@@ -109,6 +109,37 @@ class Connectors(unittest.TestCase):
         )
         self.assertEqual(status, 400, "a tool that was never listed cannot be allowed: refresh first")
 
+    def test_only_who_can_configure_reads_the_whole_command_and_address(self):
+        cfg = mcp.read()
+        plain = {"actif": True, "lecture_seule": True, "outils": {}, "env": {}, "entetes": {}}
+        key = "sk-" + "Zq8vR2mK7p" * 3
+        cfg["serveurs"] = {
+            "a": {**plain, "nom": "A", "type": "stdio", "url": "", "commande": ["npx", "-y", "server", "Zq8vR2mK7p"]},
+            "b": {
+                **plain,
+                "nom": "B",
+                "type": "http",
+                "commande": [],
+                "url": "https://mcp.example:8443/s/Zq8vR2mK7p/sse",
+            },
+            "c": {**plain, "nom": "C", "type": "http", "commande": [], "url": "https://u:Zq8vR2mK7p@mcp.example"},
+            "d": {**plain, "nom": "D", "type": "stdio", "url": "", "commande": ["server"], "erreur": "no: " + key},
+            "e": {**plain, "nom": "E", "type": "http", "commande": [], "url": "https://mcp.example?k=Zq8vR2mK7p"},
+        }
+        mcp.write(cfg)
+        whole = call("GET", "/api/v1/mcp-connectors")[1]["connectors"]
+        self.assertEqual(whole[0]["command"], ["npx", "-y", "server", "Zq8vR2mK7p"])
+        self.assertEqual(whole[1]["url"], "https://mcp.example:8443/s/Zq8vR2mK7p/sse")
+        seen = call("GET", "/api/v1/mcp-connectors", who=V.DEVICE)[1]["connectors"]
+        self.assertNotIn("Zq8vR2mK7p", repr(seen))
+        self.assertEqual([c["command"] for c in seen], [["npx", "…"], [], [], ["server"], []])
+        self.assertEqual(
+            [c["url"] for c in seen],
+            ["", "https://mcp.example:8443/…", "https://mcp.example", "", "https://mcp.example/…"],
+        )
+        self.assertTrue(seen[3]["error"].startswith("no: "))
+        self.assertEqual([c["name"] for c in seen], ["A", "B", "C", "D", "E"])
+
     def test_a_paired_device_may_read_but_not_add_change_remove_or_start_one(self):
         self.assertEqual(call("GET", "/api/v1/mcp-connectors", who=V.DEVICE)[0], 200)
         for method, path in (

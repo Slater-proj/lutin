@@ -177,6 +177,7 @@ os.environ["LUTIN_BRAVE_URL"] = URL_BR  # avant l'import de lutin.web_search
 
 from lutin import core as A  # noqa: E402
 from lutin import web_search, web  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 
 
 def last(name):
@@ -346,7 +347,7 @@ class Searxng(Base):
         text = A.tool_web_search("guide d'installation", 6, {"web": True}, 0, "mois", "docs.exemple.org")
         for expected in (
             "CONTENU WEB NON FIABLE",
-            "1. Docs officielles",
+            "[1] Docs officielles",
             "https://docs.exemple.org/guide?id=3",
             "Date : 2026-10-30",
             "Moteur : searxng",
@@ -558,7 +559,7 @@ class Api(Base):
     def setUpClass(cls):
         from lutin import security as S
 
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+        cls.server = LutinServer(("127.0.0.1", 0), A.Handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.port = cls.server.server_address[1]
         cls.avant = A.SECURITY

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onOff, parse, suggest } from "./slash";
+import { COMMANDS, onOff, parse, suggest } from "./slash";
 
 describe("the commands typed in the Chat", () => {
   it("are known by their name or an old French alias, with their argument", () => {
@@ -23,8 +23,8 @@ describe("the commands typed in the Chat", () => {
 
   it("are suggested while the name is typed", () => {
     expect(suggest("/co").map((s) => s.name)).toEqual(["compact", "commands", "context"]);
-    expect(suggest("/ret", ["review"]).map((s) => [s.name, s.project])).toEqual([["retry", false]]);
-    expect(suggest("/ref", ["refactor"]).map((s) => [s.name, s.project])).toEqual([["think", false], ["refactor", true]]); // « reflexion » is an alias of think
+    expect(suggest("/ret", ["review"]).map((s) => [s.name, s.command])).toEqual([["retry", "retry"]]);
+    expect(suggest("/ref", ["refactor"]).map((s) => [s.name, s.command])).toEqual([["think", "think"], ["refactor", null]]); // « reflexion » is an alias of think
     expect(suggest("/web off")).toEqual([]);
     expect(suggest("hello")).toEqual([]);
   });
@@ -35,6 +35,19 @@ describe("the commands typed in the Chat", () => {
     expect(parse("/compact", ["compact"])).toEqual({ kind: "command", command: "compact", arg: "" }); // a command of Lutin itself still wins
     expect(parse("/rappeler budget 2027")).toEqual({ kind: "command", command: "recall", arg: "budget 2027" });
     expect(parse("/revue")).toEqual({ kind: "command", command: "changes", arg: "" });
+  });
+
+  it("are shown in French on a French page, and understood with or without their accents", () => {
+    expect(suggest("/re", [], "fr").map((s) => s.name)).toEqual(["régénérer", "réflexion", "renommer", "revue", "reprise", "rappeler", "réglages"]);
+    expect(suggest("/ré", [], "fr").map((s) => s.name)).toContain("réglages");
+    expect(parse("/réglages")).toEqual({ kind: "command", command: "settings", arg: "" });
+    expect(parse("/Modèle qwen3:8b")).toEqual({ kind: "command", command: "model", arg: "qwen3:8b" });
+    for (const command of COMMANDS) if (command.fr) expect(parse("/" + command.fr)).toMatchObject({ command: command.name });
+  });
+
+  it("are listed once when the project has a command of the same name", () => {
+    expect(suggest("/tes", ["test"])).toEqual([{ name: "test", command: null }]);
+    expect(suggest("/comp", ["compact"]).length).toBe(2); // a command of Lutin itself is not replaced
   });
 
   it("read on/off in both languages", () => {

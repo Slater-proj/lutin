@@ -70,7 +70,7 @@ class EngineSettings(unittest.TestCase):
             applied, [("llamacpp", {"routeur": True, "modeles_max": 3, "version_epinglee": "", "cle": "secret"})]
         )
 
-    def test_the_ngram_speculation_is_read_and_set_under_its_v1_name(self):
+    def test_the_ngram_speculation_and_the_placement_are_read_and_set_under_their_v1_names(self):
         seen = {
             "url": "",
             "cle_definie": False,
@@ -84,6 +84,10 @@ class EngineSettings(unittest.TestCase):
                 "version_epinglee": "",
                 "speculation_ngram": False,
                 "speculation_ngram_possible": True,
+                "placement_planifie": False,
+                "placement_planifie_possible": True,
+                "recherche_experts": "fast",
+                "recherche_experts_possible": True,
             },
         }
         applied = []
@@ -96,9 +100,20 @@ class EngineSettings(unittest.TestCase):
                 (answer["advanced"]["ngram_speculation"], answer["advanced"]["ngram_speculation_possible"]),
                 (False, True),
             )
+            self.assertEqual(
+                (answer["advanced"]["planned_placement"], answer["advanced"]["planned_placement_possible"]),
+                (False, True),
+            )
+            self.assertEqual(
+                (answer["advanced"]["expert_search"], answer["advanced"]["expert_search_possible"]), ("fast", True)
+            )
+            V.call("PATCH", "/api/v1/engines/llamacpp/settings", V.OWNER, {"planned_placement": True})
+            V.call("PATCH", "/api/v1/engines/llamacpp/settings", V.OWNER, {"expert_search": "safe"})
             status, answer = V.call("PATCH", "/api/v1/engines/llamacpp/settings", V.OWNER, {"ngram_speculation": True})
         self.assertEqual(status, 200, answer)
-        self.assertEqual(applied, [{"speculation_ngram": True}])
+        self.assertEqual(
+            applied, [{"placement_planifie": True}, {"recherche_experts": "safe"}, {"speculation_ngram": True}]
+        )
 
     def test_a_refusal_of_the_engine_is_a_400_with_its_sentence(self):
         status, answer = V.call("PATCH", "/api/v1/engines/llamacpp/settings", V.OWNER, {"models_kept": 99})

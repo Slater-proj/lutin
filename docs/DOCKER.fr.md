@@ -55,8 +55,8 @@ docker compose up -d                                              # sans carte g
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 ```
 
-1. **Le code PIN** : `docker logs lutin 2>&1 | grep PIN` (`docker compose logs lutin | grep PIN` avec Compose), ou `docker exec lutin lutin pin` pour en obtenir un nouveau. Ce code appaire un appareil **en lecture seule** ; `docker exec lutin lutin pin --write` en donne un pour un appareil qui peut envoyer des messages et accepter des actions.
-2. Ouvre **http://localhost:8777**, entre le PIN : ton navigateur est appairé.
+1. **Le code PIN** : `docker logs lutin 2>&1 | grep PIN` (`docker compose logs lutin | grep PIN` avec Compose), ou `docker exec lutin lutin pin` pour en obtenir un nouveau. Le code affiché au démarrage appaire ton **premier** appareil avec le droit d'écrire. Les codes suivants, et ceux de `lutin pin`, ne donnent que la **lecture** ; ajoute `--write` (`docker exec lutin lutin pin --write`) pour un appareil qui envoie des messages et accepte des actions. Un appareil déjà appairé change de droit sans nouveau code : `docker exec lutin lutin devices` donne son numéro, puis `docker exec lutin lutin devices write <numéro>`.
+2. Ouvre **http://localhost:8777**, entre le PIN : ton navigateur est appairé. Il le reste tant que tu t'en sers (30 jours sans usage, un an au plus). Pour taper un nouveau code plus tard : **http://localhost:8777/connexion**.
 3. **Installe un modèle** : `docker exec lutin lutin models` montre les modèles conseillés pour ta machine, puis  
    `docker exec lutin lutin models install qwen3:8b`  
    (ou l'onglet Modèles de l'interface). Le téléchargement passe par le moteur installé et reste dans le volume `lutin-models`.
@@ -101,8 +101,11 @@ Pour mettre les modèles sur un autre disque, remplace `lutin-models:/models` pa
 | `LUTIN_WORKSPACES` | – | autres dossiers de travail (virgules). |
 | `LUTIN_HORS_LIGNE` | – | `1` : mode hors ligne strict (aucune connexion vers Internet ; il faudra avoir téléchargé les modèles avant). |
 | `LUTIN_GPU` | – | carte déclarée à la main si elle n'est pas détectée : `24` ou `NVIDIA RTX 4090=24` (mémoire en Go). |
+| `LUTIN_OLD_SERVER` | – | `1` démarre le serveur web de la version 2 au lieu du nouveau (3.0) : le retour arrière si une page ou une réponse se comporte mal. |
 | `LUTIN_PORT` | `8777` | port dans le conteneur. |
+| `LUTIN_SECRETS_PASSWORD_FILE`, `LUTIN_SECRETS_PASSWORD` | – | mot de passe du coffre chiffré des secrets : le fichier d'un secret Docker (mieux), ou le mot de passe lui-même. Sans lui, la clé est dans le volume `/data`, à côté du coffre. |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` (celui que Lutin installe dans le conteneur) · `http://ollama:11434` (autre conteneur) | où est Ollama. Pour un Ollama sur la machine hôte (image légère) : `http://host.docker.internal:11434` (ajoute `extra_hosts: ["host.docker.internal:host-gateway"]` sous Linux). |
+| `LUTIN_LOCAL_HOSTS` | vide | noms des autres conteneurs de moteurs à côté de Lutin, séparés par des virgules (`vllm,tgi`). `ollama`, `llamacpp` et `host.docker.internal` sont connus. Tout autre nom compte comme une autre machine, et un projet doit autoriser le réseau local pour s'en servir (Journal › Autorisations). |
 
 Ces variables sont **réappliquées à chaque démarrage** : elles sont la source de vérité pour l'accès et les dossiers de travail.
 
@@ -129,10 +132,10 @@ Un conteneur ne voit pas la carte graphique tant qu'on ne la lui donne pas. Sans
 
 1. NVIDIA : `docker run --rm --gpus all ubuntu nvidia-smi` doit lister la carte ; puis `docker exec lutin nvidia-smi` aussi.
 2. Les premières lignes de `/data/ollama.log` (`docker exec lutin head -20 /data/ollama.log`) disent quelle carte le conteneur voit (NVIDIA, `/dev/kfd`, `/dev/dri`) ; les lignes d'Ollama disent ensuite s'il a trouvé un périphérique de calcul.
-3. Dans la page, **Réglages › Santé › mémoire vidéo** montre la carte, et une fois un modèle chargé, « modèle chargé à … % sur la carte » : **100 %** = la carte travaille ; **0 %** = c'est le processeur (carte non donnée ou non gérée).
+3. Dans la page, **Machines › État et santé › mémoire vidéo** montre la carte, et une fois un modèle chargé, « modèle chargé à … % sur la carte » : **100 %** = la carte travaille ; **0 %** = c'est le processeur (carte non donnée ou non gérée).
 4. `docker exec lutin lutin doctor` dit « Pas de carte graphique utilisable » et quoi ajouter si le conteneur n'en voit aucune.
 
-Intel : sur un Core Ultra 5 125H (Meteor Lake, 32 Go partagés) la puce intégrée **fonctionne** avec `docker-compose.intel.yml` (`ollama ps` dit `100% GPU`) mais était **plus lente que le processeur** pour générer du texte (environ 8 contre 11 jetons/s sur `qwen3:4b`) : elle lit la même mémoire que le processeur, donc la bande passante mémoire, pas la puissance de calcul, est la limite. Garde le processeur sauf si ta propre mesure dit le contraire. Vérifie avec `docker exec lutin ollama ps`. Donner `/dev/dri` et le groupe `render` laisse le conteneur utiliser tout le périphérique graphique (et le reste de ce groupe) : à faire seulement si tu l'acceptes. Lutin garde la RAM comme budget (règle `LUTIN_BUDGET_GO` à ce que tu peux prêter), et la mémoire graphique est cette même RAM.
+Intel : sur un processeur à puce graphique intégrée, la puce **fonctionne** avec `docker-compose.intel.yml` (`ollama ps` dit `100% GPU`) mais était **plus lente que le processeur** pour générer du texte (environ 8 contre 11 jetons/s sur `qwen3:4b`) : elle lit la même mémoire que le processeur, donc la bande passante mémoire, pas la puissance de calcul, est la limite. Garde le processeur sauf si ta propre mesure dit le contraire. Les lignes d'Ollama dans `/data/ollama.log` disent ce qu'il utilise. Donner `/dev/dri` et le groupe `render` laisse le conteneur utiliser tout le périphérique graphique (et le reste de ce groupe) : à faire seulement si tu l'acceptes. Lutin garde la RAM comme budget (règle `LUTIN_BUDGET_GO` à ce que tu peux prêter), et la mémoire graphique est cette même RAM.
 
 AMD : ROCm gère une liste limitée de cartes ; pour les autres, la documentation d'Ollama explique `HSA_OVERRIDE_GFX_VERSION`. L'image `:rocm` et `docker-compose.amd.yml` n'ont **jamais été essayés sur une vraie carte AMD** : dis-moi ce que tu obtiens.
 
@@ -166,9 +169,9 @@ Le fichier [docker-compose.proxy.yml](../docker-compose.proxy.yml) ne publie **a
 | `LUTIN_BUDGET_GO` | impose le maximum pour les modèles (Go) si tu préfères ne pas limiter le conteneur |
 | `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_KEEP_ALIVE=5m` | une demande à la fois, un modèle à la fois, la RAM rendue après 5 minutes de silence |
 
-**`LUTIN_ADMIN_TOUS=1` : la configuration depuis la page, pour tous ceux qui sont connectés.** Dans Docker le navigateur n'est jamais « sur la machine » : sans cette variable (ou `LUTIN_ADMINS` derrière un proxy), supprimer un fichier créé, ajouter un dossier de travail, une extension ou un connecteur est refusé depuis la page. Avec `LUTIN_ADMIN_TOUS=1`, toute personne **déjà admise** (appareil appairé par PIN, ou utilisateur du proxy) peut le faire. À réserver à un usage personnel ou à un petit cercle de confiance : ces réglages permettent de lire et d'écrire dans les dossiers montés dans le conteneur et de lancer des programmes **dans** le conteneur. Le niveau d'accès lui-même ne se change toujours que par les variables du conteneur.
+**`LUTIN_ADMIN_TOUS=1` : la configuration depuis la page, pour tous ceux qui sont connectés.** Dans Docker le navigateur n'est jamais « sur la machine » : sans cette variable (ou `LUTIN_ADMINS` derrière un proxy), supprimer un fichier créé hors d'un projet, ajouter un dossier de travail, une extension ou un connecteur est refusé depuis la page. Avec `LUTIN_ADMIN_TOUS=1`, toute personne **déjà admise** (appareil appairé par PIN, ou utilisateur du proxy) peut le faire. À réserver à un usage personnel ou à un petit cercle de confiance : ces réglages permettent de lire et d'écrire dans les dossiers montés dans le conteneur et de lancer des programmes **dans** le conteneur. Les fichiers d'un projet, eux, se modifient, se renomment et vont à la corbeille depuis la page Projets, par tout appareil qui a le droit d'écrire. Le niveau d'accès lui-même ne se change toujours que par les variables du conteneur.
 
-**Régler depuis la page, ou en ligne de commande.** Dans Docker, le navigateur n'est jamais « sur la machine » du conteneur : sans `LUTIN_ADMINS`, la page dit que les réglages (extensions, dossiers de travail, connecteurs MCP) sont verrouillés. Deux solutions : déclarer ton identifiant Authelia dans `LUTIN_ADMINS` (puis `docker compose up -d`), ou tout faire en ligne de commande : `docker exec lutin lutin workspaces add /workspace`, `docker exec lutin lutin mcp add mon-serveur https://…/mcp` puis `lutin mcp refresh mon-serveur` et `lutin mcp allow mon-serveur <outil>`. Un connecteur MCP « programme » (npx…) tourne **dans le conteneur** : préfère un connecteur par adresse.
+**Régler depuis la page, ou en ligne de commande.** Dans Docker, le navigateur n'est jamais « sur la machine » du conteneur : sans `LUTIN_ADMINS`, la page dit que les réglages (extensions, dossiers de travail, connecteurs MCP) sont verrouillés. Deux solutions : déclarer ton identifiant Authelia dans `LUTIN_ADMINS` (puis `docker compose up -d`), ou tout faire en ligne de commande : `docker exec lutin lutin workspaces add /workspace`, `docker exec lutin lutin mcp add mon-serveur https://…/mcp` (avec sa clé quand il en demande une : `--header "Authorization=Bearer …"`), puis `lutin mcp refresh mon-serveur` et `lutin mcp allow mon-serveur <outil>`. Un connecteur MCP « programme » (npx…) tourne **dans le conteneur** : préfère un connecteur par adresse.
 
 ### 2. Régler le reverse proxy
 
@@ -238,12 +241,12 @@ Sans carte graphique utilisable (la puce graphique intégrée Intel est facultat
 | Conversation, outils, fichiers de `/workspace`, PDF et Word, missions longues (elles tournent **dans le conteneur** : elles ne voient que `/workspace`) | ✔ |
 | Telegram, courriel, X, recherche web | ✔ (connexions sortantes) |
 | Télécharger un fichier créé, la liste « Fichiers créés » et le ménage | ✔ |
-| **Ouvrir** un fichier avec une application | ✘ caché : un serveur n'a pas de bureau, utilise Télécharger |
+| **Ouvrir** un fichier qu'il a fait | ✔ dans un onglet de ton navigateur (page, image, PDF, texte) ; le reste se télécharge |
 | Fichiers auto / Commandes auto | ✔ conversation par conversation (décochés par défaut), comme ailleurs ; une **mission « Autonome »** tourne seule, dans le conteneur. |
 | Aperçu d'une page (`apercu_page`) | ✘ pas de navigateur dans l'image : le message le dit |
 | ComfyUI (images) | ✘ ComfyUI ne tourne pas dans le conteneur, et un processeur seul est trop lent pour générer des images |
-| Carte graphique Intel intégrée | ⚠ expérimental (Vulkan, `docker-compose.intel.yml`), gain modeste, jamais essayé |
-| NPU Intel | ✘ non utilisé (aucun gain pour le texte sur Meteor Lake) |
+| Carte graphique Intel intégrée | ⚠ expérimental (Vulkan, `docker-compose.intel.yml`), essayé une fois, plus lent que le processeur |
+| NPU Intel | ✘ non utilisé (aucun gain pour le texte) |
 
 **Mises à jour et sauvegarde** : voir plus bas ; sauvegarde les volumes `lutin-data` et ton dossier `travail`.
 
@@ -262,7 +265,7 @@ docker compose down                                               # arrêt (les 
 Restaurer : copie le `.zip` dans `/data` (`docker compose cp sauvegarde.zip lutin:/data/`), arrête Lutin (`docker compose stop lutin`), puis  
 `docker compose run --rm lutin restore /data/sauvegarde.zip --yes` et `docker compose start lutin`.
 
-Les images publiées : `ghcr.io/slater-proj/lutin:latest` (dernière version, complète), `:X.Y.Z` (une version précise), `:slim` et `:X.Y.Z-slim` (Lutin seul), `:rocm` et `:X.Y.Z-rocm` (complète, pour les cartes AMD), `:rc-<branche>` et ses variantes `-slim` / `-rocm` (candidate d'une branche, pour tester avant fusion).
+Les images publiées : `ghcr.io/slater-proj/lutin:latest` (dernière version), `:X.Y.Z` (une version précise), `:rc-<branche>` (candidate d'une branche, pour tester avant fusion). `:slim`, `:rocm` et les étiquettes qui finissent ainsi sont la même image sous d'anciens noms.
 
 ## Dépannage
 
@@ -270,7 +273,7 @@ Les images publiées : `ghcr.io/slater-proj/lutin:latest` (dernière version, co
 |---|---|
 | Lutin s'arrête avec « volumes … accessibles en écriture » | `sudo chown 1000:1000 workspace` (et `docker compose down` puis `up` si le volume `lutin-data` a été créé par un autre utilisateur : `docker compose run --rm --user root lutin chown -R 1000:1000 /data /models`) |
 | « Ollama ne répond pas » | Ollama installé par Lutin : regarde `/data/ollama.log` (`docker compose exec lutin tail /data/ollama.log`). Autre conteneur : `docker compose logs ollama` ; avec Ollama sur l'hôte : `OLLAMA_URL=http://host.docker.internal:11434`. |
-| Une bannière rouge en haut de la page, ou « Le modèle … n'est pas installé » | Ollama tourne (pastille verte) mais **aucun modèle n'est installé** : un conteneur neuf n'en a pas. Clique sur **Installer ce modèle** dans la bannière (le plus adapté à la machine), ou `docker compose exec lutin ollama pull qwen3:4b`. |
+| Une bannière rouge en haut de la page, ou « Le modèle … n'est pas installé » | Ollama tourne (pastille verte) mais **aucun modèle n'est installé** : un conteneur neuf n'en a pas. Clique sur **Installer ce modèle** dans la bannière (le plus adapté à la machine), ou `docker compose exec lutin lutin models install granite4:tiny-h`. |
 | La page répond « nom d'hôte non autorisé » | Tu accèdes par un nom que Lutin ne connaît pas. Utilise `localhost`, une adresse privée, ou (niveau `proxy`) l'adresse déclarée dans `LUTIN_URL_PUBLIQUE`. |
 | Les modèles conseillés sont trop petits | La carte n'est pas vue par Lutin : `--gpus all` / `-f docker-compose.gpu.yml`, ou `LUTIN_GPU`. |
 | Téléchargement de modèle impossible | `LUTIN_HORS_LIGNE=1` est actif, ou pas d'accès à Internet. |

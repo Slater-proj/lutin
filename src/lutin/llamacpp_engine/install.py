@@ -12,10 +12,11 @@ import urllib.error
 import zipfile
 from pathlib import Path
 
-from .. import engines, offline
+from .. import cuda_support, engines, offline
 from ..engine_replace import free_process, replace_folder
 from ..i18n import t as _t
 from . import common
+from .command_line import HELP_CACHE
 from .common import API_RELEASES, API_VERSION, EngineError, _http_json
 from .config_file import read_config, write_config
 
@@ -34,36 +35,58 @@ def auto_variant(profil, systeme):
 
 
 def expected_names(systeme, arch, variante):
-    """Return the patterns (regular expressions) of the file(s) to download: the program, then any runtime libraries."""
+    """Return the patterns (regular expressions) of the file(s) to download: the program, then any runtime libraries.
+
+    A version of CUDA is captured as `cuda`: which one is taken depends on the driver (`choose_files`).
+    """
     x64 = arch in ("x86_64", "amd64", "x64")
+    chip = "x64" if x64 else "arm64"
     if systeme == "windows":
-        if not x64:
-            return [r"^llama-b\d+-bin-win-cpu-arm64\.zip$"]
+        start, end = r"^llama-b\d+-bin-win-", rf"-{chip}\.zip$"
         if variante == "cuda":
-            return [r"^llama-b\d+-bin-win-cuda-12\.\d+-x64\.zip$", r"^cudart-llama-bin-win-cuda-12\.\d+-x64\.zip$"]
-        if variante == "vulkan":
-            return [r"^llama-b\d+-bin-win-vulkan-x64\.zip$"]
-        return [r"^llama-b\d+-bin-win-cpu-x64\.zip$"]
+            return [start + CUDA + end, r"^cudart-llama-(?:b\d+-)?bin-win-" + CUDA + end]
+        return [start + ("vulkan" if variante == "vulkan" else "cpu") + end]
     if systeme == "linux":
-        if not x64:
-            return [r"^llama-b\d+-bin-ubuntu-arm64\.tar\.gz$"]
+        start, end = r"^llama-b\d+-bin-(?:ubuntu|linux)-", rf"{chip}\.tar\.(?:gz|xz)$"
         if variante == "cuda":
-            return [
-                r"^llama-b\d+-bin-ubuntu-cuda-12\.\d+-x64\.tar\.gz$",
-                r"^cudart-llama-b\d+-bin-ubuntu-cuda-12\.\d+-x64\.tar\.gz$",
-            ]
-        if variante == "vulkan":
-            return [r"^llama-b\d+-bin-ubuntu-vulkan-x64\.tar\.gz$"]
-        return [r"^llama-b\d+-bin-ubuntu-x64\.tar\.gz$"]
+            return [start + CUDA + "-" + end, r"^cudart-llama-(?:b\d+-)?bin-(?:ubuntu|linux)-" + CUDA + "-" + end]
+        return [start + ("vulkan-" if variante == "vulkan" else "") + end]
     if systeme == "macos":
-        return [r"^llama-b\d+-bin-macos-arm64\.tar\.gz$"] if not x64 else [r"^llama-b\d+-bin-macos-x64\.tar\.gz$"]
+        return [rf"^llama-b\d+-bin-macos-{chip}\.tar\.(?:gz|xz)$"]
     return []
 
 
-def choose_files(releases, systeme, arch, variante, epinglee=""):
+CUDA = r"cuda-(?P<cuda>\d+(?:\.\d+)*)"
+
+
+def _published(assets, patterns):
+    """{version of CUDA, or "": [files]} for the sets of files that are complete in this release."""
+    found = {}
+    for rank, pattern in enumerate(patterns):
+        for asset in sorted(assets, key=lambda one: one.get("name", "")):
+            match = re.match(pattern, asset.get("name", ""))
+            if match:
+                found.setdefault(match.groupdict().get("cuda") or "", {}).setdefault(rank, asset)
+    return {
+        version: [files[rank] for rank in range(len(patterns))]
+        for version, files in found.items()
+        if len(files) == len(patterns)
+    }
+
+
+def _cuda_first(versions, facts):
+    """The version of CUDA to take among `versions`, or None when the driver accepts none of them."""
+    numbers = {version: tuple(int(part) for part in version.split(".")) for version in versions}
+    for major in cuda_support.order({number[0] for number in numbers.values()}, facts):
+        return min((number, version) for version, number in numbers.items() if number[0] == major)[1]
+    return None
+
+
+def choose_files(releases, systeme, arch, variante, epinglee="", cuda=None):
     """Return (tag, [assets]): the most recent release that has all the wanted files, or None.
 
-    If a release is pinned (`epinglee`), only that one is considered.
+    If a release is pinned (`epinglee`), only that one is considered. `cuda`: what the NVIDIA driver accepts
+    (`cuda_support.read`); without it, only the builds that run with every driver are taken.
     """
     patterns = expected_names(systeme, arch, variante)
     if not patterns:
@@ -71,18 +94,17 @@ def choose_files(releases, systeme, arch, variante, epinglee=""):
     for release in releases or []:
         if epinglee and release.get("tag_name", "") != epinglee:
             continue
-        assets = release.get("assets") or []
-        chosen = []
-        for pattern in patterns:
-            found = sorted(
-                (asset for asset in assets if re.match(pattern, asset.get("name", ""))), key=lambda asset: asset["name"]
-            )
-            if not found:
-                break
-            chosen.append(found[0])
-        else:
-            return release.get("tag_name", ""), chosen
+        sets = _published(release.get("assets") or [], patterns)
+        version = _cuda_first(sets, cuda or {}) if variante == "cuda" and sets else ""
+        if version in sets:
+            return release.get("tag_name", ""), sets[version]
     return None
+
+
+def newer_cuda_only(releases, systeme, arch, epinglee=""):
+    """True when the releases have builds for NVIDIA cards, but none that the driver of this machine accepts."""
+    anything = {"driver": (999, 0), "card": None}
+    return choose_files(releases, systeme, arch, "cuda", epinglee, anything) is not None
 
 
 def extract(archive, destination):
@@ -161,10 +183,27 @@ class LlamaCppInstallMixin:
                     releases = None
             if releases is None:
                 raise EngineError(_t("GitHub ne répond pas : {}").format(error)) from error
-        choice = choose_files(releases, systeme, arch, variante, pinned)
-        if choice is None and variante != "cpu":
-            variante = "cpu"
-            choice = choose_files(releases, systeme, arch, variante, pinned)
+        wished = variante
+        facts = cuda_support.read() if wished == "cuda" else {}
+        choice = choose_files(releases, systeme, arch, wished, pinned, facts)
+        for page in () if pinned or choice else (2, 3):
+            # Several versions come out every day: the files of one system can be missing from the latest ones.
+            try:
+                older = (http_json or _http_json)(f"{API_RELEASES}&page={page}")
+            except (urllib.error.URLError, OSError, ValueError):
+                break
+            releases = [*releases, *older]
+            choice = choose_files(older, systeme, arch, wished, pinned, facts)
+            if choice:
+                break
+        if choice is None and wished in ("cuda", "vulkan"):
+            variante, choice = self._nearest_build(releases, systeme, arch, wished, pinned)
+        if choice is None and systeme == "macos" and arch in ("x86_64", "amd64", "x64"):
+            raise EngineError(
+                _t(
+                    "llama.cpp ne publie plus de programme pour les Mac à processeur Intel. Utilise Ollama, qui fonctionne encore sur ton Mac : écran « Modèles », puis « Moteurs »."
+                )
+            )
         if choice is None:
             raise EngineError(
                 _t(
@@ -218,11 +257,42 @@ class LlamaCppInstallMixin:
         progress(_t("Remplacement de l'ancienne version…"), done_bytes, total_bytes)
         replace_folder(new_dir, base / "bin", liberer=lambda: free_process(base))
         shutil.rmtree(download_dir, ignore_errors=True)
+        common.SERVER["prudence"] = {}  # another version: what the former one refused is tried again
+        common.SERVER.pop("plan_refuse", None)
+        HELP_CACHE.clear()  # its options are its own: the ones of the former version may be gone
         (base / "version.txt").write_text(f"{label} ({variante})", encoding="utf-8")
         config = read_config()
         config.setdefault(self.id, {})["variante_installee"] = variante
         write_config(config)
-        progress(_t("Installé : {} ({}).").format(label, variante), 1, 1)
+        done = _t("Installé : {} ({}).").format(label, variante)
+        if variante == "cpu" and wished in ("cuda", "vulkan"):
+            done += " " + _t(
+                "Aucune version pour ta carte graphique n'est publiée en ce moment : les réponses seront calculées par le processeur, plus lentement."
+            )
+        progress(done, 1, 1)
+
+    def _nearest_build(self, releases, systeme, arch, wished, pinned):
+        """(build, files) when these releases have no `wished` build for this machine: the one that comes nearest.
+
+        A card that works today is never left for a slower way by an update: the reason is said instead."""
+        installed = self.config().get("variante_installee") if self.server_installed() is not None else ""
+        if installed == wished == "cuda" and newer_cuda_only(releases, systeme, arch, pinned):
+            raise EngineError(
+                _t(
+                    "Les nouvelles versions de llama.cpp demandent un pilote NVIDIA plus récent que le tien. Mets à jour le pilote de ta carte (nvidia.com/drivers), puis relance la mise à jour : en attendant, ta version actuelle reste en place et continue de fonctionner."
+                )
+            )
+        if installed == wished:
+            raise EngineError(
+                _t(
+                    "La nouvelle version de llama.cpp n'est pas publiée pour ta carte graphique. Ta version actuelle reste en place et continue de fonctionner : réessaie dans quelques jours."
+                )
+            )
+        for other in ("vulkan", "cpu") if wished == "cuda" else ("cpu",):
+            choice = choose_files(releases, systeme, arch, other, pinned)
+            if choice is not None:
+                return other, choice
+        return wished, None
 
     @staticmethod
     def _verify_digest(file_path, asset):

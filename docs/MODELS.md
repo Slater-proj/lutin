@@ -39,17 +39,38 @@ A model that does not fit, or barely, is flagged **before** loading: in the bann
 
 The result is shown by `lutin models` and in the guided installation. You can always choose something else in the Models tab.
 
+## Getting the best of a large model
+
+- **Its size does not say what it is worth.** Mistral Small 4 (119 billion) has 0 % on Terminal-Bench 4.1 without any compression, where Qwen 4
+  (35 billion) has 21 %, both measured by Artificial Analysis in December 2026. For code, a game or a page, take a recent model first, a large one
+  second. With 24 GB on the card and 32 GB of memory: Qwen 4 35B, or Qwen 3.8 27B whole on the card. With 64 GB of memory, larger ones begin to be worth a try.
+- **Its maker's numbers.** The temperature and the other numbers that choose the words are those of the card of each model, with and without
+  reflection (`src/lutin/model_advice.py`). The box « Creativity » is empty as long as you leave it to Lutin; a number you type wins, and so does a style.
+- **What it thought before** goes back to the models whose makers ask for it (Qwen 4, Qwen 3.8, Mistral, GLM, MiniMax), not to the others (Gemma, gpt-oss).
+- **Where it goes**: with llama.cpp and an NVIDIA card, what serves each word is on the card, the experts wait in the memory, and the ones asked most
+  often are copied to the card. A model that fits on the card whole starts as before, without any of this.
+- **On Windows, close what uses the card.** The NVIDIA driver does not tell a program what the others hold; Lutin counts it and leaves the room. The
+  memory they take is still a part of the model that goes slower.
+- **The memory at its real speed**: many PCs run theirs slower than what is written on it until a profile (XMP or EXPO) is chosen in the BIOS. Published
+  measures go from 10 to 24 words a second on a large model for that alone.
+- **Qwen 4 larger than the card, on Windows**: « Safe » (the start) or « Fast » in Models › Engines › llama.cpp. The fast way is about a fifth quicker, and
+  sometimes picks a wrong word there.
+- **Whatever you ask to be made**, a page, a script or a change in a large project, the model works in rounds: write, try, read what happens, correct. Lutin
+  opens a page and presses its keys itself; for any other code, the model runs the tests or the program, with your approval. It goes on by itself while the
+  work moves forward, with a longer window when it keeps its speed.
+- **A page is opened in a browser without a window**, in its own sandbox, that reaches no address but the public libraries, and none at all in strict offline mode.
+
 ## Without a graphics card, or with integrated graphics only
 
 A graphics card is **not required**, in Docker or elsewhere: without one, Ollama uses the processor and the RAM.
 
 - **Integrated graphics** (Intel UHD / Iris / Arc Graphics, AMD « Radeon Graphics », Radeon 780M…) is **ignored** when choosing models: Ollama does not use it (or badly), and its « memory » is only a share of the RAM. Such a PC is treated like a PC without a card, and `lutin doctor` says so. A card you declare yourself (`LUTIN_GPU`) is always believed.
 - The budget is then **60 % of the RAM**: about 19 GB on a PC with 32 GB. Models of that size fit, but they run on the processor: expect a few words per second with a model of 7 to 14 billion parameters, faster with a « mixture of experts » model (few active parameters per word). Those are orders of magnitude, **not measurements**: `lutin bench` measures your machine.
-- In Docker, the NVIDIA card needs `--gpus all` (see [DOCKER.md](DOCKER.md)); AMD and Intel graphics are not used in the containers. Without a card, nothing to add.
+- In Docker, the NVIDIA card needs `--gpus all` (see [DOCKER.md](DOCKER.md)); AMD and Intel cards need their own compose file and are not verified. Without a card, nothing to add.
 
 ## Not crushing the PC
 
-Settings › **This machine** (and the safeguards just above it):
+Machines › **Memory and limits** (with the safeguards):
 
 | Setting | What it does |
 |---|---|
@@ -58,7 +79,7 @@ Settings › **This machine** (and the safeguards just above it):
 | Keep the model in memory | minutes before the model is released after the last answer. `0` = released right away (the memory goes back to the PC, the next answer starts slower) |
 | Context window | the bigger, the more memory (and the slower the first words) |
 | Resource safeguards | before each request, Lutin checks free RAM, video memory and disk, and suspends the request with an explanation instead of crashing the PC |
-| « Free the VRAM » button (⋯ menu) | releases every model now, also from the RAM |
+| « Free the graphics memory » button (Machines › State and health) | releases every model now, also from the RAM |
 
 Changing the cores makes the model reload once (a few seconds).
 
@@ -74,7 +95,7 @@ Changing the cores makes the model reload once (a few seconds).
 
 ## Advanced models
 
-Some models are modified by the community so that they no longer refuse requests. They are hidden by default, never chosen automatically, and shown with a warning when you tick « Show advanced models ». You are responsible for them.
+Some models are modified by the community so that they no longer refuse requests. They are hidden by default, never chosen automatically, and shown with a warning when you tick « Uncensored only », in the recommended models or in Search. Such a model asks you before each action until you trust it. You are responsible for them.
 
 ## The catalogue
 
@@ -84,7 +105,7 @@ Some models are modified by the community so that they no longer refuse requests
 
 ## The benchmark: measure instead of believing
 
-`lutin bench [model]` (or the « Test the speed » and « Full bench » buttons of the Models tab) measures **this model on this machine**:
+`lutin bench [model]` (or Models › Measures; « Speed only » for the short one) measures **this model on this machine**:
 
 | Measure | How |
 |---|---|
@@ -106,7 +127,7 @@ Measured ratings (0 to 10): *code* = 60 % code + 40 % tools; *creative* = 60 % F
 
 At launch (at most once a day, never blocking), then on demand with the buttons of the Models tab or `lutin update`:
 
-- **Check for updates**: compares the fingerprint of each installed model with that of Ollama's registry.
-- **Look for new models**: downloads the online catalogue (if configured), then compares with what you installed for each role. A proposal appears if a clearly better rated model fits your machine, or if yours no longer fits.
+- **Look for updates**: compares the fingerprint of each installed model with that of Ollama's registry.
+- **Look for better models**: downloads the online catalogue (if configured), then compares with what you installed for each role. A proposal appears if a clearly better rated model fits your machine, or if yours no longer fits.
 
 Nothing is downloaded without your approval. « Stop suggesting » remembers your refusal.

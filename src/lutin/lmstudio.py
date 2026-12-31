@@ -337,6 +337,8 @@ def remove_model(nom, lister=None):
     """Deletes the file of a downloaded model (and the folders it leaves empty).
 
     The file is looked up in LM Studio's list and must be INSIDE its models folder: nothing else is ever deleted."""
+    from . import storage
+
     found = next((m for m in (lister or models)() if m["nom"] == nom), None)
     root = models_folder().resolve()
     if not found or not found.get("chemin"):
@@ -346,7 +348,7 @@ def remove_model(nom, lister=None):
         raise ValueError(
             t("Le fichier de ce modèle n'est pas dans le dossier des modèles de LM Studio : Lutin ne le supprime pas.")
         )
-    target.unlink()
+    storage.delete_file(target)
     for folder in (target.parent, target.parent.parent):
         try:
             if folder != root and not any(folder.iterdir()):

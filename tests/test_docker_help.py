@@ -58,7 +58,7 @@ class Container(unittest.TestCase):
     def test_low_memory_is_reported(self):
         tmp = self.prepare()
         lines = self.lines(tmp, {str(tmp / "data"), str(tmp / "models")}, memoire=(4e9, 32e9))
-        self.assertTrue(any(n == "attention" and "4.0 Go" in t for n, t in lines), lines)
+        self.assertTrue(any(n == "attention" and "4,0 Go" in t for n, t in lines), lines)
 
     def test_unreachable_engine_is_error_saying_what_to_do(self):
         tmp = self.prepare()

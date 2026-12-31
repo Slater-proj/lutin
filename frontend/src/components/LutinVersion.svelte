@@ -5,6 +5,7 @@
   // reload is followed again. The status of the shell is read again (event `lutin-status`) when what it shows changes.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { held } from "../lib/held";
   import { may } from "../lib/rights.svelte";
   import { copyText } from "../lib/clipboard";
   import { untilRestarted, updateOver, type NewVersion, type UpdateView } from "../lib/lutin";
@@ -77,7 +78,7 @@
 
   async function waitForRestart(): Promise<void> {
     restarting = true;
-    const back = await untilRestarted(() => api("GET", "/status").then(() => true, () => false));
+    const back = await untilRestarted(() => api("GET", "/status").then(() => true, (cause) => cause instanceof ApiError && cause.code === "page_token")); // the new one knows nothing of this page: it answers
     if (back) location.reload();
     else problem = t("lutin.restart_failed");
     restarting = false;
@@ -145,9 +146,9 @@
   <p class="muted">{t("lutin.help")}</p>
   {#if startup}
     <div class="startup">
-      <label class="inline"><input type="checkbox" checked={startup.check_updates} disabled={busy || !canConfigure} onchange={(event) => setStartup({ check_updates: event.currentTarget.checked })} /> {t("lutin.check_at_start")}</label>
+      <label class="inline"><input type="checkbox" checked={startup.check_updates} use:held={{ value: startup.check_updates, busy }} disabled={busy || !canConfigure} onchange={(event) => setStartup({ check_updates: event.currentTarget.checked })} /> {t("lutin.check_at_start")}</label>
       {#if startup.autostart.possible}
-        <label class="inline"><input type="checkbox" checked={startup.autostart.installed} disabled={busy || !canConfigure} onchange={(event) => setStartup({ autostart: event.currentTarget.checked })} /> {t("lutin.autostart")}</label>
+        <label class="inline"><input type="checkbox" checked={startup.autostart.installed} use:held={{ value: startup.autostart.installed, busy }} disabled={busy || !canConfigure} onchange={(event) => setStartup({ autostart: event.currentTarget.checked })} /> {t("lutin.autostart")}</label>
         {#if startup.autostart.limits}<p class="muted">{startup.autostart.limits}</p>{/if}
       {/if}
     </div>

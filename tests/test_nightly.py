@@ -35,6 +35,17 @@ def report(**changes):
     return base
 
 
+class Workflow(unittest.TestCase):
+    def test_the_night_installs_the_dependencies_as_the_ci_does_before_it_measures(self):
+        """Lutin 3 does not start without them (ADR 0053): the measures would fail one after the other."""
+        folder = ROOT / ".github" / "workflows"
+        install = "python -m pip install --require-hashes --only-binary :all: -r src/lutin/data/requirements.txt"
+        night = (folder / "nightly.yml").read_text(encoding="utf-8")
+        self.assertIn(install, (folder / "ci.yml").read_text(encoding="utf-8"))
+        self.assertIn(install, night)
+        self.assertLess(night.index(install), night.index("tools/nightly.py collect"))
+
+
 class Compare(unittest.TestCase):
     def test_the_same_figures_are_no_regression(self):
         regressions, text = nightly.compare(report(), report(commit="bbbbbbb"))

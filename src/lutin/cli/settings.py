@@ -62,6 +62,15 @@ def command_works(args):
     return 0
 
 
+def _pairs(option, given):
+    """The NAME=VALUE pairs of a repeatable option; one without its « = » is refused, never left out without a word."""
+    for pair in given:
+        if "=" not in pair:
+            # The value may be a key typed without its name: it is not repeated on the screen.
+            raise ValueError(_t("{} attend NOM=VALEUR.").format(option))
+    return dict(pair.split("=", 1) for pair in given)
+
+
 def command_mcp(args):
     """`lutin mcp`: the MCP connectors on the command line (useful in Docker, where the page cannot edit them)."""
     folders, cfg = context()
@@ -76,12 +85,12 @@ def command_mcp(args):
         if args.action == "ajouter":
             if not args.nom or not args.cible:
                 raise ValueError(_t("lutin mcp add <nom> <commande ou adresse>"))
-            env = dict(x.split("=", 1) for x in args.env if "=" in x)
             connector_id = mcp.add(
                 args.nom,
                 None if args.cible.lower().startswith(("http://", "https://")) else args.cible,
                 args.cible if args.cible.lower().startswith(("http://", "https://")) else "",
-                env,
+                _pairs("--env", args.env),
+                _pairs("--header", args.header),
             )
             print(
                 _t("✔ Connecteur « {} » ajouté. Étape suivante : lutin mcp refresh {}").format(

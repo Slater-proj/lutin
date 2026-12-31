@@ -21,7 +21,7 @@ CONCEPTS = (
 )
 
 
-def fake_vectors(texts, model=None, timeout=60):
+def fake_vectors(texts, model=None, timeout=60, project=""):
     """One dimension per concept, and one for the rest: two texts sharing a concept are close."""
     computed = []
     for text in texts:

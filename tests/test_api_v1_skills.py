@@ -183,6 +183,31 @@ class Memory(unittest.TestCase):
         status, answer = call("PATCH", "/api/v1/memory", {"memory": "Likes coffee.", "base": fresh})
         self.assertEqual((status, answer["memory"]), (200, "Likes coffee."))
 
+    def test_a_note_added_while_the_person_writes_is_kept_with_their_text(self):
+        call("PATCH", "/api/v1/memory", {"memory": "# Mine\n"})
+        # a text without its notes section forgets nothing: the notes of this test go with the section emptied
+        self.addCleanup(lambda: call("PATCH", "/api/v1/memory", {"memory": "# Mine\n\n" + heading + "\n"}))
+        _m.add_note("the first note", author="user", source="test")
+        read = call("GET", "/api/v1/memory")[1]
+        heading = next(line for line in read["memory"].split("\n") if line.startswith("## "))
+        first = next(line for line in read["memory"].split("\n") if line.endswith("the first note"))
+        _m.add_note("added by the model meanwhile", author="user", source="test")
+        mine = (
+            read["memory"].replace("# Mine", "# Mine, read again").replace(first + "\n", "")
+            + "- 2026-12-01 : by hand\n"
+        )
+        status, answer = call("PATCH", "/api/v1/memory", {"memory": mine, "base": read})
+        self.assertEqual(status, 200, answer)
+        for kept in ("# Mine, read again", "added by the model meanwhile", "- 2026-12-01 : by hand"):
+            self.assertIn(kept, answer["memory"])
+        self.assertNotIn("the first note", answer["memory"], "what they took away is gone")
+        # the same words changed on both sides: only the person can choose
+        call("PATCH", "/api/v1/memory", {"memory": answer["memory"].replace("read again", "elsewhere")})
+        status, refused = call(
+            "PATCH", "/api/v1/memory", {"memory": answer["memory"].replace("read again", "here"), "base": answer}
+        )
+        self.assertEqual((status, refused["error"]["code"]), (409, "stale"))
+
     def test_refused_requests_say_why(self):
         for body in (
             {},

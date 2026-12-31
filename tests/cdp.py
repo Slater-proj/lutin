@@ -91,6 +91,20 @@ class WebSocket:
             pass
 
 
+# A French text shown by the page holds no-break spaces (before « : », « ? », inside the quotes, in « 24 576 »), which nobody can tell from an
+# ordinary space when writing a test. What the tests read is given with ordinary spaces, same length; which space goes where is checked by the unit
+# tests of frontend/src/lib/messages.ts. `nodeValue` and `data` still give the characters as they are.
+ORDINARY_SPACES = r"""(() => {
+  const plain = (text) => (typeof text === "string" ? text.replace(/[\u00a0\u202f]/g, " ") : text);
+  for (const [owner, name] of [[HTMLElement.prototype, "innerText"], [Node.prototype, "textContent"], [HTMLElement.prototype, "title"], [Element.prototype, "ariaLabel"]]) {
+    const own = Object.getOwnPropertyDescriptor(owner, name);
+    Object.defineProperty(owner, name, { ...own, get() { return plain(own.get.call(this)); } });
+  }
+  const read = Element.prototype.getAttribute;
+  Element.prototype.getAttribute = function (name) { return plain(read.call(this, name)); };
+})()"""
+
+
 class Page:
     def __init__(self, chrome, profil, size="1200,1400"):
         self.profil = Path(profil)
@@ -111,7 +125,8 @@ class Page:
         )
         port_file = self.profil / "DevToolsActivePort"
         start = time.time()
-        while time.time() - start < 30 and not port_file.is_file():
+        # Several browsers started together on a loaded machine: more than thirty seconds, once.
+        while time.time() - start < 90 and not port_file.is_file():
             time.sleep(0.2)
         if not port_file.is_file():
             self.processus.kill()
@@ -140,6 +155,7 @@ class Page:
         self.erreurs = []
         self.commande("Runtime.enable")
         self.commande("Page.enable")
+        self.commande("Page.addScriptToEvaluateOnNewDocument", source=ORDINARY_SPACES)
 
     def __enter__(self):
         return self
@@ -200,7 +216,14 @@ class Page:
         """Where the page was and what it showed when a wait ran out, and what the threads of this process (the test server runs in it) were
         doing: a wait that fails on a slow machine is otherwise a blank."""
         try:
-            page = self.evaluer("[location.href, document.readyState, document.body.innerText.slice(0, 300)]")
+            page = self.evaluer(
+                "[location.href, document.readyState, (document.querySelector('main') || document.body).innerText.slice(0, 900)]"
+            )
+            moving = self.evaluer(
+                "document.getAnimations().filter(a => a.playState === 'running').slice(0, 8).map(a => [a.animationName || a.transitionProperty,"
+                " a.currentTime, a.pending, a.effect.target?.className?.toString(), document.timeline.currentTime].join(' '))"
+            )
+            page = f"{page}\nerrors: {self.erreurs[-3:]}\nmoving: {moving}"
         except ErreurCdp as error:
             page = "page unreadable: %s" % error
         stacks = []

@@ -97,3 +97,15 @@ def project_decisions(request):
     ident = _project(request)
     replaced = request.query.get("replaced") == "1"
     return {"project": ident, "replaced": replaced, "decisions": decision_log.listing(ident, replaced)}
+
+
+@route("GET", "/projects/{id}/files", SESSION)
+def project_changed_files(request):
+    """The files the conversations of a project changed, for its map: `{project, more, files: [{path, date, changed_by:
+    [{conversation, date}]}]}`, the last one changed first; `more`: how many were left out. Read from the requests that can
+    still be undone. 404 for an unknown project, 409 `map_not_migrated` before M-7."""
+    from .. import map_files
+
+    ident = _project(request)
+    files, more = map_files.listing(ident)
+    return {"project": ident, "more": more, "files": files}

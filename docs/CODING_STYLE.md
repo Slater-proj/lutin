@@ -11,7 +11,7 @@ by `ruff` where a tool can check them, and by review otherwise.
 - **French** stays the language in which **texts shown to the user** are written: they go through `t("…")` (`lutin.i18n`) and are translated
   in `src/lutin/langues/*.json`. Never translate a string literal passed to `t()`: it is the key of its translation.
 - **Stored data keeps its keys** (`nom`, `reglages`, `etat`…): settings, conversations, add-on manifests and the HTTP contract are formats that
-  users' files depend on. A key changes only through a versioned migration with a backup (see `docs/adr/0017-sqlite-store.md`).
+  users' files depend on. A key changes only through a versioned migration with a backup (see `docs/adr/0017-conversations-in-sqlite.md`).
 
 ## Layout
 

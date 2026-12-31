@@ -1,11 +1,13 @@
-"""Check that every model of the catalog still exists in the Ollama registry.
+"""Check that every model of the catalog still exists where it is published: the Ollama registry, Hugging Face.
 
     python tools/check_catalog.py
 
 Exit code 1 if at least one model has disappeared (the weekly CI then opens an alert). Network errors do not count as
-disappearances: a model is declared missing only when the registry explicitly answers "not found".
+disappearances: a model is declared missing only when the site explicitly answers "not found", or when it lists the files
+of a repository without the one the catalog gives.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -18,6 +20,12 @@ def disparus(cat, http=updates.http_get):
     """[(model id, reason)] for the models the registry no longer knows."""
     missing, uncertain = [], []
     for m in cat["modeles"]:
+        if m.get("depot"):
+            gone, unsure = _repository(m, http)
+            missing += gone
+            uncertain += unsure
+        if m.get("hors_ollama"):
+            continue
         namespace, name, tag = updates.split_model_name(m["id"])
         try:
             status, _, _ = http(
@@ -31,6 +39,23 @@ def disparus(cat, http=updates.http_get):
         elif status != 200:
             uncertain.append((m["id"], f"réponse {status}"))
     return missing, uncertain
+
+
+def _repository(m, http):
+    """(missing, uncertain) for the files the catalog gives of a model published on Hugging Face."""
+    try:
+        status, _, body = http(f"https://huggingface.co/api/models/{m['depot']}/tree/main?recursive=true", {})
+    except OSError as e:
+        return [], [(m["id"], f"réseau : {e}")]
+    if status in (404, 401):
+        return [(m["id"], f"dépôt introuvable : {m['depot']}")], []
+    if status != 200:
+        return [], [(m["id"], f"réponse {status}")]
+    try:
+        there = {entry.get("path") for entry in json.loads(body)}
+    except ValueError:
+        return [], [(m["id"], "réponse illisible")]
+    return [(m["id"], f"fichier absent : {p['fichier']}") for p in m["precisions"] if p["fichier"] not in there], []
 
 
 def principal():

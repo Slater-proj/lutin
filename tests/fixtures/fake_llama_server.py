@@ -14,6 +14,8 @@ token), a request goes to the slot it names (`id_slot`) or else to slot 0, as if
 conversation; `--help` lists `--spec-type` (`LUTIN_FAUX_SPEC_HELP` replaces the line, empty for an older build), and
 `--spec-type ngram-mod` writes 1.6 times faster, `ngram-simple` 1.1 times; `LUTIN_FAUX_SPEC_ORDINARY` multiplies that
 speed on a prompt that does not ask to copy or repeat (where nothing in the prompt can be guessed from).
+3.0: `--spec-draft-model` counts as `-md`; `--lora` enables POST /lora-adapters, whose body `LUTIN_FAUX_LORA` logs;
+`LUTIN_FAUX_SANS_LORA` makes the server exit as llama-server does on an adapter made for another model.
 For lutin.llamacpp_tuning: `LUTIN_FAUX_MOE_SPEEDS`, a JSON object {"auto" or N: tokens/s}, sets the speed of a run
 without `--n-cpu-moe` ("auto") or with `--n-cpu-moe N`; 0 makes that run exit (the model does not fit on the card).
 A whole answer then also carries `predicted_ms`."""
@@ -46,8 +48,12 @@ if os.environ.get("LUTIN_FAUX_SANS_SPEC") and "--spec-type" in args:
 if os.environ.get("LUTIN_FAUX_MOE_ONLY") and "--n-cpu-moe" not in args:
     print("cudaMalloc failed: out of memory")
     sys.exit(1)
+if os.environ.get("LUTIN_FAUX_SANS_LORA") and "--lora" in args:
+    print("common_init_from_params: failed to apply lora adapter 'x.gguf'")
+    sys.exit(1)
 SPEED = 10.0
-if "-md" in args:
+DRAFTED = "-md" in args or "--spec-draft-model" in args
+if DRAFTED:
     SPEED *= float(os.environ.get("LUTIN_FAUX_DRAFT_SPEED") or 2.5)
 if "-ctk" in args:
     SPEED *= 0.95
@@ -97,6 +103,11 @@ class H(BaseHTTPRequestHandler):
             # every request body, one JSON line each, for the tests that look at what Lutin sent
             with open(os.environ["LUTIN_FAUX_BODIES"], "a", encoding="utf-8") as bodies_log:
                 bodies_log.write(json.dumps(body) + chr(10))
+        if self.path == "/lora-adapters":
+            if os.environ.get("LUTIN_FAUX_LORA"):
+                with open(os.environ["LUTIN_FAUX_LORA"], "a", encoding="utf-8") as lora_log:
+                    lora_log.write(json.dumps(body) + chr(10))
+            return self._json({"success": True})
         global model
         if ROUTEUR:
             if body.get("model") not in NAMES:
@@ -157,7 +168,7 @@ class H(BaseHTTPRequestHandler):
         last_role = (messages[-1] if messages else {}).get("role")
         calls_tool = bool(body.get("tools")) and last_role == "user"
         text = "Il est 14 h 32." if last_role == "tool" else "réponse de %s (contexte %s)" % (model, ctx)
-        if "-md" in args and os.environ.get("LUTIN_FAUX_DRAFT_TEXT"):
+        if DRAFTED and os.environ.get("LUTIN_FAUX_DRAFT_TEXT"):
             text = os.environ["LUTIN_FAUX_DRAFT_TEXT"]
         prompt = json.dumps(messages)
         slot = int(body["id_slot"]) if isinstance(body.get("id_slot"), int) else 0

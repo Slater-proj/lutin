@@ -10,11 +10,13 @@ updates:
       outils-ci:
         patterns: ["*"]
     open-pull-requests-limit: 2
-  # The tools of the interface (frontend/, development dependencies only: nothing of it is shipped), one grouped request per month.
+  # The tools of the interface (frontend/), one grouped request per month.
   - package-ecosystem: npm
     directory: /frontend
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 14          # ADR 0053: a new version waits two weeks (security fixes are not held back)
     groups:
       interface:
         patterns: ["*"]
@@ -23,6 +25,18 @@ updates:
       # svelte-check accepts TypeScript 5 or 6 only: lift this once it supports 7.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+  # The development tools (ruff, coverage, build, pip-audit). The dependencies of Lutin itself are locked in
+  # src/lutin/data/requirements.txt by `python tools/dependency_policy.py lock`.
+  - package-ecosystem: pip
+    directory: /requirements
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      outils-python:
+        patterns: ["*"]
+    open-pull-requests-limit: 1
   # The base image of the Docker build.
   - package-ecosystem: docker
     directory: /

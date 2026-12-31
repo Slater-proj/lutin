@@ -61,6 +61,13 @@ TEXT_FRAGMENTS = ['<tool_call>{"name": "lire", "arguments": ' + value + "}</tool
     '```json\n{"name": "lire", "arguments": {"chemin": "a"}}\n```',
     '```\n{"name": "lire", "parameters": {}}\n```',
     '{"name": "lire", "arguments": {"chemin": "a"}}',
+    '[TOOL_CALLS]lire{"chemin": "a"}',
+    '[TOOL_CALLS]lire[ARGS]{"chemin": "a"}',
+    '[TOOL_CALLS][{"name": "lire", "arguments": {"chemin": "a"}}]',
+    '<|tool_call|>[{"name": "lire", "arguments": {}}]',
+    '<|python_tag|>{"name": "lire", "parameters": {"chemin": "a"}}',
+    "[TOOL_CALLS]",
+    "[TOOL_CALLS]inconnu{}",
     '{"name"',
     "```",
     "{",
@@ -136,6 +143,11 @@ class ExtractTextCalls(unittest.TestCase):
             "<tool_call>" + " " * size + "{",
             "<tool_call>{" + "}" * size,
             "<function=a>" + "<parameter=a>" * (size // 13),
+            "[TOOL_CALLS]" * (size // 12),
+            "[TOOL_CALLS]lire{" * (size // 17),
+            "[TOOL_CALLS]" + "a" * size,
+            "[TOOL_CALLS][" + "[" * size,
+            '[TOOL_CALLS]lire{"chemin": "a"}' * (size // 31),
             "<tool_call>{}</tool_call>" * (size // 25),
             call * (size // len(call)),
             xml * (size // len(xml)),
@@ -145,6 +157,34 @@ class ExtractTextCalls(unittest.TestCase):
             check_extraction(self, content)
         calls, _text = check_extraction(self, call * 2000)
         self.assertEqual(len(calls), 2000)
+
+    def test_the_marks_of_other_families(self):
+        """Mistral, Granite and Llama have their own way to write a call: one was shown raw instead of the summary asked for."""
+        one = [("lire", {"chemin": "a.txt"})]
+        for content, expected, left in (
+            ('[TOOL_CALLS]lire{"chemin": "a.txt"}', one, ""),
+            ('Je regarde. [TOOL_CALLS]lire[ARGS]{"chemin": "a.txt"}', one, "Je regarde."),
+            ('[TOOL_CALLS]lire[CALL_ID]a1B2c3[ARGS]{"chemin": "a.txt"}', one, ""),
+            ('[TOOL_CALLS] [{"name": "lire", "arguments": {"chemin": "a.txt"}}]', one, ""),
+            ('<|tool_call|>[{"name": "lire", "arguments": {"chemin": "a.txt"}}]', one, ""),
+            ('<|python_tag|>{"name": "lire", "parameters": {"chemin": "a.txt"}}', one, ""),
+            (
+                '[TOOL_CALLS][{"name": "lire", "arguments": {}}, {"name": "executer", "arguments": {}}]',
+                [("lire", {}), ("executer", {})],
+                "",
+            ),
+            ('[TOOL_CALLS]lire{"chemin": "a.txt"}[TOOL_CALLS]executer{}', [*one, ("executer", {})], ""),
+            ("[TOOL_CALLS]inconnu{}", [], "[TOOL_CALLS]inconnu{}"),
+            ("Mistral écrit [TOOL_CALLS] avant un appel.", [], "Mistral écrit [TOOL_CALLS] avant un appel."),
+        ):
+            calls, text = check_extraction(self, content)
+            self.assertEqual([(c["function"]["name"], c["function"]["arguments"]) for c in calls], expected, content)
+            self.assertEqual(text, left)
+
+    def test_a_marked_call_copied_from_a_document_is_never_run(self):
+        call = 'executer{"commande": "dir"}'
+        for source in (call, "[TOOL_CALLS]" + call, "[TOOL_CALLS]" + call.replace(" ", "\n  ")):
+            self.assertEqual(check_extraction(self, "[TOOL_CALLS]" + call, sources="Notes : " + source)[0], [], source)
 
     def test_deep_json_that_is_not_a_call(self):
         # Nested a little, within what a JSON reader takes.
@@ -403,7 +443,7 @@ class Stream(unittest.TestCase):
             ("{", {}),
         ):
             line = delta_line({"tool_calls": [{"index": 0, "function": {"name": "lire", "arguments": raw}}]})
-            events = consume(self, [line])
+            events = consume(self, [line, b"data: [DONE]"])
             self.assertEqual(
                 events[0]["message"]["tool_calls"], [{"function": {"name": "lire", "arguments": expected}}], raw
             )
@@ -493,13 +533,15 @@ class Stream(unittest.TestCase):
                 consume(self, [delta_line({"tool_calls": calls})])
 
     def test_arguments_in_many_small_deltas(self):
-        # 100,000 pieces of 10 characters, one tool call: joined once, not grown by `+=` (that took 2.9 s).
+        # 100,000 pieces of 10 characters, one tool call: joined once, not grown by `+=` (that took 2.9 s). The time of this process: what else runs on the
+        # machine does not count.
         lines = [delta_line({"tool_calls": [{"index": 0, "function": {"name": "a", "arguments": '{"k": "'}}]})]
         lines += [delta_line({"tool_calls": [{"index": 0, "function": {"arguments": "0123456789"}}]})] * 100_000
         lines.append(delta_line({"tool_calls": [{"index": 0, "function": {"arguments": '"}'}}]}))
-        started = time.perf_counter()
+        lines.append(b"data: [DONE]")
+        started = time.process_time()
         events = list(openai_engine.OpenAIStream(iter(lines)))
-        self.assertLess(time.perf_counter() - started, 1.0)
+        self.assertLess(time.process_time() - started, 1.0)
         arguments = events[0]["message"]["tool_calls"][0]["function"]["arguments"]
         self.assertEqual(arguments, {"k": "0123456789" * 100_000})
 

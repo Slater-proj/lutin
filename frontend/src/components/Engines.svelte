@@ -2,12 +2,14 @@
   // The engines: the programs that run the models, one card each (ADR 0020). Which one is in use, what each one allows right now (start, stop, install, update…), and the task it is
   // carrying out. An engine that cannot run on this machine is folded under « Other engines », with the reason on its card.
   // What changes the machine (install, uninstall, reinstall, update) says what it does and waits for a click before it is sent with `confirm`; the server refuses it otherwise.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes, percent } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
   import EngineFolders from "./EngineFolders.svelte";
   import EngineSettings from "./EngineSettings.svelte";
+  import OptionalEngines from "./OptionalEngines.svelte";
   import { working, type EngineView } from "../lib/setup";
 
   let { onchanged, canConfigure = false }: { onchanged: () => void; canConfigure?: boolean } = $props();
@@ -70,7 +72,7 @@
 
   onMount(() => {
     void load().catch((cause) => (problem = explain(cause)));
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (alive && !busy && engines?.some((engine) => working(engine))) void load().catch(() => undefined);
     }, 1000);
     return () => {
@@ -79,6 +81,10 @@
     };
   });
 </script>
+
+{#snippet settingsButton(engine: EngineView)}
+  <button type="button" class="button quiet" aria-expanded={settingsOf === engine.id} onclick={() => (settingsOf = settingsOf === engine.id ? "" : engine.id)}>{t("eset.open")}<span class="visually-hidden"> {engine.name}</span></button>
+{/snippet}
 
 {#snippet card(engine: EngineView)}
   {@const task = engine.task}
@@ -101,14 +107,12 @@
       </details>
     {/if}
 
-    <button type="button" class="button quiet" aria-expanded={settingsOf === engine.id} onclick={() => (settingsOf = settingsOf === engine.id ? "" : engine.id)}>{t("eset.open")}<span class="visually-hidden"> {engine.name}</span></button>
-    {#if settingsOf === engine.id}<EngineSettings engine={engine.id} {canConfigure} />{/if}
 
     {#if task && task.state === "running"}
       {@const share = percent(task.done, task.total)}
       <progress max="100" value={share ?? undefined} aria-label={engine.name}></progress>
-      <p class="muted" role="status">{task.text}{share !== null ? " · " + share + " %" : ""}{task.total ? " · " + formatBytes(task.done, lang) + " / " + formatBytes(task.total, lang) : ""}</p>
-      <div class="actions"><button type="button" class="button" disabled={busy || !canConfigure} onclick={() => cancel(engine)}>{t("engines.cancel_task")}</button></div>
+      <p class="muted" role="status">{task.text}{share !== null ? " · " + t("percent", share) : ""}{task.total ? " · " + formatBytes(task.done, lang) + " / " + formatBytes(task.total, lang) : ""}</p>
+      <div class="actions"><button type="button" class="button" disabled={busy || !canConfigure} onclick={() => cancel(engine)}>{t("engines.cancel_task")}</button>{@render settingsButton(engine)}</div>
     {:else}
       {#if task && task.state === "failed"}<p class="error" role="status">{task.error}</p>{/if}
       {#if asking && asking.id === engine.id}
@@ -126,9 +130,11 @@
           {#each ACTIONS.filter((action) => engine.actions[action].possible) as action (action)}
             <button type="button" class="button" disabled={busy || !canConfigure} onclick={() => click(engine, action)}>{t(("engines.action." + action) as MessageKey)}</button>
           {/each}
+          {@render settingsButton(engine)}
         </div>
       {/if}
     {/if}
+    {#if settingsOf === engine.id}<EngineSettings engine={engine.id} {canConfigure} />{/if}
   </li>
 {/snippet}
 
@@ -153,6 +159,7 @@
         </ul>
       </details>
     {/if}
+    <OptionalEngines {canConfigure} onuse={() => void act(async () => undefined)} />
     <EngineFolders {canConfigure} ollama={engines.some((engine) => engine.id === "ollama" && engine.installed)} />
   {/if}
 </section>

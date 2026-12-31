@@ -1,0 +1,21 @@
+{
+ "id": "a_chain",
+ "title": "A feature along a chain of three modules",
+ "why": "each step needs the one before: splitting helps less",
+ "request": "Tasks get a priority, from 1 (urgent) to 3 (the usual one):\n- model.py: Task has a field priority, 3 when it is not given.\n- service.py: add(tasks, title, priority=3) keeps it and raises ValueError for anything but 1, 2 or 3; remaining gives the urgent tasks first, and keeps the order they were added in for the same priority.\n- cli.py: \"add !1 Buy milk\" adds the task « Buy milk » with priority 1; \"add Buy milk\" works as before. With another figure (\"add !7 Buy milk\") the task is not added and the program prints the line: unknown priority\nThe tests run with: python -B -m unittest discover -s tests -t .",
+ "files": {
+  "model.py": "\"\"\"A task of the list.\"\"\"\n\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    title: str\n    done: bool = False\n",
+  "service.py": "\"\"\"What can be done with the list.\"\"\"\n\nfrom model import Task\n\n\ndef add(tasks, title):\n    return [*tasks, Task(title)]\n\n\ndef remaining(tasks):\n    return [task for task in tasks if not task.done]\n",
+  "cli.py": "\"\"\"The command line: `add TITLE` for each task, then `list`.\"\"\"\n\nimport service\n\n\ndef run(lines):\n    \"\"\"The lines the program prints for these commands.\"\"\"\n    tasks, out = [], []\n    for line in lines:\n        command, _, rest = line.partition(\" \")\n        if command == \"add\":\n            tasks = service.add(tasks, rest)\n        elif command == \"list\":\n            out += [task.title for task in service.remaining(tasks)]\n    return out\n",
+  "tests/test_list.py": "import unittest\n\nimport cli\n\n\nclass List(unittest.TestCase):\n    def test_add_and_list(self):\n        self.assertEqual(cli.run([\"add Buy milk\", \"add Call\", \"list\"]), [\"Buy milk\", \"Call\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+  "tests/__init__.py": ""
+ },
+ "held_out": {
+  "held_out/test_priority.py": "import unittest\n\nimport cli\nimport model\nimport service\n\n\nclass Priority(unittest.TestCase):\n    def test_model_and_service(self):\n        self.assertEqual(model.Task(\"a\").priority, 3)\n        tasks = service.add(service.add(service.add([], \"a\"), \"b\", 1), \"c\", 1)\n        self.assertEqual([task.title for task in service.remaining(tasks)], [\"b\", \"c\", \"a\"])\n        for wrong in (0, 4):\n            with self.assertRaises(ValueError):\n                service.add([], \"a\", wrong)\n\n    def test_the_command_line(self):\n        lines = [\"add Read\", \"add !2 Call\", \"add !1 Buy milk\", \"add !7 Fly\", \"list\"]\n        self.assertEqual(cli.run(lines), [\"unknown priority\", \"Buy milk\", \"Call\", \"Read\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+ },
+ "reference": {
+  "model.py": "\"\"\"A task of the list.\"\"\"\n\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    title: str\n    done: bool = False\n    priority: int = 3\n",
+  "service.py": "\"\"\"What can be done with the list.\"\"\"\n\nfrom model import Task\n\n\ndef add(tasks, title, priority=3):\n    if priority not in (1, 2, 3):\n        raise ValueError(\"priority\")\n    return [*tasks, Task(title, priority=priority)]\n\n\ndef remaining(tasks):\n    return sorted((task for task in tasks if not task.done), key=lambda task: task.priority)\n",
+  "cli.py": "\"\"\"The command line: `add TITLE` for each task, then `list`.\"\"\"\n\nimport service\n\n\ndef run(lines):\n    \"\"\"The lines the program prints for these commands.\"\"\"\n    tasks, out = [], []\n    for line in lines:\n        command, _, rest = line.partition(\" \")\n        if command == \"add\":\n            priority = 3\n            if rest[:1] == \"!\" and rest[2:3] == \" \":\n                priority, rest = rest[1], rest[3:]\n                priority = int(priority) if priority.isdigit() else 0\n            try:\n                tasks = service.add(tasks, rest, priority)\n            except ValueError:\n                out.append(\"unknown priority\")\n        elif command == \"list\":\n            out += [task.title for task in service.remaining(tasks)]\n    return out\n"
+ }
+}

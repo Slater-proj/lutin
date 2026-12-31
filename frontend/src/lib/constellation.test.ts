@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { constellation, EXTENT, freshlyWritten, glide, panned, pathToRoot, zoomed, ZOOM_MAX, ZOOM_MIN } from "./constellation";
+import { constellation, EXTENT, freshlyWritten, glide, labelAt, panned, pathToRoot, zoomed, ZOOM_MAX, ZOOM_MIN } from "./constellation";
 import type { MapNode } from "./project_map";
 
 function node(id: string, level: MapNode["level"], parent: string, more: Partial<MapNode> = {}): MapNode {
@@ -80,4 +80,13 @@ describe("the constellation of a project's map", () => {
     expect(panned({ k: 1, x: 0, y: 0 }, 10_000, -10_000)).toEqual({ k: 1, x: EXTENT, y: -EXTENT });
     expect(glide(2, 320)).toBe(320);
   });
+});
+
+it("a name at the edge is written away from the centre, the others under their star", () => {
+  const { stars } = constellation(MAP, "Projet");
+  for (const star of stars) {
+    const label = labelAt(star);
+    if (star.level !== "conversation") expect(label.anchor).toBe("middle");
+    else if (label.anchor !== "middle") expect(label.anchor).toBe(star.x > 0 ? "start" : "end");
+  }
 });

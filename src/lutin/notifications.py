@@ -18,7 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import storage
+from . import outbound_log, secret_detector, secret_files, storage
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -68,14 +68,15 @@ def path_of():
 
 def _read():
     """Return the valid channels stored in the file."""
-    raw = storage.read_json(path_of(), {})
-    channels = raw.get("canaux") if isinstance(raw, dict) else []
+    raw = secret_files.opened(secret_files.NOTIFICATIONS, storage.read_json(path_of(), {}), path_of().parent)
+    channels = raw.get("canaux")
     return [c for c in (channels or []) if isinstance(c, dict) and c.get("id") and c.get("type") in TYPES]
 
 
 def _write(channels):
     """Store the channels in their file, atomically."""
-    storage.write_atomic(path_of(), json.dumps({"canaux": channels}, ensure_ascii=False, indent=1))
+    kept = secret_files.sealed(secret_files.NOTIFICATIONS, {"canaux": channels}, path_of().parent)
+    storage.write_atomic(path_of(), json.dumps(kept, ensure_ascii=False, indent=1))
 
 
 def channel_types():
@@ -251,9 +252,12 @@ def send(ident, title, message, open_url=None):
     channel = find(ident)
     if channel is None:
         raise ValueError(_t("Ce canal n'existe plus."))
+    title, message = secret_detector.redact(title), secret_detector.redact(message)  # it leaves this machine
     address, body, headers = _request(channel, title, message)
+    sent = False
     try:
         _post(address, body, headers, open_url)
+        sent = True
     except urllib.error.HTTPError as e:
         e.close()
         raise ValueError(
@@ -262,6 +266,10 @@ def send(ident, title, message, open_url=None):
     except (urllib.error.URLError, OSError, ValueError) as e:
         reason = getattr(e, "reason", e)
         raise ValueError(_t("« {} » n'a pas répondu : {}").format(channel["nom"], str(reason)[:120])) from None
+    finally:
+        outbound_log.note(
+            outbound_log.NOTIFICATION, service=channel["nom"], address=address, detail=f"{title} — {message}", ok=sent
+        )
     return True
 
 

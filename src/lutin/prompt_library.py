@@ -17,7 +17,7 @@ import json
 import re
 from pathlib import Path
 
-from . import storage
+from . import secret_detector, storage
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -77,6 +77,7 @@ def write(name: str, text: str) -> bool:
         raise ValueError(_t("Le texte du prompt est vide."))
     if len(text) > MAX_TEXT:
         raise ValueError(_t("Le texte du prompt est trop long ({} caractères au plus).").format(MAX_TEXT))
+    secret_detector.refuse(text)  # the library is read by the models and carried by the backup
     created = not f.is_file()
     if created and len(listing()) >= MAX_PROMPTS:
         raise ValueError(_t("Trop de prompts ({} au plus) : supprime-en un d'abord.").format(MAX_PROMPTS))
@@ -88,7 +89,7 @@ def delete(name: str) -> None:
     """Removes a prompt. ValueError when there is none."""
     f = _file(name)
     try:
-        f.unlink()
+        storage.delete_file(f)
     except FileNotFoundError:
         raise ValueError(_t("Prompt inconnu : {}").format(name)) from None
 

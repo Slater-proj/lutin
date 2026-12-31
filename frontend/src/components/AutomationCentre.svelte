@@ -1,15 +1,17 @@
 <script lang="ts">
-  // The automation centre (V2 UI-007), a part of the Agents screen (#/agents/automation): what Lutin starts by itself, put together from what the API
+  // The automation centre (V2 UI-007), a part of the Agents screen (#/automations/automation): what Lutin starts by itself, put together from what the API
   // already gives: the scheduled tasks (with their weekly, interval or cron trigger and their recipe), the goals (with their budgets) and the heartbeats.
   // Each block is short and leads to the page where it is managed (nothing is duplicated). The one thing that was missing is here: a form that sets a
   // scheduled task off at an interval, by a cron rule or through a recipe, for a session with the configurator right. The checks of a recipe are
   // shown and approved before the task is created (the server answers 409 `checks_need_approval`). Read again every 15 s.
+  import { seenInterval } from "../lib/seen_interval";
   import { onDestroy, onMount } from "svelte";
+  import StartHere from "./StartHere.svelte";
   import { api, ApiError } from "../lib/api";
   import { beatCounts, cronLooksRight, INTERVAL_RANGE, RETRIES_MAX, scheduleBody, scheduleCounts, sendable, startValues, type Form, type RecipeSummary } from "../lib/automation";
   import type { Goal } from "../lib/goals";
   import type { Heartbeat } from "../lib/heartbeats";
-  import { language, t, type MessageKey } from "../lib/messages";
+  import { colon, language, t, type MessageKey } from "../lib/messages";
   import { loadRights, may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
   import { dayList, isEveryDay, shownMoment, type ScheduledTask } from "../lib/tasks";
@@ -26,7 +28,8 @@
   let channels = $state<{ id: string; name: string }[]>([]);
   const allowed = $derived(may());
   let busy = $state(false);
-  let problem = $state("");
+  let problem = $state(""); // why the last creation was refused: it stays until the next one
+  let unread = $state(""); // what could not be read: gone with the next reading
   let notice = $state("");
   let waiting = $state<Check[]>([]);
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -45,7 +48,7 @@
     if (seenGoals.status === "fulfilled") goals = seenGoals.value.goals;
     if (seenBeats.status === "fulfilled") beats = seenBeats.value.heartbeats;
     const failed = [seenTasks, seenGoals, seenBeats].find((answer) => answer.status === "rejected");
-    problem = failed ? explainError((failed as PromiseRejectedResult).reason) : "";
+    unread = failed ? explainError((failed as PromiseRejectedResult).reason) : "";
   }
 
   function chooseRecipe(name: string): void {
@@ -92,7 +95,7 @@
     api<{ channels: { id: string; name: string }[] }>("GET", "/notification-channels")
       .then((answer) => (channels = answer.channels))
       .catch(() => undefined);
-    timer = setInterval(() => {
+    timer = seenInterval(() => {
       if (!busy) void load();
     }, 15000);
   });
@@ -102,18 +105,16 @@
 <section class="automation" aria-labelledby="auto-title">
   <h2 id="auto-title">{t("auto.title")}</h2>
   <p class="muted">{t("auto.intro")}</p>
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if problem || unread}<p class="problem" role="alert">{problem || unread}</p>{/if}
   {#if notice}<p class="muted" role="status">{notice}</p>{/if}
   {#if tasks === null && goals === null && beats === null}
     <p class="muted">{t("diag.loading")}</p>
   {:else}
-    <p class="summary" role="status">{t("auto.summary", schedule.active, working, beatsOn)}</p>
+    {#if schedule.active || working || beatsOn}<p class="summary" role="status">{t("auto.summary", schedule.active, working, beatsOn)}</p>{/if}
 
+    {#if tasks?.length}
     <div class="block">
       <h3>{t("auto.tasks")}</h3>
-      {#if !tasks || tasks.length === 0}
-        <p class="empty">{t("auto.tasks_none")}</p>
-      {:else}
         <p class="muted">{t("auto.tasks_detail", schedule.automatic, schedule.recipes)}</p>
         <ul class="items" aria-label={t("auto.tasks")}>
           {#each tasks.slice(0, SHOWN) as task (task.id)}
@@ -126,15 +127,13 @@
           {/each}
         </ul>
         {#if tasks.length > SHOWN}<p class="muted">{t("auto.more", tasks.length - SHOWN)}</p>{/if}
-      {/if}
-      <p><a href="#/agents/tasks">{t("centre.manage")} : {t("auto.tasks")}</a></p>
+      <p><a href="#/automations/tasks">{colon(t("centre.manage"), t("auto.tasks"))}</a></p>
     </div>
+    {/if}
 
+    {#if goals?.length}
     <div class="block">
       <h3>{t("auto.goals")}</h3>
-      {#if !goals || goals.length === 0}
-        <p class="empty">{t("auto.goals_none")}</p>
-      {:else}
         <ul class="items" aria-label={t("auto.goals")}>
           {#each goals.slice(0, SHOWN) as goal (goal.id)}
             <li>
@@ -145,15 +144,13 @@
           {/each}
         </ul>
         {#if goals.length > SHOWN}<p class="muted">{t("auto.more", goals.length - SHOWN)}</p>{/if}
-      {/if}
-      <p><a href="#/agents/goals">{t("centre.manage")} : {t("auto.goals")}</a></p>
+      <p><a href="#/agents/goals">{colon(t("centre.manage"), t("auto.goals"))}</a></p>
     </div>
+    {/if}
 
+    {#if beats?.length}
     <div class="block">
       <h3>{t("auto.beats")}</h3>
-      {#if !beats || beats.length === 0}
-        <p class="empty">{t("auto.beats_none")}</p>
-      {:else}
         <ul class="items" aria-label={t("auto.beats")}>
           {#each beats.slice(0, SHOWN) as beat (beat.id)}
             <li>
@@ -165,8 +162,9 @@
           {/each}
         </ul>
         {#if beats.length > SHOWN}<p class="muted">{t("auto.more", beats.length - SHOWN)}</p>{/if}
-      {/if}
     </div>
+    {/if}
+    {#if !tasks?.length && !goals?.length && !beats?.length}<p class="empty">{t("auto.nothing")}</p>{/if}
   {/if}
 
   {#if allowed}
@@ -264,6 +262,15 @@
       </form>
     </details>
   {/if}
+
+  <StartHere
+    title={t("start.automations")}
+    items={[
+      { icon: "automations", name: t("agents.tab.tasks"), help: t("start.at_time"), href: "#/automations/tasks" },
+      { icon: "book", name: t("recipes.title"), help: t("start.recipe"), href: "#/automations/recipes" },
+      { icon: "waiting", name: t("notifications.title"), help: t("start.notify"), href: "#/automations/notifications" },
+    ]}
+  />
 </section>
 
 <style>

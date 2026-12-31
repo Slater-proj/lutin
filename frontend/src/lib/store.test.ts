@@ -56,6 +56,7 @@ describe("formatInstalls", () => {
     expect(formatInstalls(245_736)).toBe("246k");
     expect(formatInstalls(1_200_000)).toBe("1.2M");
     expect(formatInstalls(3_000_000)).toBe("3M");
+    expect(formatInstalls(4_700, "fr")).toBe("4,7k");
   });
 });
 

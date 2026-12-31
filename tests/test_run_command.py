@@ -6,7 +6,9 @@ refused, never waited for: only what a rule or the run's own options allow happe
 
 import io
 import json
+import os
 import shutil
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -101,6 +103,15 @@ class RunJson(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
+    def setUp(self):
+        # `lutin` reads the configuration of the installation it finds and leaves its path in LUTIN_CONFIG: without this,
+        # it was the real one of the machine, and the tests that followed wrote in the person's own work folder
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        env = mock.patch.dict(os.environ, {"LUTIN_HOME": home.name})
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_the_command_line_reaches_the_run(self):
         seen = {}
 

@@ -44,7 +44,7 @@ Changer de modèle = relancer avec un autre `LUTIN_GGUF`. (Le mode routeur, plus
 | Intel (SYCL) | `llamacpp-intel` | pareil |
 | aucune | `llamacpp-cpu` ou `ollama` | rien |
 
-Mesure, ne suppose pas : une puce graphique intégrée peut être **plus lente** que le processeur (essai fait sur un Core Ultra 5 : environ 8 contre 11 jetons/s).
+Mesure, ne suppose pas : une puce graphique intégrée peut être **plus lente** que le processeur (essai fait sur un processeur Intel : environ 8 contre 11 jetons/s).
 
 ## 2. Docker sous Linux
 

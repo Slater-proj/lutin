@@ -12,6 +12,13 @@ from .paths import path_hint, rel, safe_path
 def list_tool(dossier="."):
     """List a project folder: sub-folders first, files with their size, technical folders flagged as ignored."""
     d = safe_path(dossier)
+    if not d.exists():
+        # said as it is: a model told « not a folder » looked for it elsewhere instead of writing in it
+        above = next(p for p in d.parents if p.is_dir())
+        there = list_tool(rel(above)).split("\n")
+        return _t(
+            "(le dossier {} n'existe pas ; il se crée tout seul au premier fichier que tu y écris. Dans {} il y a :)\n{}"
+        ).format(rel(d), rel(above), "\n".join(there[:40]))
     if not d.is_dir():
         raise _m.ToolError(_t("Ce n'est pas un dossier : ") + rel(d) + path_hint())
     entries = []

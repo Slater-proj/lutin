@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import engines
+from . import engines, locality
 from .i18n import t
 from . import app_context as _context
 
@@ -147,7 +147,7 @@ def path_ollama():
 def external_ollama(env=None):
     """Does OLLAMA_URL point to another container (Compose profile "ollama")? Then Lutin installs and starts nothing."""
     address = ((os.environ if env is None else env).get("OLLAMA_URL") or "").strip()
-    return bool(address) and not engines.is_local(address)
+    return bool(address) and not locality.is_loopback(address)
 
 
 # --------------------------------------------------------------------------- installing Ollama

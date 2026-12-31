@@ -140,14 +140,70 @@ class Team(unittest.TestCase):
         device = V.DEVICE
         self.assertEqual(call("GET", "/api/v1/team", who=device)[0], 200)
         self.assertEqual(call("GET", f"/api/v1/team/{ident}", who=device)[0], 200)
-        for path in ("approve", "refuse", "retry", "drop", "limits", "merge", "discard"):
+        for path in ("approve", "refuse", "retry", "drop", "limits", "merge", "discard", "resume", "accept"):
             status, answer = call("POST", f"/api/v1/team/{ident}/{path}", {"worker": "a"}, who=device)
             self.assertEqual((status, answer["error"]["code"]), (403, "configurator"), path)
         self.assertEqual(
             call("POST", "/api/v1/team", {"project": self.project, "goal": "x"}, who=device)[1]["error"]["code"],
             "configurator",
         )
+        status, answer = call("POST", f"/api/v1/team/{ident}/pause", {}, who=device)
+        self.assertEqual((status, answer["error"]["code"]), (409, "wrong_phase"), "allowed; nothing works yet")
         self.assertEqual(call("POST", f"/api/v1/team/{ident}/stop", {}, who=device)[0], 200)
+
+    def test_agents_at_once_helpers_and_review_are_choices_with_bounds(self):
+        self.switch(True)
+        first = self.start()
+        self.assertEqual((first["limits"]["agents"], first["limits"]["helpers"], first["review"]), (1, 0, False))
+        call("POST", f"/api/v1/team/{first['id']}/refuse", {})
+        for wrong in ({"agents": 5}, {"agents": 0}, {"helpers": 5}, {"review": "yes"}):
+            status, answer = call(
+                "POST", "/api/v1/team", {"project": self.project, "goal": "x", "plan": PLAN, "checks": CHECKS, **wrong}
+            )
+            self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), wrong)
+        chosen = self.start(agents=3, helpers=2, review=True)
+        self.assertEqual((chosen["limits"]["agents"], chosen["limits"]["helpers"], chosen["review"]), (3, 2, True))
+        changed = call("POST", f"/api/v1/team/{chosen['id']}/limits", {"agents": 2, "helpers": 0})[1]
+        self.assertEqual((changed["limits"]["agents"], changed["limits"]["helpers"]), (2, 0))
+
+    def test_one_agent_or_the_whole_team_pauses_and_goes_on(self):
+        self.switch(True)
+        ident = self.start()["id"]
+        call("POST", f"/api/v1/team/{ident}/approve", {})
+        for worker_id, code in (
+            ("a", "wrong_phase"),
+            ("nobody", "not_found"),
+        ):  # none has started: the loop is off here
+            answer = call("POST", f"/api/v1/team/{ident}/pause", {"worker": worker_id})[1]
+            self.assertEqual(answer["error"]["code"], code)
+        self.assertEqual(call("POST", f"/api/v1/team/{ident}/pause", {})[1]["state"], "paused")
+        self.assertEqual(call("POST", f"/api/v1/team/{ident}/resume", {})[1]["state"], "running")
+        status, answer = call("POST", f"/api/v1/team/{ident}/accept", {"worker": "a"})
+        self.assertEqual((status, answer["error"]["code"]), (409, "wrong_phase"), "nothing to read yet")
+
+    def test_the_room_of_this_machine_is_said_before_anything_starts(self):
+        self.switch(True)
+        status, room = call("GET", "/api/v1/team-room?agents=4")
+        self.assertEqual((status, room["wanted"]), (200, 4), room)
+        self.assertTrue(1 <= room["agents"] <= 4)
+        self.assertTrue(room["text"])
+        self.assertEqual(call("GET", "/api/v1/team-room?agents=9")[1]["error"]["code"], "invalid_request")
+
+    def test_profiles_are_read_by_all_and_written_by_the_configurator(self):
+        self.switch(True)
+        path = "/api/v1/agent-profiles"
+        names = [p["id"] for p in call("GET", path, who=V.DEVICE)[1]["profiles"]]
+        self.assertIn("review", names)
+        wanted = {"name": "Translator", "instructions": "Translate.", "tools": ["read"], "steps": 20}
+        status, answer = call("PUT", path + "/translator", wanted, who=V.DEVICE)
+        self.assertEqual((status, answer["error"]["code"]), (403, "configurator"))
+        self.assertEqual(call("PUT", path + "/translator", wanted)[0], 200)
+        self.addCleanup(lambda: call("DELETE", path + "/translator"))
+        kept = next(p for p in call("GET", path)[1]["profiles"] if p["id"] == "translator")
+        self.assertEqual((kept["name"], kept["tools"], kept["builtin"]), ("Translator", ["read"], False))
+        self.assertEqual(call("PUT", path + "/x", {"name": "X", "tools": ["root"]})[0], 400)
+        self.assertEqual(call("PUT", path + "/..%2Fx", {"name": "X"})[0] // 100, 4)
+        self.assertEqual(call("DELETE", path + "/translator")[0], 200)
 
     def test_refusals_say_why(self):
         self.switch(True)

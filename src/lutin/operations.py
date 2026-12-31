@@ -24,7 +24,8 @@ _ITEMS = {}  # id -> {id, kind, name, action, state, text, done, total, finished
 def track(kind, name, action):
     """Lists the operation while the `with` block runs, as "done" or "failed" (with the error text if it raises).
 
-    Usage: `with track("model", "qwen3:8b", "remove"):`. The exception still propagates after it is recorded.
+    Usage: `with track("model", "qwen3:8b", "remove"):`. The exception still propagates after it is recorded. The block
+    receives `follow(text, done, total)`, to say how far it is when it knows.
     """
     ident = f"{kind}:{name}#{next(_NEXT)}"
     with _LOCK:
@@ -40,8 +41,15 @@ def track(kind, name, action):
             "finished_at": 0,
             "ends": 0,
         }
+
+    def follow(text="", done=0, total=0):
+        with _LOCK:
+            item = _ITEMS.get(ident)
+            if item is not None:
+                item.update(text=str(text or ""), done=int(done or 0), total=int(total or 0))
+
     try:
-        yield
+        yield follow
     except BaseException as failed:
         _end(ident, "failed", str(failed) or type(failed).__name__, KEEP_FAILED_S)
         raise

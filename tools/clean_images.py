@@ -17,7 +17,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 RE_RC = re.compile(
     r"^(rc-.+|\d+\.\d+\.\d+(rc\d+|\.dev\d+)-.+)$"
@@ -34,7 +34,7 @@ def est_candidate(tags):
 
 def date(text):
     """The ISO 8601 timestamp of GitHub (UTC, may end with "Z") as a POSIX timestamp."""
-    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc).timestamp()
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(UTC).timestamp()
 
 
 def selectionner(versions, garder=5, jours=14, now=None):

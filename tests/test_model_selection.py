@@ -89,10 +89,12 @@ class Selection(unittest.TestCase):
             for role, c in model_selection.choose(p, CAT).items():
                 if c is None:
                     continue
-                # A "partial" expert model: the full card, the rest of the experts in the measured free RAM minus the system
-                # reserve, and everything that is not an expert (plus the conversation) on the card.
+                # A "partial" expert model: the full card, the rest of the experts in the RAM of the machine once quiet, minus the
+                # system reserve, and everything that is not an expert (plus the conversation) on the card.
                 limit = p.budget_go() + (
-                    max(0.0, p.ram_libre_go - model_selection.RAM_RESERVE_GB) if c.tient == "partiel" else 0
+                    max(0.0, model_selection.ram_when_quiet(p) - model_selection.RAM_RESERVE_GB)
+                    if c.tient == "partiel"
+                    else 0
                 )
                 self.assertLessEqual(c.memoire_go, limit + 0.1, f"{vram} Go / {role} : {c.id} dépasse")
                 if c.tient == "partiel":
@@ -166,7 +168,7 @@ class Selection(unittest.TestCase):
         )
 
     def test_a_moe_fits_if_the_card_keeps_the_essentials_and_measured_ram_the_rest(self):
-        """Maintainer's request (2026-11-20): consistent with the measured machine. RTX 4090 (24 GB) and 32 GB of RAM, 22 free."""
+        """Maintainer's request (2026-11-20): consistent with the measured machine. A 24 GB card and 32 GB of RAM, 22 free."""
         by_id = {m["id"]: m for m in CAT["modeles"]}
         budget = 24 * 0.85
         ctx, need, fits = model_selection.best_context(by_id["qwen3.6:35b"], budget, 22)

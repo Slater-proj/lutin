@@ -5,15 +5,17 @@ characters only); a paired device reads the names, never the end of a value, and
 an environment variable or is reserved is refused with a clear 400; a name a project lists that the store lacks is said.
 """
 
+import json
 import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
-from lutin import secret_vault  # noqa: E402
+from lutin import core, sealed_store, secret_files, secret_vault  # noqa: E402
 
 VALUE = "av-" + os.urandom(12).hex()  # drawn when the test runs: no key-like text in the repository
 
@@ -35,7 +37,9 @@ class Secrets(unittest.TestCase):
         status, answer = call("PUT", "/api/v1/secrets/DEPLOY_TOKEN", {"value": VALUE})
         self.assertEqual(status, 200)
         self.assertNotIn(VALUE, repr(answer))
-        self.assertIn(answer["protection"], ("dpapi", "plain"))
+        self.assertEqual(answer["protection"], "dpapi" if os.name == "nt" else "file")
+        self.assertEqual((answer["store"]["state"], answer["store"]["in_use"]), ("ready", True))
+        self.assertFalse(answer["migration"]["needed"])
         self.assertEqual([s["name"] for s in answer["secrets"]], ["DEPLOY_TOKEN"])
         self.assertNotIn("end", answer["secrets"][0], "the ends have their own route, declared configurator")
         self.assertEqual(call("GET", "/api/v1/secrets/ends"), (200, {"ends": {"DEPLOY_TOKEN": VALUE[-4:]}}))
@@ -80,6 +84,68 @@ class Secrets(unittest.TestCase):
         )
         call("PUT", "/api/v1/secrets/DEPLOY_TOKEN", {"value": VALUE})
         self.assertEqual(call("GET", "/api/v1/secrets")[1]["missing"], [])
+
+
+class TheStore(unittest.TestCase):
+    """`/api/v1/secret-store/…` (ADR 0061)."""
+
+    PASSWORD = "a long password"
+
+    def setUp(self):
+        self.store = secret_files.store(core.DATA)
+        self.clean()
+        self.addCleanup(self.clean)
+        patch = mock.patch.object(sealed_store, "SCRYPT", {"n": 2**4, "r": 8, "p": 1})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def clean(self):
+        self.store.lock()
+        for path in (*core.DATA.glob("sealed_secrets*"), core.DATA / "github.json", secret_vault.path()):
+            path.unlink(missing_ok=True)
+
+    def test_the_secrets_of_2_2_move_when_the_owner_asks(self):
+        path = core.DATA / "github.json"
+        path.write_text(json.dumps({"jeton": VALUE}), encoding="utf-8")
+        plan = call("GET", "/api/v1/secrets")[1]["migration"]
+        self.assertEqual(plan["files"], [{"file": "github.json", "secrets": 1}])
+        self.assertEqual(call("PUT", "/api/v1/secret-store/password", {"password": self.PASSWORD})[0], 409)
+        self.assertEqual(call("POST", "/api/v1/secret-store/migrate", {}, who=V.DEVICE)[0], 403)
+        self.assertIn(VALUE, path.read_text(encoding="utf-8"), "nothing moved yet")
+        status, answer = call("POST", "/api/v1/secret-store/migrate", {})
+        self.assertEqual((status, answer["report"]["moved"], answer["migration"]["needed"]), (200, 1, False))
+        self.assertNotIn(VALUE, repr(answer))
+        self.assertNotIn(VALUE, path.read_text(encoding="utf-8"))
+        self.assertEqual(self.store.value("github/token"), VALUE)
+
+    def test_a_password_locks_the_store_until_it_is_typed(self):
+        call("PUT", "/api/v1/secrets/DEPLOY_TOKEN", {"value": VALUE})
+        self.assertEqual(call("PUT", "/api/v1/secret-store/password", {"password": "short"})[0], 400)
+        self.assertEqual(
+            call("PUT", "/api/v1/secret-store/password", {"password": self.PASSWORD}, who=V.DEVICE)[0], 403
+        )
+        status, answer = call("PUT", "/api/v1/secret-store/password", {"password": self.PASSWORD})
+        self.assertEqual((status, answer["store"]["kind"]), (200, "password"))
+        self.store.lock()
+        answer = call("GET", "/api/v1/secrets")[1]
+        self.assertEqual((answer["store"]["state"], answer["secrets"][0]["readable"]), ("locked", False))
+        self.assertEqual(call("PUT", "/api/v1/secrets/OTHER", {"value": VALUE})[0], 400, "nothing new while locked")
+        status, answer = call("POST", "/api/v1/secret-store/unlock", {"password": "another one"})
+        self.assertEqual((status, answer["error"]["code"]), (403, "wrong_password"))
+        status, answer = call("POST", "/api/v1/secret-store/unlock", {"password": self.PASSWORD})
+        self.assertEqual((status, answer["store"]["state"]), (200, "ready"))
+        self.assertEqual(call("PUT", "/api/v1/secret-store/password", {"password": ""})[0], 200)
+        self.assertNotEqual(self.store.view()["kind"], "password")
+
+    def test_a_store_that_does_not_open_is_set_aside_on_request(self):
+        call("PUT", "/api/v1/secrets/DEPLOY_TOKEN", {"value": VALUE})
+        self.assertEqual(call("POST", "/api/v1/secret-store/reset", {"confirm": True})[0], 409, "it opens")
+        self.store.path.write_text("{", encoding="utf-8")
+        self.assertEqual(call("GET", "/api/v1/secrets")[1]["store"]["state"], "damaged")
+        self.assertEqual(call("POST", "/api/v1/secret-store/reset", {})[0], 400)
+        status, answer = call("POST", "/api/v1/secret-store/reset", {"confirm": True})
+        self.assertEqual((status, answer["store"]["state"], answer["secrets"]), (200, "ready", []))
+        self.assertEqual(len(list(core.DATA.glob("sealed_secrets.json.old-*"))), 1, "the old one is kept")
 
 
 if __name__ == "__main__":

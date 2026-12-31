@@ -47,6 +47,7 @@ BY_TYPE = {
     "jetons": MODEL,
     "vitesse": MODEL,
     "fournisseur": MODEL,
+    "envoi": MODEL,  # the request leaves this machine (lutin.gate)
     "essai": SECURITY,
     "approbation": SECURITY,
     "accord_suspendu": SECURITY,

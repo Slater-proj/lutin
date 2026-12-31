@@ -30,6 +30,7 @@ class ExternalEngine(ManagedServerActionsMixin, OpenAIEngine):
     id = engines.OPENAI
     name = "Autre serveur (compatible OpenAI)"
     editable_address = True
+    bills = True  # its address may be the one of a paid service: only the person knows
     # "": a server reached by its address alone; otherwise one of `engines.MANAGED_SERVERS`.
     serveur = ""
 

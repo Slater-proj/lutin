@@ -57,6 +57,9 @@ export function choiceValue(machine: string, model: string): string {
   return machine + "|" + model;
 }
 
+/** The entry « Automatic » of the model selector: Lutin picks a model of this machine for each request. */
+export const AUTOMATIC = "automatic";
+
 export function parseChoice(value: string): { machine: string; model: string } {
   const cut = value.indexOf("|");
   return cut < 0 ? { machine: "", model: value } : { machine: value.slice(0, cut), model: value.slice(cut + 1) };

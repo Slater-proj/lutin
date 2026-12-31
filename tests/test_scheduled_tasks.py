@@ -378,7 +378,7 @@ class StopAndDelete(Base):
         t = self.make_task()
         tasks.modify(t["id"], derniere_etat="en_cours", derniere_conv="abc")
         self.assertEqual(tasks.state()["taches"][0]["derniere_etat"], "interrompue", "affiché tout de suite")
-        with mock.patch.object(tasks, "loop", lambda: None):
+        with mock.patch.object(tasks, "_look", lambda: False):
             tasks.start()
         n = tasks.read()[0]
         self.assertEqual(n["derniere_etat"], "interrompue")

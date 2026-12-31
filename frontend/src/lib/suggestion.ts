@@ -1,6 +1,7 @@
 // What the model suggests in a conversation: a connector of the catalogue, shown as a card under the call. The call only says which one and why; the card reads the catalogue
 // (what it is, what it needs) and its button leads to the usual set-up in the store. Nothing here installs anything.
 
+import { firstCharacters } from "./format";
 import { api } from "./api";
 import type { CatalogEntry } from "./catalog";
 
@@ -22,14 +23,14 @@ export function suggestionOf(name: string, args: unknown): Suggestion | null {
   const record = args as Record<string, unknown>;
   const connector = typeof record.connecteur === "string" ? record.connecteur.trim() : "";
   if (!ID.test(connector)) return null;
-  const reason = typeof record.raison === "string" ? record.raison.replace(/\s+/g, " ").trim().slice(0, REASON_MAX) : "";
+  const reason = typeof record.raison === "string" ? firstCharacters(record.raison.replace(/\s+/g, " ").trim(), REASON_MAX) : "";
   return { connector, reason };
 }
 
 /** Where the set-up of a connector opens: the connectors of the store, on that connector. */
-export const setupLink = (connector: string): string => "#/agents/store/connectors/" + encodeURIComponent(connector);
+export const setupLink = (connector: string): string => "#/extensions/store/connectors/" + encodeURIComponent(connector);
 
-/** The connector named at the end of the address of the store (`#/agents/store/connectors/github`), or "". */
+/** The connector named at the end of the address of the store (`#/extensions/store/connectors/github`), or "". */
 export function connectorOf(hash: string): string {
   const parts = hash.replace(/^#\/?/, "").split("/");
   return parts[2] === "connectors" && ID.test(parts[3] ?? "") ? parts[3] : "";

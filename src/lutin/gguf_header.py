@@ -8,6 +8,7 @@ file that is not a GGUF of a known version, or whose header is damaged, gives {}
 """
 
 import struct
+import zlib
 
 MAGIC = b"GGUF"
 VERSIONS = (2, 3)
@@ -16,6 +17,8 @@ VERSIONS = (2, 3)
 MAX_ENTRIES = 4096
 MAX_STRING = 1 << 20
 MAX_ARRAY = 1 << 24
+# An array of numbers is kept up to this length (one figure per layer); a longer one is the tokenizer's.
+MAX_KEPT = 4096
 # The walk through the arrays of strings, element by element, is the only slow part (1.7 s per 4 million): the whole
 # header may hold this many, a real tokenizer has two or three arrays of 150,000 to 260,000. Past it: not readable.
 MAX_STRINGS = 2_000_000
@@ -48,8 +51,9 @@ def _string(handle):
 
 
 def _value(handle, kind, keep, budget):
-    """The value of type `kind`; read and dropped when `keep` is false (then None). `budget` is the one-item list of the
-    strings the header may still hold in its arrays."""
+    """The value of type `kind`; read and dropped when `keep` is false (then None). An array of numbers gives a list, an
+    array of strings is never kept. `budget` is the one-item list of the strings the header may still hold in its
+    arrays."""
     if kind in SIZES:
         data = _read(handle, SIZES[kind])
         return struct.unpack(FORMATS[kind], data)[0] if keep else None
@@ -61,6 +65,9 @@ def _value(handle, kind, keep, budget):
         (count,) = struct.unpack("<Q", _read(handle, 8))
         if count > MAX_ARRAY or inner == ARRAY:
             raise _Damaged()
+        if inner in SIZES and keep and count <= MAX_KEPT:
+            data = _read(handle, SIZES[inner] * count)
+            return [item for (item,) in struct.iter_unpack(FORMATS[inner], data)]
         if inner in SIZES:
             handle.seek(SIZES[inner] * count, 1)
         elif inner == STRING:
@@ -78,9 +85,15 @@ def _value(handle, kind, keep, budget):
     raise _Damaged()
 
 
-def layers_and_experts(path):
+def guesses_ahead(path):
+    """True when the model holds layers trained to guess its next words (multi-token prediction)."""
+    return bool(layers_and_experts(path, ahead=True).get("ahead"))
+
+
+def layers_and_experts(path, ahead=False):
     """{"architecture", "layers", "experts"} read in the header of the GGUF file at `path` (each present only when the
-    file says it), or {} when it is not a readable GGUF."""
+    file says it), or {} when it is not a readable GGUF. `ahead`: reads the whole header for "ahead" too, the number of
+    layers that guess the next words (many models say it after everything else)."""
     found = {}
     try:
         with open(path, "rb") as handle:
@@ -98,7 +111,9 @@ def layers_and_experts(path):
                 key = _string(handle)
                 (kind,) = struct.unpack("<I", _read(handle, 4))
                 wanted = key == "general.architecture" or (
-                    architecture and key in (architecture + ".block_count", architecture + ".expert_count")
+                    architecture
+                    and key.startswith(architecture + ".")
+                    and key.endswith((".block_count", ".expert_count", ".nextn_predict_layers"))
                 )
                 value = _value(handle, kind, wanted, budget)
                 if key == "general.architecture" and isinstance(value, str):
@@ -109,9 +124,12 @@ def layers_and_experts(path):
                     if key.endswith(".block_count"):
                         if 1 <= value <= MAX_LAYERS:
                             found["layers"] = value
+                    elif key.endswith(".nextn_predict_layers"):
+                        if ahead and 0 <= value <= MAX_LAYERS:
+                            found["ahead"] = value
                     elif 0 <= value <= MAX_EXPERTS:
                         found["experts"] = value
-                if "layers" in found and "experts" in found:
+                if "layers" in found and "experts" in found and (not ahead or "ahead" in found):
                     break
     except (OSError, ValueError, _Damaged, struct.error):
         # ValueError: a path with a NUL character (`open` refuses it).
@@ -119,8 +137,69 @@ def layers_and_experts(path):
     return found
 
 
+# llama.cpp lets a draft model have a few words more or less than the model it helps (`common/speculative.cpp`), and does
+# not compare the first ones (special words, often named differently).
+WORDS_APART, WORDS_SKIPPED = 128, 5
+
+
+def vocabulary(path):
+    """What decides whether two models cut a text into the same words: {"model", "pre", "bos", "eos", "words", "marks"},
+    or {} when the file has no readable vocabulary. `marks`: a checksum of the words read so far, for each of the last
+    ones: two lists that differ by their length alone share the mark of the shorter one."""
+    found, marks = {}, []
+    names = {
+        "tokenizer.ggml.model": "model",
+        "tokenizer.ggml.pre": "pre",
+        "tokenizer.ggml.bos_token_id": "bos",
+        "tokenizer.ggml.eos_token_id": "eos",
+    }
+    try:
+        with open(path, "rb") as handle:
+            if _read(handle, 4) != MAGIC:
+                return {}
+            version, _tensors, entries = struct.unpack("<IQQ", _read(handle, 20))
+            if version not in VERSIONS or entries > MAX_ENTRIES:
+                return {}
+            budget = [MAX_STRINGS]
+            for _ in range(entries):
+                key = _string(handle)
+                (kind,) = struct.unpack("<I", _read(handle, 4))
+                if key != "tokenizer.ggml.tokens" or kind != ARRAY:
+                    value = _value(handle, kind, key in names, budget)
+                    if key in names:
+                        found[names[key]] = value
+                    continue
+                inner, count = struct.unpack("<IQ", _read(handle, 12))
+                budget[0] -= count
+                if inner != STRING or budget[0] < 0:
+                    return {}
+                mark = 0
+                for place in range(count):
+                    (length,) = struct.unpack("<Q", _read(handle, 8))
+                    if length > MAX_STRING:
+                        return {}
+                    word = _read(handle, length)
+                    if place >= WORDS_SKIPPED:
+                        mark = zlib.crc32(b"%d:" % length + word, mark)
+                    if count - place <= WORDS_APART + 1:
+                        marks.append(mark)
+                found["words"] = count
+    except (OSError, ValueError, _Damaged, struct.error):
+        return {}
+    return dict(found, marks=marks) if found.get("words") and found.get("model") else {}
+
+
+def same_words(one, other):
+    """Do these two vocabularies (`vocabulary`) cut a text the same way? What llama.cpp asks of a draft model."""
+    if not one or not other or any(one.get(key) != other.get(key) for key in ("model", "pre", "bos", "eos")):
+        return False
+    short, long = sorted((one, other), key=lambda item: item["words"])
+    apart = long["words"] - short["words"]
+    return apart <= WORDS_APART and apart < len(long["marks"]) and long["marks"][-1 - apart] == short["marks"][-1]
+
+
 def write(path, entries):
-    """Write a GGUF header with these metadata entries ({key: str | int}) and no tensor: for the tests."""
+    """Write a GGUF header with these metadata entries ({key: str | int | bool}) and no tensor: for the tests."""
     out = [MAGIC, struct.pack("<IQQ", 3, 0, len(entries))]
     for key, value in entries.items():
         raw = key.encode("utf-8")
@@ -133,6 +212,8 @@ def write(path, entries):
             for item in value:
                 data = item.encode("utf-8")
                 out.append(struct.pack("<Q", len(data)) + data)
+        elif isinstance(value, bool):
+            out.append(struct.pack("<I?", 7, value))
         else:
             out.append(struct.pack("<II", 4, int(value)))
     with open(path, "wb") as handle:

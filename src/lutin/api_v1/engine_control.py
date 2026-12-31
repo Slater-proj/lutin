@@ -4,10 +4,13 @@ same way (ADR 0020)."""
 from __future__ import annotations
 
 import concurrent.futures
+import time
+import urllib.parse
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import engine_updates as _engine_updates
 from .. import engines as _engines
+from .. import fit_assistant as _fit_assistant
 from .. import model_fit as _model_fit
 from .. import model_sources as _model_sources
 from .. import offline as _offline
@@ -27,6 +30,11 @@ def _source(request):
     return engine, _model_sources.source_of(engine)
 
 
+def _unreachable(error):
+    """A source that does not answer, in words a person understands."""
+    return _t("Pas de connexion à Internet, ou le site ne répond pas ({}).").format(error)
+
+
 def _sourced(action):
     """Runs an operation of a source: not the engine in use -> 409, a catalogue that cannot be read or an engine that
     refuses -> 502 / 400."""
@@ -37,7 +45,7 @@ def _sourced(action):
     except _offline.OfflineError:
         raise
     except OSError as failed:
-        raise ApiError(502, "unreachable", str(failed)) from None
+        raise ApiError(502, "unreachable", _unreachable(failed)) from None
 
 
 def _source_list(action):
@@ -51,7 +59,8 @@ def _source_list(action):
 
 @route("GET", "/engines/{id}/models", SESSION)
 def engine_models(request):
-    """The models installed with this engine: `{"engine", "models": [entry]}`."""
+    """The models installed with this engine: `{"engine", "models": [entry]}`. With llama.cpp an entry also has
+    `in_place`, `missing`, `adapters` [{name, strength, missing}] and `draft` (see `lutin.model_sources`)."""
     engine, source = _source(request)
     return {"engine": engine.id, "models": _source_list(source.installed)}
 
@@ -61,26 +70,29 @@ def engine_models_recommended(request):
     """What this machine runs well with this engine, the largest first, at most five, each with the precision to take
     and its exact size. Can be empty
     (nothing fits, or the engine manages its models itself). `detecting`: the machine is not measured yet, the list
-    comes a few seconds later.
+    comes a few seconds later. `outside`: this llama.cpp was started by someone else and reached by its address, Lutin can
+    put no model there. `?uncensored=1`: only models whose refusals were removed (never offered otherwise).
     Before, that case was an empty list the page took for « nothing fits » (maintainer, ExLlamaV3, 2026-11-22)."""
     engine, source = _source(request)
+    uncensored = request.query.get("uncensored") == "1"
     models = _source_list(
-        source.recommended
+        lambda: source.recommended(uncensored)
     )  # not the engine in use (409) and a catalogue that cannot be read (502) are said first
     detecting = (
         not models and _model_fit.ready_profile() is None
     )  # the machine is being measured (the first visit starts it): the page asks again
-    return {"engine": engine.id, "models": models, "detecting": detecting}
+    outside = engine.id == _engines.LLAMACPP and engine.is_external()
+    return {"engine": engine.id, "models": models, "detecting": detecting, "outside": outside}
 
 
 @route("GET", "/engines/{id}/models/search", SESSION)
 def engine_models_search(request):
-    """`?q=&page=1&order=recent|popular&community=1&capability=tools|vision|thinking`: the models of the source of this
+    """`?q=&page=1&order=recent|popular&community=1&capability=tools|vision|thinking&uncensored=1`: the models of the source of this
     engine (the catalogue of Lutin, then the library of the engine: ollama.com,
     Hugging Face), each judged for this machine; `more` when another page follows. Without `q`, what the source offers
     first. `order` and `community` (all the
     authors, not only the official ones) are read by the servers Lutin manages (ExLlamaV3, LM Studio); `capability` by
-    Ollama (its catalogue and ollama.com)."""
+    Ollama (its catalogue and ollama.com); `uncensored` (only the models whose refusals were removed) by all of them."""
     engine, source = _source(request)
     query = request.query
     try:
@@ -105,8 +117,9 @@ def engine_models_search(request):
                 "capability", ", ".join(_model_sources.CAPABILITIES)
             ),
         )
+    community, uncensored = query.get("community") == "1", query.get("uncensored") == "1"
     found = _source_list(
-        lambda: source.search(query.get("q", "")[:100], page, order, query.get("community") == "1", capability)
+        lambda: source.search(query.get("q", "")[:100], page, order, community, capability, uncensored)
     )
     return {"engine": engine.id, "models": found["models"], "more": found["more"]}
 
@@ -127,6 +140,46 @@ def engine_models_variants(request):
     except ValueError as invalid:
         raise ApiError(400, "invalid_request", str(invalid)) from None
     return {"engine": engine.id, "ref": ref, "variants": found}
+
+
+def _figure(request, name, most):
+    """A positive whole number of the query, 0 when it is absent."""
+    text = request.query.get(name, "").strip()
+    if not text:
+        return 0
+    if not text.isascii() or not text.isdigit() or int(text[:20]) > most:
+        raise ApiError(400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format(name, "0…"))
+    return int(text)
+
+
+@route("GET", "/engines/{id}/models/plan", SESSION)
+def engine_models_plan(request):
+    """Where one model would go on this machine and how fast it would answer (`lutin.placement`, ADR 0056), before any
+    download: `?ref=&revision=&size=` (bytes, from the list), `&installed=1` for a model that is here, `&context=` the
+    length of conversation wanted, `&insist=1` to try a model predicted too slow, `&exact=1` to read the header of the
+    remote file (its first megabytes, 409 `offline` when Lutin is offline).
+
+    `{"detected": false}` while the machine is measured, else `{"detected": true, "engine", "model", "plan", "machine",
+    "use"}`: every size in bytes, the notes of the plan with their sentence (`text`) and their `ways` out."""
+    engine, _source_of_models = _source(request)
+    ref = request.query.get("ref", "").strip()[:160]
+    if not ref:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("ref, revision, size, context"))
+    flags = {name: request.query.get(name, "") == "1" for name in ("installed", "exact", "insist")}
+    try:
+        found = _sourced(
+            lambda: _fit_assistant.full_plan(
+                engine,
+                ref,
+                request.query.get("revision", "").strip()[:200],
+                size=_figure(request, "size", 1 << 50),
+                context=_figure(request, "context", 1 << 24),
+                **flags,
+            )
+        )
+    except ValueError as invalid:
+        raise ApiError(400, "invalid_request", str(invalid)) from None
+    return {"detected": False} if found is None else dict(found, detected=True, engine=engine.id)
 
 
 @route("POST", "/engines/{id}/models/check", SESSION)
@@ -166,7 +219,7 @@ def engine_models_download(request):
     engine, source = _source(request)
     _offline.require_online(_t("télécharger un modèle"))
     try:
-        _sourced(lambda: source.download(body["ref"].strip()[:160], str(body.get("revision") or "").strip()[:80]))
+        _sourced(lambda: source.download(body["ref"].strip()[:160], str(body.get("revision") or "").strip()[:200]))
     except ValueError as invalid:
         raise ApiError(400, "action_impossible", str(invalid)) from None
     return 202, {"started": True, "engine": engine.id}
@@ -177,9 +230,11 @@ def engine_models_remove(request):
     """Removes an installed model of the engine in use. The model in use may be removed: the answer says which one Lutin
     switched to (`current`)."""
     engine, source = _source(request)
+    # a file used where another tool put it only leaves the list: the page must not say that it was deleted
+    in_place = engine.id == "llamacpp" and request.params["name"] in engine.added()
     try:
         with _operations.track(
-            "model", "{} ({})".format(request.params["name"], engine.name), "remove"
+            "model", "{} ({})".format(request.params["name"], engine.name), "forget" if in_place else "remove"
         ):  # seen by the activity bar of every screen
             _sourced(lambda: source.remove(request.params["name"]))
     except ValueError as invalid:
@@ -288,7 +343,7 @@ def engines(request):
         bool(_m.read_config().get("verifier_maj", True)) and not _offline.is_active()
     )  # once a day at most, never waited for
     updates = _engine_updates.state()
-    listed = _engines.entries()
+    listed = [engine for engine in _engines.entries() if not engine.online]  # those have `/online/providers`
     unknown = ({"installe": False, "actif": False, "version": "", "detail": ""}, {"installes": []}, {})
     # Three questions per engine, each of which waits 2 s when the engine does not answer: all asked at the same time,
     # so the whole list costs one wait and not three per engine.
@@ -309,13 +364,50 @@ def engines(request):
 ACTIVITY_SKIPPED_ACTIONS = ("arreter",)  # stopping a server is over before anyone could read it
 
 
+def _item(ident, kind, name, action, state, text="", done=0, total=0, finished_at=0, target="", stop=""):
+    """One line of GET /activity. `target` is the model as the person asked for it (its card shows the progress), `stop`
+    the address a DELETE is sent to in order to stop it, empty when it cannot be stopped."""
+    running = state == "running"
+    return {
+        "id": ident,
+        "kind": kind,
+        "name": name,
+        "action": action,
+        "state": state,
+        "text": str(text or ""),
+        "done": int(done or 0) if running else 0,
+        "total": int(total or 0) if running else 0,
+        "finished_at": int(finished_at or 0),
+        "target": target,
+        "stop": stop if running else "",
+    }
+
+
 def _activity_items():
     """What Lutin is downloading or installing right now, whatever started it, in one shape: `{id, kind, name, action,
-    state, text, done, total, finished_at}` (`state`: `running`,
+    state, text, done, total, finished_at, target, stop}` (`state`: `running`,
     `done` or `failed`; `text` is the last line of progress, or the result, or the error). Engine tasks (install,
     download of a model by the engine, start) and the downloads of Ollama
     are read where they are kept; one that ended is kept a moment (`engines.END_RESULT_S`, `END_ERROR_S`) so that
     nothing disappears without saying how it ended."""
+    items = []
+    for source in (
+        _engine_items,
+        _pull_items,
+        _comfyui_items,
+        _copy_items,
+        _update_items,
+        # what one request does, from any screen
+        lambda: [dict(one, target="", stop="") for one in _operations.items()],
+    ):
+        try:
+            items.extend(source())
+        except Exception as error:  # noqa: BLE001 - one source that fails must not hide the downloads of the others
+            _m.log_event(f"Barre d'activité : une source n'a pas pu être lue ({error!r})")
+    return items
+
+
+def _engine_items():
     items = []
     names = {engine.id: engine.name for engine in _engines.entries()}
     ended = {end["id"]: end for end in _engines.recent_ends()}
@@ -328,137 +420,135 @@ def _activity_items():
         )  # « telecharger:owner/model@4.0bpw », « preparer:name »: an action on one model of the engine
         action = next(
             (name for name, stored in ENGINE_ACTIONS.items() if stored == raw),
-            "download" if verb == "telecharger" else "prepare" if verb == "preparer" else raw,
+            "download" if verb == "telecharger" else {"preparer": "prepare", "copier": "copy_model"}.get(verb, raw),
         )
-        name = names[identifier] if not target else "{} ({})".format(target.partition("@")[0], names[identifier])
+        name = names[identifier]
+        if target:
+            repo, _, revision = target.partition("@")
+            # llama.cpp takes one file of a repository: its name says more than the name of the repository
+            shown = revision.rpartition("/")[2] if revision.lower().endswith(".gguf") else repo
+            name = f"{shown} ({name})"
+        ident = "engine:" + identifier
         if task.get("statut") == "en cours":
+            text = task.get("texte") or task.get("dernier", "")
+            stop = "/engines/" + identifier + "/task"
             items.append(
-                {
-                    "id": "engine:" + identifier,
-                    "kind": "engine",
-                    "name": name,
-                    "action": action,
-                    "state": "running",
-                    "text": task.get("texte") or task.get("dernier", ""),
-                    "done": int(task.get("fait") or 0),
-                    "total": int(task.get("total") or 0),
-                    "finished_at": 0,
-                }
+                _item(
+                    ident,
+                    "engine",
+                    name,
+                    action,
+                    "running",
+                    text,
+                    task.get("fait"),
+                    task.get("total"),
+                    target=target,
+                    stop=stop,
+                )
             )
         elif identifier in ended:
             end = ended[identifier]
+            state = "failed" if end["statut"] == "erreur" else "done"
             items.append(
-                {
-                    "id": "engine:" + identifier,
-                    "kind": "engine",
-                    "name": name,
-                    "action": action,
-                    "state": "failed" if end["statut"] == "erreur" else "done",
-                    "text": end["texte"],
-                    "done": 0,
-                    "total": 0,
-                    "finished_at": int(end["fin"]),
-                }
+                _item(ident, "engine", name, action, state, end["texte"], finished_at=end["fin"], target=target)
             )
-    for name, stored in sorted(_m.PULLS.items()):
-        if stored.get("statut") == "en cours":
-            items.append(
-                {
-                    "id": "model:" + name,
-                    "kind": "model",
-                    "name": name,
-                    "action": "download",
-                    "state": "running",
-                    "text": str(stored.get("texte") or ""),
-                    "done": int(stored.get("fait") or 0),
-                    "total": int(stored.get("total") or 0),
-                    "finished_at": 0,
-                }
-            )
-        elif stored.get("statut") == "erreur":
-            items.append(
-                {
-                    "id": "model:" + name,
-                    "kind": "model",
-                    "name": name,
-                    "action": "download",
-                    "state": "failed",
-                    "text": str(stored.get("texte") or ""),
-                    "done": 0,
-                    "total": 0,
-                    "finished_at": 0,
-                }
-            )
-    items.extend(_background_items())
-    items.extend(_operations.items())  # a model or a conversation removed by a request, from any screen
-    from .. import embeddings as _embeddings
-
-    install = _embeddings.state()["installation"]
-    if install["etat"] == "en cours":
-        items.append(
-            {
-                "id": "meaning",
-                "kind": "meaning",
-                "name": _embeddings.model_name(),
-                "action": "install",
-                "state": "running",
-                "text": "",
-                "done": int(install["fait"] or 0),
-                "total": int(install["total"] or 0),
-                "finished_at": 0,
-            }
-        )
     return items
 
 
-def _background_items():
-    """The long background tasks of the programs Lutin drives besides the engines: a model downloaded into ComfyUI, the
-    copy of the models of Ollama to another folder.
-    Running ones are listed; a failure stays until it is closed (as for the downloads of Ollama); one that ended well
-    leaves quietly. The update of Lutin itself has its own banner.
-    The installations of third-party skills and of add-ons end with their request, so there is nothing to follow."""
+def _pull_items():
+    items, now = [], time.time()
+    for name, stored in sorted(_m.PULLS.items()):
+        ident, status, text = "model:" + name, stored.get("statut"), stored.get("texte")
+        if status == "en cours":
+            stop = "/models/downloads/" + urllib.parse.quote(name, safe="")
+            items.append(
+                _item(
+                    ident,
+                    "model",
+                    name,
+                    "download",
+                    "running",
+                    text,
+                    stored.get("fait"),
+                    stored.get("total"),
+                    target=name,
+                    stop=stop,
+                )
+            )
+        elif status == "erreur":
+            items.append(_item(ident, "model", name, "download", "failed", text, target=name))
+        elif status == "termine" and now - (stored.get("fin") or 0) < _engines.END_RESULT_S:
+            items.append(_item(ident, "model", name, "download", "done", finished_at=stored["fin"], target=name))
+    return items
+
+
+# The long background tasks of the programs Lutin drives besides the engines. Running ones are listed; a failure stays
+# until it is closed (as for the downloads of Ollama); one that ended well says so for a moment when it knows when.
+def _comfyui_items():
+    """A model downloaded into ComfyUI."""
     from .. import addons_comfyui as _comfyui
-    from .. import locations as _locations
 
     items = []
     download = _comfyui.DOWNLOAD
-    if download["etat"] in ("en cours", "erreur"):
+    name = "{} (ComfyUI)".format(download["nom"])
+    if download["etat"] == "en cours":
         items.append(
-            {
-                "id": "comfyui:download",
-                "kind": "comfyui",
-                "name": "{} (ComfyUI)".format(download["nom"]),
-                "action": "download",
-                "state": "running" if download["etat"] == "en cours" else "failed",
-                "text": "" if download["etat"] == "en cours" else str(download["erreur"]),
-                "done": int(download["fait"] or 0),
-                "total": int(download["total"] or 0),
-                "finished_at": 0,
-            }
+            _item("comfyui:download", "comfyui", name, "download", "running", "", download["fait"], download["total"])
         )
+    elif download["etat"] == "erreur":
+        items.append(_item("comfyui:download", "comfyui", name, "download", "failed", download["erreur"]))
+    elif download["etat"] == "fini" and time.time() - (download.get("fin") or 0) < _engines.END_RESULT_S:
+        items.append(_item("comfyui:download", "comfyui", name, "download", "done", finished_at=download["fin"]))
+    return items
+
+
+def _copy_items():
+    """The copy of the models of Ollama to another folder."""
+    from .. import locations as _locations
+
+    items = []
     copy = _locations.COPY
     if copy["etat"] in ("en cours", "erreur"):
+        running = copy["etat"] == "en cours"
         items.append(
-            {
-                "id": "copy:models",
-                "kind": "copy",
-                "name": _t("modèles d'Ollama"),
-                "action": "copy",
-                "state": "running" if copy["etat"] == "en cours" else "failed",
-                "text": str(copy.get("fichier") or "") if copy["etat"] == "en cours" else str(copy["erreur"]),
-                "done": int(copy["fait"] or 0),
-                "total": int(copy["total"] or 0),
-                "finished_at": 0,
-            }
+            _item(
+                "copy:models",
+                "copy",
+                _t("modèles d'Ollama"),
+                "copy",
+                "running" if running else "failed",
+                copy.get("fichier") if running else copy["erreur"],
+                copy["fait"],
+                copy["total"],
+            )
         )
     return items
+
+
+def _update_items():
+    """The update of Lutin itself."""
+    from .. import access as _access
+
+    items = []
+    update = _access.UPDATE
+    state = {"en cours": "running", "erreur": "failed", "redemarrage": "running"}.get(update["etat"])
+    if state:
+        items.append(_item("lutin:update", "lutin", "Lutin", "update", state, (update["lignes"] or [""])[-1]))
+    return items
+
+
+@route("GET", "/in-progress", SESSION)
+def in_progress(request):
+    """`{"items": [...]}`: the bar at the top of every screen. One call answers for every engine, model and
+    installation, so that a download is seen wherever the person is. The page reads `/in-progress`: EasyPrivacy, on by
+    default in several blockers, cuts any address that ends with `/api/v1/activity` (`tools/blocking_lists.py`)."""
+    return {"items": _activity_items()}
 
 
 @route("GET", "/activity", SESSION)
 def activity(request):
-    """`{"items": [...]}`: the bar at the top of every screen. One call answers for every engine, model and
-    installation, so that a download is seen wherever the person is."""
-    return {"items": _activity_items()}
+    """The first name of `GET /in-progress`, kept for the programs that read it."""
+    return in_progress(request)
 
 
 def _known_engine(identifier):

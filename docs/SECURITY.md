@@ -20,8 +20,8 @@ The server listens on `127.0.0.1`. Nobody else can open a connection. No passwor
 
 - The server listens on the local network address.
 - **Pairing**: `lutin pin` (or the display at startup) gives a 6-digit code valid for 10 minutes, usable once. Five mistakes invalidate the code and block attempts for 5 minutes. Attempts are also limited per address.
-- **Read-only devices**: a device paired from elsewhere **only reads** unless you said otherwise: it follows the conversations but cannot send a message, approve an action, stop a turn or change a setting; the server refuses it (`read_only_device`), whatever the page shows; the page says so on every screen (a note in the shell, the Chat where its composer would be) and reads a refused change as that reason. Tick « The next device may write » before making the code (Settings > Devices), or use `lutin pin --write`; « May write » changes it later for each device. The code shown at startup is a read-only one. This machine's own browser is never read-only. Devices paired before 2.0 keep writing.
-- Each device gets a session (`HttpOnly`, `SameSite=Strict` cookie, 30 days). `lutin devices` lists them, `lutin devices revoke [id]` cuts them. Only the **fingerprints** of the sessions are stored.
+- **Read-only devices**: a device paired from elsewhere **only reads** unless you said otherwise: it follows the conversations but cannot send a message, approve an action, stop a turn or change a setting; the server refuses it (`read_only_device`), whatever the page shows; the page says so on every screen (a note in the shell, the Chat where its composer would be) and reads a refused change as that reason. Tick « The next device may write » before making the code (Machines > Devices and access), or use `lutin pin --write`; « May write » changes it later for each device. The code shown at startup is a read-only one, except in a container as long as no device writes there: nobody sits in front of a container, and whoever reads its log owns it. A read-only device says itself how to get the right to write and opens the page that takes a new code (`/connexion`). This machine's own browser is never read-only. Devices paired before 2.0 keep writing.
+- Each device gets a session (`HttpOnly`, `SameSite=Strict` cookie): it lasts **30 days without use**, goes on as long as the device is used, and **one year at most** after the pairing. `lutin devices` lists them, `lutin devices write <id>` and `lutin devices read <id>` give or take back the right to write, `lutin devices revoke [id]` cuts them. Only the **fingerprints** of the sessions are stored.
 - The requested host name must be a private address or a local name.
 - **Automatic approvals** (“Auto files”, “Auto commands”) are set **per conversation** and are **unticked by default**, at every access level. The choice is yours: from a paired phone or behind a reverse proxy, anyone who has access to Lutin can tick them for a conversation. So only give this access to people you would trust with these rights, and keep Authelia (or the PIN code) well protected. A web read during the current request always suspends automatic approval.
 - Firewall: open it **only** for your private network. On Windows, a rule limited to the « Private » profile and to your subnet; never open it on the « Public » profile.
@@ -40,7 +40,7 @@ At installation, you give:
 
 Lutin only accepts the identity (`Remote-User` by default) **if the connection comes from the declared proxy address**. Anyone can write `Remote-User: admin` in a request: if it does not come from the proxy, the header is ignored (tested).
 
-> **Warning.** Exposing to the Internet an assistant able to read files and run commands is risky. Only do it behind strong authentication (ideally with a second factor), a valid HTTPS, and keep manual approvals (they are enforced at this level). A flaw in your proxy, or a bad configuration, opens your workspace folder.
+> **Warning.** Exposing to the Internet an assistant able to read files and run commands is risky. Only do it behind strong authentication (ideally with a second factor), a valid HTTPS, and leave the automatic approvals unticked. A flaw in your proxy, or a bad configuration, opens your workspace folder.
 
 ### What the proxy must do
 
@@ -117,7 +117,9 @@ Lutin only reads and modifies the **workspace folder** of the conversation. Seve
   Windows device or stream name (`CON`, `nul.txt`, `file.txt:stream`) and a special file (a device, a named pipe, a socket); the searches do
   not follow a folder link. A file Lutin's own tools delete (undoing a turn that created it, merging a deletion from an ephemeral workspace)
   goes to Lutin's **trash** (`trash/` in the data folder, 1 GB and 30 days at most, the oldest first), from which it can be put back; a
-  file is never put back over another one, nor through a link. A **command** runs with your own rights and **without an operating-system sandbox**: once approved, it can reach
+  file is never put back over another one, nor through a link. The lists of files of the page (Projects › Files, « This conversation ») follow the same rules: a device that may
+  write can change, rename and send to the trash there, a read-only one cannot; `.git`, the approval rules and the content of a file of keys
+  are never reachable. A **command** runs with your own rights and **without an operating-system sandbox**: once approved, it can reach
   what you can reach. It is held in memory and in processes: each of its processes stays under « Memory limit of a command » (none by
   default) and the command runs at most « Processes of a command » processes at once (512 by default), its children included; past a
   limit it is stopped with its whole tree (Windows: a job object; Linux: `setrlimit` in the child; not on macOS yet).
@@ -133,11 +135,13 @@ Workspace folders, taking over another assistant's data or a Claude project, res
 
 Every file modified, every command run, every module installed is recorded in `journal-actions.jsonl`: **when, which tool, on which target, in which folder, with which approval (manual, automatic, none for a simple read), for whom** (console, local, name given by the proxy, device) and the outcome (ok, refused, error, stopped), with the **action id** that
 the call's events carry and its idempotency key. The same write sent twice in an answer, the file still as the first one left it, is
-done once (the outcome says « déjà fait » and names the first action); a command is never skipped this way. Never the contents of the files nor the output of the commands. Visible with `lutin log` or the « ⋯ > Action log » menu. It rotates at 5 MB.
+done once (the outcome says « déjà fait » and names the first action); a command is never skipped this way. Never the contents of the files nor the output of the commands. Visible with `lutin log` or in the **Log**. It rotates at 5 MB.
 
 ## Secrets
 
-A key, a token or a password is kept in Settings > Secrets (or the add-on settings), never anywhere the model or a log writes:
+Every secret Lutin keeps (projects, connectors, add-ons, engines, web search, notifications, paired machines, GitHub) is in **one encrypted store**, `sealed_secrets.json`: AES-256-GCM, with a key held by Windows for your account, by the macOS keychain, by the keyring of your Linux session, or by a password you choose. Where there is none of these (a server, a container), the key is in a file beside the store, and the page says so: set a password there. An installation that comes from 2.2 keeps its files as they were until you encrypt them in Settings > Safety or with `lutin secrets migrate`; `lutin secrets undo` goes back. A program that runs under your account while Lutin does can still reach the secrets.
+
+A key, a token or a password is kept in Settings > Safety > Store of secrets (or the add-on settings), never anywhere the model or a log writes:
 
 - **memory**, **skills** and **recipes** refuse a text that holds one (the shape of a provider key, a private key, a JSON Web Token, a password in an address or a connection string, an `Authorization` header, a value given to a name such as `password` or `api_key`); they may **name** a secret, never contain it;
 - the **traces**, `lutin.log`, the **action log** and the **observatory** keep the line with `[secret removed: <kind>]` in place of the secret;
@@ -151,7 +155,7 @@ What the model reads from outside (a web page, an MCP result, a skill, the memor
 
 ## Third-party skills
 
-A skill installed from GitHub (Settings > Third-party skills) is analysed before anything is copied (licence, size, downloads piped to a shell, hidden instructions, secrets read) and nothing in it is ever run. The copy is then sealed with the **hash** of its files and the **report** of its analysis, and it waits **in quarantine**: the model neither sees it in its list nor reads it until you validate it on the page, after reading the report. A skill whose files change after its analysis (by hand or through a command) is quarantined again and cannot be validated: update it from its repository to have it analysed again. The model never writes in the folder of an installed skill, even with your approval; the curator only looks at your own `skills/`. A skill installed before this version keeps working as validated.
+A skill installed from GitHub (Extensions > Skills) is analysed before anything is copied (licence, size, downloads piped to a shell, hidden instructions, secrets read) and nothing in it is ever run. The copy is then sealed with the **hash** of its files and the **report** of its analysis, and it waits **in quarantine**: the model neither sees it in its list nor reads it until you validate it on the page, after reading the report. A skill whose files change after its analysis (by hand or through a command) is quarantined again and cannot be validated: update it from its repository to have it analysed again. The model never writes in the folder of an installed skill, even with your approval; the curator only looks at your own `skills/`. A skill installed before this version keeps working as validated.
 
 ## Changing level
 
@@ -159,7 +163,7 @@ A skill installed from GitHub (Settings > Third-party skills) is analysed before
 
 ## Docker
 
-In the container, « this machine only » does not exist (the port is published by Docker): the level is `reseau` (PIN code) or `proxy`. Inside the complete image, Ollama listens on `127.0.0.1` of the container only and its port is never published. See [DOCKER.md](DOCKER.md).
+In the container, « this machine only » does not exist (the port is published by Docker): the level is `reseau` (PIN code) or `proxy`. In the container, Ollama listens on `127.0.0.1` of the container only and its port is never published. See [DOCKER.md](DOCKER.md).
 
 ## Reporting a vulnerability
 

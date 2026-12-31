@@ -33,7 +33,7 @@
     align-items: center;
     gap: var(--space-3);
     margin: 0 auto var(--space-2);
-    max-inline-size: var(--measure);
+    max-inline-size: var(--chat-width);
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-accent);
     border-radius: var(--radius-lg);

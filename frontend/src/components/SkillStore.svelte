@@ -172,9 +172,8 @@
   const initial = (name: string): string => (name.trim()[0] ?? "?").toUpperCase();
 
   onMount(() => {
-    void act(async () => {
-      page = await api<Page>("GET", "/third-party-skills");
-    });
+    // not one of the actions that wait for each other: a search asked before this answer would be dropped without a word
+    void api<Page>("GET", "/third-party-skills").then((answer) => (page = answer), (cause) => (problem = explain(cause)));
   });
 </script>
 
@@ -185,7 +184,7 @@
   {#if offline}<p class="warn" role="status">{t("store.sk.offline")}</p>{/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if done}
-    <p class="done" role="status">{done} <a href="#/settings/tools">{t("store.sk.validate_link")}</a></p>
+    <p class="done" role="status">{done} <a href="#/extensions/skills">{t("store.sk.validate_link")}</a></p>
   {/if}
 
   <fieldset class="where">
@@ -234,7 +233,7 @@
                 </div>
               </div>
               <p class="muted">
-                <span class="badge info">{t("store.sk.dir_installs", formatInstalls(hit.installs))}</span>
+                <span class="badge info">{t("store.sk.dir_installs", formatInstalls(hit.installs, language()))}</span>
                 {#if hit.listed}<span class="badge">{t("store.sk.dir_in_sources")}</span>{/if}
               </p>
               {#if !hit.listed}<p class="muted">{t("store.sk.dir_add_help", hit.repo)}</p>{/if}
@@ -300,7 +299,7 @@
     </div>
   {/if}
 
-  <p class="muted">{t("store.sk.manage")} <a href="#/settings/tools">{t("store.sk.manage_link")}</a></p>
+  <p class="muted">{t("store.sk.manage")} <a href="#/extensions/skills">{t("store.sk.manage_link")}</a></p>
 </section>
 
 <style>

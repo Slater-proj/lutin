@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import app_context as _context
-from . import map_tree, turn_secrets
+from . import map_tree, scheduler, turn_secrets
 from .core_proxy import lazy_core as _m
 from .i18n import t as _t
 
@@ -102,15 +102,20 @@ _COLUMNS = (
 
 
 def nodes(project: str) -> list[dict]:
-    """Every node of the project's tree, as stored."""
+    """Every node of the project's tree, as stored; a conversation under the title it has now (renaming it writes no summary again)."""
     from . import store
 
     with store.LOCK:
         rows = (
             store.connection()
-            .execute(f"SELECT {', '.join(_COLUMNS)} FROM map_nodes WHERE project = ? ORDER BY id", (project,))
+            .execute(
+                f"SELECT {', '.join('n.' + column for column in _COLUMNS)}, c.titre FROM map_nodes n"
+                " LEFT JOIN conversations c ON n.level = ? AND n.id = 'conv:' || c.id WHERE n.project = ? ORDER BY n.id",
+                (map_tree.CONVERSATION, project),
+            )
             .fetchall()
         )
+    rows = [(*row[:3], row[-1] or row[3], *row[4:-1]) for row in rows]
     return [dict(zip(_COLUMNS, row, strict=True)) for row in rows]
 
 
@@ -133,6 +138,36 @@ def _execute(statements) -> None:
 def clear(project: str) -> None:
     """Remove the project's tree (derived data: the conversations are untouched)."""
     _execute([("DELETE FROM map_nodes WHERE project = ?", (project,))])
+
+
+def forget_conversation(conversation: str) -> None:
+    """A conversation is deleted: what the map says of it goes now, whatever the state of the map (a map paused or off does no work, and would
+    keep it for good). Its nodes are removed, a topic left empty too; what was written from it higher up is emptied, to be written again."""
+    from . import map_store, store
+
+    if not map_store.ready():
+        return
+    ident = node_id(map_tree.CONVERSATION, "", conversation)
+    with store.LOCK:
+        row = store.connection().execute("SELECT project, parent FROM map_nodes WHERE id = ?", (ident,)).fetchone()
+    parts = "part:" + conversation + ":"
+    statements = [
+        ("DELETE FROM map_nodes WHERE id = ? OR substr(id, 1, ?) = ?", (ident, len(parts), parts)),
+    ]
+    if row:
+        project, topic = row
+        statements += [
+            (
+                "DELETE FROM map_nodes WHERE project = ? AND id = ? AND level = ?"
+                " AND NOT EXISTS (SELECT 1 FROM map_nodes c WHERE c.project = ? AND c.parent = ?)",
+                (project, topic, map_tree.TOPIC, project, topic),
+            ),
+            (
+                "UPDATE map_nodes SET summary = '', source_hash = '' WHERE project = ? AND (id = ? OR level = ?)",
+                (project, topic, map_tree.PROJECT),
+            ),
+        ]
+    _execute(statements)
 
 
 @dataclass
@@ -303,9 +338,21 @@ def _merged_text(job: Job, stored: dict) -> str:
     return "\n".join(lines)
 
 
+def _still_there(job: Job, stored: dict) -> bool:
+    """Whether what the job was written from is still there: its conversation for a part, else each node below, unchanged."""
+    from . import store
+
+    if job.level == map_tree.PART:
+        return store.read(job.source_ids[0]["conversation"]) is not None
+    now = {node["id"]: node["summary"] for node in nodes(job.project)}
+    return all(now.get(child) == (stored.get(child) or {}).get("summary") for child in job.children)
+
+
 def run_one(project: str, chat) -> Job | None:
     """Do the first job left on the project's tree with `chat(messages) -> text`, write its node; None when nothing is
     left. ValueError when the model answered nothing (nothing is written); what `chat` raises goes up."""
+    from . import store
+
     jobs, wanted, stored = _plan(project)
     _sync(project, wanted, stored)
     if not jobs:
@@ -323,27 +370,30 @@ def run_one(project: str, chat) -> Job | None:
             raise ValueError(_t("Le modèle n'a rien résumé."))
     summary = turn_secrets.mask(summary)  # a secret the model wrote is not kept
     title = ", ".join(keywords) if job.level == map_tree.PART else job.title
-    _execute(
-        [
-            (
-                "INSERT OR REPLACE INTO map_nodes (id, project, level, parent, title, summary, source_ids, source_hash,"
-                " model, prompt_version, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    with store.LOCK:
+        if not _still_there(job, stored):
+            return job  # a conversation was deleted while the model wrote: what it said is not kept
+        _execute(
+            [
                 (
-                    job.node,
-                    project,
-                    job.level,
-                    job.parent,
-                    title,
-                    summary,
-                    json.dumps(job.source_ids, ensure_ascii=False),
-                    job.source_hash,
-                    model,
-                    map_tree.PROMPT_VERSION,
-                    datetime.now().isoformat(timespec="seconds"),
-                ),
-            )
-        ]
-    )
+                    "INSERT OR REPLACE INTO map_nodes (id, project, level, parent, title, summary, source_ids, source_hash,"
+                    " model, prompt_version, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        job.node,
+                        project,
+                        job.level,
+                        job.parent,
+                        title,
+                        summary,
+                        json.dumps(job.source_ids, ensure_ascii=False),
+                        job.source_hash,
+                        model,
+                        map_tree.PROMPT_VERSION,
+                        datetime.now().isoformat(timespec="seconds"),
+                    ),
+                )
+            ]
+        )
     if job.level == map_tree.PART:
         from . import decision_log
 
@@ -505,12 +555,11 @@ def _settings_of(project: str) -> dict:
 
 def _model_state(project: str) -> dict:
     """{in_memory, loaded (names, or None when the engine cannot say), remote} for the model that would summarise."""
-    from . import auxiliary_models, engines, loaded_resources
+    from . import auxiliary_models, engines, gate, loaded_resources, locality
     from .agent.engine import side_choices
 
     choice = side_choices(_settings_of(project), auxiliary_models.SUMMARIES)[0]
-    address = getattr(choice.engine, "address", None)
-    remote = callable(address) and not engines.is_local(address())
+    remote = gate.place_of(choice.engine) == locality.INTERNET
     in_memory = bool(choice.engine.in_memory(choice.model))
     if choice.engine_id == engines.OLLAMA:
         loaded = [item["nom"] for item in loaded_resources.loaded_ollama()]
@@ -611,17 +660,14 @@ def start() -> None:
         return
     RUNNER["runner"] = Runner()
     stop = RUNNER["stop"] = threading.Event()
-
-    def loop():
-        while not stop.wait(TICK_S):
-            try:
-                while RUNNER["runner"].tick() is not None and not stop.is_set():
-                    pass
-            except Exception as error:  # noqa: BLE001 — the runner never stops Lutin
-                _m.log_event(_t("Carte des projets : {}").format(repr(error)))
-
-    RUNNER["thread"] = threading.Thread(target=loop, daemon=True, name="carte-projets")
-    RUNNER["thread"].start()
+    RUNNER["thread"] = scheduler.join(
+        "maps",
+        lambda: RUNNER["runner"].tick() is not None,
+        TICK_S,
+        stop,
+        lambda error: _m.log_event(_t("Carte des projets : {}").format(repr(error))),
+        first=TICK_S,
+    )
 
 
 def _close():

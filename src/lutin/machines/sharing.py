@@ -9,6 +9,7 @@ import threading
 import time
 import urllib.error
 
+from ..i18n import counted
 from ..i18n import t as _t
 from . import client, probing
 from .probing import _recent, _sync_done
@@ -45,7 +46,7 @@ def request_share(m, kind, **corps):
         if error.code == 403:
             raise MachineRefused(
                 _t(
-                    "La machine « {} » ne partage pas cela : sur elle, Modèles › Autres machines › « Partager avec les machines appairées », puis coche la case voulue."
+                    "La machine « {} » ne partage pas cela : sur elle, Machines › Prêter cette machine › « Ce que les machines appairées peuvent faire en plus », puis coche la case voulue."
                 ).format(m.get("nom", "?"))
             ) from None
         raise MachineError(_t("Cette machine a répondu une erreur ({}).").format(error.code)) from None
@@ -152,7 +153,7 @@ def clean_imported_copies():
     except OSError:
         pass
     if deleted:
-        log_event(f"{deleted} ancienne(s) copie(s) de conversations supprimée(s)")
+        log_event(counted("{} ancienne(s) copie(s) de conversations supprimée(s)").format(deleted))
     return deleted
 
 
@@ -257,7 +258,7 @@ def import_memory(ident):
         _m.write_memory("CONTEXTE.md", context[:MEMORY_LIMIT])
         profile_copied = True
     log_event(
-        "mémoire importée de {} : {} note(s), {} ignorée(s) faute de place{}".format(
+        counted("mémoire importée de {} : {} note(s), {} ignorée(s) faute de place{}").format(
             machine["nom"], len(new_lines), skipped, ", profil coupé" if profile_cut else ""
         )
     )

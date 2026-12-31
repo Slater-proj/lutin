@@ -8,7 +8,6 @@ import os
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import ClassVar
 
@@ -28,8 +27,9 @@ for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
 from lutin import core as A  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 
-SERVER = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+SERVER = LutinServer(("127.0.0.1", 0), A.Handler)
 threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 PORT = SERVER.server_address[1]
 

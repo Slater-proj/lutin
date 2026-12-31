@@ -30,6 +30,7 @@ PALETTE_LABELS = "[...document.querySelectorAll('#palette-list [role=option] .la
 class Options(unittest.TestCase):
     setUpClass = classmethod(W.Chat.setUpClass.__func__)
     axe = W.Chat.axe
+    picture = W.Chat.picture
     axe_violations = W.Chat.axe_violations
 
     def setUp(self):
@@ -198,6 +199,38 @@ class Options(unittest.TestCase):
         self.key("Enter", "Enter", 13, "\r")
         p.attendre("document.documentElement.dataset.motion === 'none'", 5)
         self.assertEqual(p.evaluer("localStorage.getItem('lutin.motion')"), "none")
+        self.assertEqual(p.erreurs, [])
+
+    def test_4b_what_lutin_can_do_is_found_with_the_words_of_another_tool(self):
+        p = self.page
+        self.visit("#/settings/general", "!!document.querySelector('[data-choice=theme] .card')")
+
+        def find(typed, label):
+            self.key("k", "KeyK", 75, "", modifiers=2)
+            p.attendre("document.activeElement?.id === 'palette-box'", 5)
+            p.commande("Input.insertText", text=typed)
+            p.attendre("%s.includes(%s)" % (PALETTE_LABELS, js(label)), 5)
+            p.evaluer(
+                "[...document.querySelectorAll('#palette-list [role=option]')].find(e => e.innerText.includes(%s)).click()"
+                % js(label)
+            )
+            p.attendre("!document.querySelector('.palette')", 5)
+
+        # from another screen, the chat opens and does it
+        find("incognito", "Discuter sans rien garder")
+        p.attendre(
+            "location.hash.startsWith('#/chat') && document.body.innerText.includes('Conversation temporaire')", 10
+        )
+        find("top p", "Changer la façon de répondre")
+        p.attendre("!!document.querySelector('.pop-mode .chip')", 10)
+        time.sleep(0.4)  # the panel has come in: the picture shows it whole
+        self.picture("palette-style")
+        # that panel is still open: the palette takes the focus from it
+        find("deep research", "Faire une recherche approfondie avec des sources")
+        p.attendre("document.querySelector('.deep-switch').getAttribute('aria-pressed') === 'true'", 10)
+        self.picture("palette-research")
+        find("cursor", "Brancher une autre application sur Lutin")
+        p.attendre("location.hash === '#/machines/api'", 10)
         self.assertEqual(p.erreurs, [])
 
     def test_5_reduced_and_none_start_no_animation_and_keep_every_use(self):

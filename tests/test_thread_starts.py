@@ -49,6 +49,7 @@ from lutin import (  # noqa: E402
     mcp,
     mission,
     scheduled_tasks,
+    scheduler,
     team,
 )
 
@@ -61,31 +62,41 @@ STARTS = {
     "addons_mail.py::start::loop": SERVICE,
     "addons_telegram.py::start::loop": SERVICE,
     "addons_x.py::start::loop": SERVICE,
-    "background_jobs.py::start::loop": SERVICE,
     "mcp.py::_watch::loop": SERVICE,
-    "goals.py::start::loop": SERVICE,
-    "heartbeats.py::start::loop": SERVICE,
-    "map_jobs.py::start::loop": SERVICE,  # the project maps at rest (ADR 0038), closed with the context
-    "team.py::ensure_loop::loop": SERVICE,  # team mode (ADR 0028): started when its switch is on, closed with the context
-    "mission.py::start::loop": SERVICE,
-    "scheduled_tasks.py::start::loop": SERVICE,
+    "team.py::__init__::self._run": WORK,  # one step of an agent, when several work together: the loop takes its result
+    "scheduler.py::add::self._tick": SERVICE,  # the one clock of the clients below (ADR 0051)
+    "scheduler.py::_tick::self._lend": SERVICE,  # the threads it lends them, ended with it
     # work: each ends with its job
+    "console/app.py::run::self._read": WORK,  # one answer read apart from the keyboard
+    "console/app.py::run::self._watch": WORK,  # the downloads shown under the box, ended when the person leaves
+    "console/host.py::start::lambda: (supervise(self._run, writer=self.said.append), setattr(self, 'over', True))": WORK,  # the server behind the console, ended with it
+    "prepare.py::launch::_work": WORK,  # the first launch in one button, stopped by the person
+    "research.py::_launch::_guarded": WORK,  # one deep research, paused or stopped by the person
     "access.py::update::work": WORK,
+    "agent/long_reading.py::start::work": WORK,  # a long document read for a brief, stopped when the card is closed
+    "agent/second_answer.py::start::work": WORK,  # another model answers beside, stopped when the panel is closed
+    "asgi/adapter.py::_in_thread::target": WORK,  # one request (ADR 0054), as socketserver did for the server of 2.x
     "batches.py::step::one": WORK,  # one file of a batch (ADR 0043): the step waits for them all
     # sends the turn that just ended to the OTLP collector the person configured (one at a time, ends with the request)
     "otlp_export.py::turn_ended::_send_last_turn": WORK,
     "addons_comfyui/download.py::start_download::_download": WORK,
     "agent/models.py::install_model::work": WORK,
     "project_index.py::ensure_fresh::_run": WORK,
+    "project_meaning.py::start::_run": WORK,  # the vectors of the files of a project (3.0, F.2), one run per project
+    "recall_meaning.py::start::_run": WORK,  # those of the documents and of the past conversations, one run at a time
     "agent/scribe.py::start_scribe::_background_scribe": WORK,
     "api_v1/automation.py::run_scheduled_task::lambda: _scheduled_tasks.execute(identifier)": WORK,
     "api_v1/first_run.py::start_speed_test::work": WORK,
     "api_v1/skill_library.py::index_skill_repository::lambda: _skills.build_index(repo)": WORK,
     "calibration.py::start::work": WORK,
-    "llamacpp_tuning.py::start::_run": WORK,  # the search for the best experts placement (2.1): ends with its trials
+    "model_limits.py::launch::work": WORK,
+    "optional_engines.py::convert::_convert": WORK,  # a GGUF converted into a pack (3.0, E.7), one at a time, stopped on request
+    "memory_peak.py::__init__::self._read": WORK,  # reads the free memory while a measure runs, ended with it
+    "llamacpp_tuning.py::launch::work": WORK,  # the search for the best experts placement (2.1): ends with its trials
     "core.py::start_bench_series::run_series": WORK,
     "core.py::stop_conversation::_hand_back": WORK,
     "engine_bench.py::launch::work": WORK,
+    "fit_assistant.py::machine::_probe": WORK,  # the facts of the machine (3.0, E.3), one reading at a time
     "followed_jobs.py::start::_watch": WORK,
     "followed_jobs.py::recover::_watch_adopted": WORK,  # a job re-attached after a restart: one watcher each, ends with the process
     "engine_catalog.py::in_background::work": WORK,
@@ -96,6 +107,7 @@ STARTS = {
     "exllamav3.py::download_model::_follow_size": WORK,
     "health.py::folder_size::redo": WORK,
     "locations.py::copy_models::work": WORK,
+    "machine_probe.py::measure_read::work": WORK,  # the readers of the disk measure, waited for before it answers
     "machines/node.py::node_enable::cached_cards": WORK,
     "machines/node.py::node_info::work": WORK,
     "machines/probing.py::watch::work": WORK,
@@ -139,15 +151,11 @@ SERVICE_MODULES = {
     "addons_mail.py": addons_mail,
     "addons_telegram.py": addons_telegram,
     "addons_x.py": addons_x,
-    "background_jobs.py": background_jobs,
-    "goals.py": goals,
-    "heartbeats.py": heartbeats,
-    "map_jobs.py": map_jobs,
     "mcp.py": mcp,
-    "mission.py": mission,
-    "team.py": team,
-    "scheduled_tasks.py": scheduled_tasks,
+    "scheduler.py": scheduler,
 }
+# The clients of the scheduler: they have no thread of their own, and still say how their work in progress is stopped.
+CLIENTS = (background_jobs, goals, heartbeats, map_jobs, mission, scheduled_tasks, team)
 
 
 def thread_starts():
@@ -190,6 +198,14 @@ class ThreadStarts(unittest.TestCase):
             if kind == SERVICE:
                 module = SERVICE_MODULES[key.split("::")[0]]
                 self.assertIn(module.__name__, closes, f"{key}: register(__name__, ..., close=...) in its module")
+
+    def test_each_client_of_the_scheduler_declares_its_close(self):
+        joined = {p.name for p in SRC.rglob("*.py") if "scheduler.join(" in p.read_text(encoding="utf-8")}
+        self.assertEqual(
+            joined, {m.__name__.split(".")[-1] + ".py" for m in CLIENTS}, "a new client: list it in CLIENTS"
+        )
+        closes = {part.name for part in app_context.registered() if part.close is not None}
+        self.assertEqual([m.__name__ for m in CLIENTS if m.__name__ not in closes], [])
 
     def test_the_process_threads_stay_in_the_entry_points(self):
         # mcp_servers/comfyui.py is the entry point of a program of its own (ADR 0034), never imported by Lutin

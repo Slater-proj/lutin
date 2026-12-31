@@ -41,11 +41,11 @@ class Neighbours(unittest.TestCase):
             ("Incomplete", MAC, False),
             ("Stale 00-1A-2B-3C-4D-5E", MAC, None),
             ("", MAC, None),
-            ("192.168.1.59 dev eth0 lladdr 00:1a:2b:3c:4d:5e REACHABLE", MAC, True),
-            ("192.168.1.59 dev eth0 lladdr aa:bb:cc:dd:ee:ff REACHABLE", MAC, False),
-            ("192.168.1.59 dev eth0 FAILED", MAC, False),
-            ("192.168.1.59 dev eth0 lladdr 00:1a:2b:3c:4d:5e STALE", MAC, None),
-            ("192.168.1.59 dev eth0 lladdr 00:1a:2b:3c:4d:5e DELAY", MAC, None),
+            ("192.168.1.20 dev eth0 lladdr 00:1a:2b:3c:4d:5e REACHABLE", MAC, True),
+            ("192.168.1.20 dev eth0 lladdr aa:bb:cc:dd:ee:ff REACHABLE", MAC, False),
+            ("192.168.1.20 dev eth0 FAILED", MAC, False),
+            ("192.168.1.20 dev eth0 lladdr 00:1a:2b:3c:4d:5e STALE", MAC, None),
+            ("192.168.1.20 dev eth0 lladdr 00:1a:2b:3c:4d:5e DELAY", MAC, None),
         ]
         for text, mac, expected in cases:
             self.assertEqual(power.parse_neighbor(text, mac), expected, (text, mac))
@@ -55,13 +55,13 @@ class Neighbours(unittest.TestCase):
             raise FileNotFoundError("ip")
 
         with mock.patch.object(power.os, "name", "posix"):  # Linux reads the table with `ip`
-            self.assertIsNone(power.neighbor("192.168.1.59", MAC, spawn=absent))
+            self.assertIsNone(power.neighbor("192.168.1.20", MAC, spawn=absent))
 
 
 class MachineUp(unittest.TestCase):
     def verdict(self, tcp=False, ping=False, table=None, **plus):
         return power.host_is_up(
-            "192.168.1.59",
+            "192.168.1.20",
             MAC,
             8765,
             timeout=0.2,
@@ -88,13 +88,13 @@ class MachineUp(unittest.TestCase):
 
     def test_a_refused_port_counts_as_an_answer_and_silence_does_not(self):
         with mock.patch.object(power.socket, "create_connection", side_effect=ConnectionRefusedError()):
-            self.assertTrue(power._tcp("192.168.1.59", 445, 0.2))
+            self.assertTrue(power._tcp("192.168.1.20", 445, 0.2))
         with mock.patch.object(power.socket, "create_connection", side_effect=TimeoutError()):
-            self.assertFalse(power._tcp("192.168.1.59", 445, 0.2))
+            self.assertFalse(power._tcp("192.168.1.20", 445, 0.2))
         with mock.patch.object(power.socket, "create_connection", side_effect=OSError(10065, "hôte inaccessible")):
-            self.assertFalse(power._tcp("192.168.1.59", 445, 0.2))
+            self.assertFalse(power._tcp("192.168.1.20", 445, 0.2))
         with mock.patch.object(power.socket, "create_connection", side_effect=OSError(10061, "refusé")):
-            self.assertTrue(power._tcp("192.168.1.59", 445, 0.2))
+            self.assertTrue(power._tcp("192.168.1.20", 445, 0.2))
 
     def test_an_echo_counts_only_when_the_machine_itself_answers(self):
         """Windows: a router that says « destination unreachable » answers too, from its own address."""
@@ -131,8 +131,8 @@ class NoWindow(unittest.TestCase):
             mock.patch.object(power.os, "name", "nt"),
             mock.patch.object(power, "_neighbor_line_windows", return_value="Reachable 00-1A-2B-3C-4D-5E"),
         ):
-            self.assertTrue(power.neighbor("192.168.1.59", MAC))
-            self.assertFalse(power.neighbor("192.168.1.59", "aa:bb:cc:dd:ee:ff"), "another machine has this address")
+            self.assertTrue(power.neighbor("192.168.1.20", MAC))
+            self.assertFalse(power.neighbor("192.168.1.20", "aa:bb:cc:dd:ee:ff"), "another machine has this address")
 
     def test_the_startup_checks_ask_for_no_window(self):
         calls = []

@@ -18,10 +18,11 @@ import test_engine as T  # the fake engine and a server at the " this machine " 
 
 import cdp  # noqa: E402
 from lutin import llamacpp_engine, llamacpp_tuning, web_app  # noqa: E402
-from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
+from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
 
 DONE = {
     "etat": "fini",
+    "genre": "experts",
     "modele": "qwen3-30b-a3b",
     "couches": 40,
     "actuel": 40,
@@ -83,6 +84,7 @@ class MoeTuningCard(unittest.TestCase):
         p = self.page
         if not p.evaluer("typeof axe === 'object'"):
             p.evaluer(AXE.read_text(encoding="utf-8"))
+        p.attendre(SETTLED)  # half-way through a fade, the colours are not those of the design
         found = json.loads(
             p.evaluer(
                 "axe.run(document.querySelector('.moe-tuning'), {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}).then(r => JSON.stringify(r.violations.map(v => ({id: v.id, help: v.help, nodes: v.nodes.slice(0, 3).map(n => n.target.join(' '))}))))"

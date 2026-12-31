@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 from . import fs_guard, trash
+from .config import replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .ephemeral import SKIPPED
 from .ephemeral import _fingerprint as fingerprint  # the same SHA-256 of a file as the ephemeral workspaces
@@ -32,6 +33,7 @@ from .i18n import t as _t
 
 MAX_FILES = 20_000
 _RECORD = "snapshot.json"
+UNFINISHED_AGE = 86400  # seconds: a snapshot still being taken is never that old
 
 
 class SnapshotError(ValueError):
@@ -162,7 +164,7 @@ def take(path, label="", reason="manual", only=None):
             if (blobs / digest).exists():
                 temporary.unlink()
             else:
-                os.replace(temporary, blobs / digest)
+                replace_retrying(temporary, blobs / digest)
             files[relative] = {"sha": digest, "size": (blobs / digest).stat().st_size}
         meta = {
             "id": ident,
@@ -266,9 +268,21 @@ def restore(ident, files=None):
     return {"id": meta["id"], "restored": restored, "removed": removed, "refused": sorted(refused)}
 
 
+def _remove_unfinished():
+    try:
+        for base in folder().glob("s-*"):
+            old = time.time() - base.stat().st_mtime > UNFINISHED_AGE
+            if old and base.is_dir() and not fs_guard.is_link(base) and not (base / _RECORD).exists():
+                shutil.rmtree(base, ignore_errors=True)
+    except OSError:
+        pass  # the next one does it
+
+
 def purge(keep=""):
     """Keep the snapshots in their bounds: per folder `max_per_folder()` at most, `max_total()` bytes in all; the oldest go
-    first, never `keep`. How many went."""
+    first, never `keep`. How many went. What a stop in the middle of `take` left (no record: neither listed nor counted)
+    goes after a day."""
+    _remove_unfinished()
     per_folder, limit = max_per_folder(), max_total()
     metas = sorted(_all(), key=lambda m: float(m.get("taken") or 0))
     removed = set()

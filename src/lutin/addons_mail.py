@@ -22,7 +22,7 @@ import time
 from email.message import EmailMessage
 from email.utils import parseaddr
 
-from . import addons, message_rules, auto_reply
+from . import addons, message_rules, auto_reply, outbound_log
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard as _net_guard
 from .i18n import t as _t
@@ -232,9 +232,18 @@ def send(brouillon, text, v=None):
     reponse["Auto-Submitted"] = "auto-replied" if brouillon.get("auto") else "no"
     reponse.set_content(text)
     smtp = connection_smtp(v)
+    sent = False
     try:
         smtp.send_message(reponse)
+        sent = True
     finally:
+        outbound_log.note(
+            outbound_log.EXTENSION,
+            service=v["serveur_smtp"],
+            address=v["serveur_smtp"],
+            detail="{} → {}".format(reponse["Subject"], brouillon["adresse"]),
+            ok=sent,
+        )
         try:
             smtp.quit()
         except (OSError, smtplib.SMTPException):

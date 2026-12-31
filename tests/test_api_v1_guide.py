@@ -8,7 +8,7 @@ from unittest import mock
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
 from lutin import api_v1  # noqa: E402
-from lutin import hardware, model_fit  # noqa: E402
+from lutin import fit_assistant, hardware, model_fit  # noqa: E402
 
 A = V.A
 LEVELS = {"comfortable", "good", "tight", "too_big"}
@@ -59,6 +59,7 @@ class Machine(unittest.TestCase):
                 "detected",
                 "disks",
                 "gpus",
+                "placement",
                 "ram_free_gb",
                 "ram_gb",
                 "summary",
@@ -154,16 +155,15 @@ class Catalog(unittest.TestCase):
             self.assertFalse(model["installed"], "the engine of the test answers nothing: no model is installed")
         self.assertTrue(set(next(iter(models))["roles"]) <= {"general", "fast", "creative", "code", "images"})
 
-    def test_the_verdict_is_the_one_of_model_fit_and_follows_the_size(self):
+    def test_the_verdict_is_the_one_of_the_planner_and_follows_the_size(self):
         with known_machine():
             models = get("/api/v1/models/catalog")[1]["models"]
-            profile = hardware.demo_profile()
-            mapping = api_v1.FIT_LEVELS
+            engine, mapping = A.current_engine(), api_v1.FIT_LEVELS
             for model in models:
                 source = next(item for item in A._CATALOGUE["modeles"] if item["id"] == model["id"])
-                self.assertEqual(
-                    model["fit"]["level"], mapping[model_fit.judge(source, profile)["niveau"]], model["id"]
-                )
+                verdict = fit_assistant.verdict(engine, source["go"] * 1e9, source)
+                self.assertEqual(model["fit"]["level"], mapping[verdict["niveau"]], model["id"])
+                self.assertEqual(model["fit"]["text"], verdict["texte"], model["id"])
         smallest = min(models, key=lambda model: model["size_gb"])
         biggest = max(models, key=lambda model: model["size_gb"])
         self.assertEqual(smallest["fit"]["level"], "comfortable", "a model of 1 or 2 GB on a 12 GB card")

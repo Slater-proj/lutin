@@ -7,11 +7,20 @@
   import { isCommandName, PROMPT_NAME } from "../lib/prompts";
   import { may } from "../lib/rights.svelte";
   import RightsNote from "./RightsNote.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
+  import NewForm from "./NewForm.svelte";
 
   type Prompt = { name: string; description: string; text: string };
 
   let prompts = $state<Prompt[] | null>(null);
   let problem = $state("");
+  let making = $state(false); // the form is open
+
+  function ready(key: "mail" | "simple"): void {
+    name = t(`prompts.start_${key}_name`);
+    text = t(`prompts.start_${key}_text`);
+  }
+
   let busy = $state(false);
   let deleting = $state("");
   // The prompt being changed (empty: a new one is being written). A name cannot be changed afterwards.
@@ -96,7 +105,7 @@
 
   {#if prompts}
     {#if prompts.length === 0}
-      <p class="empty prompts-empty">{t("prompts.none")}</p>
+      {#if !making && !editing}<EmptyGuide icon="chat" text={t("prompts.none")} mark="prompts-empty" action={may() ? t("prompts.add_title") : ""} onaction={() => (making = true)} starts={[{ label: t("prompts.start_mail"), use: () => ready("mail") }, { label: t("prompts.start_simple"), use: () => ready("simple") }]} />{/if}
     {:else}
       {#if prompts.length > 5}
         <label class="filter"><span>{t("prompts.filter")}</span> <input id="prompts-filter" type="search" bind:value={filter} /></label>
@@ -126,6 +135,7 @@
     {/if}
 
     {#if may()}
+    <NewForm title={editing ? t("prompts.edit_title", editing) : t("prompts.add_title")} empty={prompts.length === 0} forceOpen={!!editing} bind:opened={making}>
     <form class="add" onsubmit={save}>
       <h3>{editing ? t("prompts.edit_title", editing) : t("prompts.add_title")}</h3>
       {#if !editing}
@@ -142,6 +152,7 @@
         {#if editing}<button type="button" class="button" onclick={reset}>{t("chat.cancel")}</button>{/if}
       </div>
     </form>
+    </NewForm>
     {/if}
   {:else if !problem}
     <p class="muted">{t("prompts.loading")}</p>
@@ -211,12 +222,6 @@
     gap: var(--space-2);
   }
 
-  .empty {
-    padding: var(--space-4);
-    border: 1px dashed var(--color-border-strong);
-    border-radius: var(--radius-lg);
-    color: var(--color-text-muted);
-  }
 
   label {
     font-weight: 600;

@@ -68,3 +68,12 @@ export function ticked(state: ItemState): ItemState {
 /** The sections of the plan that can be ticked, with their route name. */
 export const CHECKABLE = ["steps", "criteria", "deliverables"] as const;
 export type Checkable = (typeof CHECKABLE)[number];
+
+/** The step the work is at: its place among those that were not dropped. Null when there is no step, or once all are done: nothing is left to follow. */
+export function stepNow(structure: Structure): { at: number; of: number; done: number; text: string } | null {
+  const steps = structure.steps.filter((step) => step.state !== "dropped");
+  const done = steps.filter((step) => step.state === "done").length;
+  const left = steps.filter((step) => step.state !== "done");
+  const now = left.find((step) => step.state === "doing") ?? left.find((step) => step.text === structure.current_step) ?? left[0];
+  return now ? { at: steps.indexOf(now) + 1, of: steps.length, done, text: now.text } : null;
+}

@@ -136,6 +136,10 @@ jobs:
         with:
           name: installateur-${{ needs.version.outputs.version }}
           path: dist
+      - uses: actions/download-artifact@v8          # what Lutin ships, package by package (ADR 0053)
+        with:
+          name: sbom-${{ needs.version.outputs.version }}
+          path: dist
       - name: Sommes de contrôle
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Créer l'étiquette et la publication

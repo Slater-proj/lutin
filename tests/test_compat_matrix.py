@@ -89,7 +89,7 @@ class Cells(unittest.TestCase):
 
 class Local(unittest.TestCase):
     def test_a_local_run_records_its_system_and_the_gpus_found_without_naming_the_machine(self):
-        gpus = [mock.Mock(nom="Quadro P1000", fabricant="nvidia"), mock.Mock(nom="UHD Graphics 630", fabricant="intel")]
+        gpus = [mock.Mock(nom="NVIDIA T400", fabricant="nvidia"), mock.Mock(nom="UHD Graphics 630", fabricant="intel")]
         profile = mock.Mock(gpus=gpus, cpu="Some CPU")
         with (
             mock.patch.object(cm, "_run_test", side_effect=lambda test: not test.startswith("test_rollback")),

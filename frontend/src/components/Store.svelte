@@ -1,6 +1,6 @@
 <script lang="ts">
   // The store: where a person gives their model new abilities, the skills (instructions it follows) and the connectors (tools it can use). Two ways to browse, named in the address
-  // (#/agents/store for the skills, #/agents/store/connectors for the connectors) so that a link from another page lands on the right one. Nothing here installs without the review of
+  // (#/extensions/store for the skills, #/extensions/store/connectors for the connectors) so that a link from another page lands on the right one. Nothing here installs without the review of
   // each side: SkillReview for a skill, the values and the trial of the connector for a connector.
   import { onMount } from "svelte";
   import { t } from "../lib/messages";
@@ -24,11 +24,11 @@
   </header>
 
   <nav class="modes" aria-label={t("store.modes")}>
-    <a class="mode" href="#/agents/store" aria-current={mode === "skills" ? "page" : undefined}>
+    <a class="mode" href="#/extensions/store" aria-current={mode === "skills" ? "page" : undefined}>
       <strong>{t("store.mode.skills")}</strong>
       <span class="muted">{t("store.mode.skills_help")}</span>
     </a>
-    <a class="mode" href="#/agents/store/connectors" aria-current={mode === "connectors" ? "page" : undefined}>
+    <a class="mode" href="#/extensions/store/connectors" aria-current={mode === "connectors" ? "page" : undefined}>
       <strong>{t("store.mode.connectors")}</strong>
       <span class="muted">{t("store.mode.connectors_help")}</span>
     </a>

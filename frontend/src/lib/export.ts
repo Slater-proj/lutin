@@ -1,5 +1,6 @@
 // A conversation written out as Markdown, for « Export as Markdown » (docs/modernization/PARITY.md, item 12): the person's messages and the answers,
 // the tool results folded in a short quote, nothing hidden (no reasoning, no internal markers). Pure functions, tested in export.test.ts.
+import { firstCharacters } from "./format";
 
 export type ExportedMessage = { role: string; content?: string | null; tool_name?: string; tool_calls?: { function?: { name?: string } }[] };
 
@@ -24,7 +25,7 @@ export function toMarkdown(title: string, messages: ExportedMessage[], labels: {
       if (text) parts.push(`## ${labels.lutin}\n\n${text}`);
       else if (called.length) parts.push(`*${labels.tool} ${called.join(", ")}*`);
     } else if (message.role === "tool" && text) {
-      const cut = text.length > TOOL_MAX ? text.slice(0, TOOL_MAX) + " […]" : text;
+      const cut = text.length > TOOL_MAX ? firstCharacters(text, TOOL_MAX) + " […]" : text;
       parts.push(`> **${labels.tool} ${message.tool_name ?? ""}**\n>\n` + cut.split("\n").map((line) => "> " + line).join("\n"));
     }
   }

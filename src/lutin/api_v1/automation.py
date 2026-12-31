@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import threading
 
-from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from .. import turn_runner
 from .. import mission as _mission
 from .. import notifications as _notifications
 from .. import recipes as _recipes
@@ -222,7 +222,7 @@ def change_scheduled_task(request):
         except _recipes.RecipeError as error:
             return recipe_failure(error)
     if "active" in body:
-        _scheduled_tasks.modify(identifier, actif=body["active"])
+        _scheduled_tasks.switch(identifier, body["active"])
     return _scheduled_view(_scheduled_one(identifier))
 
 
@@ -243,7 +243,7 @@ def run_scheduled_task(request):
     _scheduled_one(identifier)
     if identifier in _scheduled_tasks.RUNNING:
         raise ApiError(409, "busy", _t("Cette tâche travaille déjà."))
-    if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
+    if turn_runner.full():
         raise ApiError(409, "busy", _t("Une réponse est déjà en cours : attends sa fin."))
     threading.Thread(target=lambda: _scheduled_tasks.execute(identifier), daemon=True, name="scheduled-run").start()
     return 202, {"started": True}

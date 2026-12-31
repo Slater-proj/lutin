@@ -68,14 +68,21 @@ export interface Scope {
   Translator?: TranslatorFactory;
 }
 
+/** The languages a browser said it does not have: a list of forty cards asks once, and its console is not filled with forty warnings. */
+const answers = new WeakMap<TranslatorFactory, Map<string, Promise<Availability | null>>>();
+
 /** Whether the browser can translate `from` to `to` on the device, or null when it has no translator, the page is not a secure one, or the browser does not answer. Reads nothing from the network. */
 export async function deviceAvailability(from: string, to: string, scope: Scope = globalThis as Scope): Promise<Availability | null> {
-  if (!scope.Translator || scope.isSecureContext === false) return null;
-  try {
-    return await scope.Translator.availability({ sourceLanguage: baseLanguage(from), targetLanguage: baseLanguage(to) });
-  } catch {
-    return null;
-  }
+  const factory = scope.Translator;
+  if (!factory || scope.isSecureContext === false) return null;
+  const asked = answers.get(factory) ?? new Map<string, Promise<Availability | null>>();
+  answers.set(factory, asked);
+  const pair = baseLanguage(from) + ">" + baseLanguage(to);
+  const answer = asked.get(pair) ?? factory.availability({ sourceLanguage: baseLanguage(from), targetLanguage: baseLanguage(to) }).catch(() => null);
+  asked.set(pair, answer);
+  const found = await answer;
+  if (found !== null && found !== "unavailable") asked.delete(pair); // a pack may have come meanwhile: asked again
+  return found;
 }
 
 const made = new Map<string, Promise<DeviceTranslator>>();

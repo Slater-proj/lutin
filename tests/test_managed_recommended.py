@@ -2,6 +2,7 @@
 Hermetic: the catalogue, the quantisations, the disk and the judgement of the machine are replaced; nothing is read from
 Hugging Face."""
 
+import dataclasses
 import unittest
 from unittest import mock
 
@@ -156,18 +157,14 @@ class Recommended(unittest.TestCase):
 
 class SingleCard(unittest.TestCase):
     """ExLlamaV3 never spills into the computer's memory and reserves the cache of the conversation window at once
-    (maintainer, 2026-11-21, RTX 4090 24 GB: a 40B at 22.8 GB, judged "Juste" (borderline), failed with
+    (seen 2026-11-21 on a 24 GB card: a 40B at 22.8 GB, judged "Juste" (borderline), failed with
     "Insufficient VRAM in split for model and cache")."""
 
     def profile(self, vram=24.0):
         from lutin import hardware
 
-        return mock.Mock(
-            gpu_principal=lambda: hardware.Gpu(nom="RTX 4090", fabricant="nvidia", vram_go=vram),
-            sans_gpu=lambda: False,
-            budget_go=lambda: round(vram * 0.85, 1),
-            gpus=[],
-        )
+        card = hardware.Gpu(nom="RTX 4090", fabricant="nvidia", vram_go=vram)
+        return dataclasses.replace(hardware.demo_profile(), gpus=[card])
 
     def test_a_model_that_fits_only_by_spilling_is_too_big_for_exllamav3(self):
         from lutin import model_fit

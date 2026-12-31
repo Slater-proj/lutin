@@ -2,7 +2,7 @@
 
 import sys
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import context  # noqa: F401
@@ -10,11 +10,11 @@ import context  # noqa: F401
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import clean_images as N  # noqa: E402
 
-MAINTENANT = datetime(2026, 11, 1, tzinfo=timezone.utc).timestamp()
+MAINTENANT = datetime(2026, 11, 1, tzinfo=UTC).timestamp()
 
 
 def version(ident, etiquettes, jours):
-    quand = datetime.fromtimestamp(MAINTENANT, timezone.utc) - timedelta(days=jours)
+    quand = datetime.fromtimestamp(MAINTENANT, UTC) - timedelta(days=jours)
     return {
         "id": ident,
         "updated_at": quand.isoformat().replace("+00:00", "Z"),

@@ -2,13 +2,15 @@
   // The add-ons: what connects Lutin to a service (mail, Telegram, X, ComfyUI, a voice studio). Each one describes itself, so this page only draws what it is told: the steps to
   // follow, the settings to fill, the hosts it will talk to. An add-on is off until it is set up and its check succeeds. A secret is typed once and never shown again: the
   // page only says that it is set (leave the box empty to keep it). Setting up and starting are for the machine itself (the server refuses a paired device and says so).
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import AddonFlow from "./AddonFlow.svelte";
   import ComfyPanel from "./ComfyPanel.svelte";
   import AddonPanel from "./AddonPanel.svelte";
-  import { t } from "../lib/messages";
+  import { language, t } from "../lib/messages";
   import { may } from "../lib/rights.svelte";
+  import Icon from "./Icon.svelte";
   import RightsNote from "./RightsNote.svelte";
 
   type Choice = { value: string; label: string };
@@ -95,7 +97,7 @@
       typed[addon.id] = {};
     });
 
-  const moment = (seconds: number): string => new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const moment = (seconds: number): string => formatMoment(seconds, language());
 
   onMount(() => {
     void load();
@@ -118,7 +120,7 @@
             <span class="line">
               <strong>{addon.name}</strong>
               <span class={"badge" + (addon.active ? " on" : "")}>{addon.active ? t("addons.on") : t("addons.off")}</span>
-              <span class="chevron" aria-hidden="true">{opened ? "▾" : "▸"}</span>
+              <span class="chevron" aria-hidden="true"><Icon name="chevron" size={18} /></span>
             </span>
             <span class="description">{addon.description}</span>
           </button>
@@ -220,8 +222,14 @@
   }
 
   .toggle .chevron {
-    margin-left: auto;
+    display: inline-flex;
+    margin-inline-start: auto;
     color: var(--color-text-muted);
+    transition: transform var(--motion-base) var(--ease-standard);
+  }
+
+  .card.opened .chevron {
+    transform: rotate(180deg);
   }
 
   .toggle .description {

@@ -8,6 +8,8 @@
   import StoreBanner from "./StoreBanner.svelte";
   import { may } from "../lib/rights.svelte";
   import RightsNote from "./RightsNote.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
+  import NewForm from "./NewForm.svelte";
 
   type Tool = { name: string; description: string; read_only: boolean; allowed: boolean };
   type Connector = {
@@ -30,6 +32,7 @@
   let view = $state<View | null>(null);
   let problem = $state("");
   let done = $state("");
+  let making = $state(false); // the form is open
   let busy = $state(false);
   let removing = $state("");
   let name = $state("");
@@ -148,7 +151,7 @@
   {#if view}
     {#if view.tool_limit.ecartes > 0}<p class="warn">{t("connectors.too_many", view.tool_limit.max, view.tool_limit.ecartes)}</p>{/if}
     {#if view.connectors.length === 0}
-      <p class="empty">{t("connectors.none")}</p>
+      {#if !making}<EmptyGuide icon="extensions" text={t("connectors.none")} mark="connectors-empty" action={may() ? t("connectors.add_title") : ""} onaction={() => (making = true)} />{/if}
     {:else}
       <ul class="list" aria-label={t("connectors.title")}>
         {#each view.connectors as connector (connector.id)}
@@ -213,7 +216,8 @@
     {/if}
 
     {#if may()}
-    <div class="actions"><button type="button" class="button" disabled={busy} onclick={addDemo}>{t("connectors.demo")}</button></div>
+    <div class="actions"><button type="button" class="button quiet" disabled={busy} onclick={addDemo}>{t("connectors.demo")}</button></div>
+    <NewForm title={t("connectors.add_title")} empty={view.connectors.length === 0} bind:opened={making}>
     <form class="add" onsubmit={add}>
       <h3>{t("connectors.add_title")}</h3>
       <label for="connector-name">{t("connectors.name")}</label>
@@ -235,6 +239,7 @@
       <p class="muted" id="connector-secrets-help">{t("connectors.secrets_help")}</p>
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !name.trim() || !(remote ? url.trim() : command.trim())}>{t("connectors.add")}</button></div>
     </form>
+    </NewForm>
     {/if}
   {:else if !problem}
     <p class="muted">{t("connectors.loading")}</p>

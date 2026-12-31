@@ -78,9 +78,9 @@ def _bytes(value):
     return json.dumps(value).encode("utf-8")
 
 
-def _zipped(files):
+def _zipped(files, method=zipfile.ZIP_STORED):
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
+    with zipfile.ZipFile(buffer, "w", method) as archive:
         for name, value in files.items():
             archive.writestr(name, value if isinstance(value, bytes) else _bytes(value))
     return buffer.getvalue()
@@ -134,6 +134,28 @@ class Import(unittest.TestCase):
         self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))
         status, answer = V.call("POST", IMPORT, V.DEVICE, raw=b"PK\x03\x04 not a zip")
         self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))
+
+    def test_split_files_too_big_together_are_refused_before_any_is_read(self):
+        """The bound was on each file: a hundred files just under it filled the memory of the machine."""
+        files = {f"conversations-{i:03}.json": [_chatgpt("Plan", f"c-{i}")] for i in range(6)}
+        one = len(_bytes(files["conversations-000.json"]))
+        archive = _zipped(files)
+        with mock.patch.object(conversation_import, "MAX_UNPACKED", one * 5):
+            with mock.patch.object(zipfile.ZipFile, "open", side_effect=AssertionError("a file was read")):
+                status, answer = V.call("POST", IMPORT, V.DEVICE, raw=archive)
+            self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), answer)
+            self.assertIn("trop grosses", answer["error"]["message"])
+            del files["conversations-005.json"], files["conversations-004.json"]
+            self.assertEqual(V.call("POST", IMPORT, V.DEVICE, raw=_zipped(files))[0], 201)
+
+    def test_a_zip_that_lies_about_a_size_or_unpacks_without_a_bound_is_refused(self):
+        big = _bytes([_chatgpt("Plan " + "x" * 300_000)])
+        lying = _zipped({"conversations.json": big}, zipfile.ZIP_DEFLATED)
+        lying = lying.replace(len(big).to_bytes(4, "little"), (1000).to_bytes(4, "little"))
+        for archive in (lying, _zipped({"conversations.json": big}, zipfile.ZIP_BZIP2)):
+            status, answer = V.call("POST", IMPORT, V.DEVICE, raw=archive)
+            self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), answer)
+            self.assertIn(".zip", answer["error"]["message"])
 
     def test_importing_the_same_file_twice_changes_nothing(self):
         data = _bytes([_chatgpt(), _claude()])

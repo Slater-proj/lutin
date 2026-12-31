@@ -4,7 +4,7 @@
   // written in its middle and a <progress> carries the value for a screen reader.
   import { ringTurns, share } from "../lib/first_launch";
   import { formatBytes } from "../lib/format";
-  import { language } from "../lib/messages";
+  import { language, t } from "../lib/messages";
 
   let { done, total, label }: { done: number | null | undefined; total: number | null | undefined; label: string } = $props();
   const fraction = $derived(share(done, total));
@@ -16,7 +16,7 @@
   <span class="ring" aria-hidden="true">
     <span class="half right"><span class="fill" style={`transform: rotate(${turns.right}deg)`}></span></span>
     <span class="half left"><span class="fill" style={`transform: rotate(${turns.left}deg)`}></span></span>
-    <span class="hole">{percent === null ? "" : percent + " %"}</span>
+    <span class="hole">{percent === null ? "" : t("percent", percent)}</span>
   </span>
   <progress class="visually-hidden" max="100" value={percent ?? undefined} aria-label={label}></progress>
   {#if percent === null && done}<span class="bytes">{formatBytes(done, language())}</span>{/if}

@@ -2,10 +2,15 @@
 scribe."""
 
 from .. import app_context as _context
+from .. import answer_versions
+from .. import engines
 from .. import attachments as attachments_store
 from .. import text_extraction
 from .. import failures
 from .. import loop_detection
+from .. import lutin_guide
+from .. import model_trust
+from .. import outbound_preview
 from .. import forms
 from .. import plan_step
 from .. import progress_sheet
@@ -21,10 +26,11 @@ import threading
 import time
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
+from . import room
 from .engine import _estimate_before_load
 from .context import fit_window, history_room, overflows
 from .scribe import SCRIBE_MESSAGES, _signature, cancel_scribe, scribe, start_scribe, unread_messages
-from .summaries import prune
+from .summaries import prune, short_title
 
 
 def timestamp():
@@ -104,6 +110,8 @@ class _TurnState:
     read_only: bool
     ctx: dict = field(default_factory=dict)
     spoke: bool = False
+    versions: dict | None = None  # what the request carries when it takes the place of another
+    said: list = field(default_factory=list)  # what the turn said of a problem, kept with the conversation
 
     def emit(self, event):
         """Send an event to the page, noting that it received an answer (text or error) and that the turn is alive.
@@ -112,6 +120,7 @@ class _TurnState:
         """
         if event.get("type") in ("texte", "erreur", "formulaire"):
             self.spoke = True
+        lutin_guide.remember(self.said, event)
         # A sign of life: a turn that gives no more is called "no sign of life", not "running".
         turn_state.touch(self.conv["id"])
         self.page_emit(event)
@@ -131,6 +140,7 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     _add_request(state, images, attachments)
     if not _m.check_before_request(settings, state.emit, conv["id"], stop):
         # The request is kept: "continue" will restart it once the problem is solved.
+        lutin_guide.keep(conv, state.said)
         _m.conv_write(conv)
         _emit_end(state)
         return
@@ -168,6 +178,7 @@ def _fit_window(state):
     trained for 8,192 tokens is sent 24,576 and answers worse past its own length. The person is told once per
     conversation and per figure, with the way to a larger window.
     """
+    room.give(state.conv, state.r)  # before the history is cut to the window
     fit_window(state.r, state.emit, state.conv.get("id"))
 
 
@@ -184,7 +195,7 @@ def _prepare_history(state, replace_from):
         i = int(replace_from)
         if not (0 <= i < len(conv["messages"]) and conv["messages"][i].get("role") == "user"):
             raise ValueError(_t("Ce message n'existe plus dans la conversation (recharge-la)."))
-        del conv["messages"][i:]
+        state.versions = answer_versions.set_aside(conv, i)  # what is replaced stays one click away
         # The task list came from the removed rest.
         conv["taches"] = []
         # The context figure of the old rest is no longer true.
@@ -204,12 +215,15 @@ def _make_context(state, identity):
         "accord": partial(_ask_approval, state),
         "auto_ecriture": bool(r.get("auto_ecriture")),
         "auto_commandes": bool(r.get("auto_commandes")),
+        "model_trusted": lambda: model_trust.trusted(r["modele"]),  # asked each time: the router may change the model
         "mission": r.get("_mission", ""),
+        "connectors_off": tuple(r.get("_connectors_off") or ()),
         forms.NOBODY: bool(r.get("_sans_personne")),
         "stop": state.stop,
         "conv": conv,
         "emit": state.emit,
         "web": bool(r.get("web", True)),
+        "allowed_once": outbound_preview.take_permission(conv["id"]),
         "limite_ram": int(r.get("limite_ram_commande_go", 0) * _m.GB),
         "tour": {
             "id": datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2),
@@ -236,15 +250,14 @@ def _ask_approval(state, title, detail, diff, auto=False):
     subject = ctx.get("sujet_accord") or {}
     # Set by the tool when the automatic approval comes from a permission of the project (ADR 0044)
     by_project = ctx.get("accord_par") == "projet"
-    # Why we ask you: never a mystery.
-    reason = (
-        ""
-        if auto
-        else (
-            subject.get("raison")
-            or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation.")
+    # Why we ask you, when there is more to say than the action itself: asking is the usual case and explains nothing.
+    reason = "" if auto else (subject.get("raison") or "")
+    if not ctx["model_trusted"]():
+        # ADR 0059: no automatic approval, no rule to remember, whoever granted it
+        auto, subject = False, {**subject, "retenir": False}
+        reason = _t("« {} » n'est pas un modèle de confiance : chacune de ses actions te demande.").format(
+            state.r["modele"]
         )
-    )
     # SECURITY-009: web or MCP content, or an injection found in a skill or the memory, suspends the automatic approval
     suspicious = ctx.get("injection_lue") or state.r.get("_injection_lue")
     if auto and (ctx.get("web_lu") or suspicious) and not ctx.get("web_confiance"):
@@ -355,6 +368,12 @@ def _remember_command(state, approval, subject):
 def _add_request(state, images, attachments):
     """Add the person's message to the conversation (or resume the one already waiting), and name the conversation."""
     conv, text = state.conv, state.text
+    if state.r.get("_continue"):
+        return  # the last answer goes on: nothing is asked again (`continuation`)
+    lutin_guide.taken_up(conv)
+    if lutin_guide.about_lutin(text):
+        conv[lutin_guide.ASKED] = True
+    state.r["_about_lutin"] = bool(conv.get(lutin_guide.ASKED))
     last = conv["messages"][-1] if conv["messages"] else None
     if last and last.get("role") == "user" and last.get("content") == text:
         state.emit(
@@ -371,6 +390,7 @@ def _add_request(state, images, attachments):
                 {"role": "user", "content": text, "ts": timestamp()},
                 **({"images": list(images)} if images else {}),
                 **({"pieces": list(attachments)} if attachments else {}),
+                **({answer_versions.KEY: state.versions} if state.versions else {}),
             )
         )
     if images and not any(m.get("images") for m in conv["messages"][-1:]):
@@ -378,6 +398,9 @@ def _add_request(state, images, attachments):
         conv["messages"][-1]["images"] = list(images)
     if attachments and not conv["messages"][-1].get("pieces"):
         conv["messages"][-1]["pieces"] = list(attachments)
+    attachments_store.write_down_missing(
+        conv["messages"][-1].get("pieces"), state.r, lambda text: state.emit({"type": "info", "texte": text})
+    )
     # A key typed by the person, or in a file attached to this request: used in this turn, reported, masked when saved,
     # as a key read by a tool (ADR 0037). The attached file itself is the person's and stays as it was.
     lines = [turn_secrets.note(conv["id"], text, _t("ton message"))]
@@ -393,8 +416,10 @@ def _add_request(state, images, attachments):
         for line in lines:
             state.emit({"type": "info", "texte": line})
     if conv["titre"] == "Nouvelle conversation":
-        conv["titre"] = " ".join(text.split())[:60]
+        conv["titre"] = short_title(text)
     _m.repair_conversation(conv)
+    # Kept before the model is asked: a stop of Lutin or of the PC, or a reload of the page, never loses the question.
+    _m.conv_write(conv)
 
 
 def _run_agent_loop(state):
@@ -426,6 +451,17 @@ def _run_agent_loop(state):
                 "category": failures.CANCEL,
             }
         )
+    except engines.StartFailed as error:
+        # The cause is known and said in plain words, with what the page can offer.
+        _m.log_event("Le moteur n'a pas démarré (conversation {}, {}) : {}".format(conv["id"], error.reason, error))
+        emit(
+            {
+                "type": "erreur",
+                "texte": _t("{} Ta demande est gardée.").format(error),
+                "category": failures.classify(error),
+                "moteur": {"reason": error.reason, "actions": list(error.actions)},
+            }
+        )
     except Exception as error:  # noqa: BLE001
         _m.log_event("Erreur inattendue dans le tour (conversation {}) : {!r}".format(conv["id"], error))
         emit(
@@ -455,7 +491,9 @@ def _update_progress_sheet(state):
                 "",
             )
             progress_sheet.after_turn(conv["id"], state.text, answer, sorted(state.ctx["tour"]["fichiers"]))
-            if r.get("fiche_scribe", True) and not stop.is_set():
+            # After a brief (ADR 0057) the engine is the online one, and that text alone was to leave: the scribe of the next
+            # turn reads these messages.
+            if r.get("fiche_scribe", True) and not r.get("_brief") and not stop.is_set():
                 if r.get("_mission"):
                     # A mission chains its turns without waiting for anyone: a background scribe would be cancelled
                     # every time.
@@ -479,6 +517,7 @@ def _check_repetition(state):
                     "texte": _t(
                         "↻ Cette réponse ressemble presque mot pour mot à la précédente : à ta prochaine demande, j'ordonnerai au modèle d'agir au lieu de répéter."
                     ),
+                    "quiet": "",
                 }
             )
         else:
@@ -535,6 +574,7 @@ def _save_and_close(state, scribe_after):
         from .. import change_review
 
         change_review.keep_turn(conv, tour, r)
+    lutin_guide.keep(conv, state.said)
     _m.conv_write(conv)
     if scribe_after:
         # Outside the turn (ADR 0019, decision 3): the end of the answer no longer waits for the model.

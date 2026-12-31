@@ -1,0 +1,121 @@
+{
+  "about": "The dependencies admitted under ADR 0053. Checked by tools/dependency_policy.py: a direct dependency that is not here stops the CI.",
+  "python": {
+    "cryptography": {
+      "need": "The encrypted store of secrets (AES-GCM, scrypt): cryptography is never written by hand.",
+      "backing": "Python Cryptographic Authority (PyCA), more than three active maintainers",
+      "licence": "Apache-2.0 OR BSD-3-Clause",
+      "adr": "0061",
+      "admitted": "2026-12-23"
+    },
+    "starlette": {
+      "need": "The HTTP application: middleware applied before every route, requests and streamed answers (ADR 0054).",
+      "backing": "One maintainer does most of the work and is the only owner on PyPI (formerly Encode), with many outside contributors: short of rule 2. Lutin still runs without it (the server of 2.x) until the maintainer has judged this again, see ADR 0054",
+      "licence": "BSD-3-Clause",
+      "adr": "0054",
+      "admitted": "2026-12-23"
+    },
+    "uvicorn": {
+      "need": "The HTTP server under the application: disconnections seen at once, backpressure, HTTP/1.1 (ADR 0054). Without its [standard] extra.",
+      "backing": "One maintainer does most of the work and is the only owner on PyPI (formerly Encode), with many outside contributors: short of rule 2. Lutin still runs without it (the server of 2.x) until the maintainer has judged this again, see ADR 0054",
+      "licence": "BSD-3-Clause",
+      "adr": "0054",
+      "admitted": "2026-12-23"
+    },
+    "numpy": {
+      "need": "The meaning search over the files of a project: tens of thousands of vectors compared in milliseconds, seconds in plain Python (F.2)",
+      "backing": "NumFOCUS project, many maintainers, releases every few months",
+      "licence": "BSD-3-Clause",
+      "adr": "0053",
+      "admitted": "2026-12-24"
+    }
+  },
+  "npm": {
+    "svelte": {
+      "need": "The framework of the interface: its runtime is built into the page.",
+      "backing": "Svelte core team (Vercel and volunteers), more than three active maintainers",
+      "licence": "MIT",
+      "adr": "0002",
+      "admitted": "2026-12-23"
+    },
+    "@fontsource-variable/inter": {
+      "need": "The text font of the interface, served by Lutin itself.",
+      "backing": "Inter Project (font); Fontsource, community organisation (package)",
+      "licence": "OFL-1.1",
+      "adr": "0058",
+      "admitted": "2026-12-23"
+    },
+    "@fontsource-variable/geist-mono": {
+      "need": "The font of code and figures, served by Lutin itself.",
+      "backing": "Vercel (font); Fontsource, community organisation (package)",
+      "licence": "OFL-1.1",
+      "adr": "0058",
+      "admitted": "2026-12-23"
+    },
+    "@lucide/svelte": {
+      "need": "The icons of the interface, imported one by one.",
+      "backing": "Lucide, community organisation, more than three active maintainers",
+      "licence": "ISC",
+      "adr": "0058",
+      "admitted": "2026-12-23"
+    },
+    "bits-ui": {
+      "need": "Accessible menus, popovers and dialogs of the shell, without a style of their own.",
+      "backing": "Svelte community (huntabyte and contributors), sponsored",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-23"
+    },
+    "@internationalized/date": {
+      "need": "Required by bits-ui beside it (its peer dependency); the date fields will use it.",
+      "backing": "Adobe (React Spectrum)",
+      "licence": "Apache-2.0",
+      "adr": "0058",
+      "admitted": "2026-12-23"
+    },
+    "@shikijs/primitive": {
+      "need": "The colouring of code: what applies a grammar of VS Code to a text (the core of Shiki without its writing of HTML).",
+      "backing": "Shiki organisation (three owners on npm, many contributors); used by VitePress, Astro and the documentation of many projects",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-25"
+    },
+    "@shikijs/engine-javascript": {
+      "need": "The regular expressions of the grammars run by the browser itself: its WebAssembly engine would need the page's policy loosened.",
+      "backing": "Shiki organisation (three owners on npm, many contributors); used by VitePress, Astro and the documentation of many projects",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-25"
+    },
+    "@shikijs/langs": {
+      "need": "The grammars of 37 languages, fetched one by one.",
+      "backing": "Shiki organisation (three owners on npm, many contributors); used by VitePress, Astro and the documentation of many projects",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-25"
+    },
+    "katex": {
+      "need": "The formulas of the answers: the LaTeX the models write, laid out as in a book, with its MathML for screen readers.",
+      "backing": "Khan Academy and the KaTeX organisation (seven owners on npm)",
+      "licence": "MIT",
+      "adr": "0058",
+      "admitted": "2026-12-25"
+    }
+  },
+  "vendored": {
+    "src/lutin/web/lib/mermaid.min.js": {
+      "name": "mermaid",
+      "version": "11.17.2",
+      "licence": "MIT",
+      "adr": "0011",
+      "sha256": "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8"
+    }
+  },
+  "install_scripts_never_run": [
+    "fsevents"
+  ],
+  "licences_read_by_hand": {
+    "svelte-toolbelt": "MIT"
+  },
+  "cooldown_exceptions": {}
+}

@@ -4,8 +4,9 @@
   // the address, then the chosen one alone with a way back. When a section is chosen, the focus goes to it: on a phone the list is gone.
   import { tick, type Snippet } from "svelte";
   import type { MenuGroup } from "../lib/menu_groups";
+  import { settle } from "../lib/settle";
 
-  let { ids, groups, groupLabel, label, base, navLabel, backLabel, chosen, children }: {
+  let { ids, groups, groupLabel, label, base, navLabel, backLabel, chosen, counts = {}, children }: {
     ids: readonly string[];
     /** The parts under headings (lib/menu_groups.ts), in the order of `ids`; none: one list without headings. */
     groups?: readonly MenuGroup[];
@@ -16,6 +17,8 @@
     backLabel: string;
     /** The section named in the address, or null: the first one is shown on a wide screen, the list on a phone. */
     chosen: string | null;
+    /** How many wait in a part, said beside its name. */
+    counts?: Partial<Record<string, number>>;
     children: Snippet;
   } = $props();
 
@@ -32,7 +35,7 @@
   });
 
   $effect(() => {
-    if (seen !== undefined && chosen !== null && chosen !== seen) void tick().then(() => content?.focus()); // not on the first drawing
+    if (seen !== undefined && chosen !== null && chosen !== seen) void tick().then(() => content?.focus({ preventScroll: true })); // not on the first drawing; the shell brings the new part to its top
     seen = chosen;
   });
 </script>
@@ -44,13 +47,13 @@
         {#if group.id && groupLabel}<p class="group-label" id={"menu-group-" + base.replace(/\W/g, "") + "-" + group.id}>{groupLabel(group.id)}</p>{/if}
         <ul aria-labelledby={group.id && groupLabel ? "menu-group-" + base.replace(/\W/g, "") + "-" + group.id : undefined}>
           {#each group.ids as id (id)}
-            <li><a href={base + "/" + id} aria-current={marked === id ? "page" : undefined}>{label(id)}</a></li>
+            <li><a href={base + "/" + id} aria-current={marked === id ? "page" : undefined}>{label(id)}{#if counts[id]}<span class="count">{counts[id]}</span>{/if}</a></li>
           {/each}
         </ul>
       </div>
     {/each}
   </nav>
-  <div class="content" bind:this={content} tabindex="-1">
+  <div class="content" bind:this={content} tabindex="-1" use:settle={chosen ?? ids[0]}>
     <a class="back" href={base}>← {backLabel}</a>
     {@render children()}
   </div>
@@ -99,6 +102,18 @@
     border-radius: var(--radius-md);
     color: var(--color-text);
     text-decoration: none;
+  }
+
+  .count {
+    min-width: 1.5rem;
+    margin-inline-start: auto;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-warning-soft);
+    color: var(--color-text);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+    text-align: center;
   }
 
   .sections a:hover {

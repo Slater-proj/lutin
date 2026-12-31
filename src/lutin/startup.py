@@ -128,6 +128,9 @@ def start_server(cfg, folders, ouvrir_navigateur=True, writer=print):
 
     # the data migrations that wait: run when the person said so (--migrate, the setting), otherwise said
     schema_migrations.at_start(core.settings(), os.environ.pop("LUTIN_MIGRER", "") == "1", writer)
+    from . import secret_migration
+
+    secret_migration.at_start(core.DATA, writer)
     from . import map_jobs
 
     map_jobs.start()  # the maps of the projects that have one on, written at rest (ADR 0038)

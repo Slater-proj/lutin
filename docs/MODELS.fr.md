@@ -39,17 +39,38 @@ Un modèle qui ne tient pas, ou à peine, est signalé **avant** le chargement :
 
 Le résultat est affiché par `lutin models` et à l'installation guidée. Tu peux toujours choisir autre chose dans l'onglet Modèles.
 
+## Tirer le meilleur d'un gros modèle
+
+- **Sa taille ne dit pas ce qu'il vaut.** Mistral Small 4 (119 milliards) obtient 0 % à Terminal-Bench 4.1 sans aucune compression, quand Qwen 4
+  (35 milliards) obtient 21 %, tous deux mesurés par Artificial Analysis en décembre 2026. Pour du code, un jeu ou une page, prends d'abord un modèle récent,
+  ensuite un gros. Avec 24 Go sur la carte et 32 Go de mémoire : Qwen 4 35B, ou Qwen 3.8 27B entièrement sur la carte. Avec 64 Go de mémoire, les plus gros commencent à mériter un essai.
+- **Les réglages de son éditeur.** La température et les autres nombres qui choisissent les mots sont ceux de la fiche de chaque modèle, avec et sans
+  réflexion (`src/lutin/model_advice.py`). La case « Créativité » reste vide tant que tu laisses faire Lutin ; un nombre que tu écris passe avant, un style aussi.
+- **Ce qu'il a pensé avant** est rendu aux modèles dont l'éditeur le demande (Qwen 4, Qwen 3.8, Mistral, GLM, MiniMax), pas aux autres (Gemma, gpt-oss).
+- **Où il va** : avec llama.cpp et une carte NVIDIA, ce qui sert à chaque mot est sur la carte, les experts attendent dans la mémoire, et les plus demandés
+  sont copiés sur la carte. Un modèle qui tient entièrement sur la carte démarre comme avant, sans rien de tout cela.
+- **Sous Windows, ferme ce qui utilise la carte.** Le pilote NVIDIA ne dit pas à un programme ce que les autres occupent ; Lutin le compte et laisse la place.
+  La mémoire qu'ils prennent reste une partie du modèle qui va plus lentement.
+- **La mémoire à sa vraie vitesse** : beaucoup de PC font tourner la leur moins vite que ce qui est écrit dessus, tant qu'un profil (XMP ou EXPO) n'est pas
+  choisi dans le BIOS. Des mesures publiées passent de 10 à 24 mots par seconde sur un gros modèle, rien que pour cela.
+- **Qwen 4 plus grand que la carte, sous Windows** : « Sûr » (au départ) ou « Rapide » dans Modèles › Moteurs › llama.cpp. Le rapide va environ un cinquième
+  plus vite, et s'y trompe parfois de mot.
+- **Quoi que tu demandes de faire**, une page, un script ou un changement dans un grand projet, le modèle travaille par tours : écrire, essayer, lire ce qui
+  se passe, corriger. Lutin ouvre une page et appuie sur ses touches lui-même ; pour tout autre code, le modèle lance les tests ou le programme, avec ton
+  accord. Il continue tout seul tant que le travail avance, avec une fenêtre plus longue quand il garde sa vitesse.
+- **Une page est ouverte dans un navigateur sans fenêtre**, dans son bac à sable, qui ne joint aucune adresse sauf les bibliothèques publiques, et aucune en mode hors ligne strict.
+
 ## Sans carte graphique, ou avec une carte intégrée seulement
 
 Une carte graphique n'est **pas obligatoire**, dans Docker comme ailleurs : sans elle, Ollama utilise le processeur et la RAM.
 
 - Une **carte intégrée** (Intel UHD / Iris / Arc Graphics, AMD « Radeon Graphics », Radeon 780M…) est **ignorée** pour choisir les modèles : Ollama ne s'en sert pas (ou mal), et sa « mémoire » n'est qu'une part de la RAM. Un tel PC est traité comme un PC sans carte, et `lutin doctor` le dit. Une carte que tu déclares toi-même (`LUTIN_GPU`) est toujours crue.
 - Le budget est alors de **60 % de la RAM** : environ 19 Go sur un PC de 32 Go. Des modèles de cette taille tiennent, mais ils tournent sur le processeur : compte quelques mots par seconde avec un modèle de 7 à 14 milliards de paramètres, plus vite avec un modèle « à experts » (peu de paramètres actifs par mot). Ce sont des ordres de grandeur, **pas des mesures** : `lutin bench` mesure ta machine.
-- Dans Docker, la carte NVIDIA demande `--gpus all` (voir [DOCKER.fr.md](DOCKER.fr.md)) ; les cartes AMD et Intel ne sont pas utilisées dans les conteneurs. Sans carte, rien à ajouter.
+- Dans Docker, la carte NVIDIA demande `--gpus all` (voir [DOCKER.fr.md](DOCKER.fr.md)) ; les cartes AMD et Intel demandent leur propre fichier compose et ne sont pas vérifiées. Sans carte, rien à ajouter.
 
 ## Ne pas écraser le PC
 
-Réglages › **Cette machine** (et les garde-fous juste au-dessus) :
+Machines › **Mémoire et limites** (avec les garde-fous) :
 
 | Réglage | Ce qu'il fait |
 |---|---|
@@ -58,7 +79,7 @@ Réglages › **Cette machine** (et les garde-fous juste au-dessus) :
 | Garder le modèle en mémoire | minutes avant que le modèle soit libéré après la dernière réponse. `0` = libéré tout de suite (la mémoire revient au PC, la réponse suivante démarre plus lentement) |
 | Fenêtre de contexte | plus elle est grande, plus il faut de mémoire (et plus les premiers mots sont lents) |
 | Garde-fous ressources | avant chaque demande, Lutin vérifie la RAM libre, la mémoire vidéo et le disque, et suspend la demande avec une explication plutôt que de planter le PC |
-| Bouton « Libérer la VRAM » (menu ⋯) | libère tous les modèles tout de suite, de la RAM aussi |
+| Bouton « Libérer la mémoire graphique » (Machines › État et santé) | libère tous les modèles tout de suite, de la RAM aussi |
 
 Changer les cœurs fait recharger le modèle une fois (quelques secondes).
 
@@ -74,7 +95,7 @@ Changer les cœurs fait recharger le modèle une fois (quelques secondes).
 
 ## Modèles avancés
 
-Certains modèles sont modifiés par la communauté pour ne plus refuser de demandes. Ils sont masqués par défaut, jamais choisis automatiquement, et s'affichent avec un avertissement quand tu actives « Afficher les modèles avancés ». Tu en es responsable.
+Certains modèles sont modifiés par la communauté pour ne plus refuser de demandes. Ils sont masqués par défaut, jamais choisis automatiquement, et s'affichent avec un avertissement quand tu coches « Non censurés seulement », dans les modèles recommandés ou dans Rechercher. Un tel modèle te demande ton accord avant chaque action tant que tu ne lui fais pas confiance. Tu en es responsable.
 
 ## Le catalogue
 
@@ -84,7 +105,7 @@ Certains modèles sont modifiés par la communauté pour ne plus refuser de dema
 
 ## Le banc d'essai : mesurer au lieu de croire
 
-`lutin bench [modèle]` (ou les boutons « Tester la vitesse » et « Banc complet » de l'onglet Modèles) mesure **ce modèle sur cette machine** :
+`lutin bench [modèle]` (ou Modèles › Mesures ; « Vitesse seulement » pour la version courte) mesure **ce modèle sur cette machine** :
 
 | Mesure | Comment |
 |---|---|
@@ -106,7 +127,7 @@ Notes mesurées (de 0 à 10) : *code* = 60 % code + 40 % outils ; *créatif* = 6
 
 Au lancement (au plus une fois par jour, jamais bloquant), puis à la demande avec les boutons de l'onglet Modèles ou `lutin update` :
 
-- **Chercher les mises à jour** : compare l'empreinte de chaque modèle installé avec celle du registre d'Ollama.
-- **Chercher de nouveaux modèles** : télécharge le catalogue en ligne (s'il est configuré), puis compare avec ce que tu as installé pour chaque rôle. Une proposition apparaît si un modèle nettement mieux noté tient sur ta machine, ou si le tien ne tient plus.
+- **Chercher des mises à jour** : compare l'empreinte de chaque modèle installé avec celle du registre d'Ollama.
+- **Chercher de meilleurs modèles** : télécharge le catalogue en ligne (s'il est configuré), puis compare avec ce que tu as installé pour chaque rôle. Une proposition apparaît si un modèle nettement mieux noté tient sur ta machine, ou si le tien ne tient plus.
 
 Rien n'est téléchargé sans ton accord. « Ne plus proposer » mémorise ton refus.

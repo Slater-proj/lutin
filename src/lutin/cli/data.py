@@ -86,6 +86,30 @@ def command_restore(args):
         return 0
     result = backup.restore(folders, args.fichier, folders["cache"])
     print(_t("✔ {} fichier(s) restauré(s). État précédent : {}").format(result["fichiers"], result["secours"]))
+    if result["fichiers_bloques"]:
+        print(
+            _t("⚠ Pas remis, car ouvert dans un autre programme : {}. Ferme-le, puis recommence.").format(
+                ", ".join(result["fichiers_bloques"])
+            )
+        )
+    if result["acces_garde"]:
+        print(
+            _t(
+                "Le niveau d'accès et l'administration à distance restent ceux de cette machine : la sauvegarde en avait d'autres."
+            )
+        )
+    if result["memoires"]:
+        print(_t("✔ {} mémoire(s) remise(s).").format(result["memoires"]))
+    if result["memoires_probleme"]:
+        print(_t("⚠ La mémoire de la sauvegarde n'a pas été remise : {}").format(result["memoires_probleme"]))
+    if sum(result["travail"].values()):
+        print(
+            _t(
+                "✔ {} tâche(s), mission(s), objectif(s) ou recette(s) remis, en pause : relance-les depuis leur écran."
+            ).format(sum(result["travail"].values()))
+        )
+    if result["travail_probleme"]:
+        print(_t("⚠ Une partie des tâches de la sauvegarde n'a pas été remise : {}").format(result["travail_probleme"]))
     return 0
 
 

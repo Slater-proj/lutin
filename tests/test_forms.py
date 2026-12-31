@@ -437,7 +437,13 @@ class Told(unittest.TestCase):
             without = self.instructions(**r)
             self.assertIn("# QUESTIONS À L'UTILISATEUR", without, r)
             self.assertNotIn("« demander »", without, r)
-            self.assertIn("a), b)", without, r)
+            self.assertIn("une question par ligne, numérotée", without, r)
+            self.assertNotIn("a), b)", without, "a sample of the form is copied where nothing had to be asked")
+        for model, given in (("granite4:tiny-h", False), ("qwen3:1.7b", False), ("qwen3:8b", True), ("inconnu", True)):
+            told = self.instructions(mode="polyvalent", modele=model)
+            self.assertEqual(
+                "« demander »" in told, given, "a small model opened a form instead of answering: " + model
+            )
         self.assertNotIn("# QUESTIONS À L'UTILISATEUR", self.instructions(mode="polyvalent", _mission="m1"))
         self.assertNotIn("# QUESTIONS À L'UTILISATEUR", self.instructions(mode="polyvalent", _sans_personne=True))
         self.assertNotIn("# QUESTIONS À L'UTILISATEUR", self.instructions(mode="discussion", _sans_personne=True))

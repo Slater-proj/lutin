@@ -32,9 +32,7 @@ def ensure_comfyui(stop=None):
     folder = folder_comfy()
     if not folder:
         raise _m.ToolError(
-            _t(
-                "Je ne trouve pas ComfyUI : l'utilisateur doit choisir son dossier (Automatisation > Extensions > ComfyUI)."
-            )
+            _t("Je ne trouve pas ComfyUI : l'utilisateur doit choisir son dossier (Extensions › ComfyUI).")
         )
     port = addons.settings(IDENT).get("port") or "8188"
     command = launch_command(folder, port)

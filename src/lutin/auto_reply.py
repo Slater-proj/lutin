@@ -9,6 +9,7 @@ in donnees/addons/<addon>/conversations.json.
 import json
 
 from . import addons
+from . import gate
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import turn_runner
 from .i18n import t as _t
@@ -85,7 +86,8 @@ def judge_tone(text):
 
     r = _m.settings()
     try:
-        response = agent.current_engine(r).chat(
+        response = gate.chat(
+            agent.current_engine(r),
             {
                 "model": r["modele"],
                 "stream": False,
@@ -100,6 +102,7 @@ def judge_tone(text):
                 ],
             },
             120,
+            gate.JUDGING_TONE,
         )
         word = (response.get("message", {}).get("content") or "").strip().lower()
     except Exception:  # noqa: BLE001

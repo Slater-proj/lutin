@@ -1,6 +1,7 @@
 """ADR 0014, stages 1 and 2: the environment is read once, by the application context, and the old module names (core.ROOT, core.OLLAMA, web.DDG_URL…)
 read and write it. A patch, a plain assignment and a change of context leave the context, the module attribute and the bare name inside the module equal."""
 
+import os
 import tempfile
 import threading
 import unittest
@@ -65,6 +66,21 @@ class ReadOnce(unittest.TestCase):
         )
         self.assertEqual((s.resource_guard, s.auto_start), (True, True))
         self.assertEqual(s.search_ddg_url, "https://html.duckduckgo.com/html/")
+
+    def test_a_test_that_names_no_folder_never_gets_the_persons_own(self):
+        with mock.patch.dict(os.environ, {"LUTIN_TESTS": "1", "LUTIN_DONNEES": "", "LUTIN_MEMOIRE": ""}):
+            s = app_context.Settings.from_env()
+        self.assertFalse(s.data.is_relative_to(Path.home() / ".lutin"))
+        self.assertFalse(s.memory.is_relative_to(Path.home() / ".lutin"))
+
+    def test_the_home_folder_given_holds_the_data_without_the_command_line(self):
+        """A script that imports Lutin with LUTIN_HOME wrote in the person's own folder: only the command line set LUTIN_DONNEES."""
+        s = app_context.Settings.from_env({"LUTIN_HOME": "/x/home"})
+        self.assertEqual((s.data, s.memory), (Path("/x/home/donnees"), Path("/x/home/memoire")))
+        s = app_context.Settings.from_env({"LUTIN_HOME": "/x/home", "LUTIN_DONNEES": "/y/donnees"})
+        self.assertEqual(s.data, Path("/x/home/donnees"), "as config.folders: an inherited folder does not move it")
+        s = app_context.Settings.from_env({"LUTIN_HOME": "/x/home", "LUTIN_MEMOIRE": "/y/memoire"})
+        self.assertEqual(s.memory, Path("/x/home/memoire"))
 
     def test_the_memory_folder_follows_the_data_folder_when_it_is_not_given(self):
         self.assertEqual(app_context.Settings.from_env({"LUTIN_DONNEES": "/x/donnees"}).memory, Path("/x/memoire"))

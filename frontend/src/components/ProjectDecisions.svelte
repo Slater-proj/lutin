@@ -1,8 +1,10 @@
 <script lang="ts">
   // The Decisions list of a project (2.2, ADR 0040): what the person decided, drawn from its conversations and kept through the proposals, with the
-  // conversation it comes from, and the ones that were replaced. A candidate waits in Settings › Web and memory › To validate until the person accepts it.
+  // conversation it comes from, and the ones that were replaced. A candidate waits in Memory › To validate until the person accepts it.
+  import { formatDay } from "../lib/format";
+  import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { t } from "../lib/messages";
+  import { language, t } from "../lib/messages";
 
   type Decision = {
     id: string;
@@ -30,13 +32,11 @@
     }
   }
 
-  function toggle(event: Event): void {
-    if ((event.currentTarget as HTMLDetailsElement).open) void load();
-  }
+  onMount(() => void load());
 </script>
 
-<details class="decisions" ontoggle={toggle}>
-  <summary>{t("decisions.title")}<span class="visually-hidden"> {name}</span></summary>
+<section class="decisions" aria-labelledby="decisions-title">
+  <h3 id="decisions-title">{t("decisions.title")}<span class="visually-hidden"> {name}</span></h3>
   <p class="muted">{t("decisions.intro")}</p>
   <fieldset class="display">
     <legend class="visually-hidden">{t("decisions.show")}</legend>
@@ -54,7 +54,7 @@
         <li>
           <p class="text">{item.text}</p>
           <p class="meta muted">
-            <span>{item.date}</span>
+            <span>{formatDay(item.date, language())}</span>
             {#if item.replaced_on}<span>{t("decisions.replaced_on", item.replaced_on)}</span>{/if}
             {#if item.replaces}<span>{t("decisions.replaces_one")}</span>{/if}
             {#if item.source.conversation}
@@ -65,24 +65,22 @@
       {/each}
     </ul>
   {/if}
-</details>
+</section>
 
 <style>
   .decisions {
-    flex-basis: 100%;
-    font-size: var(--text-sm);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
   }
 
-  summary {
-    min-height: var(--target);
-    display: inline-flex;
-    align-items: center;
-    color: var(--color-accent-text);
-    cursor: pointer;
-  }
-
-  .decisions > :not(summary) {
-    margin-top: var(--space-2);
+  h3 {
+    margin: 0;
+    font-size: var(--text-md);
   }
 
   p {
@@ -116,8 +114,9 @@
   .list li {
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-border);
+    border-left: 3px solid var(--color-decision);
     border-radius: var(--radius-md);
-    background: var(--color-surface);
+    background: var(--color-bg);
   }
 
   .meta {

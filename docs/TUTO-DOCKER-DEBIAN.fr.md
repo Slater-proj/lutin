@@ -136,7 +136,7 @@ Puis recharge Authelia et ton reverse proxy.
 ## 8. Premier essai
 
 1. Ouvre `https://lutin.exemple.fr` : Authelia te demande de te connecter, puis la page de Lutin s'ouvre.
-2. En haut à gauche, à côté de « Lutin », choisis le modèle installé.
+2. Sous le champ de message, à côté du bouton d'envoi, choisis le modèle installé.
 3. Écris « Bonjour, tu m'entends ? » : la réponse doit s'afficher **mot à mot**. Si elle n'apparaît qu'à la fin, le proxy met les réponses en mémoire tampon (étape 7).
 4. Essaie « Crée un petit compte rendu en PDF dans le dossier de travail » : une carte avec **Télécharger** apparaît sous le message.
 

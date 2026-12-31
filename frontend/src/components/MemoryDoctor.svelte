@@ -3,9 +3,11 @@
   // offers to forget. Running the plan is for a session with the configurator right (even the preview: the buttons are not drawn otherwise, a
   // sentence says why). Three steps, never fewer: choose the notes, see the diff (a dry run: nothing changes), then confirm; a backup is made by
   // the server first and can be gone back to. Everything shown is what the server answered.
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
+  import Icon from "./Icon.svelte";
   import { api } from "../lib/api";
-  import { t, type MessageKey } from "../lib/messages";
+  import { language, t, type MessageKey } from "../lib/messages";
   import { loadRights, may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
   import { textsOf, wordOr, type ApplyReport, type Doctor } from "../lib/memory_tools";
@@ -24,6 +26,7 @@
 
   const texts = $derived(doctor ? textsOf(doctor.diagnosis) : {});
   const COUNTS = ["duplicates", "contradictions", "broken_references", "unused", "stale", "without_provenance"] as const;
+  const found = $derived(COUNTS.filter((name) => (doctor?.diagnosis.counts[name] ?? 0) > 0));
 
   async function load(): Promise<void> {
     try {
@@ -86,8 +89,8 @@
   });
 </script>
 
-<details class="doctor">
-  <summary>{t("mtools.doctor.title")}</summary>
+<section class="doctor" aria-labelledby="mtools-doctor">
+  <h2 id="mtools-doctor">{t("mtools.doctor.title")}</h2>
   <p class="muted">{t("mtools.doctor.help")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <p class="notice" role="status">{notice}</p>
@@ -99,14 +102,19 @@
     {#if doctor.diagnosis.always_loaded}
       <p class="muted">{t("mtools.doctor.always", doctor.diagnosis.always_loaded.notes_shown, doctor.diagnosis.always_loaded.notes_total, doctor.diagnosis.always_loaded.tokens)}</p>
     {/if}
-    <ul class="plain">
-      {#each COUNTS as name (name)}<li>{t(("mtools.c." + name) as MessageKey, doctor.diagnosis.counts[name])}</li>{/each}
-    </ul>
-
-    <h4>{t("mtools.plan_title")}</h4>
-    {#if doctor.plan.operations.length === 0}
-      <p class="muted">{t("mtools.plan_none")}</p>
+    <!-- only what was found: eight lines of « 0 » said less than one sentence -->
+    {#if found.length === 0}
+      <p class="fine"><Icon name="check" size={18} />{t("mtools.plan_none")}</p>
     {:else}
+      <ul class="plain">
+        {#each found as name (name)}<li>{t(("mtools.c." + name) as MessageKey, doctor.diagnosis.counts[name])}</li>{/each}
+      </ul>
+    {/if}
+
+    {#if doctor.plan.operations.length === 0}
+      {#if found.length}<p class="muted">{t("mtools.plan_nothing")}</p>{/if}
+    {:else}
+      <h3>{t("mtools.plan_title")}</h3>
       {#if !allowed}<p class="muted">{t("mtools.read_only")}</p>{/if}
       <ul class="plain" aria-label={t("mtools.plan_title")}>
         {#each doctor.plan.operations as operation (operation.id)}
@@ -129,7 +137,7 @@
         </div>
       {/if}
       {#if preview}
-        <h4 id="mtools-diff">{t("mtools.diff_title")}</h4>
+        <h3 id="mtools-diff">{t("mtools.diff_title")}</h3>
         <ul class="plain" aria-labelledby="mtools-diff">
           {#each preview.diff as item (item.operation)}
             <li>{t("mtools.diff_line", item.before.version, item.after.version, item.before.text)}<span class="muted"> ({wordOr("mtools.why.", item.why)}{#if item.keep}; {t("mtools.keep", item.keep.text)}{/if})</span></li>
@@ -148,7 +156,7 @@
     {/if}
 
     {#if doctor.plan.review.length > 0}
-      <h4>{t("mtools.review_title")}</h4>
+      <h3>{t("mtools.review_title")}</h3>
       <ul class="plain">
         {#each doctor.plan.review as item, index (index)}
           <li>
@@ -159,14 +167,14 @@
       </ul>
     {/if}
 
-    <h4>{t("mtools.backups_title")}</h4>
+    <h3>{t("mtools.backups_title")}</h3>
     {#if doctor.backups.length === 0}
       <p class="muted">{t("mtools.backups_none")}</p>
     {:else}
       <ul class="plain">
         {#each doctor.backups as backup (backup.name)}
           <li class="row">
-            <span>{backup.damaged ? t("mtools.backup_damaged") + " · " + backup.name : t("mtools.backup_line", backup.created.replace("T", " "), backup.memories)}</span>
+            <span>{backup.damaged ? t("mtools.backup_damaged") + " · " + backup.name : t("mtools.backup_line", formatMoment(backup.created, language()), backup.memories)}</span>
             {#if allowed && !backup.damaged}
               {#if rollingBack === backup.name}
                 <span class="confirm" role="group" aria-label={t("mtools.rollback_confirm", backup.name)}>
@@ -183,19 +191,33 @@
       </ul>
     {/if}
   {/if}
-</details>
+</section>
 
 <style>
   .doctor {
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
   }
 
-  summary {
-    cursor: pointer;
-    font-weight: 600;
+  h2 {
+    margin: 0;
+    font-size: var(--text-lg);
   }
 
-  h4,
+  h3 {
+    font-size: var(--text-md);
+  }
+
+  .fine {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .fine :global(svg) {
+    color: var(--color-accent-text);
+  }
+
+  h3,
   p {
     margin: var(--space-2) 0 0;
   }

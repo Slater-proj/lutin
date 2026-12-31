@@ -109,7 +109,7 @@ class LoadSettings(unittest.TestCase):
         ):
             r = A.save_settings({"num_thread": raw})
             self.assertEqual(r["num_thread"], expected, repr(raw))
-        for raw, expected in ((0, 0), (2, 2), (-5, 0), (100000, 240), ("", None)):
+        for raw, expected in ((0, 0), (2, 2), (-5, 0), (100000, 1440), ("", None)):
             self.assertEqual(A.save_settings({"garde_min": raw})["garde_min"], expected, repr(raw))
 
     def test_cores_go_into_every_model_request(self):
@@ -121,7 +121,7 @@ class LoadSettings(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertEqual(
-            source.count('{"num_ctx": r["num_ctx"]'),
+            source.count('{"num_ctx": '),
             1,
             "toute requête passe par options_modele (la seule construction du dictionnaire) : un jeu d'options différent ferait recharger le modèle",
         )

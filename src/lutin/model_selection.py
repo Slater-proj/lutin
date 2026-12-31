@@ -8,7 +8,7 @@ This is flagged ("partiel").
 
 from dataclasses import dataclass
 
-from .model_catalog import ROLES
+from .model_catalog import ROLES, is_free
 
 CTX_PLAFOND, CTX_PLANCHER = 32768, 8192
 # Below this, a conversation is "juste" (model_fit): an expert model then prefers to keep experts in RAM.
@@ -19,6 +19,8 @@ MARGIN_GB = 0.5
 SCORE_THRESHOLD = 5
 # "Rapide" is ticked by default only if it is light.
 SMALL_GB = 5.0
+# What a predicted speed (tokens per second) under each limit costs a model: a better answer is no use if it is not read.
+SLOW = ((4, 60), (8, 30), (15, 15), (25, 5))
 # Free RAM left to the system and to Lutin when experts wait there.
 RAM_RESERVE_GB = 2.0
 
@@ -44,7 +46,12 @@ def required_memory_gb(model, num_ctx, cache_compresse=True):
     The context memory is halved if the cache is compressed to q8, Lutin's default setting.
     """
     context = model["kv_mo_1k"] * (num_ctx / 1000) / 1024 * (0.5 if cache_compresse else 1.0)
-    return model["go"] + context + MARGIN_GB
+    return model["go"] - table_gb(model) + context + MARGIN_GB
+
+
+def table_gb(model):
+    """The table of a model that is read on the disk (Qwen 4): it asks no memory. As much as in its lightest precision."""
+    return min((one.get("table_go", 0) for one in model.get("precisions") or []), default=0)
 
 
 def expert_share(model):
@@ -73,6 +80,13 @@ def ram_for_experts(profil):
     return profil.ram_libre_go or profil.ram_go * 0.5
 
 
+def ram_when_quiet(profil):
+    """The RAM where experts can wait once the other programs are closed: a model to choose is judged on the machine, not
+    on what is open at this moment. A quarter stays for the system and what the person keeps running."""
+    now = ram_for_experts(profil)
+    return max(now, profil.ram_go * 0.75) if now else now
+
+
 def experts_split(model, num_ctx, budget_go, ram_libre_go):
     """For an expert model that does not fit on the card: (memory needed, GB on the card, GB in RAM) if it fits, else None.
 
@@ -84,7 +98,7 @@ def experts_split(model, num_ctx, budget_go, ram_libre_go):
     if not share:
         return None
     needed = required_memory_gb(model, num_ctx)
-    base = needed - model["go"] * share  # everything except the experts: it must be on the card
+    base = needed - (model["go"] - table_gb(model)) * share  # everything except the experts: it must be on the card
     in_ram = max(0.0, needed - budget_go)
     if base > budget_go or in_ram > max(0.0, ram_libre_go - RAM_RESERVE_GB):
         return None
@@ -123,6 +137,18 @@ def best_context(model, budget_go, ram_libre_go=0.0, experts_en_ram=True):
     return on_card
 
 
+def _planned_score(model, role, planned):
+    """The score of a model whose place and speed on this machine are known (`fit_assistant.judged`)."""
+    speed = planned["vitesse"]
+    score = model["notes"].get(role, 0) * 10
+    # Fast: the speed; the others: the biggest, up to a point.
+    score += min(speed, 100) * 0.2 if role == "rapide" else min(planned["go"], 40) * 0.1
+    score -= next((cost for limit, cost in SLOW if speed < limit), 0)
+    if planned["juste"]:
+        score -= 10
+    return score if is_free(model) else score - 3
+
+
 def _score(model, role, fits, budget_go):
     rating = model["notes"].get(role, 0)
     score = rating * 10
@@ -136,16 +162,17 @@ def _score(model, role, fits, budget_go):
     return score
 
 
-def choose(profil, catalogue, experts_en_ram=True):
+def choose(profil, catalogue, experts_en_ram=True, juge=None):
     """{role: Choice or None}.
 
     Models marked "advanced" (unfiltered) are NEVER chosen automatically: they are picked by hand (see `list_models`).
-    `experts_en_ram`: the engine can keep experts in RAM (see best_context).
+    `experts_en_ram`: the engine can keep experts in RAM (see best_context). `juge(model)`: the placement planner, when
+    the engine is known: {num_ctx, memoire_go, tient, vitesse, go, juste}, or None for a model that cannot run here.
     """
     budget = profil.budget_go()
     cpu = profil.sans_gpu()
-    free_ram = ram_for_experts(profil)
-    result = {}
+    free_ram = ram_when_quiet(profil)
+    result, judged = {}, {}
     for role in ROLES:
         best, best_score = None, None
         for m in catalogue["modeles"]:
@@ -154,6 +181,17 @@ def choose(profil, catalogue, experts_en_ram=True):
             if "outils" not in m["capacites"] or m["notes"].get(role, 0) < SCORE_THRESHOLD:
                 continue
             if role == "vision" and "vision" not in m["capacites"]:
+                continue
+            if juge is not None:
+                if m["id"] not in judged:
+                    judged[m["id"]] = juge(m)
+                planned = judged[m["id"]]
+                if planned is None:
+                    continue
+                score = _planned_score(m, role, planned)
+                if best_score is None or score > best_score:
+                    where = "cpu" if cpu else planned["tient"]
+                    best, best_score = Choice(m, planned["num_ctx"], planned["memoire_go"], where, role), score
                 continue
             fit = best_context(m, budget, free_ram, experts_en_ram=experts_en_ram and not cpu)
             if fit is None:
@@ -200,7 +238,7 @@ def list_models(profil, catalogue, avance=False, experts_en_ram=True):
     Advanced ones appear only if the user opened the option.
     """
     budget, cpu = profil.budget_go(), profil.sans_gpu()
-    free_ram = ram_for_experts(profil)
+    free_ram = ram_when_quiet(profil)
     result = []
     for m in catalogue["modeles"]:
         if m.get("avance") and not avance:

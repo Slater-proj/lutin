@@ -30,19 +30,42 @@ function sourcesStamp(): string {
   return digest.digest("hex");
 }
 
+// The licences of what the build carries (code and fonts), written next to it: both the MIT, ISC and OFL texts ask to travel with the copy.
+function licences(): string {
+  const lock = JSON.parse(readFileSync(join(here, "package-lock.json"), "utf8")) as { packages: Record<string, { version?: string; license?: string; dev?: boolean }> };
+  const carried = Object.entries(lock.packages).filter(([path, entry]) => path && !entry.dev && existsSync(join(here, path)));
+  const texts = carried.map(([path, entry]) => {
+    const file = readdirSync(join(here, path)).find((name) => /^licen[cs]e/i.test(name));
+    const title = path.replace(/^.*node_modules\//, "") + " " + entry.version + " (" + entry.license + ")";
+    return title + "\n" + "=".repeat(title.length) + "\n\n" + (file ? readFileSync(join(here, path, file), "utf8").replace(/\r\n/g, "\n").trim() : "Licence: " + entry.license);
+  });
+  return texts.join("\n\n\n") + "\n";
+}
+
+// KaTeX offers each of its fonts in three formats; every browser that runs the interface reads the first (woff2), the others would only make Lutin heavier.
+function woff2Only(): Plugin {
+  return {
+    name: "lutin-woff2-only",
+    enforce: "pre",
+    transform: { filter: { id: /katex[^/]*\.css$/ }, handler: (css) => ({ code: css.replace(/,url\([^)]*\.(?:woff|ttf)\) format\("[a-z]+"\)/g, ""), map: null }) },
+  };
+}
+
 function stamp(): Plugin {
   return {
     name: "lutin-build-stamp",
     apply: "build",
     closeBundle() {
       writeFileSync(join(out, "build.json"), JSON.stringify({ sources: sourcesStamp() }) + "\n");
+      writeFileSync(join(out, "licences.txt"), licences());
     },
   };
 }
 
 export default defineConfig({
   base: "/app/",
-  plugins: [svelte(), stamp()],
+  plugins: [svelte(), woff2Only(), stamp()],
   build: { outDir: out, emptyOutDir: true, assetsDir: "assets", target: "es2022", sourcemap: false, assetsInlineLimit: 0 },
-  test: { environment: "node", include: ["src/**/*.test.ts"], css: { include: [/styles\/.+\.css/] } }, // the style sheets are read as text by lib/tokens.test.ts
+  worker: { format: "es" }, // the worker of lib/highlight.ts fetches one grammar at a time
+  test: { environment: "node", include: ["src/**/*.test.ts"], setupFiles: ["src/lib/messages.all.ts"], css: { include: [/styles\/.+\.css/] } }, // the style sheets are read as text by lib/tokens.test.ts
 });

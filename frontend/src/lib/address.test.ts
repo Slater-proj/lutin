@@ -29,7 +29,7 @@ describe("the direct links of the old page", () => {
   it("lead to the same place in the new interface", () => {
     expect(fromLegacy("#conv=0123abcd")).toBe("#/chat/0123abcd");
     expect(fromLegacy("#modeles")).toBe("#/models");
-    expect(fromLegacy("#memoire")).toBe("#/settings/knowledge");
+    expect(fromLegacy("#memoire")).toBe("#/memory");
     expect(fromLegacy("#/settings/health")).toBeNull();
     expect(fromLegacy("")).toBeNull();
     expect(fromLegacy("#unknown")).toBeNull();

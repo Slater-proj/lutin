@@ -29,6 +29,18 @@ class WorkflowsPython(unittest.TestCase):
                         )
         self.assertGreater(checked, 0, "the check found nothing to check: the pattern no longer matches the workflows")
 
+    def test_a_command_on_one_line_is_one_yaml_value(self):
+        """`run: pip install --only-binary :all: -r x` is not valid YAML (a colon then a space opens a mapping): GitHub
+        refuses the whole file, and no job runs to say so. Such a command goes under `run: |`."""
+        refused = [
+            "%s:%d" % (workflow.name, number)
+            for workflow in sorted(WORKFLOWS.glob("*.yml"))
+            for number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1)
+            for value in re.findall(r"^\s*(?:- )?(?:run|name): (?![|>\"'])(.*)$", line)
+            if ": " in value.split(" #")[0] or value.rstrip().endswith(":")
+        ]
+        self.assertEqual(refused, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,7 +33,8 @@ class Search(unittest.TestCase):
         )
         found = answer["conversations"][0]
         self.assertEqual(
-            sorted(found), ["extract", "id", "message_count", "origin_machine", "pinned", "title", "updated_at"]
+            sorted(found),
+            ["extract", "id", "message_count", "origin_machine", "pinned", "project", "title", "updated_at"],
         )
         self.assertIn("brisée", found["extract"])
         self.assertEqual(

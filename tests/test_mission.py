@@ -6,6 +6,7 @@ import os
 import tempfile
 import threading
 import unittest
+from datetime import datetime
 from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,7 +25,7 @@ for key, value in {
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import core as _m  # noqa: E402
-from lutin import mission  # noqa: E402
+from lutin import mission, store  # noqa: E402
 from lutin import tasks  # noqa: E402
 
 MODE, RECEIVED = {"v": "normal"}, []
@@ -415,6 +416,31 @@ class Mission(unittest.TestCase):
         mission.one_step()
         self.assertEqual(mission.find(m["id"])["etat"], "terminee")
 
+    def test_the_time_a_mission_waits_is_not_taken_from_its_hours(self):
+        """Paused at night (or waiting for an answer) and resumed in the morning, it ended at once with no turn."""
+        for stop, resume in (("pause", "reprendre"), ("bloquee", "repondre"), ("old", "reprendre")):
+            with self.subTest(stop):
+                m = self.create_mission(nom="Nuit " + stop, duree_h=2)
+                with mock.patch.object(mission.time, "time", return_value=m["debut"] + 3600):
+                    if stop == "pause":
+                        mission.action("pause", {"id": m["id"]})
+                    else:
+                        mission.modify(m["id"], etat="bloquee")
+                if stop == "old":  # paused by a version that did not note when: its conversation says it
+                    conv = dict(_m.conv_new(), maj=datetime.fromtimestamp(m["debut"] + 3600).isoformat())
+                    store.write(conv)
+                    mission.modify(m["id"], arret=0, conv=conv["id"])
+                night = m["debut"] + 12 * 3600
+                with mock.patch.object(mission.time, "time", return_value=night):
+                    mission.action(resume, {"id": m["id"], "texte": "oui"})
+                with mock.patch.object(mission, "_turn", return_value=True) as turn:
+                    with mock.patch.object(mission.time, "time", return_value=night + 3000):
+                        self.assertIs(mission.advance(mission.find(m["id"])), True)
+                    turn.assert_called_once()
+                    with mock.patch.object(mission.time, "time", return_value=night + 3700):
+                        self.assertEqual(mission.advance(mission.find(m["id"])), mission.STOPPED, "its two hours")
+                self.assertEqual(mission.find(m["id"])["debut"], m["debut"], "when it began stays true")
+
     def test_the_fields_are_checked(self):
         for kw in ({"nom": ""}, {"cahier": ""}, {"cahier": "x" * (mission.MAX_NOTEBOOK + 1)}):
             with self.assertRaises(ValueError):
@@ -552,8 +578,10 @@ class Mission(unittest.TestCase):
         self.assertEqual(mission.find(uncertain["id"])["etat"], "en_cours")
 
     def test_the_mission_thread_recovers_once_at_its_start(self):
-        with mock.patch.object(mission, "recover") as recover, mock.patch.object(mission, "loop", lambda: None):
+        with mock.patch.object(mission, "recover") as recover, mock.patch.object(mission, "one_step", lambda: False):
             mission.start()
+            mission.start()
+            mission.stop_mission()
             mission.ALIVE["fil"].join(5)
         recover.assert_called_once_with()
 

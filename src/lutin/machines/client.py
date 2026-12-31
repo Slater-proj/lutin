@@ -8,6 +8,7 @@ import json
 import re
 import urllib.request
 
+from .. import cut_calls
 from ..i18n import t as _t
 from .state import PROBE_TIMEOUT_S
 
@@ -37,7 +38,7 @@ def request(m_ou_adresse, path, body=None, token="", timeout=PROBE_TIMEOUT_S, op
         headers=headers,
         method="GET" if body is None else "POST",
     )
-    return (opener or urllib.request.build_opener(_NoRedirect).open)(req, timeout=timeout)
+    return (opener or urllib.request.build_opener(_NoRedirect, *cut_calls.HANDLERS).open)(req, timeout=timeout)
 
 
 def _json(m_ou_adresse, path, body=None, token="", timeout=PROBE_TIMEOUT_S, opener=None):

@@ -88,6 +88,9 @@ def _latest_llamacpp(engine, http_json):
         llamacpp_engine._system(),
         platform.machine().lower(),
         variant,
+        # Whatever the version of CUDA: when the driver is too old for it, the update says so, instead of an engine that
+        # stops being updated without a word.
+        cuda={"driver": (999, 0), "card": None},
     )
     return (current, choice[0]) if choice else None
 

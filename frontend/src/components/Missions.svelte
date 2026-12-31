@@ -1,7 +1,9 @@
 <script lang="ts">
   // The missions: a long job given to Lutin, carried on by itself in a conversation of its own, in a project. Following one, pausing it, answering its question and stopping it
   // are open to any paired device; starting one (it writes in a project) and deleting one are for the machine itself (the server refuses a paired device and says so).
+  import { seenInterval } from "../lib/seen_interval";
   import NewForm from "./NewForm.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
@@ -47,6 +49,12 @@
   let restored = $state<Record<string, string>>({}); // what a restore did, per mission
   let name = $state("");
   let brief = $state("");
+  let making = $state(false); // the form is open
+
+  function ready(key: "site" | "study"): void {
+    name = t(`missions.start_${key}`);
+    brief = t(`missions.start_${key}_brief`);
+  }
   let project = $state("");
   let hours = $state(8);
   let autonomous = $state(true);
@@ -139,7 +147,7 @@
       .catch(() => {
         /* without the list, the form cannot start anything: it says so below */
       });
-    timer = setInterval(() => void follow(), 5000);
+    timer = seenInterval(() => void follow(), 5000);
   });
   onDestroy(() => clearInterval(timer));
 </script>
@@ -152,7 +160,10 @@
 
   {#if view}
     {#if view.length === 0}
-      <p class="empty missions-empty">{t("missions.none")}</p>
+      {#if !making}
+        <EmptyGuide icon="agents" text={t("missions.none")} mark="missions-empty" action={may() ? t("missions.add_title") : ""} onaction={() => (making = true)}
+          starts={[{ label: t("missions.start_site"), use: () => ready("site") }, { label: t("missions.start_study"), use: () => ready("study") }]} />
+      {/if}
     {:else}
       <ul class="list" aria-label={t("missions.title")}>
         {#each view as mission (mission.id)}
@@ -233,7 +244,7 @@
     {/if}
 
     {#if may()}
-    <NewForm title={t("missions.add_title")} empty={view.length === 0}>
+    <NewForm title={t("missions.add_title")} empty={view.length === 0} bind:opened={making}>
     <form class="add" onsubmit={start}>
       <h3>{t("missions.add_title")}</h3>
       <label for="mission-name">{t("missions.name")}</label>

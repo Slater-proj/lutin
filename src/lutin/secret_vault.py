@@ -1,9 +1,8 @@
-"""The store of secrets (ADR 0046): named values a project's commands read as environment variables.
+"""The secrets of the projects (ADR 0046): named values a project's commands read as environment variables.
 
-Kept in Lutin's data folder (`secret_vault.json`), never in a project's folder. On Windows each value is sealed with
-DPAPI for the current Windows account (`CryptProtectData`, through ctypes: no dependency), so the file is useless on
-another account or another machine. Elsewhere the value is written as is in a file only its owner reads (0600), and the
-screen says it is not encrypted.
+Kept in the encrypted store of the data folder (`sealed_store`, ADR 0061), never in a project's folder. The file of 2.2
+(`secret_vault.json`) is read as long as the migration has not moved its values: there, each value is sealed with DPAPI
+on Windows, and written as is elsewhere in a file only its owner reads.
 
 A value is never shown again once saved: the listing gives the name, the date and, to the configurator, its last four
 characters. The model knows the names only; a command run in a conversation of a project gets the secrets that project
@@ -20,6 +19,7 @@ import re
 import threading
 import time
 
+from . import sealed_store, secret_files
 from .core_proxy import lazy_core as _m  # core imports modules that import this one: see core_proxy
 from .i18n import t as _t
 
@@ -58,6 +58,7 @@ MAX_VALUE = 8000
 MAX_SECRETS = 100
 DPAPI = "dpapi"
 PLAIN = "plain"
+STORED = "stored"  # an entry of the encrypted store: its name there
 _ENTROPY = b"lutin secret vault"
 LOCK = threading.Lock()
 
@@ -66,39 +67,21 @@ def path():
     return _m.DATA / FILE
 
 
+def _store() -> sealed_store.Store:
+    return sealed_store.Store(_m.DATA)
+
+
 def protection() -> str:
-    """`dpapi` on Windows, `plain` elsewhere (a file only its owner reads)."""
+    """What protects the values: the kind of the encrypted store (`sealed_store`), or, before the migration of a 2.2
+    installation, `dpapi` on Windows and `plain` elsewhere (a file only its owner reads)."""
+    if _store().in_use() or (not secret_files.old_secrets(_m.DATA) and sealed_store.available()):
+        return _store().view()["kind"]
     return DPAPI if os.name == "nt" else PLAIN
 
 
 # ------------------------------------------------------------------------------------------------------------- DPAPI
 def _dpapi(data: bytes, protect: bool) -> bytes:
-    import ctypes
-    from ctypes import wintypes
-
-    class Blob(ctypes.Structure):
-        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
-
-    def blob(raw: bytes):
-        buffer = ctypes.create_string_buffer(raw, len(raw))
-        return Blob(len(raw), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char))), buffer
-
-    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
-    data_in, keep_in = blob(data)
-    entropy, keep_entropy = blob(_ENTROPY)
-    data_out = Blob()
-    ui_forbidden = 0x1
-    call = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
-    ok = call(ctypes.byref(data_in), None, ctypes.byref(entropy), None, None, ui_forbidden, ctypes.byref(data_out))
-    del keep_in, keep_entropy
-    if not ok:
-        raise OSError(ctypes.get_last_error(), "DPAPI")
-    try:
-        return ctypes.string_at(data_out.pbData, data_out.cbData)
-    finally:
-        kernel32.LocalFree(ctypes.cast(data_out.pbData, ctypes.c_void_p))
+    return sealed_store.dpapi(data, protect, _ENTROPY)
 
 
 def _seal(value: str) -> dict:
@@ -108,7 +91,9 @@ def _seal(value: str) -> dict:
 
 
 def _open(entry: dict) -> str | None:
-    """The value of an entry, None when it cannot be read here (sealed for another Windows account, damaged)."""
+    """The value of an entry, None when it cannot be read here (a locked store, another account, damaged)."""
+    if STORED in entry:
+        return _store().value(entry[STORED])
     try:
         if DPAPI in entry:
             if os.name != "nt":
@@ -121,33 +106,26 @@ def _open(entry: dict) -> str | None:
 
 
 # ------------------------------------------------------------------------------------------------------------- file
-def _read() -> dict:
-    try:
-        data = json.loads(path().read_bytes().decode("utf-8"))
-    except (OSError, ValueError):
-        return {}
-    secrets = data.get("secrets") if isinstance(data, dict) else None
-    if not isinstance(secrets, dict):
-        return {}
-    return {name: entry for name, entry in secrets.items() if isinstance(entry, dict) and NAME.match(str(name))}
+def _old() -> dict:
+    """The entries of the 2.2 file, those the migration could not open included."""
+    return {name: entry for name, entry in secret_files.vault_in_clear(_m.DATA).items() if NAME.match(str(name))}
 
 
-def _write(secrets: dict) -> None:
-    from . import storage
-
-    target = path()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f"{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+def _write_old(secrets: dict) -> None:
     text = json.dumps({"version": VERSION, "secrets": secrets}, ensure_ascii=False, indent=1)
-    # created readable by its owner only, before a byte is written (no moment where another account can read it)
-    descriptor = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
-    with os.fdopen(descriptor, "wb") as handle:
-        handle.write(text.encode("utf-8"))
-    storage.replace_file(tmp, target)
-    try:
-        os.chmod(str(target), 0o600)
-    except OSError:
-        pass
+    sealed_store.write_private(path(), text.encode("utf-8"))
+
+
+def _read() -> dict:
+    store, prefix = _store(), secret_files.VAULT
+    stored = {}
+    if store.in_use():
+        stored = {
+            name[len(prefix) :]: {STORED: name, "updated": store.updated(name)}
+            for name in store.names(prefix)
+            if NAME.match(name[len(prefix) :])
+        }
+    return {**_old(), **stored}
 
 
 # ------------------------------------------------------------------------------------------------------------- rules
@@ -189,19 +167,27 @@ def put(name, value) -> dict:
         secrets = _read()
         if name not in secrets and len(secrets) >= MAX_SECRETS:
             raise ValueError(_t("Déjà {} secrets : supprimes-en un d'abord.").format(MAX_SECRETS))
-        secrets[name] = dict(_seal(value), updated=time.time())
-        _write(secrets)
-    return {"name": name, "updated": secrets[name]["updated"]}
+        old, updated = _old(), time.time()
+        if secret_files.starts(_m.DATA):
+            _store().change({secret_files.VAULT + name: value})
+            if old.pop(name, None):
+                _write_old(old)
+        else:
+            _write_old({**old, name: dict(_seal(value), updated=updated)})
+    return {"name": name, "updated": updated}
 
 
 def delete(name) -> bool:
     """Forget a secret: True when it was there."""
     with LOCK:
-        secrets = _read()
-        if name not in secrets:
+        old, store = _old(), _store()
+        stored = secret_files.VAULT + str(name)
+        if name not in _read():
             return False
-        del secrets[name]
-        _write(secrets)
+        if stored in store.names(secret_files.VAULT):
+            store.change(remove=[stored])
+        if old.pop(name, None):
+            _write_old(old)
     return True
 
 
@@ -218,7 +204,7 @@ def listing(ends: bool = False) -> list[dict]:
         item = {
             "name": name,
             "updated": entry.get("updated") or 0,
-            "protection": DPAPI if DPAPI in entry else PLAIN,
+            "protection": protection() if STORED in entry else DPAPI if DPAPI in entry else PLAIN,
             "readable": value is not None,
         }
         if ends:

@@ -1,0 +1,27 @@
+{
+ "id": "rename_across_files",
+ "title": "Rename a function used in six files",
+ "why": "many small edits that must agree",
+ "request": "The function compute of core.py has a name that says nothing. Rename it to order_total everywhere: in core.py and in the five modules that use it. No old name may stay, not even as an alias, and nothing else changes. The tests run with: python -B -m unittest discover -s tests -t .",
+ "files": {
+  "core.py": "\"\"\"The sums of an order.\"\"\"\n\n\ndef compute(lines):\n    \"\"\"The total of the lines (count, price).\"\"\"\n    return sum(count * price for count, price in lines)\n",
+  "invoice.py": "\"\"\"The invoice.\"\"\"\n\nfrom core import compute\n\n\ndef invoice(lines):\n    return f\"Total: {compute(lines)}\"\n",
+  "report.py": "\"\"\"The report of a day.\"\"\"\n\nfrom core import compute\n\n\ndef day(orders):\n    return [compute(order) for order in orders]\n",
+  "basket.py": "\"\"\"The basket of the page.\"\"\"\n\nfrom core import compute\n\n\ndef is_free_delivery(lines):\n    return compute(lines) >= 5000\n",
+  "export.py": "\"\"\"The export.\"\"\"\n\nfrom core import compute\n\n\ndef row(ident, lines):\n    return \",\".join([ident, str(compute(lines))])\n",
+  "stats.py": "\"\"\"The figures of the month.\"\"\"\n\nfrom core import compute\n\n\ndef mean(orders):\n    return sum(map(compute, orders)) / len(orders)\n",
+  "tests/test_orders.py": "import unittest\n\nimport basket\nimport export\nimport invoice\nimport report\nimport stats\n\nLINES = [(2, 100), (1, 50)]\n\n\nclass Orders(unittest.TestCase):\n    def test_every_module(self):\n        self.assertEqual(invoice.invoice(LINES), \"Total: 250\")\n        self.assertEqual(report.day([LINES, []]), [250, 0])\n        self.assertFalse(basket.is_free_delivery(LINES))\n        self.assertEqual(export.row(\"a1\", LINES), \"a1,250\")\n        self.assertEqual(stats.mean([LINES, LINES]), 250)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+  "tests/__init__.py": ""
+ },
+ "held_out": {
+  "held_out/test_rename.py": "import unittest\n\nimport re\nfrom pathlib import Path\n\nimport core\n\nROOT = Path(__file__).resolve().parent.parent\nFILES = (\"core\", \"invoice\", \"report\", \"basket\", \"export\", \"stats\")\n\n\nclass Renamed(unittest.TestCase):\n    def test_the_new_name_everywhere_and_the_old_one_nowhere(self):\n        self.assertEqual(core.order_total([(2, 100), (1, 50)]), 250)\n        for name in FILES:\n            text = (ROOT / (name + \".py\")).read_text(encoding=\"utf-8\")\n            self.assertIn(\"order_total\", text, name)\n            self.assertIsNone(re.search(r\"\\bcompute\\b\", text), name)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+ },
+ "reference": {
+  "core.py": "\"\"\"The sums of an order.\"\"\"\n\n\ndef order_total(lines):\n    \"\"\"The total of the lines (count, price).\"\"\"\n    return sum(count * price for count, price in lines)\n",
+  "invoice.py": "\"\"\"The invoice.\"\"\"\n\nfrom core import order_total\n\n\ndef invoice(lines):\n    return f\"Total: {order_total(lines)}\"\n",
+  "report.py": "\"\"\"The report of a day.\"\"\"\n\nfrom core import order_total\n\n\ndef day(orders):\n    return [order_total(order) for order in orders]\n",
+  "basket.py": "\"\"\"The basket of the page.\"\"\"\n\nfrom core import order_total\n\n\ndef is_free_delivery(lines):\n    return order_total(lines) >= 5000\n",
+  "export.py": "\"\"\"The export.\"\"\"\n\nfrom core import order_total\n\n\ndef row(ident, lines):\n    return \",\".join([ident, str(order_total(lines))])\n",
+  "stats.py": "\"\"\"The figures of the month.\"\"\"\n\nfrom core import order_total\n\n\ndef mean(orders):\n    return sum(map(order_total, orders)) / len(orders)\n"
+ }
+}

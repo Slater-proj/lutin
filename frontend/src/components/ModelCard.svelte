@@ -7,10 +7,19 @@
   import { language, t, type MessageKey } from "../lib/messages";
   import { detailsLink, readName, type Use } from "../lib/model_card";
 
-  type Fit = { level: string; text: string } | null;
+  import { downloadLabel, type Licence } from "../lib/library";
+  import type { Compact } from "../lib/placement";
+  import { comingFor, figures } from "../lib/activity";
+  import { activity, stopActivity } from "../lib/activity_watch.svelte";
+  import { may } from "../lib/rights.svelte";
+  import DownloadRing from "./DownloadRing.svelte";
+  import FitBar from "./FitBar.svelte";
+
+  type Fit = { level: string; text: string; placement?: Compact } | null;
   let {
     name,
     reference,
+    model = "",
     revision = "",
     sizeGb = null,
     approximate = false,
@@ -21,10 +30,17 @@
     engine,
     summary = "",
     strengths = [],
+    licence = null,
+    loaded = false,
+    asks = false,
+    inPlace = false,
+    extras = [],
     actions,
+    more,
   }: {
     name: string;
     reference: string;
+    model?: string; // the model this card stands for, when `reference` is one of its precisions
     revision?: string;
     sizeGb?: number | null;
     approximate?: boolean;
@@ -35,12 +51,22 @@
     engine: string;
     summary?: string;
     strengths?: string[]; // the roles it is good at, when its source rates them (the catalogue of Lutin)
+    licence?: Licence;
+    loaded?: boolean; // in the memory of this machine now
+    inPlace?: boolean; // its file is where another tool put it: Lutin only reads it
+    extras?: { text: string; missing?: boolean }[]; // what completes it: its LoRA adapters, its helper model
+    asks?: boolean; // not trusted: each of its actions asks the person (ADR 0059)
     actions?: Snippet;
+    more?: Snippet; // what is done less often, after the buttons (the « … » menu and what it opens)
   } = $props();
 
   const lang = language();
   const facts = $derived(readName(name + " " + reference, revision));
+  // While this model comes down, its card says how far it is, where the person pressed « Download », whatever the engine (maintainer, 2026-12-25).
+  const coming = $derived(comingFor(activity.items, model, reference));
   const link = $derived(detailsLink(reference, engine));
+  // the bar gives the same figures as the sentence, which stays on the badge and in the placement: it is written only when it says more
+  const drawn = $derived(!!fit?.placement?.speed && fit.level !== "too_big");
   const number = (value: number): string => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(value);
 
   function describe(): string {
@@ -58,14 +84,16 @@
   const useLabel = (use: Use): string => t(("card.use." + use) as MessageKey);
 </script>
 
-<li class="card model-card" class:installed class:current={inUse} data-model={reference}>
+<li class="card model-card" class:installed class:current={inUse} data-model={model || reference}>
   <div class="head">
     <strong>{name}</strong>
     {#if inUse}<span class="tag">{t("models.in_use")}</span>{:else if installed}<span class="tag">{t("variants.installed")}</span>{/if}
     {#if fit}<span class={"fit " + fit.level} title={fit.text}>{t(("guide.fit." + fit.level) as MessageKey)}</span>{/if}
     {#if facts.uncensored}<span class="uncensored" title={t("card.uncensored_help")}>{t("card.uncensored")}</span>{/if}
+    {#if asks}<span class="uncensored watched" title={t("trust.help")}>{t("trust.none")}</span>{/if}
+    {#if loaded}<span class="tag">{t("emodels.loaded")}</span>{/if}
   </div>
-  {#if !installed}<p class="download-name">{t("card.download_name")} <code>{reference}{revision ? "@" + revision : ""}</code></p>{/if}<!-- installed: its name is the title already -->
+  {#if !installed}<p class="download-name">{t("card.download_name")} <code>{downloadLabel(reference, revision)}</code></p>{/if}<!-- installed: its name is the title already -->
   <ul class="chips" aria-label={t("card.facts")}>
     {#if sizeGb}<li class="size">{approximate ? t("card.about_gb", number(sizeGb)) : t("card.gb", number(sizeGb))}</li>{/if}
     {#if facts.paramsB !== null}<li title={t("help.params")}>{t("card.params", number(facts.paramsB))}</li>{/if}
@@ -73,18 +101,58 @@
     {#if facts.bpw !== null}<li title={t("help.quant")}>{t("card.bpw", number(facts.bpw))}</li>{:else if facts.quant}<li title={t("help.quant")}>{facts.quant}</li>{/if}
     {#if facts.format}<li title={t(("help.format_" + facts.format) as MessageKey)}>{facts.format.toUpperCase()}</li>{/if}
     {#each facts.uses as use (use)}<li>{useLabel(use)}</li>{/each}
+    {#if licence}<li class="licence" class:free={licence.free} title={t(licence.free ? "card.licence_free_help" : "card.licence_help")}>{licence.free ? t("card.licence_free", licence.name) : licence.name}</li>{/if}
+    {#if inPlace}<li title={t("mfile.badge_help")}>{t("mfile.badge")}</li>{/if}
+    {#each extras as extra, index (index)}<li class="extra" class:missing={extra.missing}>{extra.text}</li>{/each}
   </ul>
   <p class="summary">{describe()}</p>
   {#if strengths.length}<p class="plus">{t("models.cat.strong", strengths.map((role) => t(("guide.role." + role) as MessageKey)).join(", "))}</p>{/if}
-  {#if fit?.text}<p class="muted">{fit.text}</p>{/if}
+  {#if fit?.placement}<FitBar placement={fit.placement} />{/if}
+  {#if fit?.text && !drawn}<p class="muted">{fit.text}</p>{/if}
+  {#if licence?.note}<p class="muted licence-note">{licence.note}</p>{/if}
   {#if incomplete}<p class="problem">{t("managed.incomplete")}</p>{/if}
-  <div class="actions">
+  {#if coming}
+    <div class="coming">
+      <DownloadRing done={coming.done} total={coming.total} label={t("activity.progress", name)} />
+      <p><strong>{t(activity.stopping.includes(coming.id) ? "activity.stopping" : coming.action === "copy_model" ? "mfile.state_copying" : "activity.coming")}</strong><span class="muted">{figures(coming, activity.speeds[coming.id] ?? 0, language())}</span></p>
+      {#if coming.stop && may()}<button type="button" class="button quiet" disabled={activity.stopping.includes(coming.id)} title={t("activity.stop_help")} onclick={() => coming && void stopActivity(coming)}>{t("activity.stop")}<span class="visually-hidden"> {name}</span></button>{/if}
+    </div>
+  {/if}
+  <div class="actions" class:waiting={!!coming}>
     {@render actions?.()}
     {#if link}<a class="button quiet" href={link} target="_blank" rel="noopener noreferrer">{t("card.details")}<span class="visually-hidden"> {name}</span></a>{/if}
+    {@render more?.()}
   </div>
 </li>
 
 <style>
+  .coming {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-accent-soft);
+  }
+
+  .coming p {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .coming .muted {
+    font-size: var(--text-sm);
+  }
+
+  /* the choice is made: its buttons come back when the download ends or stops */
+  .actions.waiting :global(.button.primary) {
+    display: none;
+  }
+
   .model-card {
     display: flex;
     flex-direction: column;
@@ -121,6 +189,17 @@
     color: var(--color-text-muted);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
+  }
+
+  .download-name,
+  .licence-note {
+    font-size: var(--text-xs);
+  }
+
+  .chips .free {
+    border-color: transparent;
+    background: var(--color-accent-soft);
+    color: var(--color-accent-text);
   }
 
   .summary {
@@ -186,6 +265,16 @@
     font-size: var(--text-xs);
   }
 
+  .chips .extra {
+    border-color: var(--color-accent);
+    overflow-wrap: anywhere;
+  }
+
+  .chips .missing {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+
   .chips .size {
     font-weight: 600;
   }
@@ -208,6 +297,7 @@
   }
 
   .actions > :global(.button) {
+    align-self: stretch; /* a label on two lines does not leave its neighbours shorter */
     flex: 1 1 calc((30rem - 100%) * 999);
     max-width: calc(50% - var(--space-2) / 2);
     min-width: 0; /* a long label goes on two lines rather than push its button alone onto a row */
@@ -216,9 +306,56 @@
     text-align: center;
   }
 
+  /* More than four (a model not trusted has one more, an installed one shows where it sits): three to a row when the row holds them, never six
+     squeezed on one; a very wide row takes them all. The last row shares what is left. */
+  .actions {
+    container-type: inline-size;
+  }
+
+  @container (min-width: 22rem) and (max-width: 44rem) {
+    .actions:has(> :global(.button:nth-child(5))) > :global(.button),
+    .actions:has(> :global(.button:nth-child(5))) > :global(.button:last-child:nth-child(odd)) {
+      flex: 1 1 30%;
+      max-width: 100%;
+    }
+  }
+
+  /* an odd last button takes the whole row it is alone on */
+  .actions > :global(.button:last-child:nth-child(odd)) {
+    max-width: 100%;
+  }
+
+  /* The « … » menu: a small square at the end of the row, never stretched. With it the buttons are three at most, so they share one row. */
+  .actions > :global(.others) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    align-self: stretch;
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+  }
+
+  .actions > :global(.others:hover),
+  .actions > :global(.others[data-state="open"]) {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+
+  .actions:has(> :global(.others)) > :global(.button) {
+    flex: 1 1 5rem;
+    max-width: none;
+  }
+
   /* What a screen puts there besides its buttons (the list of precisions to download, a reason, a confirmation): a row of its own, read
      from the left. 2.0.0rc1 gave them the buttons' rule, and the list of precisions became a centred column of half the card. */
-  .actions > :global(:not(.button)) {
+  .actions > :global(:not(.button):not(.others)) {
     flex: 1 1 100%;
     max-width: 100%;
     text-align: start;

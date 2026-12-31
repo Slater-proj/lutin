@@ -1,11 +1,13 @@
 <script lang="ts">
   // The paired devices (a phone, another computer) and the pairing of a new one. The code is asked from the machine itself: the server gives it to nobody else,
   // and this component only shows it. A device is removed with a confirmation; it must then be paired again.
+  import { formatMoment } from "../lib/format";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { language, t } from "../lib/messages";
   import { qrPath } from "../lib/qr";
-  import { may } from "../lib/rights.svelte";
+  import { may, rights } from "../lib/rights.svelte";
+  import Command from "./Command.svelte";
   import RightsNote from "./RightsNote.svelte";
 
   type Device = { id: string; name: string; paired_at: number; seen_at: number; write: boolean };
@@ -75,7 +77,9 @@
       removing = "";
     });
 
-  const seen = (seconds: number): string => new Date(seconds * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+  const seen = (seconds: number): string => formatMoment(seconds, language());
+
+  const changes = $derived(!rights.readOnly && may());
 
   onMount(() => {
     void load();
@@ -89,43 +93,47 @@
 
   {#if view}
     {#if !compact}
-      <RightsNote />
+      {#if rights.readOnly}<p class="muted">{t("readonly.not_from_here")}</p>{:else}<RightsNote />{/if}
       {#if view.devices.length === 0}
         <p class="muted">{t("devices.none")}</p>
       {:else}
         <ul class="list">
           {#each view.devices as device (device.id)}
             <li>
-              <span class="what"><strong>{device.name}</strong> <span class="muted">{t("devices.seen", seen(device.seen_at))}</span></span>
-              <label class="write"><input type="checkbox" checked={device.write} disabled={busy || !may()} onchange={(event) => setWrite(device, event.currentTarget)} /> {t("devices.can_write")}</label>
-              {#if removing === device.id}
+              <span class="what"><strong>{device.name}</strong> <span class="muted">{t("devices.seen", seen(device.seen_at))}{#if rights.docker && !changes}{" · " + t("devices.number", device.id)}{/if}</span></span>
+              {#if !changes}
+                <span class="tag">{t(device.write ? "devices.can_write" : "devices.reads")}</span>
+              {:else}<label class="write"><input type="checkbox" checked={device.write} disabled={busy} onchange={(event) => setWrite(device, event.currentTarget)} /> {t("devices.can_write")}</label>{/if}
+              {#if !changes}{:else if removing === device.id}
                 <span class="confirm" role="group" aria-label={t("devices.remove_confirm", device.name)}>
                   <span>{t("devices.remove_confirm", device.name)}</span>
                   <button type="button" class="button danger" disabled={busy} onclick={() => remove(device)}>{t("devices.remove_yes")}</button>
                   <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <button type="button" class="button" disabled={busy || !may()} onclick={() => (removing = device.id)}>{t("devices.remove")}</button>
+                <button type="button" class="button" disabled={busy} onclick={() => (removing = device.id)}>{t("devices.remove")}</button>
               {/if}
             </li>
           {/each}
         </ul>
-        {#if removing === "*"}
+        {#if !changes}
+          {#if rights.docker}<div class="muted">{t("devices.docker_write")}<Command text={"docker exec lutin lutin devices write " + (view.devices.find((device) => !device.write) ?? view.devices[0]).id} /></div>{/if}
+        {:else if removing === "*"}
           <p class="confirm" role="group" aria-label={t("devices.remove_all")}>
             <span>{t("devices.remove_all_confirm", view.devices.length)}</span>
             <button type="button" class="button danger" disabled={busy} onclick={removeAll}>{t("devices.remove_all_yes")}</button>
             <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
           </p>
         {:else}
-          <div class="actions"><button type="button" class="button" disabled={busy || !may()} onclick={() => (removing = "*")}>{t("devices.remove_all")}</button></div>
+          <div class="actions"><button type="button" class="button" disabled={busy} onclick={() => (removing = "*")}>{t("devices.remove_all")}</button></div>
         {/if}
       {/if}
     {/if}
 
     {#if !view.pairing_possible}
-      <p class="note">{t("devices.local_level")} {#if compact}{t("devices.open_access_later")}{:else}<a href="#/settings/devices" onclick={() => document.getElementById("access-title")?.focus()}>{t("devices.open_access")}</a>{/if}</p>
+      <p class={compact ? "muted" : "note"}>{t("devices.local_level")} {#if compact}{t("devices.open_access_later")}{:else}<a href="#/machines/devices" onclick={() => document.getElementById("access-title")?.focus()}>{t("devices.open_access")}</a>{/if}</p>
     {:else if !may("here")}
-      <RightsNote need="here" />
+      {#if rights.docker}<div class="muted">{t("devices.docker_pair")}<Command text="docker exec lutin lutin pin --write" /></div>{:else}<RightsNote need="here" />{/if}
     {:else if code}
       <label class="write"><input type="checkbox" bind:checked={allowWrite} disabled={busy} /> {t("devices.allow_write")}</label>
       <div class="code" role="status">
@@ -260,5 +268,13 @@
   .problem {
     color: var(--color-danger);
     font-size: var(--text-sm);
+  }
+
+  .tag {
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+    font-weight: 600;
   }
 </style>

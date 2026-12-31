@@ -7,8 +7,10 @@ rule keep writing (stored user data is not rewritten). Runs on the real server o
 
 import io
 import json
+import os
 import tempfile
 import unittest
+import urllib.request
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -147,6 +149,39 @@ class Server(unittest.TestCase):
         self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))
 
 
+class TheWayOut(unittest.TestCase):
+    """A device that only reads is told what to do where Lutin runs, and the page that takes the new code opens for it."""
+
+    def get(self, path, token):
+        request = urllib.request.Request(f"http://127.0.0.1:{V.PORT}{path}", headers=session(token))
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return answer.status, answer.headers, answer.read().decode("utf-8")
+
+    def test_it_can_type_another_code_and_is_then_one_device_that_writes(self):
+        token = pair(name="Same browser")
+        status, _headers, page = self.get("/connexion", token)
+        self.assertEqual(status, 200)
+        self.assertIn('id="pin"', page)
+        self.assertIn("lutin pin --write", page)
+        code = V.call("POST", "/api/v1/devices/pairing-code", V.OWNER, {"write": True})[1]["code"]
+        body = {"pin": code, "nom": "Same browser"}
+        self.assertEqual(V.call("POST", "/api/appairer", session(token), body)[0], 200)
+        mine = [d for d in A.DEVICES.liste() if d["nom"] == "Same browser"]
+        self.assertEqual([d["ecriture"] for d in mine], [True])
+        self.assertFalse(A.DEVICES.valide(token))
+
+    def test_the_cookie_is_given_again_when_the_page_opens(self):
+        token = pair(name="Every day")
+        self.assertIn(token, self.get("/app/", token)[1].get("Set-Cookie") or "")
+
+    def test_in_a_container_the_command_is_given(self):
+        reader = session(pair(name="In a container"))
+        with mock.patch.dict(os.environ, {"LUTIN_DOCKER": "1"}):
+            self.assertIs(V.call("GET", "/api/v1/status", reader)[1]["access"]["docker"], True)
+            refused = V.call("POST", "/api/v1/conversations", reader, {})[1]["error"]
+        self.assertIn("lutin pin --write", refused["message"])
+
+
 class Command(unittest.TestCase):
     """`lutin pin` makes a read-only code unless --write is given, and says which; `lutin devices` shows the mode."""
 
@@ -154,7 +189,7 @@ class Command(unittest.TestCase):
         def __init__(self):
             self.sent = []
 
-        def send(self, path, body):
+        def send(self, path, body, methode="POST"):
             self.sent.append((path, body))
             return {"code": "123456", "valid_seconds": 300}
 
@@ -170,6 +205,12 @@ class Command(unittest.TestCase):
             args = arguments.parser().parse_args(list(argv))
             code = getattr(server_commands, "command_" + argv[0])(args)
         return code, fake.sent, out.getvalue()
+
+    def test_a_device_gets_the_write_right_by_a_command(self):
+        code, sent, printed = self.run_cli("devices", "write", "ab12cd34ef")
+        self.assertEqual((code, sent), (0, [("/devices/ab12cd34ef", {"write": True})]))
+        self.assertIn("Phone", printed)
+        self.assertEqual(self.run_cli("devices", "read", "ab12cd34ef")[1], [("/devices/ab12cd34ef", {"write": False})])
 
     def test_the_pin_reads_only_unless_writing_is_asked(self):
         code, sent, printed = self.run_cli("pin")

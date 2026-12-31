@@ -3,6 +3,7 @@
 import re
 import shutil
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -10,6 +11,7 @@ from pathlib import Path
 
 from .. import addons, net_guard
 from ..i18n import t as _t
+from ..config import LONG_WAIT, replace_retrying
 from .common import CACHE, DOWNLOAD, EXTENSIONS, HOSTS_DOWNLOAD, IDENT, KINDS_DOWNLOAD, LOCK_DOWNLOAD, MAX_SIZE_MODEL
 from .folder import valid_folder
 
@@ -122,10 +124,10 @@ def _download(url, destination_folder):
                     raise addons.AddonError(
                         _t("Téléchargement incomplet ({} sur {} octets).").format(state["fait"], state["total"])
                     )
-                partial.replace(target)
+                replace_retrying(partial, target, LONG_WAIT)
             finally:
                 partial.unlink(missing_ok=True)
-        state["etat"] = "fini"
+        state.update(etat="fini", fin=time.time())
         CACHE["modeles"] = (0, None)
     except addons.AddonError as error:
         state.update(etat="erreur", erreur=str(error))

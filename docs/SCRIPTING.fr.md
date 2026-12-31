@@ -20,14 +20,14 @@ Les exemples lisent quelques variables d'environnement, pour que tu puisses les 
 
 | Variable | Ce qu'il faut y mettre |
 |---|---|
-| `LUTIN_URL` | l'adresse de Lutin, `http://127.0.0.1:8777` par défaut (Réglages › API l'affiche) |
-| `LUTIN_TOKEN` | un jeton du point d'accès OpenAI (Réglages › API › Jetons) |
-| `LUTIN_CONSOLE` | le fichier de console du dossier de données de Lutin : `%APPDATA%\Lutin\console.json` sous Windows, `~/.local/share/lutin/console.json` sous Linux, `$LUTIN_HOME/console.json` en mode portable |
+| `LUTIN_URL` | l'adresse de Lutin, `http://127.0.0.1:8777` par défaut (Machines › API l'affiche) |
+| `LUTIN_TOKEN` | un jeton du point d'accès OpenAI (Machines › API › Jetons) |
+| `LUTIN_CONSOLE` | le fichier de console du dossier de données de Lutin : `%APPDATA%\Lutin\donnees\console.json` sous Windows, `~/.local/share/lutin/console.json` sous Linux, `$LUTIN_HOME/donnees/console.json` en mode portable |
 
 ## 1. Le point d'accès OpenAI `/v1`
 
 Une simple porte vers les modèles : éditeurs, carnets et bibliothèques clientes d'OpenAI peuvent s'y brancher. Il est
-**désactivé par défaut**. Active-le dans Réglages › API (ou `PATCH /api/v1/openai-endpoint {"enabled": true,
+**désactivé par défaut**. Active-le dans Machines › API (ou `PATCH /api/v1/openai-endpoint {"enabled": true,
 "understood": true}`), puis crée un jeton au même endroit : il n'est montré qu'une fois, il expire (30 jours par
 défaut) et se révoque aussitôt. Un jeton donne les modèles de cette machine et rien d'autre : ni outil, ni fichier, ni
 mémoire, ni conversation, jamais le reste de l'API. Détails : [ADR 0035](adr/0035-an-openai-compatible-endpoint-off-by-default.md)
@@ -141,7 +141,7 @@ appareil utilise la page après appairage (`lutin pin`), jamais ce jeton.
 
 ## 3. La ligne de commande
 
-Les commandes du terminal sont listées dans le [README](../README.fr.md) ; `lutin --help` explique chacune. Deux sont
+Les commandes du terminal sont listées dans l'[aide-mémoire](REFERENCE.fr.md#dans-le-terminal) ; `lutin --help` explique chacune. Deux sont
 faites pour les scripts :
 
 - `lutin run "tâche"` lance une tâche sans personne pour répondre : ce qui demande un accord est refusé et dit.

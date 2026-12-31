@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "./api";
-import { catalogue } from "./messages";
+import { catalogue } from "./messages.all";
 import { READ_ONLY_REFUSAL, refusalText, showsShellNote } from "./read_only";
 import type { Status } from "./types";
 
@@ -33,8 +33,9 @@ describe("a device that only reads", () => {
       for (const key of ["readonly.note", "readonly.refused"] as const) {
         const sentence = language[key] ?? "";
         expect(sentence.length).toBeGreaterThan(40);
-        expect(sentence).toMatch(/Settings › Devices|Réglages › Appareils/);
       }
+      expect(language["readonly.computer_step"] ?? "").toMatch(/Machines › Devices and access|Machines › Appareils et accès/);
+      expect(language["readonly.refused"]).toContain(language["readonly.how"]);
     }
     expect(catalogue.en["readonly.refused"]).toMatch(/refused/i);
     expect(catalogue.fr["readonly.refused"] ?? "").toMatch(/refusé/i);

@@ -8,6 +8,7 @@ from ..i18n import t as _t
 import json
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
+from . import room
 from .prompts import system_instructions
 from .tool_calls import mode_tools, removed_result_line
 from .. import app_context as _context
@@ -72,10 +73,54 @@ def active_sheet(conv, r, room=None):
     return estimate(msgs) >= int(min(int(r["num_ctx"] * PRUNE_THRESHOLD), room) * SHEET_START_SHARE)
 
 
+# What a stored message carries for Lutin or for the page: the model never receives it, and it takes no room.
+NOT_SENT = (
+    "epingle",  # the marking is ours
+    "ts",  # the timestamp serves the page
+    "reflexion",  # the thinking recorded for display; what goes back to the model is `THOUGHT`
+    "medias",
+    "medias_fichiers",
+    "fichiers_joints",
+    "alerte_secret",  # the line shown to the person about a secret: the model gets its own instruction (ADR 0037)
+    "sent_to",  # where an answer was produced
+    "unfinished",  # whether it was stopped before its end: the page says it, the text shows it
+    "versions",  # the other versions of a request (lutin.answer_versions)
+    "edited",
+    "said_by_lutin",  # what Lutin said of a problem, for the person (lutin.lutin_guide)
+    "tour",  # the turn that changed files after this request (lutin.rewind)
+)
+# What a model thought at a step of the turn that is going on, given back to it with the calls it made: the models that
+# think between two tools are trained so (their templates read it), and without it they begin again at every step, make
+# the same edit twice and go round in circles. Those of the earlier turns are sent only to the models whose makers ask for
+# them (`model_advice.Advice.keeps_thoughts`): Gemma and gpt-oss ask for the opposite.
+THOUGHT = "thinking"
+THOUGHT_MAX = 6000  # characters of one step; the end of a reflection says what was decided
+
+
+def with_thoughts(messages, every_turn=False):
+    """The same messages; those the model wrote since the last question carry what it thought then.
+
+    `every_turn`: those of the earlier questions too, for the models whose makers ask for it (`model_advice`)."""
+    last = max((i for i, m in enumerate(messages) if m.get("role") == "user" and not m.get(ADDED)), default=-1)
+    if every_turn:
+        return [
+            dict(m, **{THOUGHT: str(m["reflexion"])[-THOUGHT_MAX:]})
+            if m.get("role") == "assistant" and m.get("reflexion")
+            else m
+            for m in messages
+        ]
+    return [
+        dict(m, **{THOUGHT: str(m["reflexion"])[-THOUGHT_MAX:]})
+        if i > last and m.get("role") == "assistant" and m.get("tool_calls") and m.get("reflexion")
+        else m
+        for i, m in enumerate(messages)
+    ]
+
+
 def estimate(messages):
     """Estimate the size of messages in tokens (about three characters a token, 800 tokens an image)."""
     return (
-        sum(len(json.dumps(m, ensure_ascii=False)) for m in messages)
+        sum(len(json.dumps({k: v for k, v in m.items() if k not in NOT_SENT}, ensure_ascii=False)) for m in messages)
         + 2400 * sum(len(m.get("images") or ()) for m in messages)
     ) // 3
 
@@ -127,16 +172,26 @@ def trained_window(r):
     return found if isinstance(found, int) and not isinstance(found, bool) and found > 0 else None
 
 
-def effective_window(r):
-    """(window, source): the smallest of the setting, what the engine says it gives and what the model was trained for.
+def measured_window(r):
+    """How far this model was measured to follow on this machine (`lutin.model_limits`), or None. A model of a paired
+    machine may have the same name on the same engine: its measures are its own."""
+    from .. import model_limits
 
-    source is "" when the setting stands, "moteur" or "modele" when one of the others is smaller. Never raises: what
-    cannot be asked does not bound the window.
+    return None if r.get("machine") else model_limits.window_of(agent.current_engine(r).id, r["modele"])
+
+
+def effective_window(r, measured=True):
+    """(window, source): the smallest of the setting, what the engine says it gives, what the model was trained for and
+    how far it was measured to follow.
+
+    source is "" when the setting stands, "moteur", "modele" or "mesure" when one of the others is smaller. Never raises: what
+    cannot be asked does not bound the window. `measured=False`: without what was measured, to measure it again.
     """
     window, source = int(r["num_ctx"]), ""
     for name, ask in (
         ("moteur", lambda: getattr(agent.current_engine(r), "window_limit", lambda model: None)(r["modele"])),
         ("modele", lambda: trained_window(r)),
+        ("mesure", lambda: measured_window(r) if measured else None),
     ):
         try:
             limit = ask()
@@ -158,7 +213,8 @@ def fit_window(r, emit, conv_id):
     if not r.get("num_ctx"):
         return False
     asked = r.setdefault("_num_ctx_asked", int(r["num_ctx"]))
-    r["num_ctx"] = asked
+    # each model has its own window, and its own longer one: another that takes its place starts again (`agent/room.py`)
+    r["num_ctx"] = asked = room.wanted(r, room.suited(r, asked))
     window, source = effective_window(r)
     if not source:
         return False
@@ -168,6 +224,10 @@ def fit_window(r, emit, conv_id):
         if source == "modele":
             text = _t(
                 "Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille."
+            )
+        elif source == "mesure":
+            text = _t(
+                "Mesuré ici : ce modèle suit bien une conversation de {} jetons (le réglage en demande {}), au-delà il oublie : j'ajuste la conversation à cette taille."
             )
         else:
             text = _t(
@@ -235,23 +295,21 @@ TOLD = {
     "connecteurs": {},
     "fenetre": {},
 }
-# A context reduction is told again only if it grew by at least this much (shortened results + removed messages).
-NO_NEW_NOTICE = 6
+# In the conversation itself: its reduction was told. A window that is full stays full, and what is said again under every
+# answer is noise (maintainer, 2026-12-31), after a restart of Lutin too.
+REDUCTION_TOLD = "reduction_dite"
 
 
 def announce_reduction(report, emit, ctx, num_ctx):
-    """Tell the user, with figures, what was shortened or removed to fit the context window (instead of silently).
-
-    Only once per conversation while the situation does not change: a new notice only if the reduction clearly grew
-    (the context is full all the time in a long conversation, saying it with every answer is noise).
-    """
-    total = sum(report.values()) if report else 0
-    ident = (ctx.get("conv") or {}).get("id") or ctx.get("conversation") or "?"
-    already = TOLD["reduction"].get(ident, 0)
-    if not total or total <= ctx.get("reduction_dite", 0) or (already and total < already + NO_NEW_NOTICE):
+    """Tell the user, with figures, what was shortened or removed to fit the context window (instead of silently): once in
+    a conversation."""
+    conv = ctx.get("conv") or {}
+    ident = conv.get("id") or ctx.get("conversation") or "?"
+    if not report or not sum(report.values()) or conv.get(REDUCTION_TOLD) or TOLD["reduction"].get(ident):
         return
-    ctx["reduction_dite"] = total
-    TOLD["reduction"][ident] = total
+    TOLD["reduction"][ident] = True
+    if ctx.get("conv"):
+        conv[REDUCTION_TOLD] = True
     parts = []
     if report["raccourcis"] or report["tronques"]:
         parts.append(
@@ -260,12 +318,12 @@ def announce_reduction(report, emit, ctx, num_ctx):
     if report["retires"]:
         parts.append(_t("{} échange(s) d'outils retiré(s)").format(report["retires"]))
     if report["tours"]:
-        parts.append(_t("{} ancien(s) message(s) retiré(s)").format(report["tours"]))
+        parts.append(_t("{} ancien(s) message(s) mis de côté").format(report["tours"]))
     emit(
         {
             "type": "info",
             "texte": _t(
-                "↧ Pour tenir dans la fenêtre de contexte ({} jetons) : {}. Ce qui a été raccourci peut se relire (outil « lire »). Une fenêtre plus grande (Réglages › Général › Réponses) évite cela."
+                "↧ La conversation dépasse ce que le modèle relit d'un coup ({} jetons) : {}. Rien n'est effacé, et Lutin retrouve le début quand il en a besoin. Ce message ne reviendra pas. Pour que le modèle en relise plus : Réglages › Général › Réponses (plus de mémoire, et des réponses plus lentes sans carte graphique)."
             ).format(num_ctx, ", ".join(parts)),
         }
     )
@@ -330,6 +388,11 @@ def adjust_context(msgs, num_ctx, factor=1.0, tools=None, report=None):
     def size():
         return estimate(msgs)
 
+    # 0) What the model thought at the earlier steps goes first, the oldest before the others.
+    for m in msgs:
+        if size() <= budget:
+            break
+        m.pop(THOUGHT, None)
     # 1) Old tool results are shortened (the two most recent stay whole).
     tool_indexes = [i for i, m in enumerate(msgs) if m["role"] == "tool"]
     for i in tool_indexes[:-2]:
@@ -375,17 +438,8 @@ def adjust_context(msgs, num_ctx, factor=1.0, tools=None, report=None):
         else:
             break
     for m in msgs:
-        # The marking is ours: Ollama does not receive it.
-        m.pop("epingle", None)
-        # The timestamp too: it serves the page, not the model.
-        m.pop("ts", None)
-        # And the thinking recorded for display.
-        m.pop("reflexion", None)
-        m.pop("medias", None)
-        m.pop("medias_fichiers", None)
-        m.pop("fichiers_joints", None)
-        # The line shown to the person about a secret: the model gets its own instruction (ADR 0037).
-        m.pop("alerte_secret", None)
+        for name in NOT_SENT:
+            m.pop(name, None)
         m.pop(ADDED, None)
         # What is written at the end of a message (the task list) is written here, once the room is settled: a cut
         # result does not take it away.

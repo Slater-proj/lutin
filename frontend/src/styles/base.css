@@ -46,12 +46,29 @@ a {
   outline-offset: 2px;
 }
 
+/* Every area that scrolls has the same thin bar, in the colours of the theme (inherited), instead of the wide grey one of the system. */
+:root {
+  scrollbar-color: color-mix(in srgb, var(--color-border-strong) 70%, transparent) transparent;
+}
+
+* {
+  scrollbar-width: thin;
+}
+
 /* The fields every screen shares, at no specificity (:where): a component that draws its own keeps it, one that forgot (the search of the Models
    screen was the browser's small field) looks like the others. */
 :where(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="url"], input[type="password"],
   input[type="email"], input[type="time"], input[type="date"], select) {
   min-height: var(--target);
   padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+:where(textarea) {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-bg);
@@ -83,6 +100,10 @@ code {
 }
 
 /* A file input everywhere: its button is drawn like the others (the browser's own grey button stood out on every theme). */
+input[type="file"] {
+  max-width: 100%; /* its own width is that of the longest file name: wider than a phone */
+}
+
 input[type="file"]::file-selector-button {
   min-height: var(--target);
   margin-right: var(--space-3);
@@ -100,10 +121,33 @@ input[type="file"]:disabled::file-selector-button {
   opacity: 0.6;
 }
 
+/* What is pointed at or pressed answers softly: its colours turn in --motion-fast, and a button gives a little under the finger. Only while it is
+   pointed at or pressed: a change of theme (ours, or the system's) turns every colour at once, and a text still in the colour of the old theme on the
+   background of the new one could not be read. */
+:where(button, a, summary, select, input):where(:hover, :active) {
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
 a.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+/* an icon before the words of a button: on their middle, and never against them */
+:where(.button:has(> .icon, > svg)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
 }
 
 .button:hover:not(:disabled) {
@@ -190,6 +234,23 @@ a.button {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* What is ticked stays readable when it cannot be changed: the browser draws it in a grey close to the one of an empty box. */
+input:is([type="checkbox"], [type="radio"]):disabled:checked:not([role="switch"]) {
+  appearance: none;
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 3px;
+  background: var(--color-text-muted);
+  background-clip: content-box;
+  padding: 2px;
+}
+
+input[type="radio"]:disabled:checked {
+  border-radius: 50%;
 }
 
 /* A switch: a check box with role="switch". A track and a knob that springs across when it turns on (2.2 step 6.4); only the knob
@@ -311,6 +372,42 @@ input[type="checkbox"][role="switch"]:disabled {
   animation-play-state: paused !important;
 }
 
+/* A part of a screen that waits for its first data (lib/settle.ts): out of sight at once, then shown in one go. */
+.settles {
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.settles[data-settling] {
+  opacity: 0;
+  transition: none;
+}
+
+/* « reduced » lets the colours of what has a transition turn: here it would be the text of the whole screen, late behind a change of theme. */
+:root[data-motion="reduced"] .settles {
+  transition: none !important;
+}
+
+/* The place of a list that is being read: the shape of its cards, so that what follows it does not move much when it comes. */
+.ghosts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+  gap: var(--space-2);
+}
+
+.ghosts i {
+  height: 11rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  animation: ghost-wait var(--motion-working) ease-in-out infinite alternate;
+}
+
+@keyframes ghost-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
 /* Three dots that breathe: something is being looked for. Shared by the guide, the speed test… */
 .dots {
   display: inline-flex;
@@ -355,4 +452,39 @@ input[type="checkbox"][role="switch"]:disabled {
   height: 600px;
   border: 0;
   visibility: hidden;
+}
+
+/* A menu or a panel that opens (Menu.svelte, MenuAt.svelte, Pop.svelte). */
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--motion-rise)));
+  }
+}
+
+/* What can be unfolded says so the same way everywhere: a small angle that turns when it opens. */
+summary {
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 0.4em;
+  height: 0.4em;
+  margin-inline: 0.15em 0.6em;
+  border: solid currentcolor;
+  border-width: 0 0.13em 0.13em 0;
+  vertical-align: 0.12em;
+  transform: rotate(-45deg);
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+details[open] > summary::before {
+  transform: rotate(45deg);
 }

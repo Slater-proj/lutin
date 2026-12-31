@@ -2,9 +2,11 @@
   // What the model learned in this conversation waits for the person's validation (ADR 0024): nothing is kept before they accept it, and the
   // model's own card only says « memoriser ». This line tells how many notes wait and leads to where they are decided. Read again when `tick` moves.
   import { api } from "../lib/api";
+  import { closeNote, isClosed } from "../lib/dock_notes.svelte";
   import { t } from "../lib/messages";
+  import CloseNote from "./CloseNote.svelte";
 
-  let { tick }: { tick: number } = $props();
+  let { tick, conversation }: { tick: number; conversation: string } = $props();
 
   let waiting = $state(0);
   let sequence = 0;
@@ -23,12 +25,15 @@
   });
 </script>
 
-{#if waiting > 0}
-  <p class="memory-waiting" role="status">{t("memory.waiting", waiting)} <a href="#/settings/knowledge">{t("memory.waiting_see")}</a></p>
+{#if waiting > 0 && !isClosed(conversation, "memory", String(waiting))}
+  <p class="memory-waiting" role="status"><span>{t("memory.waiting", waiting)} <a href="#/memory/waiting">{t("memory.waiting_see")}</a></span><CloseNote what={t("dock.memory")} onclose={() => closeNote(conversation, "memory", String(waiting))} /></p>
 {/if}
 
 <style>
   .memory-waiting {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     margin: 0;
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);

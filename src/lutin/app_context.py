@@ -22,6 +22,7 @@ import collections.abc
 import dataclasses
 import functools
 import os
+import tempfile
 import sys
 import threading
 import time
@@ -54,11 +55,18 @@ class Settings:
     def from_env(cls, environ=None, cwd=None, home=None):
         """Reads the settings from `environ` (default: the process environment), with the defaults of each setting."""
         env = os.environ if environ is None else environ
-        data = Path(env.get("LUTIN_DONNEES") or Path(home or Path.home()) / ".lutin" / "donnees")
+        # LUTIN_HOME puts everything under one folder and wins, as in `config.folders`: a LUTIN_DONNEES inherited from the
+        # program that started this one must not move it, nor a script write in the person's own folder.
+        portable = Path(env["LUTIN_HOME"]) if env.get("LUTIN_HOME") else None
+        named = portable / "donnees" if portable else env.get("LUTIN_DONNEES")
+        if environ is None and home is None and env.get("LUTIN_TESTS") and not named:
+            # A test that names no folder must not write in the person's own.
+            home = tempfile.mkdtemp(prefix="lutin-tests-home-")
+        data = Path(named or Path(home or Path.home()) / ".lutin" / "donnees")
         return cls(
             root=Path(env.get("LUTIN_RACINE") or cwd or Path.cwd()).resolve(),
             data=data,
-            memory=Path(env.get("LUTIN_MEMOIRE") or data.parent / "memoire"),
+            memory=portable / "memoire" if portable else Path(env.get("LUTIN_MEMOIRE") or data.parent / "memoire"),
             ollama_url=env.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/"),
             tool_url=env.get("LUTIN_OUTIL_URL", "").rstrip("/"),
             port=int(env.get("LUTIN_PORT", "8777")),
@@ -375,6 +383,16 @@ def _empty(obj):
         obj.__dict__.clear()  # the calling thread's values; each thread starts again without them
     else:
         obj.clear()
+
+
+def fresh_thread():
+    """Forget what the calling thread holds for itself (its work folder, the turn it runs), as in a new thread: a thread
+    that serves one piece of work after another (`scheduler`) never hands the folder of one to the next."""
+    _THREAD.__dict__.clear()
+    for part in registered():
+        for obj in part.objects:
+            if isinstance(obj, threading.local):
+                obj.__dict__.clear()
 
 
 def close_parts(timeout=5.0):

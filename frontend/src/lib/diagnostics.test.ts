@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogue } from "./messages";
+import { catalogue } from "./messages.all";
 import { countOf, duration, FAILURE_CATEGORIES, jobOutcome, LEFTOVER_KINDS, OUTCOMES, pollDelay, ranked, replayLink, replayTarget, sinceIso, startedAt, textOr, TURN_OUTCOMES, type FollowedJob } from "./diagnostics";
 
 const job = (fields: Partial<FollowedJob>): FollowedJob => ({

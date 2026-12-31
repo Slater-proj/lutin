@@ -33,6 +33,9 @@ class Affirmations(unittest.TestCase):
             ("J'ai créé le fichier docker-compose.yml dans le dossier de travail.", "ecrire"),
             ("Le fichier docker-compose.yml a été créé.", "ecrire"),
             ("J'ai créé docker-compose.yml pour vous.", "ecrire"),
+            ("L'orthographe du fichier a été corrigée sans modifier d'autres éléments.", "modifier"),
+            ("Les pages ont été modifiées.", "modifier"),
+            ("J'ai corrigé la faute dans le fichier potager.md.", "modifier"),
             ("J'ai lancé la commande et le service tourne.", "executer"),
             ("J'ai installé nginx sur la machine.", "executer"),
             ("J'ai cherché sur internet : la version est la 3.2.", "web_chercher"),
@@ -43,6 +46,8 @@ class Affirmations(unittest.TestCase):
 
     def test_no_remark_if_tool_was_called(self):
         self.assertEqual(claims_without_acting("J'ai créé le fichier a.yml.", call("ecrire"), TOUS), "")
+        self.assertEqual(claims_without_acting("La page a été créée.", call("creation"), TOUS), "")
+        self.assertEqual(claims_without_acting("Le fichier a été corrigé.", call("modifier"), TOUS), "")
         self.assertEqual(claims_without_acting("J'ai lancé la commande.", call("executer"), TOUS), "")
         self.assertEqual(claims_without_acting("J'ai cherché sur internet.", call("web_lire"), TOUS), "")
         self.assertEqual(claims_without_acting("J'ai généré l'image.", call("comfy_generer"), TOUS), "")
@@ -57,6 +62,8 @@ class Affirmations(unittest.TestCase):
             "Je vais créer le fichier docker-compose.yml.",
             "Voulez-vous que je crée le fichier ?",
             "J'ai ajouté une précision à ma réponse.",
+            "J'ai corrigé mon calcul : le total est 42.",
+            "Le fichier doit être corrigé à la ligne 3.",
             "Voici le contenu :\n```\n# j'ai créé le fichier a.yml\n```",
             "Tu peux lancer la commande docker compose up.",
             "ok",

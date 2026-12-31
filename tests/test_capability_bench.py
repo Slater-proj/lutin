@@ -17,6 +17,8 @@ from unittest import mock
 
 import context  # noqa: F401
 
+from outbound_rules import allowing  # noqa: E402
+
 from lutin import bench, capability_bench as cb, engines  # noqa: E402
 from lutin.ollama_client import OllamaError  # noqa: E402
 
@@ -349,7 +351,10 @@ class AnyConfiguredEngine(unittest.TestCase):
         self.assertEqual(len(self.local.bodies), 4)
         self.assertEqual(self.remote.bodies, [])
 
-    def test_a_remote_engine_is_measured_when_online(self):
+    def test_a_remote_engine_is_measured_when_online_and_allowed(self):
+        refused = cb.run(cb.client_for(Remote.id, offline_active=False), "m", capabilities=["planning"])
+        self.assertEqual((refused["overall"], self.remote.bodies), (None, []), "nothing is allowed by default")
+        allowing(self, "", internet=True)
         result = cb.run(
             cb.client_for(Remote.id, offline_active=False), "m", capabilities=["planning"], engine=Remote.id
         )

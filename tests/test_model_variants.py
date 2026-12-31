@@ -76,6 +76,21 @@ class Reading(unittest.TestCase):
             model_variants.list_variants("zzz:8b", http=lambda u: (200, {}, PAGE.encode("utf-8")))
         model_variants.CACHE.clear()
 
+    def test_the_size_of_a_model_of_experts_has_a_dash(self):
+        """The first model recommended on many machines said that its precisions were not known."""
+        model_variants.CACHE.clear()
+        self.addCleanup(model_variants.CACHE.clear)
+        page = (
+            bloc("qwen4", "35b-a3b", "37GB")
+            + bloc("qwen4", "35b-a3b-q4_K_M", "24GB")
+            + bloc("qwen4", "35b-q8_0", "9GB")
+        )
+        found = model_variants.list_variants("qwen4:35b-a3b", http=lambda url: (200, {}, page.encode("utf-8")))
+        self.assertEqual([v["id"] for v in found["variantes"]], ["qwen4:35b-a3b-q4_K_M"])
+        for bad in ("qwen4:35b-a3b-q4_K_M", "qwen4:35b-a3b-f16", "qwen4:35b-fp32"):
+            with self.assertRaises(ValueError, msg=bad):
+                model_variants.list_variants(bad)
+
     def test_models_without_an_author_filter_also_have_their_variants(self):
         page = (
             bloc("huihui_ai/qwen3-abliterated", "4b", "2.5GB")

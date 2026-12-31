@@ -3,9 +3,10 @@
   // per machine (its state and wake sequence, what it allows, the rights one may ask for, its details), the form to pair one, and the log.
   // GET /machines never waits for the network (a stale machine is probed in the background): the list is read again every few seconds.
   // What stops or changes another machine (shut down, update, unpair) says what it does and waits for a second click.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { formatBytes } from "../lib/format";
+  import { formatMemory } from "../lib/format";
   import { actionsOf, rightsToAsk, RIGHTS, type MachineAction, type MachinesView, type PairedMachine, type Right } from "../lib/machines";
   import { language, t, type MessageKey } from "../lib/messages";
   import { settingsPath } from "../lib/settings";
@@ -112,7 +113,7 @@
 
   onMount(() => {
     void load().catch((cause) => (problem = explain(cause)));
-    const timer = setInterval(() => {
+    const timer = seenInterval(() => {
       if (alive && !busy) void load().catch(() => undefined);
     }, 4000);
     return () => {
@@ -191,8 +192,8 @@
             <details>
               <summary>{t("machines.details")}<span class="visually-hidden"> {machine.name}</span></summary>
               <div class="more">
-                {#if machine.load?.ram && machine.load.ram.total}<p>{t("machines.load", formatBytes(machine.load.ram.free ?? 0, lang), formatBytes(machine.load.ram.total, lang))}</p>{/if}
-                {#if machine.load?.vram && machine.load.vram.total}<p>{t("machines.vram", machine.load.vram.name, formatBytes(machine.load.vram.free ?? 0, lang), formatBytes(machine.load.vram.total, lang))}</p>{/if}
+                {#if machine.load?.ram && machine.load.ram.total}<p>{t("machines.load", formatMemory(machine.load.ram.free ?? 0, lang), formatMemory(machine.load.ram.total, lang))}</p>{/if}
+                {#if machine.load?.vram && machine.load.vram.total}<p>{t("machines.vram", machine.load.vram.name, formatMemory(machine.load.vram.free ?? 0, lang), formatMemory(machine.load.vram.total, lang))}</p>{/if}
                 {#if machine.load?.busy_here}<p>{t("machines.busy")}</p>{/if}
                 {#if machine.load?.remote_turns}<p>{t("machines.remote_turns", machine.load.remote_turns)}</p>{/if}
                 {#if machine.added}<p class="muted">{t("machines.added", machine.added)}</p>{/if}

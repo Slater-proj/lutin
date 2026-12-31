@@ -4,7 +4,7 @@ Deux cas, du plus simple au plus complet. (English version: [ENGINE_DEVELOPMENT.
 
 ## 1. Le serveur parle déjà l'interface OpenAI (`/v1/chat/completions`)
 
-Aucun code. Ajoute une entrée à `tools/moteurs.source.json` (identifiant, nom, `"genre": "openai"`, adresse habituelle, description en français et en anglais, forces/limites facultatives, site), augmente `version` et `date`, puis lance `python tools/sign_engine_catalog.py` (voir [ENGINE_CATALOG.fr.md](ENGINE_CATALOG.fr.md)). Le moteur apparaît alors dans la liste « Choisir un serveur connu… » de la carte du serveur externe. Lutin ne l'installe ni ne le démarre : tu donnes son adresse, il gère ses modèles lui-même.
+Aucun code. Ajoute une entrée à `tools/moteurs.source.json` (identifiant, nom, `"genre": "openai"`, adresse habituelle, description en français et en anglais, forces/limites facultatives, site), augmente `version` et `date`, puis lance `python tools/sign_engine_catalog.py` (voir [ENGINE_CATALOG.fr.md](ENGINE_CATALOG.fr.md)). Lutin connaît alors le moteur et son adresse habituelle. Il ne l'installe ni ne le démarre : tu donnes son adresse, il gère ses modèles lui-même.
 
 ## 2. Lutin doit installer, démarrer ou mettre à jour le moteur lui-même
 
@@ -18,7 +18,7 @@ Aucun code. Ajoute une entrée à `tools/moteurs.source.json` (identifiant, nom,
 
 ## Grille de capacités et suite de conformité
 
-Chaque moteur déclare une grille (`grid()` dans `src/lutin/engines.py`) : pour chaque fonction (discuter, flux, bouton Arrêter, appels d'outils, raisonnement, images, embeddings, plusieurs modèles, téléchargement, installation), **natif** (le moteur le fait lui-même), **adapté** (Lutin traduit ou complète), **non supporté** ou **non testé**, avec une note d'une ligne. La grille s'affiche sur la carte du moteur (Modèles › Moteurs › « Ce que ce moteur sait faire »).
+Chaque moteur déclare une grille (`grid()` dans `src/lutin/engines.py`) : pour chaque fonction (discuter, flux, bouton Arrêter, appels d'outils, raisonnement, images, embeddings, plusieurs modèles, téléchargement, installation), **natif** (le moteur le fait lui-même), **adapté** (Lutin traduit ou complète), **non supporté** ou **non testé**, avec une note d'une ligne. La suite de conformité la vérifie.
 
 `engines.CONTRACT` écrit ce que **chaque moteur** répond de la même façon, quelle que soit sa grille : les formats de `models`, `chat` et `chat_stream`, et les erreurs (un refus lève `urllib.error.HTTPError` dont le corps porte le message du serveur, un moteur muet `TimeoutError` dans le délai de l'appelant, un moteur injoignable `urllib.error.URLError` ; `is_active` et `models` ne lèvent jamais). `engines.REQUIRED` liste les opérations qu'un moteur écrit lui-même.
 

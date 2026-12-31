@@ -68,8 +68,8 @@
     });
 </script>
 
-<details class="ptransfer">
-  <summary>{t("ptransfer.title")}</summary>
+<section class="ptransfer" aria-labelledby="ptransfer-title">
+  <h3 id="ptransfer-title">{t("ptransfer.title")}</h3>
   <div class="body">
     <p class="muted">{t("ptransfer.intro")}</p>
     {#if canConfigure}
@@ -107,15 +107,29 @@
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     {#if notice}<p class="done" role="status">{notice}</p>{/if}
   </div>
-</details>
+</section>
 
 <style>
+  .ptransfer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  h3 {
+    margin: 0;
+    font-size: var(--text-md);
+  }
+
   .body,
   .report {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    margin-top: var(--space-2);
   }
 
   .report {

@@ -44,6 +44,8 @@ DEFAULTS = {
     # Strict offline mode: no connection to the Internet (see lutin.offline).
     "hors_ligne": False,
 }
+# What decides who may enter, changed from this machine alone: a backup put back leaves it as it is.
+WHO_ENTERS = ("securite", "admin_a_distance")
 
 
 def system_info():
@@ -161,6 +163,9 @@ def load(paths):
 
 
 _SAVE_LOCK = threading.Lock()
+
+
+LONG_WAIT = 200  # tries, ten seconds: a file of several gigabytes just written is being read by the antivirus
 
 
 def replace_retrying(tmp, file, attempts=20):

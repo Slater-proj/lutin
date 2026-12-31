@@ -45,6 +45,16 @@ def ephemeral_changes(request):
         return _fail(error)
 
 
+@route("GET", "/ephemeral-workspaces/{id}/diff", SESSION)
+def ephemeral_file_diff(request):
+    """`?path=`: {path, how, text, readable}: the lines a changed file gained and lost (`readable` false: not text, or too
+    long)."""
+    try:
+        return _ephemeral.text_diff(request.params["id"], request.query.get("path") or "")
+    except _ephemeral.EphemeralError as error:
+        return _fail(error)
+
+
 @route("POST", "/ephemeral-workspaces/{id}/merge", CONFIGURATOR)
 def ephemeral_merge(request):
     """Body {files?: [relative paths]} (all the changes without it): {applied, conflicts, refused}."""

@@ -1,6 +1,6 @@
 // The diagnostics view (V2 UI-006): followed jobs, workspaces, local metrics and the replay of a conversation, as the routes of
 // /api/v1 give them. Pure functions (tested in diagnostics.test.ts); the screen never guesses a state the server did not give.
-import { catalogue, t, type MessageKey } from "./messages";
+import { known, t, type MessageKey } from "./messages";
 
 /** A followed job (GET /jobs): a long command the model started with `suivre`. `started` and `ended` are seconds since 1970. */
 export interface FollowedJob {
@@ -87,7 +87,7 @@ export function countOf(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-/** The `since=` of GET /metrics: the local time `days` back as « 2026-12-04T09:07:03 » (the stored events carry local times without a zone,
+/** The `since=` of GET /local-figures: the local time `days` back as « 2026-12-04T09:07:03 » (the stored events carry local times without a zone,
  *  and the server compares the texts); empty for the whole history. */
 export function sinceIso(days: number, now: Date): string {
   if (!(days > 0)) return "";
@@ -179,5 +179,5 @@ export interface Replay {
  *  newer server gives is shown as it is, never hidden. */
 export function textOr(prefix: string, value: string): string {
   const key = prefix + value;
-  return key in catalogue.en ? t(key as MessageKey) : value;
+  return known(key) ?? value;
 }

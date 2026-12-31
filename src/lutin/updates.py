@@ -35,10 +35,13 @@ def http_get(url, headers=None, timeout=10, opener=urllib.request.urlopen, taill
     if not url.startswith("https://"):
         raise OSError(t("adresse non sécurisée refusée"))
     offline.guard(url)
-    # the GitHub account (optional) lifts the request limit; it is only sent to api.github.com
-    req = urllib.request.Request(
-        url, headers=dict(github.headers_for(url), **dict(headers or {}), **{"User-Agent": "lutin"})
-    )
+    req = urllib.request.Request(url, headers={"User-Agent": "lutin"})
+    # the GitHub account (optional) lifts the request limit; it is only sent to api.github.com, never after a redirect
+    for name, value in {**github.headers_for(url), **(headers or {})}.items():
+        if name.lower() == "authorization":
+            req.add_unredirected_header(name, value)
+        else:
+            req.add_header(name, value)
     try:
         with opener(req, timeout=timeout) as r:
             body = r.read((taille_max or MAX_SIZE) + 1)
@@ -144,7 +147,7 @@ def news(profil, catalogue, choisis, installes, ignores=()):
             reason = t("Ton modèle n'est plus dans le catalogue ; celui-ci est recommandé pour ta machine.")
         elif old.get("remplace_par") == new.id:
             reason = t("Le modèle installé est remplacé par celui-ci.")
-        elif model_selection.best_context(old, budget, model_selection.ram_for_experts(profil)) is None:
+        elif model_selection.best_context(old, budget, model_selection.ram_when_quiet(profil)) is None:
             reason = t("Le modèle installé ne tient plus dans la mémoire disponible.")
         elif new.modele["notes"].get(role, 0) >= old["notes"].get(role, 0) + 1:
             reason = t("Mieux noté pour ce rôle ({} contre {}).").format(
@@ -190,7 +193,7 @@ def download_catalogue(url, cache, http=http_get):
     if status != 200 or len(body) > MAX_SIZE:
         return "echec"
     try:
-        cat.validate(json.loads(body.decode("utf-8")))
+        cat.readable(json.loads(body.decode("utf-8")))
     except (ValueError, cat.CatalogError):
         # an invalid catalogue is never applied
         return "echec"
@@ -476,12 +479,21 @@ def numbers(version):
     return tuple(int(x) for x in m.groups()) if m else ()
 
 
+def _is_pre_release(version):
+    """True for a published pre-release (3.0.0a2, 3.0.0b1, 3.0.0rc1). The build of a branch (3.0.0rc4+branch) is not one:
+    who runs it chose it, and is not told that the release is out."""
+    return bool(re.fullmatch(r"\d+\.\d+\.\d+(?:a|b|rc)\d+", str(version or "")))
+
+
 def newer(distante, locale):
-    """True when the remote version is strictly newer.
+    """True when the remote version is strictly newer: a higher number, or the release of the pre-release in use.
 
     Never a step back, even when the local version is a candidate or cannot be read.
     """
-    return bool(numbers(distante)) and numbers(distante) > (numbers(locale) or (0, 0, 0))
+    far, here = numbers(distante), numbers(locale) or (0, 0, 0)
+    return bool(far) and (
+        far > here or (far == here and _is_pre_release(locale) and not re.search(r"[a-z]", str(distante)))
+    )
 
 
 def update_command():

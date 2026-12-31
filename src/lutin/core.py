@@ -92,7 +92,12 @@ DEFAULT_SETTINGS = {
     "modele": _SETTINGS.default_model,
     "avance": False,
     "num_ctx": 24576,
-    "temperature": 0.6,
+    # The window follows the model in use (`fit_assistant.window_of`): False once the person typed theirs, None in the settings of
+    # an older version, which did not say who chose.
+    "fenetre_auto": None,
+    # {"engine|model": tokens, as text}: the size accepted for one model alone, after a lack of memory or of room.
+    "fenetres_par_modele": {},
+    "temperature": None,  # None = the one the maker of the model advises (`model_advice`)
     "reflexion": False,
     "auto_ecriture": False,
     "auto_commandes": False,
@@ -124,6 +129,12 @@ DEFAULT_SETTINGS = {
     "limite_processus_commande": 512,
     # budget_go: the memory the machine's maintainer accepts to fill with a model (0 = computed from the machine).
     "budget_go": 0.0,
+    # usage_pc: what the person does on the PC while the model runs ("" until they say); reserve_*_go: what they want
+    # left free (None = decided by the use), see fit_assistant.
+    "usage_pc": "",
+    "reserve_vram_go": None,
+    "reserve_ram_go": None,
+    "reserve_disque_go": None,
     "liberer_si_comfy": True,
     "rappels_auto": "scenario",
     "num_thread": None,
@@ -132,6 +143,14 @@ DEFAULT_SETTINGS = {
     "copie_conversations": False,
     "conseil_machine": True,
     "routage": False,
+    # Where answers come from (answer_place.py): local_only, prefer_local, prefer_online or online_only; and the online model
+    # they start with, as "engine|model" ("": the one in the middle by price).
+    "lieu_reponses": "prefer_local",
+    "modele_en_ligne": "",
+    # When to offer an online model under an answer of this machine (online_advice.py): off, economy, balanced or quality.
+    "conseil_en_ligne": "balanced",
+    # The local model rereads its answer to a hard request, to offer an online one when it doubts (agent/self_check.py).
+    "relecture_reponse": False,
     "cluster": None,
     "moteur": "ollama",
     # The fallback chain (RUNTIME-012): "engine:model" in order, tried when the engine stays out of reach. Empty: none.
@@ -328,6 +347,7 @@ from .storage import (  # noqa: F401, E402  (moved to storage.py: core re-export
     conv_rename,
     conv_delete,
     skill_description,
+    read_temperature,
     write_atomic,
     write_memory,
     write_skill,
@@ -365,7 +385,9 @@ def settings():
     # not rewritten.
     r["memoire_longue"] = "fichier"
     r["num_ctx"] = max(4096, min(131072, int(r["num_ctx"])))
-    r["temperature"] = max(0.0, min(2.0, float(r["temperature"])))
+    if not isinstance(r["fenetre_auto"], bool):
+        r["fenetre_auto"] = True if r["num_ctx"] == DEFAULT_SETTINGS["num_ctx"] else None
+    r["temperature"] = read_temperature(r["temperature"])
     r["num_predict"] = max(0, min(32768, int(r.get("num_predict", 0))))
     r["tours_max"] = max(4, min(40, int(r.get("tours_max", 14))))
     r["avance"] = bool(r.get("avance"))
@@ -468,6 +490,7 @@ from .tools import (  # noqa: F401, E402  (moved to tools.py: core re-exports it
     safe_path,
     safe_read_command,
     build_outside_project,
+    counted_difference,
     difference,
     write_and_check,
     write_exact,
@@ -1013,8 +1036,6 @@ from .serving import (  # noqa: F401, E402  (moved to serving.py: core re-export
     bind_port,
     also_listen_locally,
     write_console_file,
-    LOGIN_PAGE_TEXTS,
-    LOGIN_PAGE,
     main,
 )
 

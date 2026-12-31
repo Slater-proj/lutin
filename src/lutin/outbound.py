@@ -23,7 +23,9 @@ LOCK = threading.Lock()
 
 _KEYS = re.compile(r"\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp]|AKIA|AIza|tvly|pplx|exa|BSA)[-_A-Za-z0-9]{12,}\b")
 _TOKEN = re.compile(r"\b(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b")
-_EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
+# An address is looked for from the start of a word, or where the address before it ended: tried from every letter, a word of
+# 20,000 characters (a minified file, a long token) took seconds, and four times as many when twice as long.
+_EMAIL = re.compile(r"(?:(?<![\w.+\-])[\w.+\-]+|(?<=[\w\-])[.+][\w.+\-]{0,255})@[\w\-]+(?:\.[\w\-]+)+")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?\b")
 _CARD = re.compile(r"(?<![\d.])(?:\d[ \-]?){13,19}(?![\d.])")
 _PHONE = re.compile(

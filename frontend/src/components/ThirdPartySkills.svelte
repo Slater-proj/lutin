@@ -2,6 +2,7 @@
   // Skills published on GitHub: find them, look inside, copy one into a project, update it, remove it. A skill is text the model follows, so the page shows what the server found in it
   // (hidden orders, downloads, scripts) before anything is copied, asks for each risk to be accepted on its own, and asks once more before copying. Nothing is ever run.
   // Everything that reads GitHub is for the machine itself; in strict offline mode the page says so and does not try.
+  import { seenInterval } from "../lib/seen_interval";
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
@@ -74,8 +75,12 @@
     page = await api<Page>("GET", base);
     if (!project || !page.projects.some((entry) => entry.id === project)) project = page.current || page.projects[0]?.id || "";
   };
+  let asked = 0; // the last reading of the installed skills: the answer to an earlier one is dropped
   const refreshInstalled = async (): Promise<void> => {
-    installed = (await api<{ installed: Installed[] }>("GET", base + "/installed")).installed;
+    const mine = ++asked;
+    const answer = await api<{ installed: Installed[] }>("GET", base + "/installed");
+    if (mine !== asked) return;
+    installed = answer.installed;
     checked = false;
   };
 
@@ -109,7 +114,7 @@
 
   function poll(): void {
     if (timer) return;
-    timer = setInterval(() => {
+    timer = seenInterval(() => {
       void api<Page>("GET", base).then((answer) => {
         page = answer;
         if (!indexingProgress(answer.indexing).running) stopPolling();
@@ -168,11 +173,12 @@
     });
 
   onMount(() => {
-    void act(async () => {
+    // not one of the actions that wait for each other: the page is drawn before the installed skills are read, and a search asked meanwhile would be dropped without a word
+    void (async () => {
       await refreshPage();
       await refreshInstalled();
       if (progress.running) poll();
-    });
+    })().catch((cause) => (problem = explain(cause)));
   });
 
   onDestroy(stopPolling);

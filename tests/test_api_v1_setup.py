@@ -18,11 +18,19 @@ def setUpModule():
 
 def state(installed=(), history=False):
     """The answer of /setup for a machine with this engine state and this history."""
+    return asked("GET", "/api/v1/setup", V.OWNER, installed, history)
+
+
+def adopt(installed, history=False, who=None, body=None):
+    return asked("POST", "/api/v1/setup/adopt", who or V.OWNER, installed, history, body or {})
+
+
+def asked(method, path, who, installed, history, *body):
     with (
         mock.patch.object(api_v1.first_run, "_has_history", return_value=history),
         mock.patch.object(A, "engine_state", return_value={"actif": True, "installes": list(installed), "tailles": {}}),
     ):
-        return V.call("GET", "/api/v1/setup", V.OWNER)
+        return V.call(method, path, who, *body)
 
 
 class Setup(unittest.TestCase):
@@ -31,25 +39,57 @@ class Setup(unittest.TestCase):
         api_v1._setup_path().unlink(missing_ok=True)
 
     def test_a_new_machine_needs_the_guide(self):
-        self.assertEqual(state(), (200, {"done": False, "needed": True, "skipped": False}))
+        self.assertEqual(state(), (200, {"adopt": "", "done": False, "needed": True, "skipped": False}))
 
     def test_an_installation_that_already_lives_never_does(self):
         self.assertEqual(
             state(history=True),
-            (200, {"done": False, "needed": False, "skipped": False}),
+            (200, {"adopt": "", "done": False, "needed": False, "skipped": False}),
             "conversations or a settings file: used before",
         )
         self.assertEqual(
             state(installed=["qwen3:8b"]),
-            (200, {"done": False, "needed": False, "skipped": False}),
+            (200, {"adopt": "", "done": False, "needed": False, "skipped": False}),
             "a machine where a model was installed before Lutin",
         )
+
+    def test_a_model_installed_before_lutin_is_the_one_used(self):
+        """The page opened on « qwen3:8b is not installed » beside models that were: the biggest this machine carries is taken."""
+        profile = mock.Mock(budget_go=lambda: 10)
+        for installed, ready, chosen, expected in (
+            (["small:1b", "right:7b", "huge:70b", "words"], profile, "qwen3:8b", "right:7b"),
+            (["small:1b", "right:7b", "huge:70b"], None, "qwen3:8b", "right:7b"),
+            (["huge:70b"], profile, "qwen3:8b", "huge:70b"),
+            (["small:1b", "right:7b"], profile, "small:1b", None),
+            (["words"], profile, "qwen3:8b", None),
+        ):
+            with (
+                mock.patch.object(api_v1.first_run, "_ready_machine", return_value=ready),
+                mock.patch.object(
+                    api_v1.first_run._embeddings, "is_search_model", side_effect=lambda name: name == "words"
+                ),
+                mock.patch.object(A, "settings", return_value={"modele": chosen}),
+                mock.patch.object(A, "save_settings") as saved,
+            ):
+                self.assertEqual(state(installed=installed)[1]["adopt"], expected or "")
+                saved.assert_not_called()  # reading changes nothing
+                self.assertEqual(adopt(installed), (200, {"model": expected or ""}))
+                self.assertEqual(
+                    [call.args[0] for call in saved.call_args_list], [{"modele": expected}] if expected else []
+                )
+                saved.reset_mock()
+                self.assertEqual(adopt(installed, history=True), (200, {"model": ""}))
+                saved.assert_not_called()
+
+    def test_only_who_configures_may_have_the_model_changed(self):
+        self.assertEqual(adopt(["small:1b"], who=V.DEVICE)[0], 403)
+        self.assertEqual(adopt(["small:1b"], body={"model": "huge:70b"})[0], 400, "the choice is not the caller's")
 
     def test_a_guide_once_opened_comes_back_until_it_is_finished(self):
         self.assertTrue(state()[1]["needed"], "opened on a new machine")
         self.assertEqual(
             state(history=True)[1],
-            {"done": False, "needed": True, "skipped": False},
+            {"adopt": "", "done": False, "needed": True, "skipped": False},
             "the model chosen in the guide wrote the settings file: a reload still shows the guide",
         )
         V.call("POST", "/api/v1/setup/complete", V.OWNER, body={})
@@ -88,7 +128,9 @@ class Setup(unittest.TestCase):
         status, answer = V.call("POST", "/api/v1/setup/complete", V.OWNER, body={})
         self.assertEqual((status, answer), (200, {"done": True, "needed": False, "skipped": False}))
         self.assertEqual(
-            state(), (200, {"done": True, "needed": False, "skipped": False}), "even on a machine that looks new"
+            state(),
+            (200, {"adopt": "", "done": True, "needed": False, "skipped": False}),
+            "even on a machine that looks new",
         )
         api_v1._setup_path().unlink()
         self.assertEqual(

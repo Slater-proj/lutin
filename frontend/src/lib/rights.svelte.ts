@@ -2,12 +2,12 @@
 // (with one sentence saying why, see RightsNote) instead of being offered and then refused by the server, which checks anyway.
 import { api } from "./api";
 
-type Access = { can_configure: boolean; read_only?: boolean; here?: boolean };
+type Access = { can_configure: boolean; read_only?: boolean; here?: boolean; docker?: boolean };
 
 /** `known`: the status was read; before that, and when it cannot be read, nothing is offered by guess. `configure`: the configurator
  *  right (the `configurator` routes); `here`: the session is on Lutin's own machine (the `local` routes); `readOnly`: a device paired
- *  without the write right, which changes nothing at all. */
-export const rights = $state({ known: false, configure: false, here: false, readOnly: false });
+ *  without the write right, which changes nothing at all; `docker`: Lutin runs in a container (where one acts with a command). */
+export const rights = $state({ known: false, configure: false, here: false, readOnly: false, docker: false });
 
 const FRESH_MS = 30_000; // a right given or taken on another screen shows on the next screen opened after this
 let pending: Promise<void> | null = null;
@@ -18,6 +18,7 @@ export function setRights(access: Access): void {
   rights.configure = access.can_configure === true;
   rights.here = access.here === true;
   rights.readOnly = access.read_only === true;
+  rights.docker = access.docker === true;
   rights.known = true;
   readAt = Date.now();
   pending = Promise.resolve();

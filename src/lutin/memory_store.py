@@ -15,6 +15,7 @@ never contain one.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import secrets
@@ -134,17 +135,24 @@ def import_notes(connection: sqlite3.Connection, notes: list[dict]) -> dict:
 # the user scope, so that 1.x, the prompt and the person still read current notes in the file.
 
 EXPORTED = 40  # the notes listed in MEMOIRE.md: the most recent (1.x kept the last 40 lines; the store keeps them all)
-TEXT_MAX = 600
+TEXT_MAX = 600  # a note added in the page or by the model
+WRITTEN_MAX = 100_000  # one the person wrote in the file: theirs, kept whole
 
 
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def _clean(text) -> str:
-    text = " ".join(str(text or "").split())[:TEXT_MAX]
+def _clean(text, limit: int = TEXT_MAX) -> str:
+    text = " ".join(str(text or "").split())
     if not text:
         raise ValueError(_t("Note vide."))
+    if len(text) > limit:  # never cut without a word
+        raise ValueError(
+            _t("Note trop longue ({} caractères, {} au maximum) : résume-la, ou fais-en plusieurs.").format(
+                len(text), limit
+            )
+        )
     if secret_detector.contains(text):
         raise ValueError(
             _t(
@@ -187,10 +195,10 @@ def _same(text: str) -> str:
     return " ".join(text.split()).lower()
 
 
-def _add(text, author, scope, project, kind, source, reason, created, extra=None) -> str:
+def _add(text, author, scope, project, kind, source, reason, created, extra=None, limit: int = TEXT_MAX) -> str:
     _check(author, scope, kind)
     memory_metadata.require_provenance(author, source)
-    text = _clean(text)
+    text = _clean(text, limit)
 
     def work(connection):
         for ident, existing in connection.execute(
@@ -234,12 +242,15 @@ def add(
     ValueError for an empty text, a secret, an unknown author, scope or kind, a source that is missing (a memory has a
     provenance, MEMORY-005) or metadata the schema refuses. The confidence and the importance a model or an agent gives
     are never kept as exact (`memory_metadata.generated_values`)."""
-    absorb()
+    from . import store
+
     extra = {"valid_until": valid_until, "owner": owner}
     extra.update({k: v for k, v in (("confidence", confidence), ("importance", importance)) if v is not None})
-    ident = _add(text, author, scope, project, kind, source, reason, created, extra)
-    export_user()
-    return get(ident)
+    with store.LOCK:  # MEMOIRE.md is read, then written again: nobody reads it as the person's edit in between
+        absorb()
+        ident = _add(text, author, scope, project, kind, source, reason, created, extra)
+        export_user()
+        return get(ident)
 
 
 def _update(connection: sqlite3.Connection, ident: str, changes: dict, author: str, source: str, reason: str) -> None:
@@ -287,7 +298,7 @@ def _change(ident: str, author: str, changes: dict, source: str, reason: str) ->
     if changes.get("status") not in (None, "active", "deleted"):
         raise ValueError(_t("Auteur, portée ou genre de mémoire inconnu."))
     if changes.get("text") is not None:
-        changes = dict(changes, text=_clean(changes["text"]))
+        changes = dict(changes, text=_clean(changes["text"], WRITTEN_MAX if author == "user" else TEXT_MAX))
     _transaction(lambda connection: _update(connection, ident, changes, author, source, reason))
 
 
@@ -304,16 +315,14 @@ def change(
     reason: str = "",
 ) -> dict:
     """A new version of one memory. Only what is given changes; nothing changed writes no version."""
-    absorb()
-    _change(
-        ident,
-        author,
-        {"text": text, "kind": kind, "scope": scope, "project": project, "status": status},
-        source,
-        reason,
-    )
-    export_user()
-    return get(ident)
+    from . import store
+
+    changes = {"text": text, "kind": kind, "scope": scope, "project": project, "status": status}
+    with store.LOCK:  # as in `add`
+        absorb()
+        _change(ident, author, changes, source, reason)
+        export_user()
+        return get(ident)
 
 
 def forget(ident: str, *, author: str, source: str = "", reason: str = "") -> dict:
@@ -359,11 +368,21 @@ COLUMNS = (
 VERSION_COLUMNS = ("memory", "version", "before", "after", "author", "source", "reason", "time")
 
 
+def scopes_in_use() -> list[tuple[str, str]]:
+    """Every (scope, project) that holds a memory, forgotten ones included."""
+    from . import store
+
+    absorb()
+    with store.LOCK:
+        rows = store.connection().execute("SELECT DISTINCT scope, project FROM memories ORDER BY scope, project")
+        return [tuple(row) for row in rows.fetchall()]
+
+
 def import_records(memories: list[dict], versions: list[dict]) -> int:
     """Memories of a bundle (`memory_portability`) with their versions, as they were written, in one transaction. Only
     ids this store does not have: an id that exists makes the whole call fail and nothing is written (never an
     overwrite). The caller checked them (secrets, provenance, history). Returns how many memories came in."""
-    absorb()
+    from . import store
 
     def work(connection):
         for row in memories:
@@ -384,8 +403,10 @@ def import_records(memories: list[dict], versions: list[dict]) -> int:
             )
         return len(memories)
 
-    done = _transaction(work)
-    export_user()
+    with store.LOCK:  # as in `add`
+        absorb()
+        done = _transaction(work)
+        export_user()
     return done
 
 
@@ -421,8 +442,8 @@ def purge(ident: str) -> None:
         connection.execute("DELETE FROM memory_versions WHERE memory = ?", (ident,))
         connection.execute("DELETE FROM memories WHERE id = ?", (ident,))
 
-    absorb()
     with store.LOCK:
+        absorb()
         connection = store.connection()
         connection.execute("PRAGMA secure_delete = ON")
         try:
@@ -433,7 +454,7 @@ def purge(ident: str) -> None:
             connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         finally:
             connection.execute("PRAGMA secure_delete = OFF")
-    export_user()
+        export_user()
 
 
 def get(ident: str) -> dict | None:
@@ -544,40 +565,79 @@ def note_line(memory: dict) -> str:
     return "- {} : {}".format(memory["created"][:10], memory["text"])
 
 
+# What the last export wrote: a row of the table `migrations` (the only key and value place every version of the database
+# has), {"sha256": of the text, "shown": the ids it lists}. The file still holding that text was not touched outside Lutin,
+# however far the store is ahead of it (a stop between the commit and the export): nothing is read from it then.
+EXPORT_ROW = "export-MEMOIRE.md"
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _last_export() -> dict | None:
+    from . import store
+
+    row = store.connection().execute("SELECT report FROM migrations WHERE name = ?", (EXPORT_ROW,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def _remember_export(text: str, shown: list[dict]) -> None:
+    from . import store
+
+    report = {"sha256": _digest(text), "shown": [memory["id"] for memory in shown]}
+    if report != _last_export():
+        store.connection().execute(
+            "INSERT OR REPLACE INTO migrations (name, done_at, report) VALUES (?, ?, ?)",
+            (EXPORT_ROW, _now(), json.dumps(report)),
+        )
+
+
 def export_user() -> None:
-    """MEMOIRE.md again: its free head as the person left it, then the notes section with the most recent memories of
-    the user scope. Not created while there is nothing to write."""
+    """MEMOIRE.md again: what the person wrote before and after the notes section as they left it, and in it the most
+    recent memories of the user scope. Not created while there is nothing to write. A file that cannot be read or
+    written now is left as it is: the memories are in the store, and the next change exports them."""
     from . import storage
     from .core_proxy import lazy_core as _m
 
-    path = _m.MEMORY / "MEMOIRE.md"
-    text = storage.read_memory("MEMOIRE.md")
-    notes = [note_line(memory) for memory in listing("user")[-EXPORTED:]]
-    position = storage.notes_position(text)
-    if not notes and position < 0:
-        return  # nothing to list and no notes section: the file stays as the person wrote it
-    if position >= 0:
-        head = text[:position]
-        marker = next(m for m in storage.NOTES_MARKERS if text.startswith(m, position))
-    else:
-        from . import i18n
+    try:
+        _export(storage.read_memory_file("MEMOIRE.md"))
+    except OSError as error:
+        _m.log_event(f"MEMOIRE.md n'a pas pu être mis à jour, les notes sont dans la base : {error!r}")
 
-        head = (
-            text.rstrip("\n")
-            if text
-            else _t("# Mémoire de l'assistant\n\nNotes durables (ajoutées par l'assistant ou à la main).\n\n").rstrip(
-                "\n"
+
+def _export(text: str) -> None:
+    """The export, with what the person wrote taken from `text`."""
+    from . import storage, store
+    from .core_proxy import lazy_core as _m
+
+    with store.LOCK:
+        shown = listing("user")[-EXPORTED:]
+        head, marker, _, after = storage.split_notes(text)
+        if not shown and not marker:  # nothing to list and no notes section: the file is what the person wrote, alone
+            if text != storage.read_memory_file("MEMOIRE.md"):
+                storage.write_atomic(_m.MEMORY / "MEMOIRE.md", text)
+            return
+        if not marker:
+            from . import i18n
+
+            head = (
+                text.rstrip("\n")
+                if text
+                else _t(
+                    "# Mémoire de l'assistant\n\nNotes durables (ajoutées par l'assistant ou à la main).\n\n"
+                ).rstrip("\n")
             )
-        )
-        marker = storage.NOTES_MARKERS[1] if i18n.language() == "en" else storage.NOTES_MARKER
-        head += "\n"
-    new = head + marker + "\n" + "".join(line + "\n" for line in notes)
-    if new != text:
-        storage.write_atomic(path, new)
+            marker = storage.NOTES_MARKERS[1] if i18n.language() == "en" else storage.NOTES_MARKER
+            head += "\n"
+        new = storage.join_notes(head, marker, [note_line(memory) for memory in shown], after)
+        if new != storage.read_memory_file("MEMOIRE.md"):
+            storage.write_atomic(_m.MEMORY / "MEMOIRE.md", new)
+        _remember_export(new, shown)  # after the file: a stop in between makes an export that is read again, harmless
 
 
 def _apply_file(text: str, author: str, source: str, strict: bool) -> bool:
-    """The notes section of `text` made true in the store: a note shown in the export and gone from the text is
+    """The notes section of `text` made true in the store: a note the last export listed and gone from the text is
     forgotten, a note of the text the store does not have is added. Compared by their words (case and spacing aside),
     not by their date. `strict`: a note that holds a secret raises; otherwise it is left out. True when it differed."""
     from . import storage
@@ -587,15 +647,16 @@ def _apply_file(text: str, author: str, source: str, strict: bool) -> bool:
     shown = listing("user")[-EXPORTED:]
     if in_text == {_same(memory["text"]) for memory in shown}:
         return False
+    last = _last_export()
     for memory in shown:
-        if _same(memory["text"]) not in in_text:
+        if _same(memory["text"]) not in in_text and (last is None or memory["id"] in last["shown"]):
             _change(memory["id"], author, {"status": "deleted"}, source, "")
     known = {_same(memory["text"]) for memory in listing("user")}
     for note in written:
         if _same(note["texte"]) in known:
             continue
         try:
-            _add(note["texte"], author, "user", "", "fact", source, "", note["date"])
+            _add(note["texte"], author, "user", "", "fact", source, "", note["date"], limit=WRITTEN_MAX)
         except ValueError:
             if strict:
                 raise
@@ -608,26 +669,58 @@ def absorb() -> None:
     """MEMOIRE.md changed outside Lutin (a text editor, a 1.x build started again): what the person did there becomes
     versions before anything else is written, so the next export loses nothing. A note that holds a secret is not
     taken (the export then leaves it out)."""
-    from . import storage
+    from . import storage, store
 
-    text = storage.read_memory("MEMOIRE.md")
-    if text and storage.notes_position(text) >= 0 and _apply_file(text, "user", "MEMOIRE.md", strict=False):
-        export_user()
+    with store.LOCK:
+        try:
+            text = storage.read_memory_file("MEMOIRE.md")
+        except OSError:
+            return  # held by another program: read the next time
+        if not text or storage.notes_position(text) < 0:
+            return
+        last = _last_export()
+        if last and last["sha256"] == _digest(text):
+            return
+        if _apply_file(text, "user", "MEMOIRE.md", strict=False):
+            export_user()
+        else:
+            _remember_export(text, listing("user")[-EXPORTED:])
 
 
 def sync_from_text(text: str, author: str = "user", source: str = "MEMOIRE.md") -> None:
-    """The person edited MEMOIRE.md in the page: its head is kept as written; a note removed from the notes section is
-    forgotten, a new one is added. Without a notes section nothing is forgotten: the section comes back, managed by
-    Lutin. A note that holds a secret refuses the whole edit, before anything is written."""
-    from . import storage
+    """The person edited MEMOIRE.md in the page: what they wrote outside the notes section is kept as written; a note
+    removed from the section is forgotten, a new one is added. Without a notes section nothing is forgotten: the section
+    comes back, managed by Lutin. A note that holds a secret refuses the whole edit, before anything is written."""
+    from . import storage, store
     from .core_proxy import lazy_core as _m
 
-    absorb()
-    position = storage.notes_position(text)
-    for note in storage.parse_notes(text) if position >= 0 else []:
-        if note["texte"].strip():
-            _clean(note["texte"])
-    storage.write_atomic(_m.MEMORY / "MEMOIRE.md", text)
-    if position >= 0:
-        _apply_file(text, author, source, strict=True)
-    export_user()
+    with store.LOCK:
+        absorb()
+        position = storage.notes_position(text)
+        for note in storage.parse_notes(text) if position >= 0 else []:
+            if note["texte"].strip():
+                _clean(note["texte"], WRITTEN_MAX)
+        storage.write_atomic(_m.MEMORY / "MEMOIRE.md", text)
+        if position >= 0:
+            _apply_file(text, author, source, strict=True)
+        export_user()
+
+
+def put_back_file(text: str, other_notes: tuple | list = ()) -> None:
+    """MEMOIRE.md of a backup: what the person wrote around the notes comes back, the notes stay those of the store (the
+    file of a backup knows nothing of a note added since, which must not be taken for one removed by hand).
+    `other_notes` (`storage.parse_notes`): those the store never had, in any state, are added."""
+    from . import store
+
+    with store.LOCK:
+        absorb()
+        rows = store.connection().execute("SELECT text FROM memories WHERE scope = 'user'").fetchall()
+        known = {_same(row[0]) for row in rows}
+        for note in other_notes:
+            if note["texte"].strip() and _same(note["texte"]) not in known:
+                try:
+                    _add(note["texte"], "import", "user", "", "fact", "MEMOIRE.md", "", note["date"], limit=WRITTEN_MAX)
+                except ValueError:
+                    continue  # it looks like a key: not taken, as from the file
+                known.add(_same(note["texte"]))
+        _export(text)

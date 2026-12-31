@@ -13,7 +13,7 @@
      Not glued to the edge either (maintainer, 2026-11-22): on a wide screen it stands just right of the column of text, otherwise a comfortable margin in. */
   .to-bottom {
     position: absolute;
-    right: max(var(--space-5), calc((100% - var(--measure)) / 2 - 3.5rem));
+    right: max(var(--space-5), calc((100% - var(--chat-width)) / 2 - 3.5rem));
     bottom: var(--space-5);
     display: grid;
     place-items: center;

@@ -11,6 +11,7 @@ translated.
 import json
 import os
 import re
+import string
 import threading
 from pathlib import Path
 from . import app_context as _context
@@ -128,12 +129,74 @@ def dictionary(nom, code="en"):
         return _dictionaries[key]
 
 
+# « (s) » in a text agrees with a number, as on the page (frontend/src/lib/messages.ts); « http(s):// » is not one.
+_AGREES = re.compile(r"(?<!http)(?<=[^\W\d_])\(([sx])\)")
+
+
+def _how_many(value):
+    """The number a value says, written « 1 234 » or not; None for a name, a size or a true/false."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value
+    if isinstance(value, str) and re.fullmatch(r"\d[\d\s,.]*", value):
+        return int(re.sub(r"[\s,.]", "", value))
+    return None
+
+
+class _Template(str):
+    """A text to fill, written as a person would: its « (s) » agree with the number just before, or with the first one
+    when none comes before (« 1 fichier », « 3 fichiers »), a French number has its comma, and an error of the network
+    says what happened (`network_words`). The texts put in it are left as they are."""
+
+    __slots__ = ("french",)
+
+    def __new__(cls, text, french=True):
+        self = super().__new__(cls, text)
+        self.french = french
+        return self
+
+    def format(self, *values, **named):
+        filler = string.Formatter()
+        count = next((n for n in map(_how_many, (*values, *named.values())) if n is not None), None)
+        pieces, position = [], 0
+
+        def agree(found):
+            if count is None:
+                return found.group()
+            return found.group(1) if (count >= 2 if self.french else count != 1) else ""
+
+        for literal, field, spec, conversion in filler.parse(str(self)):
+            pieces.append(_AGREES.sub(agree, literal))
+            if field is None:
+                continue
+            if not field:
+                field, position = str(position), position + 1
+            value = filler.get_field(field, values, named)[0]
+            number = _how_many(value)
+            count = count if number is None else number
+            if isinstance(value, OSError) and not conversion:
+                from . import network_words  # it needs this module
+
+                value = network_words.plain(value)
+            written = format(filler.convert_field(value, conversion), spec)
+            # « {:.2f} » given a whole number (nothing left of a budget) writes « 0.00 »: a decimal number all the same.
+            decimal = isinstance(value, float) or (isinstance(value, int) and spec.endswith("f"))
+            pieces.append(written.replace(".", ",") if self.french and decimal else written)
+        return "".join(pieces)
+
+
+def counted(text, french=True):
+    """The same text, whose « (s) » agree with their number once it is filled (`_Template`). For a text that `t` does not
+    give: a line of the log, or one translated later."""
+    return _Template(text, french) if "{" in text else text
+
+
 def t(text):
     """The text in the current language. French is the source: it is returned as it is; otherwise its translation,
     or the French when the translation is missing."""
     if language() == "fr":
-        return text
-    return dictionary("messages").get(text, text)
+        return counted(text)
+    translated = dictionary("messages").get(text)
+    return counted(text) if translated is None else counted(translated, french=False)
 
 
 _templates = {"liste": None}
@@ -150,12 +213,15 @@ def templates():
                 pieces = re.split(r"\{[^{}]*\}", fr)
                 if len(pieces) < 2 or len("".join(pieces).strip()) < 6:
                     continue  # no variable, or too little fixed text: it would recognise anything
+                # « 3 fichiers » comes from « {} fichier(s) » too: the fixed pieces are what stays whatever the number.
+                fixed = [_AGREES.sub("\0", piece).split("\0") for piece in pieces]
+                pattern = "(.*?)".join(r"(?:\([sx]\)|[sx])?".join(map(re.escape, parts)) for parts in fixed)
                 templates_list.append(
                     (
                         len("".join(pieces)),
-                        re.compile("(.*?)".join(re.escape(m) for m in pieces), re.S),
+                        re.compile(pattern, re.S),
                         en,
-                        tuple(pieces),
+                        tuple(part for parts in fixed for part in parts),
                     )
                 )
             templates_list.sort(key=lambda x: -x[0])
@@ -201,7 +267,9 @@ def translate(text):
         if match:
             try:
                 # the groups are already text: the numeric formats (:g, :.1f) no longer apply
-                return re.sub(r"\{[^{}]*\}", "{}", en).format(*(translate(g) for g in match.groups()))
+                return counted(re.sub(r"\{[^{}]*\}", "{}", en), french=False).format(
+                    *(translate(g) for g in match.groups())
+                )
             except (IndexError, ValueError, KeyError):
                 return text
     return text

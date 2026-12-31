@@ -60,6 +60,11 @@ Checkpoints are files in the data folder; switching the feature off stops writin
   dialog of the Chat lists the files, none ticked, with a box only for the offered ones and only for a session that may configure.
   Limits: a conversation of another machine keeps the plain question; media of the ComfyUI folder and anything a command wrote are not
   known to the checkpoints.
+- **Going back to before a request** (roadmap F.4, 2026-12-23, `rewind.py`). « Revenir ici » under a request undoes every turn from that request
+  on, the newest first, with the rules above (a file changed since is left alone and named, a command is never undone), and takes the
+  messages out of the conversation. The conversation as it was is kept as a copy first, so going back loses nothing. A request
+  whose turn changed files carries the id of that turn (`tour`), which never reaches the model. Limit: only the last `undo_turns`
+  requests can put their files back; the dialog says how many cannot.
 
 ## Alternatives
 

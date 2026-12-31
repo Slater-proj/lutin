@@ -42,22 +42,21 @@ Ce que le projet a choisi, pourquoi, et ce qui reste à trancher. Une décision 
 | 2026-11-16 | **L'installateur Windows reste non signé en 1.0** ; sommes de contrôle publiées et avertissement SmartScreen documenté. | Confirme la décision du 2026-10-26 ; coût et mise en place disproportionnés pour l'instant. |
 | 2026-11-16 | **Pas de point d'accès compatible OpenAI avant la V2.** L'enregistrement des tours n'existe que dans les tests, pour la suite d'évaluation. La suite d'évaluation elle-même est repoussée par le mainteneur. | Évite une nouvelle surface serveur pendant la migration ; les appels par grammaire restent bloqués tant que la suite n'existe pas. |
 | 2026-11-16 | **Revue finale avant la 1.0.0** (étape 7 du plan) : revue approfondie de la façon dont le chat, les prompts et les outils sont servis aux modèles, comparée à d'autres assistants, pour corriger les bugs et refaire l'assemblage des prompts. Elle ne lance pas la V2. | Les prompts et le protocole d'outils ont grandi au fil de l'eau ; une passe délibérée doit améliorer le comportement des modèles et la fiabilité des outils. |
+| 2026-12-23 | **Quelques dépendances Python** remplacent « bibliothèque standard seulement » en 3.0 ([ADR 0053](adr/0053-a-dependency-policy.md)). La première est `cryptography` ([ADR 0061](adr/0061-one-encrypted-store-of-secrets.md)), puis `starlette` et `uvicorn` ([ADR 0054](adr/0054-an-asgi-server-behind-an-adapter.md)). | Chiffrement, serveur et lecteurs de formats écrits à la main étaient le plus gros risque. |
 
 ## À trancher
 
 - **Catalogue : qui note les modèles ?** Les notes sont éditoriales (1 à 10), écrites sans mesure sur du matériel réel. Le banc d'essai (`lutin bench --export`) permet maintenant de proposer des corrections justifiées ; il manque des résultats publiés sur quelques machines de référence.
 - **Autres langues.** Le mécanisme est en place (`src/lutin/langues/`) : en ajouter une demande un dictionnaire pour les messages et un pour la page, et un code dans `i18n.LANGUES`.
-- **Image Docker par défaut.** Reste « complète » (Lutin + Ollama) jusqu'à ce qu'un banc comparatif de moteurs sur du matériel réel (jalon 0.19.0, essais S2, S4, S5 de la feuille de route) montre mieux. Les moteurs supplémentaires seront des conteneurs compagnons reliés par adresse.
 
 ## Connu mais pas vérifié
 
-- **Linux** : toute la suite de tests tourne en CI sous Ubuntu (Python 3.10 à 3.13), avec un faux Ollama. **Jamais essayé avec un vrai Ollama et une vraie carte graphique.**
-- **macOS, AMD, Intel** : le code est écrit pour, la détection est analysée sur des sorties d'exemple, mais **rien n'a jamais été exécuté sur ces systèmes ni ces cartes**.
-- **Images Docker** : construites et démarrées par la CI (page, code PIN, Ollama dans l'image complète) et publiées sur ghcr.io. **Jamais lancées avec une vraie carte NVIDIA**, ni sur un NAS.
+- **Linux** : toute la suite de tests tourne en CI sous Ubuntu (Python 3.12 et 3.14), avec un faux Ollama. **Jamais essayé avec un vrai Ollama et une vraie carte graphique.**
+- **macOS et cartes AMD** : le code est écrit pour, la détection est analysée sur des sorties d'exemple, mais **rien n'y a jamais été exécuté**. Une puce graphique Intel intégrée a été essayée une fois dans le conteneur : elle marche, plus lentement que le processeur ([DOCKER.fr.md](DOCKER.fr.md)).
+- **Images Docker** : construites et démarrées par la CI (page, code PIN) et publiées sur ghcr.io. **Jamais lancées avec une vraie carte NVIDIA**, ni sur un NAS.
 - **Comparaison des empreintes de modèles** avec le registre d'Ollama : suppose que l'empreinte affichée par Ollama est celle du manifeste. À valider sur une vraie machine.
 - **Catalogue en ligne** : lu depuis `raw.githubusercontent.com/Slater-proj/lutin/main/…` ; la CI hebdomadaire contrôle le catalogue, mais la lecture réelle depuis un Lutin installé n'a pas été tracée.
 - **`install.ps1`** : exécuté pour de vrai sous Windows (source locale : installation, relance sans changement, montée de version) puis depuis l'adresse publiée, ce qui a révélé un défaut de BOM (corrigé en 0.1.1, avec un test). `install.sh` : syntaxe et CI seulement.
 - **Installation d'Ollama** sous Linux et macOS : prévue (script officiel d'Ollama, avec accord), non testée.
 - **Page web** : Chrome sans écran charge la vraie page sans erreur JavaScript en français et en anglais (tests) et les captures du README en viennent. Les scénarios (changer de conversation pendant une réponse, pastille verte, boutons de recherche) n'ont pas de test automatique dans un navigateur.
-- **Banc d'essai** : testé avec un faux Ollama ; jamais lancé sur un vrai modèle.
-- **Python** : suite verte sous Windows avec 3.10, 3.12 et 3.13, et sous Ubuntu avec 3.10 à 3.13.
+- **Python** : la CI lance la suite avec 3.12 et 3.14 sous Ubuntu, et avec 3.12 sous Windows.

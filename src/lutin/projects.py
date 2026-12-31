@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import prompt_layout, workspaces
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
 
@@ -72,7 +73,17 @@ def import_workspaces(connection: sqlite3.Connection, cfg: dict) -> dict:
 
 INSTRUCTIONS_MAX = 8000
 AGENTS_MAX = 8000
-PRESET = {"model": "modele", "engine": "moteur", "mode": "mode", "num_ctx": "num_ctx"}  # v1 name -> setting
+# v1 name -> setting. The two lists hold what the project sets aside: the names of its skills the model is not shown, and the connectors it may
+# not call (3.0). What is set aside is kept, never what is chosen: a skill or a connector added later is there, as before.
+PRESET = {
+    "model": "modele",
+    "engine": "moteur",
+    "mode": "mode",
+    "num_ctx": "num_ctx",
+    "skills_off": "_skills_off",
+    "connectors_off": "_connectors_off",
+}
+SET_ASIDE = ("skills_off", "connectors_off")
 SECRET_ID = re.compile(r"^[A-Za-z0-9_.-]{1,60}$")
 
 
@@ -90,7 +101,10 @@ def _connection() -> sqlite3.Connection:
 
 def sync(cfg: dict) -> None:
     """Every work folder of the configuration has its project (a folder added after M-4 too); a folder moved by hand
-    moves the main folder of its project. Nothing is removed: a project outlives its folder's place in the list."""
+    moves the main folder of its project. Nothing is removed: a project outlives its folder's place in the list.
+
+    A conversation written before its project existed here was stored as one of no project, though it says which folder it
+    works in: it goes back to it."""
     if not _ready():
         return
     from . import store
@@ -118,10 +132,27 @@ def sync(cfg: dict) -> None:
                         "UPDATE project_folders SET path = ? WHERE project = ? AND main = 1",
                         (entry["chemin"], entry["id"]),
                     )
+            connection.execute(
+                "UPDATE conversations SET project = json_extract(fields, '$.travail') WHERE project = '' AND json_valid(fields)"
+                " AND json_extract(fields, '$.travail') IN (SELECT id FROM projects)"
+            )
             connection.execute("COMMIT")
         except BaseException:
             connection.execute("ROLLBACK")
             raise
+
+
+def ensure(ident: str) -> None:
+    """The work folder `ident` has its project before something is stored as belonging to it. Only `GET /projects` made it, so
+    a conversation written before that screen was read belonged to no project."""
+    if not ident or not _ready():
+        return
+    from . import store
+
+    with store.LOCK:
+        known = _connection().execute("SELECT 1 FROM projects WHERE id = ?", (ident,)).fetchone()
+    if not known and workspaces.by_id(cfg := _m.read_config(), ident):  # a folder that left the list makes no project
+        sync(cfg)
 
 
 def get(ident: str) -> dict | None:
@@ -167,6 +198,39 @@ def listing() -> list[dict]:
     return [get(ident) for ident in idents]
 
 
+def saved() -> list[dict]:
+    """The projects as a backup keeps them: no folder (config.json has them), no secret, only the names a project may use."""
+    kept = ("id", "name", "created", "instructions", "preset", "secret_ids", "archived")
+    return [{key: project[key] for key in kept} for project in listing()]
+
+
+def put_back(entries) -> int:
+    """The projects of a backup, checked as when the person writes them: one that is not here is made with its id, one that is here takes back
+    its instructions and its preset. ValueError for a list that is not one. Returns how many were read."""
+    from . import store
+
+    if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+        raise ValueError(_t("La liste des projets de cette sauvegarde est illisible."))
+    done = 0
+    for entry in entries:
+        ident, name = entry.get("id"), entry.get("name")
+        if not isinstance(ident, str) or not 0 < len(ident) <= 120 or not isinstance(name, str) or not name:
+            continue
+        with store.LOCK:
+            _connection().execute(
+                "INSERT OR IGNORE INTO projects (id, name, created, archived) VALUES (?, ?, ?, ?)",
+                (ident, name[:200], str(entry.get("created") or "")[:40], 1 if entry.get("archived") is True else 0),
+            )
+        for field in ("instructions", "preset", "secret_ids"):  # a value this version refuses leaves the others alone
+            if field in entry:
+                try:
+                    update(ident, **{field: entry[field]})
+                except ValueError:
+                    continue
+        done += 1
+    return done
+
+
 def _check_preset(preset) -> dict:
     from . import modes
 
@@ -176,6 +240,13 @@ def _check_preset(preset) -> dict:
         if key == "num_ctx":
             if not isinstance(value, int) or isinstance(value, bool) or not 512 <= value <= 1_048_576:
                 raise ValueError(_t("Préréglage : num_ctx est un nombre entre 512 et 1 048 576."))
+        elif key in SET_ASIDE:
+            if (
+                not isinstance(value, list)
+                or len(value) > 300
+                or not all(isinstance(n, str) and len(n) <= 200 for n in value)
+            ):
+                raise ValueError(_t("Préréglage : valeur refusée pour {}.").format(key))
         elif not isinstance(value, str) or len(value) > 200 or (key == "mode" and not modes.is_valid(value)):
             raise ValueError(_t("Préréglage : valeur refusée pour {}.").format(key))
     return preset
@@ -225,6 +296,25 @@ def update(ident: str, *, instructions=None, preset=None, secret_ids=None) -> di
     return get(ident)
 
 
+def update_settings(ident: str, **changes) -> dict:
+    """`update` for the settings form: a page read before a skill was set aside sends the old preset back, and must not undo it."""
+    found = get(ident)
+    if found is not None and isinstance(changes.get("preset"), dict):
+        kept = {key: found["preset"][key] for key in SET_ASIDE if key in found["preset"]}
+        changes["preset"] = {k: v for k, v in changes["preset"].items() if k not in SET_ASIDE} | kept
+    return update(ident, **changes)
+
+
+def set_aside(ident: str, **lists) -> dict:
+    """Keep what the project sets aside (`skills_off`, `connectors_off`: names), the rest of its preset untouched."""
+    found = get(ident)
+    if found is None:
+        raise LookupError(_t("Projet inconnu."))
+    preset = {key: value for key, value in found["preset"].items() if key not in lists}
+    preset.update({key: sorted(set(names)) for key, names in lists.items() if names})
+    return update(ident, preset=preset)
+
+
 def of_conversation(conv: dict) -> str:
     """The project of a conversation: the one of the work folder it kept; '' for none (a quick chat, a folder gone)."""
     folder = conv.get("travail") if isinstance(conv, dict) else None
@@ -251,6 +341,10 @@ def apply_preset(settings: dict, ident: str) -> dict:
     if found:
         for key, value in found["preset"].items():
             settings[PRESET[key]] = value
+        if found["preset"].get("num_ctx"):
+            settings["fenetre_auto"] = False  # the window typed for this project
+        if found["preset"].get("model"):
+            settings["_modele_choisi"] = True  # chosen for this project: the automatic choice leaves it alone
     return settings
 
 

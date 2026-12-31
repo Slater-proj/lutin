@@ -82,8 +82,8 @@
   });
 </script>
 
-<details class="transfer">
-  <summary>{t("mtools.transfer.title")}</summary>
+<section class="transfer" aria-labelledby="mtools-transfer">
+  <h2 id="mtools-transfer">{t("mtools.transfer.title")}</h2>
   <p class="muted">{t("mtools.transfer.help")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <p class="notice" role="status">{notice}</p>
@@ -134,16 +134,16 @@
       {/if}
     {/if}
   {/if}
-</details>
+</section>
 
 <style>
   .transfer {
     position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
   }
 
-  summary {
-    cursor: pointer;
-    font-weight: 600;
+  h2 {
+    margin: 0;
+    font-size: var(--text-lg);
   }
 
   p {

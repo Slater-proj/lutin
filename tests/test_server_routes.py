@@ -10,7 +10,6 @@ import os
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -31,6 +30,7 @@ for d in ("projet", "donnees", "memoire"):
 from lutin import access, engines, machines, power  # noqa: E402
 from lutin import core as A  # noqa: E402
 from lutin import security as S  # noqa: E402
+from lutin.serving import LutinServer  # noqa: E402
 import quiet_node  # noqa: E402
 
 
@@ -60,7 +60,7 @@ class Base(unittest.TestCase):
         ):
             patch.start()
             self.addCleanup(patch.stop)
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+        self.server = LutinServer(("127.0.0.1", 0), A.Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.port = self.server.server_address[1]
         self.addCleanup(self.finish)

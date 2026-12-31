@@ -54,7 +54,7 @@ def judge(m, profil, ctx_voulu=0, experts_en_ram=True):
     full = dict(pseudo_model(m), **{k: v for k, v in m.items() if k in ("kv_mo_1k", "ctx_max", "params_b", "actifs_b")})
     full["go"] = m["go"]
     budget = profil.budget_go()
-    free_ram = model_selection.ram_for_experts(profil)
+    free_ram = model_selection.ram_when_quiet(profil)
     fit = model_selection.best_context(full, budget, free_ram, experts_en_ram=experts_en_ram and not profil.sans_gpu())
     if (
         fit is None
@@ -149,8 +149,8 @@ def judge_card_only(go, profil, ctx, kv_mo_1k=None):
     """The verdict for an engine that NEVER spills into RAM and reserves the conversation window's cache at once.
 
     ExLlamaV3: TabbyAPI reserves `cache_size`, compressed to Q8. The common judgement said "Juste" of a model that only
-    fits by spilling over: once loaded, it failed with "Insufficient VRAM in split for model and cache" (maintainer,
-    RTX 4090, 2026-11-21). Here: weights + cache of `ctx` tokens + margin, on the card alone.
+    fits by spilling over: once loaded, it failed with "Insufficient VRAM in split for model and cache" (seen on a
+    24 GB card, 2026-11-21). Here: weights + cache of `ctx` tokens + margin, on the card alone.
     `kv_mo_1k`: the model's conversation memory read in its config.json (lutin.kv_cache); without it, the cautious
     estimate DEFAULT_KV_MB_PER_1K.
     """
@@ -219,6 +219,13 @@ def ready_profile(detecter=None):
 
     threading.Thread(target=work, daemon=True, name="detection-machine").start()
     return _state["profil"]
+
+
+def known_profile():
+    """The machine profile if it was read, else None: nothing is started. For what only keeps a setting in step, which must not
+    run the detection by itself."""
+    with _lock:
+        return _state["profil"]
 
 
 def awaited_profile(timeout=25, detecter=None):

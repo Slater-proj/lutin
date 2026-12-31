@@ -16,7 +16,7 @@ import context  # noqa: F401
 from lutin import gguf_header
 
 SEED = 20260210
-FAST = 1.0  # seconds allowed for one file
+FAST = 1.0  # seconds of computing allowed for one file
 U64 = 2**64 - 1
 WANTED = {"architecture", "layers", "experts"}
 
@@ -66,9 +66,10 @@ class Reader(unittest.TestCase):
         """What the reader says of a file with these bytes; fails when it raises or is slow."""
         with open(self.path, "wb") as handle:
             handle.write(data)
-        started = time.perf_counter()
+        # the time of the processor: an antivirus may hold a file just written for a second before it opens
+        started = time.process_time()
         result = gguf_header.layers_and_experts(self.path)
-        elapsed = time.perf_counter() - started
+        elapsed = time.process_time() - started
         self.assertLess(elapsed, FAST, f"{elapsed:.1f} s for {len(data)} bytes")
         self.assertIsInstance(result, dict)
         self.assertLessEqual(set(result), WANTED)

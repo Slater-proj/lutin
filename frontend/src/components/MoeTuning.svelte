@@ -81,14 +81,14 @@
   {#if tuning && tuning.state !== "idle"}
     <p role="status">{running ? t("moe.running", tuning.model) : tuning.advice}</p>
     {#if rows.length}
-      <table>
+      <div class="scroll"><table>
         <thead><tr><th scope="col">{t("moe.setting")}</th><th scope="col">{t("moe.speed")}</th></tr></thead>
         <tbody>
           {#each rows as row (row.layers)}
             <tr class:best={row.best}><td>{row.label}</td><td>{row.result}</td></tr>
           {/each}
         </tbody>
-      </table>
+      </table></div>
     {/if}
     {#if !running && tuning.best !== null && canConfigure}
       <button type="button" class="button primary" onclick={() => onapply(tuning!.best!)}>{t("moe.apply", tuning.best)}</button>
@@ -97,6 +97,10 @@
 </section>
 
 <style>
+  .scroll {
+    overflow-x: auto;
+  }
+
   .moe-tuning {
     display: flex;
     flex-direction: column;

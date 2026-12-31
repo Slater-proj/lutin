@@ -44,11 +44,11 @@ class Server(openai_engine.OpenAIEngine):
 
     id, name = "fake", "Fake"
 
-    def __init__(self, answers):
-        self.answers, self.asked = answers, []
+    def __init__(self, answers, url="http://127.0.0.1:8080/v1"):
+        self.answers, self.asked, self.url = answers, [], url
 
     def address(self):
-        return "http://127.0.0.1:8080/v1"
+        return self.url
 
     def _listening(self):
         return True
@@ -273,8 +273,8 @@ class Routed(unittest.TestCase):
             in_memory=lambda model: {},
         )
 
-    def run_loop(self, trained, start="qwen3:8b", history=0, images=False, vision=None, **settings):
-        """Run the agent loop with a scripted model; `trained`: model -> tokens it was trained for."""
+    def run_loop(self, trained, start="qwen3:8b", history=0, images=False, vision=None, cut="", **settings):
+        """Run the agent loop with a scripted model, whose answer stops at `cut` when given; `trained`: model -> tokens it was trained for."""
         from lutin.agent import loop
 
         r = dict(_core.settings(), modele=start, num_ctx=24576, routage=True, reflexion=False, tours_max=4)
@@ -294,6 +294,8 @@ class Routed(unittest.TestCase):
 
         def call_model(conv, r, emit, ctx, stop, body, msgs, tools, caps, flat):
             self.bodies.append((r["modele"], r["num_ctx"], body))
+            if cut:
+                return False, False, cut, "", []
             conv["messages"].append({"role": "assistant", "content": "Done."})
             return True, False, "Done.", "", []
 
@@ -309,11 +311,18 @@ class Routed(unittest.TestCase):
         ):
             turn_module._fit_window(state)
             loop.agent_loop(conv, r, self.events.append, ctx, threading.Event())
-        self.r, self.ctx = r, ctx
+        self.r, self.ctx, self.conv = r, ctx, conv
         return r
 
     def notices(self):
         return [e["texte"] for e in self.events if e.get("type") == "info"]
+
+    def test_an_answer_cut_before_its_end_is_kept_as_such_and_the_model_reads_only_its_text(self):
+        self.run_loop({"qwen3-coder:30b": 32768}, cut="def add(")
+        last = self.conv["messages"][-1]
+        self.assertEqual((last["content"], last["unfinished"]), ("def add(", "cut"))
+        sent = agent.adjust_context([dict(m) for m in self.conv["messages"]], 8192)
+        self.assertNotIn("unfinished", sent[-1])
 
     def test_a_model_trained_for_less_takes_its_own_length_in_the_request(self):
         r = self.run_loop({"qwen3:8b": 131072, "qwen3-coder:30b": 8192})
@@ -429,6 +438,69 @@ class Recovery(unittest.TestCase):
             stack.enter_context(mock.patch.object(model_call, "fallback_model", lambda model, kind: "qwen3-coder:30b"))
             self.assertTrue(model_call._fall_back(call, "outil"))
         self.assertEqual((r["modele"], r["num_ctx"]), ("qwen3-coder:30b", 8192))
+
+
+class ReflectionThatCannotBeTurnedOff(unittest.TestCase):
+    """llama-server gives the template of its model: one that thinks whatever it is asked gets room for it."""
+
+    THINKS = "{%- if add_generation_prompt %}{{- '<|im_start|>assistant\\n<think>\\n' }}{%- endif %}{{ c.split('</think>')[-1] }}"
+    OBEYS = "{%- if enable_thinking is false %}{{- '<think>\\n\\n</think>' }}{%- endif %}"
+    OBEYS_TOO = "{%- if thinking %}{{- '<think>' }}{%- else %}{{- '</think>' }}{%- endif %}"
+    CHANNELS = "{{- '<|start|>assistant<|channel|>analysis' + message.thinking }}{{- reasoning_effort }}"
+
+    def sent(self, template, think=False, tokens=60, model="a/b c", url="http://127.0.0.1:8080/v1"):
+        path = "/props?model=" + "a%2Fb%20c"
+        server = Server({path: {"chat_template": template}} if template is not None else {}, url)
+        bodies = []
+        server._json = lambda _path, body, _timeout: bodies.append(body) or {}
+        body = {"model": model, "messages": [], "think": think, "options": {"num_predict": tokens}}
+        for _ in range(2):
+            server.chat(body)
+        self.assertEqual(body["options"], {"num_predict": tokens}, "the request given is left as it is")
+        self.assertEqual(bodies[0], bodies[1])
+        self.asked = server.asked
+        return bodies[0]
+
+    def test_room_is_added_for_a_model_that_always_thinks(self):
+        body = self.sent(self.THINKS)
+        self.assertEqual(body["max_tokens"], 60 + model_info.THINKING_ROOM)
+        self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(len(self.asked), 1, "the template is kept a moment")
+
+    def test_a_model_with_levels_is_asked_to_think_little(self):
+        body = self.sent(self.CHANNELS)
+        self.assertEqual(body["max_tokens"], 60 + model_info.THINKING_ROOM)
+        self.assertEqual(body["chat_template_kwargs"]["reasoning_effort"], "low")
+
+    def test_how_long_to_think_goes_to_a_model_that_reads_it(self):
+        """`/props` says it: `reasoning_effort` in the template, and the levels it refuses (a request with one gets a 400)."""
+        for template, refused, expected in (
+            (self.CHANNELS, [], "high"),
+            (self.CHANNELS, ["high"], None),
+            (self.THINKS, [], None),
+        ):
+            props = {"chat_template": template, "chat_template_caps": {"reasoning_effort_rejected": refused}}
+            server, bodies = Server({"/props?model=m": props}, "http://127.0.0.1:8080/v1"), []
+            server._json = lambda _path, body, _timeout, bodies=bodies: bodies.append(body) or {}
+            server.chat({"model": "m", "messages": [], "think": True, "effort": "high", "options": {"num_predict": 60}})
+            self.assertEqual(bodies[0].get("reasoning_effort"), expected)
+            self.assertNotIn("effort", bodies[0])
+            self.assertEqual(bodies[0]["max_tokens"], 60)
+
+    def test_the_others_are_asked_as_before(self):
+        for template in (self.OBEYS, self.OBEYS_TOO, "{{ messages }}", "", 3, None):
+            body = self.sent(template)
+            self.assertEqual(body["max_tokens"], 60, repr(template))
+            self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(self.sent(self.THINKS, tokens=0).get("max_tokens"), None, "no limit stays no limit")
+
+    def test_a_reflection_wanted_changes_no_length_and_a_distant_server_is_asked_nothing(self):
+        self.assertEqual(self.sent(self.THINKS, think=True)["max_tokens"], 60)
+        # its template is read once: some think only when asked for « high » (Mistral Small 4)
+        self.assertLessEqual(len(self.asked), 1)
+        self.asked.clear()
+        self.assertEqual(self.sent(self.THINKS, url="https://example.test/v1")["max_tokens"], 60)
+        self.assertEqual(self.asked, [])
 
 
 if __name__ == "__main__":

@@ -91,11 +91,11 @@ class Wake(unittest.TestCase):
                 pass
 
         power.send_wake(
-            "00:1A:2B:3C:4D:5E", "192.168.1.20", socket_factory=FakeSocket, locales=["10.8.0.2", "192.168.1.59"]
+            "00:1A:2B:3C:4D:5E", "192.168.1.20", socket_factory=FakeSocket, locales=["10.8.0.2", "192.168.1.30"]
         )
-        self.assertEqual(bound, ["10.8.0.2", "192.168.1.59"])
+        self.assertEqual(bound, ["10.8.0.2", "192.168.1.30"])
         self.assertIn(("10.8.0.2", ("10.8.0.255", 9)), sent)
-        self.assertIn(("192.168.1.59", ("192.168.1.255", 7)), sent)
+        self.assertIn(("192.168.1.30", ("192.168.1.255", 7)), sent)
 
     def test_a_real_packet_arrives_over_udp(self):
         receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -286,7 +286,7 @@ class TwoServers(tm.Base):
         m = self.pair()
         with self.assertRaises(ValueError) as e:
             machines.shut_down(m["id"])
-        self.assertIn("Autoriser les machines appairées", str(e.exception))
+        self.assertIn("Machines › Prêter cette machine", str(e.exception))
 
     def test_shutdown_allowed_then_cancelled_and_logged(self):
         m = self.pair()

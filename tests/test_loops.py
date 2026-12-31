@@ -137,6 +137,13 @@ class Boucles(unittest.TestCase):
             "only searches are judged on their words",
         )
 
+    def test_a_short_block_written_over_and_over_is_seen_early(self):
+        block = "Attends, je dois vérifier que la bille rebondit bien sur le bumper avant de répondre. "
+        self.assertFalse(loop_detection.repeated_text("Début. " + block * 3), "three times may be emphasis")
+        self.assertTrue(loop_detection.repeated_text("Début. " + block * 9))
+        self.assertFalse(loop_detection.repeated_text(block * 9 + "Voilà, c'est réglé : la bille rebondit."))
+        self.assertFalse(loop_detection.repeated_text("| 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |\n" * 40), "a table")
+
     def test_le_meme_outil_qui_echoue_encore_et_encore(self):
         """Plan step 7: the same tool failing with different arguments (one wrong path after another) is a loop too: advice from the third error in a row,
         the turn concluded at the sixth; a success in between resets the count."""

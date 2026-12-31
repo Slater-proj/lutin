@@ -4,17 +4,18 @@
 # Lutin alone and light: the page installs the engine you pick (Ollama, llama.cpp) into the /engines volume, so image updates never erase it. docker build .
 
 # --- la roue Python de Lutin (même construction pour les deux images)
-FROM python:3.15-slim AS construction
+FROM python:3.14-slim AS construction
 WORKDIR /src
 # Version fixée par la CI (pas d'historique git dans l'image de construction).
 ARG LUTIN_VERSION=0.0.0
 ENV SETUPTOOLS_SCM_PRETEND_VERSION=${LUTIN_VERSION}
 COPY pyproject.toml README.md LICENSE CHANGELOG.md MANIFEST.in ./
+COPY requirements ./requirements
 COPY src ./src
-RUN pip install --no-cache-dir build && python -m build --wheel --outdir /dist
+RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements/dev.txt && python -m build --wheel --outdir /dist
 
 # --- image légère : Lutin seul
-FROM python:3.15-slim AS leger
+FROM python:3.14-slim AS leger
 # git : bouton Git ; tini : arrêt propre ; ca-certificates : recherche web et catalogue ; zstd : décompresser Ollama ; libvulkan1 + mesa : cartes AMD / Intel (Vulkan) pour llama.cpp et Ollama
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates tini curl libgomp1 zstd libvulkan1 mesa-vulkan-drivers \
@@ -23,7 +24,11 @@ RUN apt-get update \
  && mkdir -p /data /workspace /models /engines \
  && chown lutin:lutin /data /workspace /models /engines
 COPY --from=construction /dist/*.whl /tmp/
-RUN pip install --no-cache-dir /tmp/*.whl && rm -f /tmp/*.whl
+# The exact list inside the wheel first (versions and hashes, ADR 0053), then Lutin alone.
+RUN python -m zipfile -e /tmp/*.whl /tmp/roue \
+ && pip install --no-cache-dir --require-hashes --only-binary :all: -r /tmp/roue/lutin/data/requirements.txt \
+ && pip install --no-cache-dir --no-deps /tmp/*.whl \
+ && rm -rf /tmp/*.whl /tmp/roue
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 

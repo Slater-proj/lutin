@@ -31,6 +31,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .config import replace_retrying
 from .i18n import t as _t
 
 PREFIX = "lutin-"
@@ -103,7 +104,7 @@ class Tokens:
             temporary.write_bytes(
                 json.dumps({"enabled": self.on, "tokens": self.entries}, ensure_ascii=False, indent=1).encode("utf-8")
             )
-            temporary.replace(self.file)
+            replace_retrying(temporary, self.file)
             self.saved_at = self.clock()
 
     # -- the switch

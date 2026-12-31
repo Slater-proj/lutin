@@ -1,9 +1,12 @@
 """PC health: memory, graphics card, disks; guards before each request; self-test."""
 
 from pathlib import Path
+from . import engine_memory
 from . import failures
+from . import gate
 from . import offline
 from . import i18n
+from .i18n import counted
 from .i18n import t as _t
 from .i18n import translate
 import ctypes
@@ -208,8 +211,9 @@ def model_size(name, charge=None):
 
 
 def gb(nbytes):
-    """Human-readable size, such as "12.3 GB" (or "12.3 Go" in French)."""
-    return "{:.1f} {}".format(nbytes / GB, "GB" if i18n.language() == "en" else "Go")
+    """Human-readable size, such as "12.3 GB" (or "12,3 Go" in French)."""
+    text = f"{nbytes / GB:.1f}"
+    return text + " GB" if i18n.language() == "en" else text.replace(".", ",") + " Go"
 
 
 def threshold_level(free, warn_threshold, critical_threshold):
@@ -253,7 +257,7 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             else "Risque de plantage de Windows : libère de la mémoire, ou agrandis le fichier d'échange (Paramètres système avancés)."
         )
         if charge is not None and n == "critique":
-            # Windows counts the card's memory in the commit (llama-server: 20.8 GB on an RTX 4090, 21.9 GB of commit): the loaded model is most of it
+            # Windows counts the card's memory in the commit (llama-server: 20.8 GB on a 24 GB card, 21.9 GB of commit): the loaded model is most of it
             n, advice = (
                 "attention",
                 "Le modèle chargé en occupe la plus grande partie (sous Windows, sa place sur la carte graphique y est comptée) : une demande n'en prend pas plus. Pour charger un autre modèle, Lutin déchargera d'abord celui-ci ; agrandir le fichier d'échange laisse plus de marge.",
@@ -292,9 +296,11 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                     gb(v["total"]),
                     round(100 * charge["vram"] / charge["taille"]) if charge["taille"] else 0,
                 ),
-                "Une partie du modèle tourne sur le processeur (lent) : ferme ComfyUI ou baisse la fenêtre de contexte."
-                if partial
-                else "",
+                ""
+                if not partial
+                else "Une partie du modèle tourne sur le processeur (lent) : ferme ComfyUI ou baisse la fenêtre de contexte."
+                if (m.get("comfy") or {}).get("actif")
+                else "Ce modèle est plus grand que la carte graphique : une partie tourne sur le processeur, c'est plus lent. Un modèle plus petit répondra plus vite.",
                 used=v["utilise"],
                 total=v["total"],
             )
@@ -317,9 +323,12 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             )
             if n == "ok":
                 advice = ""
+            elif partial_possible and need > v["total"]:
+                # wider than the card by nature: a choice of the person, which freeing room would not change
+                n, advice = "ok", _spread_text()
             elif partial_possible:
                 advice = _t(
-                    "Il manque environ {} pour tout mettre sur la carte : llama.cpp en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
+                    "Il manque environ {} pour tout mettre sur la carte : le moteur en laissera une partie sur le processeur (plus lent). Ferme les programmes qui utilisent la carte, ou choisis un modèle plus petit."
                 ).format(gb(missing))
             else:
                 advice = _t(
@@ -333,7 +342,9 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             "comfy",
             "ComfyUI",
             "attention" if busy else "ok",
-            "génère {} image(s), {} en attente".format(c["en_cours"], c["attente"]) if busy else "ouvert, au repos",
+            counted("génère {} image(s), {} en attente").format(c["en_cours"], c["attente"])
+            if busy
+            else "ouvert, au repos",
             "Il occupe la carte graphique : attends la fin de la génération avant de poser une question lourde."
             if busy
             else "Il garde des modèles en mémoire vidéo : ferme-le si le modèle de langage déborde.",
@@ -379,6 +390,12 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
     )
     order = {"ok": 0, "attention": 1, "critique": 2}
     return {"niveau": max((i["niveau"] for i in items), key=lambda x: order[x], default="ok"), "items": items}
+
+
+def _spread_text():
+    return _t(
+        "Ce modèle est plus grand que la carte graphique : le moteur en laisse une partie sur le processeur. C'est prévu, il répond seulement plus lentement."
+    )
 
 
 def _engine_splits_itself(r):
@@ -455,12 +472,24 @@ RESOURCE_WAIT_S = 900
 WAIT_STEP_S = 5
 
 
+def _spills_safely(r, need, measures):
+    """May an Ollama model that does not fit on the card start all the same? Ollama leaves the rest to the processor, so yes
+    when the memory of the PC can take it and keep its margin: slower, but it answers. Not while ComfyUI is generating:
+    the card comes back by itself, waiting for it is worth it."""
+    video, memory = measures.get("vram"), measures.get("ram")
+    if not (_engine_splits_itself(r) and video and memory) or (measures.get("comfy") or {}).get("en_cours", 0) > 0:
+        return False
+    return need - video["libre"] <= memory["libre"] - r["seuil_ram_go"] * GB
+
+
 def _blockers(r, emit, conv_id=""):
     """What prevents starting the model right now (list of "critique" health items), after trying to unload the Ollama
     models that occupy the card. Empty: go ahead."""
     if _model_on_another_machine(r):
         # the model runs on another machine: nothing is missing here
         return []
+    from .agent.engine import _warn_once  # the agent imports this module back
+
     engine = (r or {}).get("moteur") or "ollama"
     charge = _m.model_ps(r["modele"])
     need = model_size(r["modele"], charge) + _cache_reserve(r, charge)
@@ -487,15 +516,28 @@ def _blockers(r, emit, conv_id=""):
             assessment = assess_health(
                 _m.system_measures(), r, need, charge, _engine_splits_itself(r) and not _unload_before_loading(r)
             )
+    if charge is None and any(i["niveau"] == "critique" and i["id"] == "vram" for i in assessment["items"]):
+        # what could be unloaded was: the model is bigger than the room of the card, which waiting would not change
+        measures = _m.system_measures()
+        if _spills_safely(r, need, measures):
+            assessment = assess_health(measures, r, need, charge, True)
     watched = (
         ("ram", "vram", "comfy", "disque-donnees")
         if charge is not None
         else ("ram", "engagement", "vram", "comfy", "disque-donnees")
     )
+    video = _m.system_measures().get("vram")
+    if charge is None and video and need > video["total"] and _engine_splits_itself(r) and _warn_once(r["modele"]):
+        emit({"type": "info", "texte": _spread_text()})  # said once, calmly: nothing is wrong
     for i in assessment["items"]:
-        if i["id"] in watched and ALERTS_SEEN.get((conv_id, i["id"]), "ok") != i["niveau"]:
-            ALERTS_SEEN[(conv_id, i["id"])] = i["niveau"]
-            if i["niveau"] == "attention":
+        # A model wider than the card stays so: said once per model, not again at the top of every new conversation.
+        lasting = i["id"] == "vram" and charge is not None
+        seen = ("model " + str(r["modele"]) if lasting else conv_id, i["id"])
+        if i["id"] in watched and ALERTS_SEEN.get(seen, "ok") != i["niveau"]:
+            ALERTS_SEEN[seen] = i["niveau"]
+            # the answer itself says it too, once the model is loaded: whichever comes first is enough
+            # a disk that fills up does not change this answer: the page of the PC says it, not the conversation
+            if i["niveau"] == "attention" and i["id"] != "disque-donnees" and (not lasting or _warn_once(r["modele"])):
                 emit({"type": "info", "texte": "⚠ {} : {}. {}".format(i["nom"], i["valeur"], i["conseil"]).strip()})
     # a model already loaded by its engine asks for no more memory
     blocking = ("ram", "engagement", "vram", "disque-donnees") if charge is None else ("disque-donnees",)
@@ -565,22 +607,23 @@ def check_before_request(r, emit, conv_id="", stop=None):
 
 
 def watch_comfy_once():
-    """ComfyUI is generating (or has images waiting) while an Ollama model occupies the card: the model is unloaded to
-    leave it the room, unless the assistant is answering right now. Returns True when an unload happened. (The model
+    """ComfyUI is generating (or has images waiting) while a model of Ollama or of Lutin's llama.cpp occupies the card: the
+    model is unloaded to leave it the room, unless the assistant is answering right now. Returns True when an unload happened. (The model
     reloads by itself at the next question.)"""
     if not _m.settings().get("liberer_si_comfy", True) or _m.ACTIVE_TURNS:
         return False
     c = _m.comfy_state()
     if not (c["actif"] and (c["en_cours"] or c["attente"])):
         return False
-    try:
-        if not _m.ollama_json("/api/ps", None, 3).get("models"):
+    if not engine_memory.llamacpp_runs():
+        try:
+            if not _m.ollama_json("/api/ps", None, 3).get("models"):
+                return False
+        except (urllib.error.URLError, OSError, ValueError):
             return False
-    except (urllib.error.URLError, OSError, ValueError):
-        return False
     _m.free_vram()
     _m.log_event(
-        "ComfyUI travaille ({} en cours, {} en attente) : modèle(s) d'Ollama déchargé(s) pour lui laisser la carte graphique.".format(
+        "ComfyUI travaille ({} en cours, {} en attente) : les modèles en mémoire sont déchargés pour lui laisser la carte graphique.".format(
             c["en_cours"], c["attente"]
         )
     )
@@ -588,7 +631,7 @@ def watch_comfy_once():
 
 
 def watch_loop():
-    """Background loop: measures the data folder once, then watches ComfyUI every 3 seconds."""
+    """Background loop: measures the data folder once, then watches ComfyUI and the idle models every 3 seconds."""
     try:
         # first measure of the data folder, made here and not during the first request
         folder_size(_m.DATA)
@@ -599,6 +642,10 @@ def watch_loop():
             watch_comfy_once()
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Surveillance de ComfyUI : {error!r}")
+        try:
+            engine_memory.unload_when_idle()
+        except Exception as error:  # noqa: BLE001
+            _m.log_event(f"Déchargement d'un modèle inutilisé : {error!r}")
         time.sleep(3)
 
 
@@ -776,7 +823,7 @@ def run_selftest(profond=False):
             "think": False,
             "options": _m.model_options(r, 0, num_predict=12),
         }
-        reply = engine.chat(body, 240)
+        reply = gate.chat(engine, body, 240, gate.CHECKING)
         if not (reply.get("message", {}).get("content") or "").strip():
             raise RuntimeError(_t("Le modèle n'a rien répondu."))
         v = _m.compute_speed(dict(reply, eval_count=max(int(reply.get("eval_count") or 0), 5)))

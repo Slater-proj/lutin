@@ -18,6 +18,7 @@ import unittest
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 import context  # noqa: F401
 
@@ -35,6 +36,7 @@ for key, value in {
 from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import llamacpp_engine as ml  # noqa: E402
 from lutin import engines  # noqa: E402
+from lutin.providers import base as online  # noqa: E402
 
 PNG = "iVBORw0KGgo="
 EVENTS = {"ferme": threading.Event(), "dernier": {}}
@@ -158,6 +160,49 @@ class FauxOpenAI(BaseHTTPRequestHandler):
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
         return None
+
+
+class FakeAnthropic(FauxOpenAI):
+    """The Messages API, for the same questions."""
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+        EVENTS["dernier"] = body
+        blocks = body["messages"][-1]["content"]
+        text = blocks[-1].get("text", "")
+        if refuse_or_wait(self, {"content": text}, {"type": "error", "error": {"message": REFUSAL}}):
+            return
+        if not body.get("stream"):
+            self._json({"content": [{"type": "text", "text": "réponse complète"}], "stop_reason": "end_turn"})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+
+        def delta(index, **fields):
+            return {"type": "content_block_delta", "index": index, "delta": fields}
+
+        def say(event):
+            self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
+            self.wfile.flush()
+
+        if text == "LONG":
+            try:
+                for _ in range(200):
+                    say(delta(0, type="text_delta", text="mot "))
+                    time.sleep(0.05)
+            except OSError:
+                EVENTS["ferme"].set()
+            return
+        if body.get("tools"):
+            say({"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "name": "heure"}})
+            say(delta(0, type="input_json_delta", partial_json="{}"))
+        else:
+            say(delta(0, type="thinking_delta", thinking="je réfléchis"))
+            for word in ("réponse", "du", "flux"):
+                say(delta(1, type="text_delta", text=word + " "))
+        say({"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 6}})
+        say({"type": "message_stop"})
 
 
 class FakeOllama(BaseHTTPRequestHandler):
@@ -403,10 +448,11 @@ class OllamaAdapter(Conformance, unittest.TestCase):
 
 class OpenAIBase(Conformance):
     id = ""
+    server_class = FauxOpenAI
 
     @classmethod
     def setUpClass(cls):
-        cls.s = server(FauxOpenAI)
+        cls.s = server(cls.server_class)
         cls.ancien = dict(engines.CONTEXT)
         cls.dossier = Path(tempfile.mkdtemp(dir=_TEMP))
         engines.CONTEXT.update(donnees=lambda: cls.dossier, en_docker=lambda: False, hors_ligne=lambda: False)
@@ -449,7 +495,64 @@ class ColibriAdapter(ManagedServerBase, unittest.TestCase):
     id = "colibri"
 
 
-ADAPTERS = (OllamaAdapter, LlamaCppAdapter, ExternalServerAdapter, ExLlamaV3Adapter, LMStudioAdapter, ColibriAdapter)
+class OnlineBase(OpenAIBase):
+    """An online provider (ADR 0047), pointed at the fake server, with a made-up key and the model chosen."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        found = [online.model("modele-test", capabilities=("tools", "thinking", "vision"))]
+        cls.patches = [
+            mock.patch.object(engines.ENGINES[cls.id], "_read_list", lambda: cls.engine._json("/models") and found)
+        ]
+        for patch in cls.patches:
+            patch.start()
+        cls.engine.set_key("made-up")
+        cls.engine.choose(["modele-test"])
+
+    @classmethod
+    def tearDownClass(cls):
+        for patch in cls.patches:
+            patch.stop()
+        cls.engine.__dict__.pop("base", None)
+        super().tearDownClass()
+
+    def aim(self, port):
+        engines.ENGINES[self.id].base = "http://127.0.0.1:%d/v1" % port
+        engines.ENGINES[self.id].forget_list()
+
+
+class OpenAIOnlineAdapter(OnlineBase, unittest.TestCase):
+    id = "openai_online"
+
+
+class OpenRouterAdapter(OnlineBase, unittest.TestCase):
+    id = "openrouter"
+
+
+class MistralAdapter(OnlineBase, unittest.TestCase):
+    id = "mistral"
+
+
+class GeminiAdapter(OnlineBase, unittest.TestCase):
+    id = "gemini"
+
+
+class AnthropicAdapter(OnlineBase, unittest.TestCase):
+    id = "anthropic"
+    server_class = FakeAnthropic
+
+
+ONLINE = (OpenAIOnlineAdapter, OpenRouterAdapter, MistralAdapter, GeminiAdapter, AnthropicAdapter)
+ADAPTERS = (
+    OllamaAdapter,
+    LlamaCppAdapter,
+    ExternalServerAdapter,
+    ExLlamaV3Adapter,
+    LMStudioAdapter,
+    ColibriAdapter,
+    *ONLINE,
+)
 
 
 class Guard(unittest.TestCase):
@@ -457,7 +560,9 @@ class Guard(unittest.TestCase):
         """A new engine joins `engines.ENGINES` and this suite in the same change."""
         played = {adapter.id if adapter is not OllamaAdapter else "ollama" for adapter in ADAPTERS}
         self.assertEqual(played, set(engines.ENGINES))
-        self.assertEqual(len(played), 6, "five managed engines and the connected server (D-3)")
+        self.assertEqual(
+            len(played), 11, "five managed engines, the connected server (D-3), five online providers (D-4)"
+        )
 
     def test_each_declared_function_covered(self):
         for ident in engines.ENGINES:

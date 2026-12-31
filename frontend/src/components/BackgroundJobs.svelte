@@ -2,7 +2,9 @@
   // « Background work » on the Agents screen (docs/modernization/PARITY.md, item 13): a folder of documents, the kinds of files, an instruction applied
   // to each document while nobody talks to Lutin (it gives way as soon as someone writes). A trial stops after the first documents until they are
   // validated. Creating and acting need the configurator right; the report of a job is read here.
+  import { seenInterval } from "../lib/seen_interval";
   import NewForm from "./NewForm.svelte";
+  import EmptyGuide from "./EmptyGuide.svelte";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { percent } from "../lib/format";
@@ -16,6 +18,11 @@
   let form = $state({ name: "", folder: "", patterns: "*.pdf", instruction: "", regular: false, trial: true });
   let report = $state<{ id: string; text: string } | null>(null);
   let deleting = $state("");
+  let making = $state(false); // the form is open
+
+  function start(key: "sum" | "bills", patterns: string): void {
+    form = { ...form, name: t(`jobs.start_${key}`), instruction: t(`jobs.start_${key}_instruction`), patterns };
+  }
   let restarting = $state(""); // « do everything again » erases the results so far: asked once more
   let busy = $state(false);
   let problem = $state("");
@@ -51,7 +58,7 @@
 
   onMount(() => {
     api<{ jobs: Job[] }>("GET", "/background-jobs").then(set, (cause) => (problem = explain(cause)));
-    timer = setInterval(() => {
+    timer = seenInterval(() => {
       // a job waiting for its turn starts by itself: the screen follows it as it does a running one
       if (jobs?.some((job) => job.state === "running" || (job.state === "waiting" && !job.paused))) api<{ jobs: Job[] }>("GET", "/background-jobs").then(set, () => undefined);
     }, 3000);
@@ -65,7 +72,10 @@
   <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if jobs}
-    {#if jobs.length === 0}<p class="empty">{t("jobs.none")}</p>{/if}
+    {#if jobs.length === 0 && !making}
+      <EmptyGuide icon="file" text={t("jobs.none")} mark="jobs-empty" action={may() ? t("jobs.add") : ""} onaction={() => (making = true)}
+        starts={[{ label: t("jobs.start_sum"), use: () => start("sum", "*.pdf, *.docx") }, { label: t("jobs.start_bills"), use: () => start("bills", "*.pdf") }]} />
+    {/if}
     <ul class="cards">
       {#each jobs as job (job.id)}
         {@const share = percent(job.done, job.total)}
@@ -110,7 +120,7 @@
   {/if}
 
   {#if may()}
-  <NewForm title={t("jobs.add")} empty={(jobs ?? []).length === 0}>
+  <NewForm title={t("jobs.add")} empty={(jobs ?? []).length === 0} bind:opened={making}>
   <form class="card add" onsubmit={add}>
     <h3>{t("jobs.add")}</h3>
     <label>{t("jobs.name")}<input type="text" maxlength="80" bind:value={form.name} /></label>

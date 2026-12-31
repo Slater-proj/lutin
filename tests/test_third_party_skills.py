@@ -25,6 +25,7 @@ from lutin import github, updates  # noqa: E402
 from lutin import third_party_skills as S  # noqa: E402
 
 from fake_github import SKILL, FauxGithub, depot_type  # noqa: E402
+from redirecting_servers import redirecting  # noqa: E402
 
 
 class Base(unittest.TestCase):
@@ -264,6 +265,24 @@ class GithubAccount(Base):
         )
         self.assertEqual(envoyees[0]["Authorization"], "Bearer ghp_" + "a" * 36)
         self.assertNotIn("Authorization", envoyees[1], "pas vers github.com")
+
+    def test_a_redirect_does_not_carry_the_github_token_away(self):
+        import urllib.request
+
+        from lutin import llamacpp_engine
+
+        github.save("ghp_" + "a" * 36)
+
+        def without_tls(req, timeout):
+            req.full_url = req.full_url.replace("https://", "http://", 1)
+            return urllib.request.urlopen(req, timeout=timeout)
+
+        with redirecting() as (address, first, second), mock.patch.object(github, "API_HOST", "127.0.0.1"):
+            updates.http_get(address.replace("http://", "https://"), {"Accept": "x"}, opener=without_tls)
+            llamacpp_engine._http_json(address)
+        self.assertEqual([seen.get("authorization") for seen in first], ["Bearer ghp_" + "a" * 36] * 2)
+        self.assertEqual([seen.get("authorization") for seen in second], [None, None])
+        self.assertEqual([seen["user-agent"].lower() for seen in second], ["lutin", "lutin"])
 
     def test_the_test_says_what_github_grants(self):
         def http(url, headers=None):

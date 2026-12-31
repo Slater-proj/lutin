@@ -98,6 +98,11 @@ class Context(unittest.TestCase):
         self.assertEqual(guard.compter("lire", {"chemin": "a"}), 2)
 
 
+def said(events):
+    """What the turn says it put right: a notice, or a short status whose detail is the whole sentence."""
+    return " ".join(e.get("detail") or e["text"] for e in events if e["type"] in ("notice", "status"))
+
+
 class InATurn(unittest.TestCase):
     def test_the_same_command_after_each_change_is_never_refused(self):
         """What a model does when it fixes a test: run it, change the file, run it again (same output each time)."""
@@ -112,7 +117,7 @@ class InATurn(unittest.TestCase):
         scenario.append([{"content": "Fixed."}])
         status, _, events = U.turn(conversation, {"message": "Fix it"}, scenario, approve=lambda event: True)
         self.assertEqual(status, 200)
-        notices = " ".join(e["text"] for e in events if e["type"] == "notice")
+        notices = said(events)
         self.assertNotIn("même appel", notices, "a call after a change is a new call")
         results = [e["text"] for e in events if e["type"] == "tool_result" and e["name"] == "executer"]
         self.assertEqual(len(results), 5)
@@ -137,7 +142,7 @@ class Setting(unittest.TestCase):
         searches = [[T.appel_outil("chercher", motif=words[n])] for n in range(strict.searches_stop)]
         status, _, events = U.turn(conversation, {"message": "Search"}, [*searches, [{"content": "Concluded."}]])
         self.assertEqual(status, 200)
-        notices = " ".join(e["text"] for e in events if e["type"] == "notice")
+        notices = said(events)
         self.assertIn("recherches", notices, "the stop is said")
         calls = [e for e in events if e["type"] == "tool_call"]
         self.assertEqual(len(calls), strict.searches_stop, "stopped at the strict threshold")

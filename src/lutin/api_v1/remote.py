@@ -309,6 +309,7 @@ def upload_remote_attachment(request):
     """A document for the next message of a conversation led on a paired machine: its bytes as the body, its name in
     `X-Name` (URL-encoded); the text is extracted there. Answers {id, name, characters}, as POST /attachments."""
     host = _host(request.params["id"])
+    attachments.refuse_recording(request.raw)
     answer = _relay_json_raw(
         host, "/api/document", request.raw, "application/octet-stream", request.handler.headers.get("X-Name") or ""
     )
@@ -359,9 +360,8 @@ def remote_attachment(request):
     if not RE_FILE_ID.match(request.params["attachment"]):
         raise ApiError(404, "not_found", _t("Fichier joint inconnu."))
     name = attachments.clean_name(request.query.get("name") or "") or request.params["attachment"]
-    data, _ = _relay_file(
-        _host(request.params["id"]), "/piece/" + request.params["attachment"] + "?nom=" + urllib.parse.quote(name)
-    )
+    # the other machine is not told the name: it is only used here, and a long or unusual one made it refuse the address
+    data, _ = _relay_file(_host(request.params["id"]), "/piece/" + request.params["attachment"])
     return Binary(
         data,
         "application/octet-stream",

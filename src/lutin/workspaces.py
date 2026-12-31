@@ -62,6 +62,19 @@ def entries(cfg):
     return out
 
 
+def holding(cfg, path):
+    """The id of the working folder that holds `path` (the deepest one), or None."""
+    found = []
+    for entry in entries(cfg):
+        try:
+            root, wanted = Path(entry["chemin"]).resolve(), Path(path).resolve()
+        except (OSError, ValueError, TypeError):
+            continue
+        if wanted == root or root in wanted.parents:
+            found.append((len(root.parts), entry["id"]))
+    return max(found)[1] if found else None
+
+
 def key(path):
     """The comparison key of a path: absolute, resolved, in lower case."""
     try:

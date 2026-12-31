@@ -11,7 +11,8 @@ limit and the effect (`report`). The decision of whether a budget is spent is `e
 the module that owns the task (the mission's hours are set by the person, the other limits are the module's constants),
 and the module applies the effect with its own words for the person.
 
-Not counted as a task budget, on purpose: money (Lutin runs local models), tokens, CPU and memory (watched before each
+Not counted as a task budget, on purpose: money (the month's
+limit of the online providers is `providers/budget.py`, checked by the gate), tokens, CPU and memory (watched before each
 request by `check_before_request`, which makes a task wait instead of failing).
 """
 

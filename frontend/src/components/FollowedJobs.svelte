@@ -8,7 +8,10 @@
   import { duration, jobOutcome, pollDelay, startedAt, type FollowedJob } from "../lib/diagnostics";
   import { language, t, type MessageKey } from "../lib/messages";
 
-  let { compact = false }: { compact?: boolean } = $props();
+  let { compact = false }: {
+    /** Among other things that run: a smaller heading, and nothing at all when nothing was launched. */
+    compact?: boolean;
+  } = $props();
 
   const lang = language();
   let jobs = $state<FollowedJob[] | null>(null);
@@ -16,7 +19,8 @@
   let cancelling = $state("");
   const canConfigure = $derived(may());
   let busy = $state(false);
-  let problem = $state("");
+  let problem = $state(""); // why the last action was refused: it stays until the next one
+  let unread = $state(""); // why the jobs could not be read: gone with the next reading
   let timer: ReturnType<typeof setTimeout> | undefined;
   let alive = true; // the screen is open: a read still on its way when it closes sets no new timer
 
@@ -35,9 +39,9 @@
     try {
       jobs = (await api<{ jobs: FollowedJob[] }>("GET", "/jobs")).jobs;
       if (shown) shown = await one(shown.id);
-      problem = "";
+      unread = "";
     } catch (cause) {
-      problem = explain(cause);
+      unread = explain(cause);
     }
     const delay = pollDelay(jobs ?? []);
     if (alive && delay !== null) timer = setTimeout(() => void load(), delay);
@@ -79,12 +83,13 @@
   });
 </script>
 
+{#if !compact || problem || unread || jobs?.length}
 <section class="followed" aria-labelledby="followed-title">
   {#if compact}<h3 id="followed-title">{t("diag.jobs_title")}</h3>{:else}<h2 id="followed-title">{t("diag.jobs_title")}</h2>{/if}
   <p class="muted">{t("diag.jobs_intro")}</p>
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if problem || unread}<p class="problem" role="alert">{problem || unread}</p>{/if}
   {#if jobs === null}
-    {#if !problem}<p class="muted">{t("diag.loading")}</p>{/if}
+    {#if !unread}<p class="muted">{t("diag.loading")}</p>{/if}
   {:else if jobs.length === 0}
     <p class="empty">{t("diag.jobs_none")}</p>
   {:else}
@@ -120,6 +125,7 @@
     </ul>
   {/if}
 </section>
+{/if}
 
 <style>
   .followed,

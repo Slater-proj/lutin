@@ -89,10 +89,21 @@ class Health(unittest.TestCase):
         )
         self.assertEqual(
             sorted(resources["loaded"][0]),
-            ["closable", "detail", "engine", "id", "kind", "name", "ram", "size", "unloadable", "vram"],
+            ["closable", "detail", "engine", "id", "kind", "name", "ram", "size", "unloadable", "vram", "warning"],
         )
+        self.assertEqual(resources["loaded"][0]["warning"], "", "nothing overflows")
         self.assertEqual(
             resources["programs"], [{"name": "Code", "label": "Code", "count": 3, "bytes": 9, "ai": False}]
+        )
+
+    def test_a_card_that_overflows_is_a_warning_even_when_nothing_is_short(self):
+        slow = dict(RESOURCES, charges=[dict(RESOURCES["charges"][0], debordement="The card overflows.")])
+        with mock.patch.object(A, "health_state", lambda: {"niveau": "ok", "items": []}):
+            self.assertEqual(call("GET", "/api/v1/health")[1]["level"], "ok")
+            with mock.patch.object(loaded_resources, "state", lambda: slow):
+                answer = call("GET", "/api/v1/health")[1]
+        self.assertEqual(
+            (answer["level"], answer["resources"]["loaded"][0]["warning"]), ("warning", "The card overflows.")
         )
 
     def test_the_measures_are_read_in_the_language_of_the_interface(self):

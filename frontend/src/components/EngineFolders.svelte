@@ -2,6 +2,7 @@
   // Two folders of the Engines tab (docs/modernization/PARITY.md, item 11): where every engine installs (it changes once none is installed in the
   // current one: nothing is moved behind the person's back), and where Ollama keeps its models: analysed first (network or local disk, speed, room),
   // the models already downloaded copied in the background (the source is never deleted), then chosen, then Ollama restarted.
+  import { seenInterval } from "../lib/seen_interval";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes, percent } from "../lib/format";
@@ -43,7 +44,7 @@
 
   const follow = (): void => {
     clearInterval(timer);
-    timer = setInterval(async () => {
+    timer = seenInterval(async () => {
       models = await api<ModelsFolder>("GET", "/models/folder").catch(() => models);
       if (models?.copy.state !== "running") clearInterval(timer);
     }, 1500);
@@ -81,7 +82,7 @@
   <p class="notice" role="status">{notice}</p>
   {#if engines}
     <h3>{t("folders.engines")}</h3>
-    <p class="muted">{t("folders.engines_now", engines.current)}{engines.free_gb !== null ? " · " + t("folders.free_gb", engines.free_gb) : ""}</p>
+    <p class="muted">{t("folders.engines_now", engines.current)}{engines.free_gb !== null ? " · " + t("folders.free_gb", engines.free_gb.toLocaleString(language())) : ""}</p>
     {#if engines.problem}<p class="warn">{engines.problem}</p>{/if}
     {#if engines.installed_here.length}<p class="muted">{t("folders.engines_installed", engines.installed_here.join(", "))}</p>{/if}
     {#if canConfigure && engines.changeable}
@@ -98,7 +99,7 @@
     {#if models.copy.state === "running"}
       {@const share = percent(models.copy.done_bytes, models.copy.total_bytes)}
       <progress max="100" value={share ?? undefined} aria-label={t("folders.copying")}></progress>
-      <p class="muted" role="status">{t("folders.copying")} {models.copy.file}{share !== null ? " · " + share + " %" : ""}</p>
+      <p class="muted" role="status">{t("folders.copying")} {models.copy.file}{share !== null ? " · " + t("percent", share) : ""}</p>
     {:else if models.copy.state === "done"}
       <p class="muted">{t("folders.copied", models.copy.target)}</p>
     {:else if models.copy.state === "failed"}

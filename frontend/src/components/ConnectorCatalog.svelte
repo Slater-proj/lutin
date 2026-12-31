@@ -5,7 +5,7 @@
   import { onMount, tick } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { installInput, readyToInstall, type CatalogEntry } from "../lib/catalog";
-  import { catalogue, t, type MessageKey } from "../lib/messages";
+  import { known, t, type MessageKey } from "../lib/messages";
   import { connectorCategories, filterConnectors, needsOf, POPULAR, safeLink } from "../lib/store";
   import { connectorOf } from "../lib/suggestion";
   import Described from "./Described.svelte";
@@ -30,7 +30,7 @@
   /** The name of a category: written for the ones of the catalogue, the identifier itself for one that is not (a button must never be empty). */
   function categoryName(id: string): string {
     const key = "store.cn.cat." + id;
-    return key in catalogue.en ? t(key as MessageKey) : id;
+    return known(key) ?? id;
   }
 
   function explain(cause: unknown): string {

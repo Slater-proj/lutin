@@ -1,0 +1,194 @@
+[
+ {
+  "text": "Conçois l'architecture d'une application de réservation multi-villes, avec la gestion des conflits",
+  "hard": true
+ },
+ {
+  "text": "Trouve pourquoi mon service redémarre en boucle à partir de ces journaux",
+  "hard": true
+ },
+ {
+  "text": "Écris une fonction Python qui fusionne des intervalles qui se chevauchent",
+  "hard": true
+ },
+ {
+  "text": "Explique étape par étape comment prouver que racine de 2 est irrationnelle",
+  "hard": true
+ },
+ {
+  "text": "Compare PostgreSQL et SQLite pour une application de bureau, avec les limites de chacun",
+  "hard": true
+ },
+ {
+  "text": "Refactorise ce module pour séparer la lecture du disque et la logique",
+  "hard": true
+ },
+ {
+  "text": "Quelle stratégie de sauvegarde choisir pour 4 To avec un seul NAS ?",
+  "hard": true
+ },
+ {
+  "text": "Analyse ce contrat et liste les clauses risquées",
+  "hard": true
+ },
+ {
+  "text": "Write a Rust parser for this small grammar and its tests",
+  "hard": true
+ },
+ {
+  "text": "Why does this SQL query scan the whole table, and how do I fix it?",
+  "hard": true
+ },
+ {
+  "text": "Design a schema for a multi-tenant billing system",
+  "hard": true
+ },
+ {
+  "text": "Compare these two proofs and say which step is wrong",
+  "hard": true
+ },
+ {
+  "text": "Optimise cette requête SQL qui prend 40 secondes",
+  "hard": true
+ },
+ {
+  "text": "Résous ce problème : trois trains partent à des heures différentes, quand se croisent-ils ?",
+  "hard": true
+ },
+ {
+  "text": "Debug this TypeScript error: Type 'undefined' is not assignable to type 'string'",
+  "hard": true
+ },
+ {
+  "text": "Fais la synthèse de ces cinq rapports et signale ce qui se contredit",
+  "hard": true
+ },
+ {
+  "text": "Prépare un plan de migration de Python 3.9 à 3.14 pour ce projet",
+  "hard": true
+ },
+ {
+  "text": "What are the trade-offs between event sourcing and a plain audit table?",
+  "hard": true
+ },
+ {
+  "text": "Calcule la rentabilité de ces trois scénarios sur dix ans",
+  "hard": true
+ },
+ {
+  "text": "Rédige les règles d'un jeu de société équilibré pour 2 à 6 joueurs",
+  "hard": true
+ },
+ {
+  "text": "Review this pull request and point out the race conditions",
+  "hard": true
+ },
+ {
+  "text": "Pourquoi mon conteneur Docker ne voit pas la carte graphique ?",
+  "hard": true
+ },
+ {
+  "text": "Bonjour, tu vas bien ?",
+  "hard": false
+ },
+ {
+  "text": "Quelle est la capitale du Pérou ?",
+  "hard": false
+ },
+ {
+  "text": "Traduis « bonne nuit » en japonais",
+  "hard": false
+ },
+ {
+  "text": "Résume ce courriel en deux phrases",
+  "hard": false
+ },
+ {
+  "text": "Corrige les fautes de ce paragraphe",
+  "hard": false
+ },
+ {
+  "text": "Donne-moi une recette de crêpes pour quatre",
+  "hard": false
+ },
+ {
+  "text": "Rappelle-moi le nom du film avec le robot qui trie des déchets",
+  "hard": false
+ },
+ {
+  "text": "What time is it in Tokyo?",
+  "hard": false
+ },
+ {
+  "text": "Thanks, that's perfect",
+  "hard": false
+ },
+ {
+  "text": "Rename this file to report-final",
+  "hard": false
+ },
+ {
+  "text": "Écris un message court pour annuler mon rendez-vous de demain",
+  "hard": false
+ },
+ {
+  "text": "Liste les fichiers de ce dossier",
+  "hard": false
+ },
+ {
+  "text": "Propose cinq prénoms pour un chat",
+  "hard": false
+ },
+ {
+  "text": "Mets ce texte au passé",
+  "hard": false
+ },
+ {
+  "text": "Turn this list into a table",
+  "hard": false
+ },
+ {
+  "text": "Quel temps fait-il à Lyon ?",
+  "hard": false
+ },
+ {
+  "text": "Ouvre le fichier notes.txt et lis-le moi",
+  "hard": false
+ },
+ {
+  "text": "Combien font 17 fois 23 ?",
+  "hard": false
+ },
+ {
+  "text": "Convertis 5 miles en kilomètres",
+  "hard": false
+ },
+ {
+  "text": "Write a birthday message for my sister",
+  "hard": false
+ },
+ {
+  "text": "Cherche sur le web les horaires de la piscine",
+  "hard": false
+ },
+ {
+  "text": "Quel est le synonyme de rapide ?",
+  "hard": false
+ },
+ {
+  "text": "Raconte une blague",
+  "hard": false
+ },
+ {
+  "text": "Quel est le code postal de Nantes ?",
+  "hard": false
+ },
+ {
+  "text": "Is this sentence correct in English?",
+  "hard": false
+ },
+ {
+  "text": "Explique-moi en une phrase ce qu'est un NAS",
+  "hard": false
+ }
+]

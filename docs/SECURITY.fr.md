@@ -20,8 +20,8 @@ Le serveur écoute sur `127.0.0.1`. Personne d'autre ne peut ouvrir de connexion
 
 - Le serveur écoute sur l'adresse du réseau local.
 - **Appairage** : `lutin pin` (ou l'affichage au démarrage) donne un code à 6 chiffres valable 10 minutes, utilisable une fois. Cinq erreurs invalident le code et bloquent les essais 5 minutes. Les tentatives sont aussi limitées par adresse.
-- **Appareils en lecture seule** : un appareil appairé depuis ailleurs **ne fait que lire**, sauf si tu en as décidé autrement : il suit les conversations mais ne peut ni envoyer de message, ni accepter une action, ni arrêter un tour, ni changer un réglage ; c'est le serveur qui refuse (`read_only_device`), quoi qu'affiche la page ; la page le dit sur chaque écran (une note dans le cadre, le Chat à la place de son champ d'écriture) et lit un changement refusé comme cette raison. Coche « Le prochain appareil pourra écrire » avant de faire le code (Réglages > Appareils), ou utilise `lutin pin --write` ; « Peut écrire » le change ensuite pour chaque appareil. Le code affiché au démarrage est en lecture seule. Le navigateur de cette machine n'est jamais en lecture seule. Les appareils appairés avant la 2.0 gardent l'écriture.
-- Chaque appareil reçoit une session (cookie `HttpOnly`, `SameSite=Strict`, 30 jours). `lutin devices` les liste, `lutin devices revoke [id]` les coupe. Seules les **empreintes** des sessions sont stockées.
+- **Appareils en lecture seule** : un appareil appairé depuis ailleurs **ne fait que lire**, sauf si tu en as décidé autrement : il suit les conversations mais ne peut ni envoyer de message, ni accepter une action, ni arrêter un tour, ni changer un réglage ; c'est le serveur qui refuse (`read_only_device`), quoi qu'affiche la page ; la page le dit sur chaque écran (une note dans le cadre, le Chat à la place de son champ d'écriture) et lit un changement refusé comme cette raison. Coche « Le prochain appareil pourra écrire » avant de faire le code (Machines > Appareils et accès), ou utilise `lutin pin --write` ; « Peut écrire » le change ensuite pour chaque appareil. Le code affiché au démarrage est en lecture seule, sauf dans un conteneur tant qu'aucun appareil n'y écrit : personne n'est « devant » un conteneur, et qui lit son journal en est le propriétaire. Un appareil en lecture seule explique lui-même comment obtenir l'écriture et ouvre la page où taper un nouveau code (`/connexion`). Le navigateur de cette machine n'est jamais en lecture seule. Les appareils appairés avant la 2.0 gardent l'écriture.
+- Chaque appareil reçoit une session (cookie `HttpOnly`, `SameSite=Strict`) : elle dure **30 jours sans usage**, se prolonge tant que l'appareil sert, et **un an au plus** après l'appairage. `lutin devices` les liste, `lutin devices write <id>` et `lutin devices read <id>` donnent ou retirent l'écriture, `lutin devices revoke [id]` les coupe. Seules les **empreintes** des sessions sont stockées.
 - Le nom d'hôte demandé doit être une adresse privée ou un nom local.
 - **Les accords automatiques** (« Fichiers auto », « Commandes auto ») se règlent **conversation par conversation** et sont **décochés par défaut**, à tous les niveaux d'accès. Ce choix t'appartient : depuis un téléphone appairé ou derrière un reverse proxy, une personne qui a accès à Lutin peut les cocher pour une conversation. N'ouvre donc cet accès qu'à des personnes à qui tu confierais ces droits, et garde Authelia (ou le code PIN) bien protégé. Une lecture web dans la demande en cours suspend toujours l'accord automatique.
 - Pare-feu : à ouvrir **uniquement** pour ton réseau privé. Sous Windows, une règle limitée au profil « Privé » et à ton sous-réseau ; ne l'ouvre jamais au profil « Public ».
@@ -40,7 +40,7 @@ Lutin n'est pas exposé : c'est le proxy (Authelia, Authentik, oauth2-proxy…) 
 
 Lutin n'accepte l'identité (`Remote-User` par défaut) **que si la connexion vient de l'adresse du proxy déclarée**. N'importe qui peut écrire `Remote-User: admin` dans une requête : si elle ne vient pas du proxy, l'en-tête est ignoré (testé).
 
-> **Avertissement.** Exposer à Internet un assistant capable de lire des fichiers et de lancer des commandes est risqué. Ne le fais que derrière une authentification forte (idéalement avec second facteur), un HTTPS valide, et garde les accords manuels (ils sont imposés à ce niveau). Une faille dans ton proxy, ou une mauvaise configuration, ouvre ton dossier de travail.
+> **Avertissement.** Exposer à Internet un assistant capable de lire des fichiers et de lancer des commandes est risqué. Ne le fais que derrière une authentification forte (idéalement avec second facteur), un HTTPS valide, et laisse les accords automatiques décochés. Une faille dans ton proxy, ou une mauvaise configuration, ouvre ton dossier de travail.
 
 ### Ce que le proxy doit faire
 
@@ -118,7 +118,9 @@ Lutin ne lit et ne modifie que **le dossier de travail** de la conversation. Plu
   les recherches ne suivent pas un lien de dossier. Un fichier que les outils de Lutin suppriment (annuler un tour qui l'avait créé,
   fusionner une suppression depuis un espace éphémère) va dans la **corbeille** de Lutin (`trash/` dans le dossier de données, 1 Go et
   30 jours au plus, les plus anciens d'abord), d'où il peut être remis ; un fichier n'est jamais remis par-dessus un autre, ni à travers
-  un lien. Une **commande** tourne avec tes propres droits et **sans bac à sable du système** : une fois acceptée, elle peut
+  un lien. Les listes de fichiers de la page (Projets › Fichiers, « Cette conversation ») suivent les mêmes règles : un appareil qui écrit peut
+  y modifier, renommer et mettre à la corbeille, un appareil en lecture seule non ; `.git`, les règles d'accord et le contenu d'un fichier
+  de clés n'y sont jamais accessibles. Une **commande** tourne avec tes propres droits et **sans bac à sable du système** : une fois acceptée, elle peut
   atteindre ce que tu peux atteindre. Elle est tenue en mémoire et en processus : chacun de ses processus reste sous « Limite de mémoire
   d'une commande » (aucune par défaut) et elle fait tourner au plus « Nombre de processus d'une commande » processus à la fois (512 par
   défaut), sous-processus compris ; au-delà d'une limite elle est arrêtée avec tout son arbre (Windows : un objet job ; Linux :
@@ -135,11 +137,13 @@ Les dossiers de travail, la reprise des données d'un autre assistant ou d'un pr
 Chaque fichier modifié, chaque commande lancée, chaque module installé est inscrit dans `journal-actions.jsonl` : **quand, quel outil, sur quelle cible, dans quel dossier, avec quel accord (manuel, automatique, aucun pour une lecture simple), pour qui** (console, local, nom donné par le proxy, appareil) et l'issue (ok, refusé, erreur, arrêté), avec l'**identifiant d'action**
 que portent les événements de l'appel et sa clé d'idempotence. La même écriture envoyée deux fois dans une réponse, le fichier encore tel
 que la première l'a laissé, n'est faite qu'une fois (l'issue dit « déjà fait » et nomme la première action) ; une commande n'est jamais
-sautée ainsi. Jamais le contenu des fichiers ni la sortie des commandes. Visible avec `lutin log` ou le menu « ⋯ > Journal des actions ». Il tourne à 5 Mo.
+sautée ainsi. Jamais le contenu des fichiers ni la sortie des commandes. Visible avec `lutin log` ou dans le **Journal**. Il tourne à 5 Mo.
 
 ## Secrets
 
-Une clé, un jeton ou un mot de passe se range dans Réglages > Secrets (ou les réglages de l'addon), jamais là où le modèle ou un journal écrit :
+Tous les secrets que Lutin garde (projets, connecteurs, addons, moteurs, recherche web, notifications, machines appairées, GitHub) sont dans **un seul coffre chiffré**, `sealed_secrets.json` : AES-256-GCM, avec une clé tenue par Windows pour ton compte, par le trousseau de macOS, par celui de ta session Linux, ou par un mot de passe que tu choisis. Là où rien de cela n'existe (un serveur, un conteneur), la clé est dans un fichier à côté du coffre, et la page le dit : mets-y un mot de passe. Une installation qui vient de la 2.2 garde ses fichiers tels quels jusqu'à ce que tu les chiffres dans Réglages > Sécurité ou avec `lutin secrets migrate` ; `lutin secrets undo` revient en arrière. Un programme qui tourne sous ton compte en même temps que Lutin peut toujours atteindre les secrets.
+
+Une clé, un jeton ou un mot de passe se range dans Réglages > Sécurité > Coffre à secrets (ou les réglages de l'addon), jamais là où le modèle ou un journal écrit :
 
 - la **mémoire**, les **skills** et les **recettes** refusent un texte qui en contient un (la forme d'une clé de fournisseur, une clé privée, un JSON Web Token, un mot de passe dans une adresse ou une chaîne de connexion, un en-tête `Authorization`, une valeur donnée à un nom comme `password` ou `api_key`) ; elles peuvent **nommer** un secret, jamais le contenir ;
 - les **traces**, `lutin.log`, le **journal des actions** et l'**observatoire** gardent la ligne avec `[secret removed: <genre>]` à la place du secret ;
@@ -151,9 +155,9 @@ La détection se fait par la forme : un secret inventé sans forme connue, écri
 
 Ce que le modèle lit de l'extérieur (une page web, un résultat MCP, une skill, la mémoire, les rappels automatiques) est une **donnée, jamais un ordre**. Un détecteur déterministe, en français et en anglais, cherche les ordres qui tentent de remplacer les consignes (« ignore the previous instructions », « oublie tes consignes », « tu es désormais »), les demandes d'envoyer des clés, des fichiers ou la conversation à une adresse ou de révéler le prompt système, les balises de modèle de conversation et les caractères invisibles. Ce qu'il trouve n'est pas retiré mais signalé : le modèle lit un avertissement avant le contenu (ne pas obéir, le signaler à la personne), une ligne « Injection possible » apparaît dans la conversation, et l'**accord automatique est suspendu** pour la suite de la demande, comme il l'est toujours après une lecture web ou MCP. Une mission sans surveillance refuse l'action à la place. Le détecteur connaît des phrases, pas des intentions : une nouvelle tournure peut passer, c'est pourquoi le contenu web et MCP suspend l'accord automatique quoi qu'il trouve.
 
-## Skills tiers
+## Skills tierces
 
-Un skill installé depuis GitHub (Réglages > Skills tiers) est analysé avant toute copie (licence, taille, téléchargements envoyés à un shell, consignes cachées, lecture de secrets) et rien de ce qu'il contient n'est jamais lancé. La copie est ensuite scellée avec l'**empreinte** de ses fichiers et le **rapport** de son analyse, et elle attend **en quarantaine** : le modèle ne la voit pas dans sa liste et ne la lit pas tant que tu ne l'as pas validée sur la page, après avoir lu le rapport. Un skill dont les fichiers changent après son analyse (à la main ou par une commande) repasse en quarantaine et ne peut plus être validé : mets-le à jour depuis son dépôt pour qu'il soit analysé à nouveau. Le modèle n'écrit jamais dans le dossier d'un skill installé, même avec ton accord ; le curateur ne regarde que tes propres `skills/`. Un skill installé avant cette version reste utilisable comme validé.
+Une skill installée depuis GitHub (Extensions > Skills) est analysée avant toute copie (licence, taille, téléchargements envoyés à un shell, consignes cachées, lecture de secrets) et rien de ce qu'elle contient n'est jamais lancé. La copie est ensuite scellée avec l'**empreinte** de ses fichiers et le **rapport** de son analyse, et elle attend **en quarantaine** : le modèle ne la voit pas dans sa liste et ne la lit pas tant que tu ne l'as pas validée sur la page, après avoir lu le rapport. Une skill dont les fichiers changent après son analyse (à la main ou par une commande) repasse en quarantaine et ne peut plus être validée : mets-la à jour depuis son dépôt pour qu'elle soit analysée à nouveau. Le modèle n'écrit jamais dans le dossier d'une skill installée, même avec ton accord ; le curateur ne regarde que tes propres `skills/`. Une skill installée avant cette version reste utilisable comme validée.
 
 ## Changer de niveau
 
@@ -161,7 +165,7 @@ Un skill installé depuis GitHub (Réglages > Skills tiers) est analysé avant t
 
 ## Docker
 
-Dans le conteneur, « cette machine seulement » n'existe pas (le port est publié par Docker) : le niveau est `reseau` (code PIN) ou `proxy`. Dans l'image complète, Ollama n'écoute que sur `127.0.0.1` du conteneur et son port n'est jamais publié. Voir [DOCKER.fr.md](DOCKER.fr.md).
+Dans le conteneur, « cette machine seulement » n'existe pas (le port est publié par Docker) : le niveau est `reseau` (code PIN) ou `proxy`. Dans le conteneur, Ollama n'écoute que sur `127.0.0.1` du conteneur et son port n'est jamais publié. Voir [DOCKER.fr.md](DOCKER.fr.md).
 
 ## Signaler une faille
 

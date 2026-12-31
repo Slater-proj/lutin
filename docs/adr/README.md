@@ -53,6 +53,23 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0044](0044-permissions-per-project.md) | Permissions per project | Accepted (2.2) |
 | [0045](0045-a-blender-add-on.md) | A Blender add-on | Accepted (2.2) |
 | [0046](0046-a-store-of-secrets.md) | A store of secrets | Accepted (2.2) |
+| [0047](0047-one-provider-contract-for-local-and-cloud.md) | One provider contract for local engines and cloud adapters | Built (3.0, 2026-12-23) |
+| [0048](0048-one-outbound-gate-and-a-privacy-policy-per-project.md) | One outbound gate and a privacy policy per project | Accepted (3.0), built except `hybrid` |
+| [0049](0049-a-router-that-proposes-and-says-why.md) | A router that chooses among allowed models and says why | Accepted (3.0) |
+| [0050](0050-money-budgets-that-block.md) | Money budgets that block | Built (3.0, 2026-12-23) |
+| [0051](0051-a-supervisor-grown-from-team-mode.md) | A supervisor of agents grown from team mode | Accepted (3.0, 2026-12-24), experimental until measured |
+| [0052](0052-a-navigation-of-spaces-that-appear-when-they-work.md) | A navigation of spaces that appear when they work | Accepted (3.0, 2026-12-23), built |
+| [0053](0053-a-dependency-policy.md) | A dependency policy instead of no dependency | Accepted (3.0, 2026-12-22) |
+| [0054](0054-an-asgi-server-behind-an-adapter.md) | An ASGI server (Starlette and uvicorn) behind an adapter | Accepted (3.0, 2026-12-22) |
+| [0055](0055-python-3-12-minimum.md) | Python 3.12 minimum, two versions tested | Accepted (3.0, 2026-12-22) |
+| [0056](0056-models-placed-over-vram-ram-and-ssd.md) | Models placed over VRAM, RAM and SSD, and a fit assistant that says what blocks | Accepted (3.0, 2026-12-22) |
+| [0057](0057-cloud-sends-proposed-briefed-and-logged.md) | Cloud sends proposed, briefed, pseudonymised and logged | Accepted (3.0, 2026-12-22) |
+| [0058](0058-front-end-libraries.md) | Front-end libraries for a modern interface | Accepted (3.0, 2026-12-22) |
+| [0059](0059-a-trust-setting-per-model.md) | A trust setting per model | Built (3.0, 2026-12-23) |
+| [0060](0060-optional-engines-for-very-large-models.md) | Optional engines for very large models | Accepted (3.0, 2026-12-22) |
+| [0061](0061-one-encrypted-store-of-secrets.md) | One encrypted store of secrets | Accepted (3.0, 2026-12-23) |
+| [0062](0062-a-creation-area-beside-the-chat.md) | A creation area beside the chat | Accepted (3.0, 2026-12-25) |
+| [0063](0063-a-deep-research-held-by-python.md) | A deep research held by Python, not by the model | Accepted (3.0, 2026-12-25) |
 
-ADRs 0023 and later are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
+ADRs 0047 and later are the 3.0 decisions (0053 to 0060 settled by the maintainer's answers of 2026-12-22, recorded in [../v3/ROADMAP_V3.md](../v3/ROADMAP_V3.md) §2); the audit and design behind them are in [../v3/](../v3/). ADRs 0023 to 0046 are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
 written on 2026-12-05 at level N3 because the N3+ model was not available: its N3+ validation is not done. A proposal becomes accepted only when the maintainer accepts it, one at a time.

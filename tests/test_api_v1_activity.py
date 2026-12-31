@@ -207,6 +207,55 @@ class Activity(unittest.TestCase):
         )
         self.assertNotIn("model:old:1b", listed, "a finished download is on the Models screen, not in the bar")
 
+    def test_a_file_of_a_model_for_llamacpp_is_named_and_not_the_engine(self):
+        """Maintainer, 2026-12-25: with llama.cpp the download was « very discreet »: the task did not say which model, so the bar announced a
+        download of the engine and no card could show it."""
+        from lutin import model_sources
+
+        fake = engines.ENGINES["fake"]
+        launched = []
+        with (
+            mock.patch.object(fake, "downloadable", lambda: {"possible": True, "raison": ""}),
+            mock.patch.object(engines, "launch_task", lambda engine, action, work: launched.append(action)),
+            mock.patch.object(model_sources.LlamaCppSource, "_require_in_use", lambda self: None),
+        ):
+            model_sources.LlamaCppSource(fake).download("author/Model-GGUF", "Model-Q4_K_M.gguf")
+        engines.TASKS["fake"] = {"action": launched[0], "statut": "en cours", "fait": 1, "total": 4}
+        item = items()["engine:fake"]
+        self.assertEqual(
+            (item["action"], item["name"], item["target"], item["stop"]),
+            (
+                "download",
+                "Model-Q4_K_M.gguf (Fake engine)",
+                "author/Model-GGUF@Model-Q4_K_M.gguf",
+                "/engines/fake/task",
+            ),
+        )
+
+    def test_a_download_that_just_ended_says_so_for_a_moment(self):
+        api_v1._m.PULLS["new:8b"] = {"statut": "termine", "fin": time.time()}
+        api_v1._m.PULLS["done:8b"] = {"statut": "termine", "fin": time.time() - engines.END_RESULT_S - 1}
+        listed = items()
+        self.assertEqual((listed["model:new:8b"]["state"], listed["model:new:8b"]["stop"]), ("done", ""))
+        self.assertNotIn("model:done:8b", listed)
+
+    def test_the_update_of_lutin_is_followed_too(self):
+        from lutin import access
+
+        with mock.patch.dict(access.UPDATE, etat="en cours", lignes=["Looking…", "Downloading 3.0.1"]):
+            item = items()["lutin:update"]
+        self.assertEqual((item["kind"], item["action"], item["text"]), ("lutin", "update", "Downloading 3.0.1"))
+        self.assertNotIn("lutin:update", items())
+
+    def test_a_program_being_installed_says_how_far_it_is(self):
+        """The helper programs, the connectors and the skills end with their request: the other screens follow them all the same."""
+        with operations.track("program", "Node.js", "install") as follow:
+            follow("download", 10, 40)
+            item = next(one for one in items().values() if one["kind"] == "program")
+            self.assertEqual((item["name"], item["done"], item["total"]), ("Node.js", 10, 40))
+        item = next(one for one in items().values() if one["kind"] == "program")
+        self.assertEqual(item["state"], "done")
+
     def test_a_model_being_removed_is_listed_for_every_screen_then_says_it_ended(self):
         """Maintainer, 2026-11-21: the removal of a model was seen only on the screen that asked. It is listed while it runs, then « done » a moment."""
         started, release = threading.Event(), threading.Event()

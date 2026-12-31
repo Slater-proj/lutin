@@ -114,6 +114,19 @@ class Base(unittest.TestCase):
         ]
 
 
+class BadNames(Base):
+    def test_a_file_name_that_is_not_text_does_not_stop_the_index(self):
+        self.write("aaa.py", CONFIG_PY)
+        bad = self.main / "bad\udce9name.py"
+        try:
+            bad.write_text(CONFIG_PY, encoding="utf-8")
+        except (OSError, UnicodeEncodeError):
+            self.skipTest("this file system refuses such a name")
+        self.write("zzz.py", CONFIG_PY)
+        self.assertTrue(self.refresh()["complete"])
+        self.assertEqual(sorted(self.sources()), ["aaa.py", "zzz.py"])
+
+
 class Schema(Base):
     def test_m7_makes_the_map_tables_and_their_indexes(self):
         con = sqlite3.connect(str(self.data / "lutin.db"))

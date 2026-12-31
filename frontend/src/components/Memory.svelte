@@ -15,7 +15,7 @@
   let problem = $state("");
   let done = $state("");
   let busy = $state(false);
-  let stale = $state(false); // the notes changed since they were read: reload before saving
+  let there = $state<Notes | null>(null); // the notes as they are now, when the same text was changed elsewhere: the person chooses
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {
@@ -31,11 +31,11 @@
     try {
       problem = "";
       done = "";
-      stale = false;
+      there = null;
       await action();
     } catch (cause) {
       problem = explain(cause);
-      stale = cause instanceof ApiError && cause.code === "stale";
+      if (cause instanceof ApiError && cause.code === "stale") there = await api<Notes>("GET", "/memory").catch(() => null);
     }
     busy = false;
   }
@@ -61,6 +61,17 @@
     });
   };
 
+  /** The person's text over what is there now, which they have read. */
+  const keepMine = (event: SubmitEvent | MouseEvent): Promise<void> => {
+    if (notes && there) {
+      // the note the person left alone stays as it is there
+      if (context === notes.context) context = there.context;
+      if (memory === notes.memory) memory = there.memory;
+      notes = there;
+    }
+    return save(event as SubmitEvent);
+  };
+
   onMount(() => {
     void load();
   });
@@ -70,7 +81,15 @@
   <h2 id="memory-title">{t("memory.title")}</h2>
   <p class="muted">{t("memory.intro")}</p>
   <RightsNote />
-  {#if problem}<p class="problem" role="alert">{problem}{#if stale}{" "}<button type="button" class="button quiet" onclick={load}>{t("memory.reload")}</button>{/if}</p>{/if}
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if there && notes}
+    <div class="other">
+      {#each [["context", context], ["memory", memory]] as const as [key, mine] (key)}
+        {#if there[key] !== notes[key] && mine !== notes[key]}<p>{t("memory.now_says", t(key === "context" ? "memory.context" : "memory.memory"))}</p><pre>{there[key]}</pre>{/if}
+      {/each}
+      <div class="actions"><button type="button" class="button" onclick={keepMine}>{t("memory.keep_mine")}</button><button type="button" class="button quiet" onclick={load}>{t("memory.reload")}</button></div>
+    </div>
+  {/if}
   {#if done}<p class="done" role="status">{done}</p>{/if}
   {#if notes}
     <form onsubmit={save}>
@@ -121,6 +140,26 @@
     background: var(--color-bg);
     color: var(--color-text);
     font: inherit;
+  }
+
+  .other {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-width: 40rem;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .other pre {
+    max-height: 14rem;
+    margin: 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: inherit;
+    font-size: var(--text-sm);
   }
 
   .problem {

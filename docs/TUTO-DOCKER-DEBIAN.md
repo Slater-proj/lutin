@@ -136,7 +136,7 @@ Then reload Authelia and your reverse proxy.
 ## 8. First try
 
 1. Open `https://lutin.example.com`: Authelia asks you to sign in, then Lutin's page opens.
-2. At the top left, next to “Lutin”, pick the installed model.
+2. Under the message field, beside the send button, pick the installed model.
 3. Write “Hello, can you hear me?”: the answer must appear **word by word**. If it only shows at the end, the proxy buffers the responses (step 7).
 4. Try “Create a short meeting summary as a PDF in the working folder”: a card with **Download** appears under the message.
 

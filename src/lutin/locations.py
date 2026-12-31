@@ -13,6 +13,7 @@ import threading
 import time
 from pathlib import Path
 
+from .config import LONG_WAIT, replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import health
 from .i18n import t as _t
@@ -455,7 +456,7 @@ def copy_models(target):
                             break
                         out.write(chunk)
                         COPY["fait"] += len(chunk)
-                tmp.replace(dest)
+                replace_retrying(tmp, dest, LONG_WAIT)
             mismatched = [
                 f.name
                 for f in files
