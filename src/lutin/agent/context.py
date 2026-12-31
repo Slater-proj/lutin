@@ -213,8 +213,8 @@ def fit_window(r, emit, conv_id):
     if not r.get("num_ctx"):
         return False
     asked = r.setdefault("_num_ctx_asked", int(r["num_ctx"]))
-    # the longer window belongs to one model: another one that takes its place starts from the setting (`agent/room.py`)
-    r["num_ctx"] = asked = room.wanted(r, asked)
+    # each model has its own window, and its own longer one: another that takes its place starts again (`agent/room.py`)
+    r["num_ctx"] = asked = room.wanted(r, room.suited(r, asked))
     window, source = effective_window(r)
     if not source:
         return False

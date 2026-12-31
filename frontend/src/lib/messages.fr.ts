@@ -1045,6 +1045,8 @@ export const fr: Record<keyof typeof en, string> = {
   "settings.h.thinking_steps": "À chaque étape d'une tâche (plus sûr, plus lent), ou seulement avant la première réponse (plus rapide).",
   "settings.f.max_steps": "Étapes par demande",
   "settings.h.max_steps": "Avec 14, le nombre habituel, Lutin continue tout seul tant que le travail avance. Tout autre nombre est une limite : Lutin s'arrête là et t'attend.",
+  "settings.f.num_ctx_auto": "Adapter la taille du contexte au modèle",
+  "settings.h.num_ctx_auto": "Lutin calcule, pour le modèle choisi, la taille qui convient à cette machine, et la recalcule quand tu changes de modèle. Si tu tapes toi-même une taille ci-dessous, c'est la tienne qui sert pour tous les modèles.",
   "settings.f.num_ctx": "Taille du contexte (jetons)",
   "settings.h.num_ctx": "Ce que le modèle peut lire de la conversation d'un coup. Plus grand = plus de mémoire. À 4 096 ou moins, seuls les outils essentiels sont proposés : ni web ni liste de tâches.",
   "settings.f.num_predict": "Réponse la plus longue (jetons)",

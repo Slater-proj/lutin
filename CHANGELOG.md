@@ -2,7 +2,7 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc6`, published on 2026-12-30)
+## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc7`, published on 2026-12-31)
 
 What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
 
@@ -327,18 +327,27 @@ first point below is why.
 - **The first device of a container may write.** **Changed**: the code shown at its start gave reading only, with no way out from the page. A device that
   only reads now says which command to run and where to type the code (`/connexion`); `lutin devices write <id>` gives the right without a new code.
 - **A code typed at the address of a conversation opens it**: the right code left the page of the code on screen.
-- **A press on a menu while a conversation opens is always followed**: it could be lost, the conversation taking its place back.
 - **« Devices and access » shows what is in use**: the level in use looked like an empty box to a device that may not change it. It is now marked, nothing
   is shown that cannot be pressed, and in a container each change comes with the command to copy.
 
 **Models**
 
-- **A model keeps the verdict it was advised with once it is installed**: Qwen 4 became « does not fit here », its table of words, which stays on the disk,
-  being counted as memory. An installed model is now judged on its own file.
-- **A conversation longer than the model's window says so once**, in plain words, instead of coming back under the answers.
 - **Gemini writes files again**: a call made by another model, or by Lutin, is accepted after a change of model (« missing a thought_signature »).
 - **A page whose name stands under its opening fence** is recognised and saved.
 - **The model knows how Lutin runs it**: its engine, when it leaves the memory, and where that is changed.
+
+### Since 3.0.0rc7
+
+- **The context size follows the model**: the one worked out at the first launch stayed for every other model, and held a bigger one back. Lutin now works
+  it out for the model in use, again at each change. A size you typed is kept for all of them (Settings › General, « Fit the context size to the model »).
+  An installation that kept a size from before is offered the change in Machines; nothing is changed without a click.
+- **A mixture of experts larger than the memory keeps a longer conversation**: it was cut to 8,192 tokens to spare a few megabytes of disk, out of tens
+  of gigabytes.
+- **A model keeps the verdict it was advised with once it is installed**: Qwen 4 became « does not fit here », its table of words, which stays on the disk,
+  being counted as memory. An installed model is now judged on its own file.
+- **A conversation longer than the model's window says so once**, in plain words, instead of coming back under the answers.
+- **A press on a menu while a conversation opens is always followed**: it could be lost, the conversation taking its place back.
+- **The lists of models are worked out faster**: llama.cpp was looked for through the whole system twice for each model.
 
 ## 2.2.0 (stable, cut from `lutin/v2.2` without a release candidate)
 

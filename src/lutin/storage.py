@@ -81,14 +81,51 @@ def delete_file(path, attempts=40):
     Path(path).unlink()
 
 
+# What changes the window that suits a model here: which one it is, and the memory it may take.
+WINDOW_DEPENDS_ON = {
+    "modele",
+    "moteur",
+    "machine",
+    "fenetre_auto",
+    "budget_go",
+    "usage_pc",
+    "reserve_vram_go",
+    "reserve_ram_go",
+}
+
+
 def save_settings(new_settings):
     from . import traces
 
     with SETTINGS_LOCK:  # two saves that cross do not overwrite each other
         try:
-            return _save_settings(new_settings)
+            saved = _save_settings(new_settings)
         finally:
             traces.forget_level()
+    return follow_model(saved) if WINDOW_DEPENDS_ON & set(new_settings) else saved
+
+
+def follow_model(saved):
+    """The settings `saved` with the window of the model in use, when the window is left to Lutin: the one of another model
+    was too long for a big one, or too short for one that could hold more."""
+    if saved.get("fenetre_auto") is not True or saved.get("machine"):
+        return saved
+    from . import fit_assistant
+
+    try:
+        window = fit_assistant.window_of(_m.current_engine(saved), saved["modele"])
+    except Exception as error:  # noqa: BLE001  (an estimate must never prevent a choice)
+        _m.log_event(f"Fenêtre du modèle : {error!r}")
+        return saved
+    if not window or window == saved["num_ctx"]:
+        return saved
+    with SETTINGS_LOCK:
+        now = _m.settings()
+        if [now[key] for key in ("modele", "moteur", "fenetre_auto")] != [
+            saved[key] for key in ("modele", "moteur", "fenetre_auto")
+        ]:
+            return now  # changed since: that save looks for its own window
+        return _save_settings({"num_ctx": window, "fenetre_auto": True})
 
 
 # Every settings file written before 3.0 holds this number, chosen by nobody. As a number it reads as « left to Lutin »;
@@ -114,6 +151,7 @@ def _save_settings(new_settings):
     r = _m.settings()
     mode_before = r["mode"]
     engine_before, model_before = r.get("moteur") or "ollama", r["modele"]
+    window_before = r["num_ctx"]
     for k in _m.DEFAULT_SETTINGS:
         if k in new_settings:
             r[k] = new_settings[k]
@@ -180,6 +218,8 @@ def _save_settings(new_settings):
     if r["temperature"] == OLD_TEMPERATURE:
         r["temperature"] = str(OLD_TEMPERATURE)
     r["num_ctx"] = max(4096, min(131072, int(r["num_ctx"])))
+    if "fenetre_auto" not in new_settings and r["num_ctx"] != window_before:
+        r["fenetre_auto"] = False  # a window that was typed is kept for every model
     r["num_predict"] = max(0, min(32768, int(r.get("num_predict", 0))))
     r["tours_max"] = max(4, min(40, int(r.get("tours_max", 14))))
     r["web"] = bool(r.get("web", True))

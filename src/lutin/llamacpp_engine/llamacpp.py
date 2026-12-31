@@ -69,6 +69,21 @@ class _CountedStream:
 # What llama-server writes when it cannot use an adapter (`common/common.cpp`, `src/llama-adapter.cpp`).
 _ADAPTER_REFUSED = re.compile(r"(?:fail|error|unable)[^\n]{0,80}lora|wrong base model", re.IGNORECASE)
 
+FOUND = {}  # where the system has its llama-server: {"for": what was asked, "at": when, "path": the answer}
+FOUND_FOR = 5  # seconds
+_context.register(__name__ + ".found", FOUND)
+
+
+def _server_of_the_system():
+    """The llama-server of the PATH, or None. Looking through every folder of the PATH takes tens of milliseconds, and a list
+    of models asks for it at each line: the answer is kept for a moment."""
+    asked = (os.environ.get("PATH"), shutil.which)
+    if FOUND.get("for") != asked or time.monotonic() - FOUND["at"] > FOUND_FOR:
+        found = shutil.which("llama-server")
+        FOUND.update({"for": asked, "at": time.monotonic(), "path": Path(found) if found else None})
+    return FOUND["path"]
+
+
 LOG_READ = 400_000  # characters of the log of a start that failed, where its cause is looked for
 SLOWEST_DISK = 80e6  # bytes per second: a start is given the time to read its file from such a disk
 
@@ -413,7 +428,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
 
     def server_ready(self):
         """Return the program to start: Lutin's, or a llama-server found in the PATH."""
-        return self.server_installed() or (Path(shutil.which("llama-server")) if shutil.which("llama-server") else None)
+        return self.server_installed() or _server_of_the_system()
 
     def version(self):
         """Return the installed version of llama.cpp ("" when unknown)."""

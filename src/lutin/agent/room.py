@@ -9,7 +9,7 @@ starts from the setting again, and a model that ran out of memory loses it."""
 
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .. import app_context as _context
-from .. import creation_brief, fit_assistant
+from .. import creation_brief, fit_assistant, storage
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 GIVEN = {}  # (engine, model) -> its longer window
@@ -31,8 +31,28 @@ def _key(r):
 
 
 def _left_to_lutin(r):
+    if r.get("machine") or r.get("_mission"):
+        return False
     asked = int(r.get("_num_ctx_asked") or r.get("num_ctx") or 0)
-    return asked == _m.DEFAULT_SETTINGS["num_ctx"] and not r.get("machine") and not r.get("_mission")
+    said = r.get("fenetre_auto")
+    return said if isinstance(said, bool) else asked == _m.DEFAULT_SETTINGS["num_ctx"]
+
+
+def suited(r, asked):
+    """The window that suits the model of this turn, when it is left to Lutin; `asked` when nothing better is known. The one
+    of the settings was worked out for the model chosen there: the automatic choice, or a project, may name another."""
+    if r.get("fenetre_auto") is not True or not _left_to_lutin(r):
+        return asked
+    try:
+        window = fit_assistant.window_of(agent.current_engine(r), r["modele"])
+        if window and window != asked:
+            chosen = _m.settings()
+            if _key(chosen) == _key(r) and chosen["num_ctx"] != window:
+                storage.follow_model(chosen)  # what reads the settings outside a turn asks for the same window
+    except Exception as error:  # noqa: BLE001  (an estimate must never prevent answering)
+        _m.log_event(f"Fenêtre du modèle : {error!r}")
+        return asked
+    return window or asked
 
 
 def wanted(r, asked):
@@ -45,7 +65,7 @@ def give(conv, r):
     """Look whether this conversation deserves a longer window; True when the model has just been given one."""
     if not r.get("num_ctx") or not _left_to_lutin(r) or _key(r) in GIVEN or not _works(conv):
         return False
-    asked = _m.DEFAULT_SETTINGS["num_ctx"]
+    asked = suited(r, int(r.get("_num_ctx_asked") or r["num_ctx"]))
     try:
         window = fit_assistant.roomier_window(agent.current_engine(r), r["modele"], asked)
     except Exception as error:  # noqa: BLE001  (an estimate must never prevent answering)

@@ -93,12 +93,12 @@ def _work(engine, models, window, router, stop):
         for step, name, _ in models:  # noqa: B007 — the step that fails is named after the loop too
             _note(step, state="running")
             if step == "model":
-                _m.save_settings({"modele": name, "num_ctx": window})
+                _m.save_settings({"modele": name, "num_ctx": window, "fenetre_auto": True})
             _model(step, name, stop)
             _note(step, state="done", text="")
         step = "settings"
         _note(step, state="running")
-        _m.save_settings({"modele": models[-1][1], "num_ctx": window, "routage": router})
+        _m.save_settings({"modele": models[-1][1], "num_ctx": window, "fenetre_auto": True, "routage": router})
         _note(step, state="done")
         end = "done"
     except _Stopped:

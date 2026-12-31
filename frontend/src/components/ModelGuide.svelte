@@ -48,13 +48,12 @@
     }
   }
 
-  /** The length of conversation the card shows, computed for this machine and this model, becomes the setting: it was only shown, and a small card got the
-   * default one, too long for it. */
-  const keepLength = (choice: Choice): Promise<unknown> => api("PATCH", "/settings", { num_ctx: choice.context_tokens });
+  /** The length of conversation the card shows is worked out for this machine and this model: the setting then follows the model in use. */
+  const followModel = (): Promise<unknown> => api("PATCH", "/settings", { num_ctx_auto: true });
 
   async function useNow(choice: Choice): Promise<void> {
     problem = "";
-    await keepLength(choice).catch((cause: unknown) => (problem = explain(cause)));
+    await followModel().catch((cause: unknown) => (problem = explain(cause)));
     onuse(choice.model.id);
   }
 
@@ -66,7 +65,7 @@
       await api("POST", "/models", { name: selected.model.id });
       started = selected.model.id;
       confirming = false;
-      await keepLength(selected);
+      await followModel();
       onstarted(selected.model.id);
     } catch (cause) {
       problem = explain(cause);

@@ -26,6 +26,7 @@ from . import (
     gguf_model,
     gguf_parts,
     hardware,
+    low_end_mode,
     machine_probe,
     measured_speed,
     model_fit,
@@ -313,11 +314,12 @@ def of_remote(engine, ref, revision="", http=updates.http_get):
 
 def _options(engine):
     """What this engine can do with a model that does not fit on the card."""
+    can = engine_capabilities.of(engine)
     return {
-        "experts_in_ram": engine_capabilities.of(engine).experts_in_ram,
+        "experts_in_ram": can.experts_in_ram,
         "from_disk": engine.id in READS_FROM_DISK,
         "expert_cache": bool(getattr(engine, "expert_cache_possible", lambda: False)()),
-        "left_free": placement.LEFT_BY_FIT if engine_capabilities.of(engine).spills_to_cpu else 0,
+        "left_free": placement.LEFT_BY_FIT if can.spills_to_cpu else 0,
         **({"cache_type": kind} if (kind := getattr(engine, "cache_type", lambda: None)()) else {}),
     }
 
@@ -340,7 +342,7 @@ def _card_name(on):
 
 
 def _plan(engine, facts, on, profile, **options):
-    options.setdefault("context", int(_m.settings().get("num_ctx") or placement.WANTED_CONTEXT))
+    options.setdefault("context", wanted_window(profile))
     known = {**_options(engine), **measured_speed.correction(engine.id, _card_name(on))}
     return placement.plan(facts, on, reserve(on), limit=_limit(profile), **{**known, **options})
 
@@ -541,7 +543,7 @@ def full_plan(engine, ref, revision="", size=0, installed=False, exact=False, co
         options["context"] = context
     companion = getattr(engine, "draft_bytes", None) if installed else None
     if companion:
-        options["draft"] = companion(ref, context or int(_m.settings().get("num_ctx") or placement.WANTED_CONTEXT))
+        options["draft"] = companion(ref, context or wanted_window(profile))
     busy = engine_loaded(engine)
     plan = _plan(engine, facts, _settled(on) if busy or not installed else on, profile, **options)
     if not busy and not installed:
@@ -597,6 +599,28 @@ def plan_of_installed(engine, name, context, conversations=1):
     return _plan(engine, facts, _settled(on), profile, context=context, insist=True, **uncorrected)
 
 
+def wanted_window(profile):
+    """The length of conversation a model is planned for: the one the person typed, else the usual one, shorter without a
+    graphics card (`low_end_mode`). Never the one worked out for another model, or a big one was judged on a small one's."""
+    r = _m.settings()
+    if not r.get("fenetre_auto"):
+        return int(r.get("num_ctx") or placement.WANTED_CONTEXT)
+    usual = _m.DEFAULT_SETTINGS["num_ctx"]
+    return min(usual, low_end_mode.SMALL_MACHINE_CTX) if profile.sans_gpu() else usual
+
+
+def window_of(engine, name):
+    """The window that suits this model on this machine, 0 while the machine is not known."""
+    if engine.online:
+        return _m.DEFAULT_SETTINGS["num_ctx"]  # nothing of it is held here
+    profile = model_fit.ready_profile()
+    if profile is None or machine(profile, models_folder(engine)) is None:
+        return 0
+    usual = wanted_window(profile)
+    plan = plan_of_installed(engine, name, usual)
+    return plan["context"] if plan else usual
+
+
 ROOMIER = (65536, 49152, 32768)  # the windows tried for something long to write, the largest first
 SLOWER_AT_MOST = 0.9  # of the usual speed
 
@@ -608,9 +632,12 @@ def roomier_window(engine, name, context):
     usual = plan_of_installed(engine, name, context)
     if not usual or not usual["speed"]:
         return context
+    longest = ROOMIER[-1] if model_fit.ready_profile().sans_gpu() else ROOMIER[0]  # a processor reads slowly
     for wanted in ROOMIER:
         if wanted <= context:
             break
+        if wanted > longest:
+            continue
         plan = plan_of_installed(engine, name, wanted)
         if (
             plan

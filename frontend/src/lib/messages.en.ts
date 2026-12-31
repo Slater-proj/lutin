@@ -1043,6 +1043,8 @@ export const en = {
   "settings.h.thinking_steps": "At each step of a task (safer, slower), or only before the first answer (faster).",
   "settings.f.max_steps": "Steps per request",
   "settings.h.max_steps": "With 14, the usual number, Lutin goes on by itself as long as the work moves forward. Any other number is a limit: Lutin stops there and waits for you.",
+  "settings.f.num_ctx_auto": "Fit the context size to the model",
+  "settings.h.num_ctx_auto": "Lutin works out the size that suits this machine for the chosen model, and does it again when you change models. If you type a size below, yours is used for every model.",
   "settings.f.num_ctx": "Context size (tokens)",
   "settings.h.num_ctx": "How much of the conversation the model can read at once. More uses more memory. At 4,096 or less, only the essential tools are offered: no web and no task list.",
   "settings.f.num_predict": "Longest answer (tokens)",

@@ -2552,6 +2552,7 @@
 "Ces consignes contiennent ce qui ressemble à une clé : range-la dans les secrets et cite seulement son nom.": "These instructions contain what looks like a key: store it in the secrets and only mention its name.",
 "Secrets : une liste de noms (lettres, chiffres, . _ -).": "Secrets: a list of names (letters, digits, . _ -).",
 "Préréglage : champs acceptés {}.": "Preset: accepted fields {}.",
+"Taille du contexte : fixée à {} jetons pour tous les modèles → adaptée à chaque modèle. Un réglage fait pour un modèle freine les autres.": "Context size: fixed at {} tokens for every model → fitted to each model. A setting made for one model holds the others back.",
 "Préréglage : num_ctx est un nombre entre 512 et 1 048 576.": "Preset: num_ctx is a number between 512 and 1,048,576.",
 "Consignes : {} caractères au plus.": "Instructions: {} characters at most.",
 "Préréglage : valeur refusée pour {}.": "Preset: value refused for {}.",

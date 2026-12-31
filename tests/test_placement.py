@@ -169,6 +169,20 @@ class Places(unittest.TestCase):
         self.assertIn("context", codes(plan, False))
         self.assertEqual(plan["wanted_context"], 32768)
 
+    def test_a_few_experts_on_the_disk_do_not_shorten_the_conversation(self):
+        """A mixture of experts larger than the memory got the shortest window, to spare megabytes out of gigabytes."""
+        for on in (machine(12, 32), machine(0, 32)):
+            plan = planned(model(3.0, 60.0), on, context=24576, insist=True)
+            self.assertGreater(plan["disk"]["experts"], 0)
+            self.assertEqual(plan["context"], 24576)
+        heavy = model(3.0, 30.0, cache=6000)  # there, the conversation takes the place of many experts
+        self.assertLess(planned(heavy, machine(0, 32), insist=True)["context"], 32768)
+
+    def test_a_comfortable_length_is_tried_before_a_short_one(self):
+        self.assertEqual(placement._contexts({"context": 131072}, 24576), [24576, 16384, 8192])
+        self.assertEqual(placement._contexts({"context": 131072}, 32768), [32768, 16384, 8192])
+        self.assertEqual(placement._contexts({"context": 4096}, 24576), [4096])
+
     def test_a_dense_model_larger_than_the_card_is_shared_with_the_processor(self):
         plan = planned(MODELS["dense 32B"], machine(16, 64))
         self.assertEqual(plan["level"], "tight")

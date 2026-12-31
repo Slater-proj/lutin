@@ -35,6 +35,8 @@ SMALLEST_CARD = 2.9 * GIB
 LAZY_LEAST = 4 * GIB
 # Under this share of its experts outside the disk, a mixture of experts does nothing but wait for it.
 EXPERTS_LEAST = 0.3
+# The share of its experts that may go to the disk to keep a longer conversation: 1 % moves the speed by about as much.
+EXPERTS_UNFELT = 0.02
 # A download needs room for the file, for what the file system adds, and for the machine to go on working.
 
 # Speeds taken when the machine does not give them: careful ones. A small card has a slow memory too (80 GB/s for the slowest
@@ -113,7 +115,8 @@ def _contexts(facts, wanted):
     lengths = []
     while ceiling > floor:
         lengths.append(ceiling)
-        ceiling //= 2
+        # never past a comfortable length without trying it: 24,576 halved gives 12,288
+        ceiling = COMFORT_CONTEXT if ceiling // 2 < COMFORT_CONTEXT < ceiling else ceiling // 2
     return [*lengths, floor]
 
 
@@ -370,8 +373,12 @@ def _choose(tries, facts, experts_in_ram):
     fitting = [placed for placed in tries if not placed["short"]]
     if not fitting:
         return tries[-1]
-    # Then what reads the disk the least, and among equals the most on the card.
-    return min(fitting, key=lambda placed: (placed["disk"]["experts"], -round(placed["layers_on_card"], 2)))
+    # Then what reads the disk the least, and among equals the most on the card. A few experts more on the disk are not felt:
+    # a longer conversation is worth more than they are.
+    unfelt = EXPERTS_UNFELT * facts["bytes"]["experts"]
+    least = min(placed["disk"]["experts"] for placed in fitting)
+    calm = [placed for placed in fitting if placed["disk"]["experts"] <= least + unfelt]
+    return max(calm, key=lambda placed: round(placed["layers_on_card"], 2))  # the longest among equals: it comes first
 
 
 def _notes(facts, chosen, machine, reserve, room, free, download, experts_in_ram, from_disk):

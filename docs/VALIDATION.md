@@ -84,6 +84,7 @@ Do this with two real PCs (A = where you work, B = the other one).
 |---|---|---|
 | Scrolling | While a model thinks for a long time, scroll up in the conversation | The conversation stays where you left it; a ↓ button takes you back down; sending a message takes you to the bottom |
 | Loop | Ask it to read, change then re-read a file several times | No cut while the result changes; if the model really repeats itself, it is stopped and says so |
+| Window and model | Choose a small model, then a big one; look at Settings › General. Then type a size and change models again | The context size changes with the model; the typed one stays |
 | Full window | With a small window (8k), chain several web searches | A "The conversation is longer than what the model reads again at once…" message says, once, what was shortened |
 | Dry run | Turn it on, ask for a file to be created | The model says "here is what I would do", never "it is created"; the file does not exist |
 | Background job | Create a job on a folder with more than 3 documents, "Stop after the first 3" ticked | It stops at "to validate"; the report can be read; "Validate" processes the rest |

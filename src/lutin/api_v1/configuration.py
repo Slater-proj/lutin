@@ -134,6 +134,7 @@ SETTINGS = {
     "docker_image": ("docker_image", "string"),
     "docker_network": ("docker_reseau", "boolean"),
     "num_ctx": ("num_ctx", "integer"),
+    "num_ctx_auto": ("fenetre_auto", "boolean?"),
     "num_predict": ("num_predict", "integer"),
     "temperature": ("temperature", "number?"),
     "top_p": ("top_p", "number?"),

@@ -320,6 +320,8 @@ def apply_preset(settings: dict, ident: str) -> dict:
     if found:
         for key, value in found["preset"].items():
             settings[PRESET[key]] = value
+        if found["preset"].get("num_ctx"):
+            settings["fenetre_auto"] = False  # the window typed for this project
         if found["preset"].get("model"):
             settings["_modele_choisi"] = True  # chosen for this project: the automatic choice leaves it alone
     return settings

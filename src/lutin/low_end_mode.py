@@ -10,6 +10,8 @@ from .i18n import t as _t
 
 # Tokens: enough for a working conversation, without each answer rereading tens of thousands of tokens.
 SMALL_MACHINE_CTX = 12288
+# The windows an older version kept for one model without saying that it had chosen them.
+WRITTEN_BY_LUTIN = (8192, 12288, 16384, 32768)
 # Below this, even with a card, the room for context is counted.
 SMALL_BUDGET_GB = 10
 
@@ -26,10 +28,23 @@ def advice(profil, settings):
 
     Empty if the machine is not "small" or the settings already suit it.
     """
-    if not is_small(profil):
-        return []
     changes = []
-    if int(settings.get("num_ctx") or 0) > SMALL_MACHINE_CTX:
+    window = int(settings.get("num_ctx") or 0)
+    fixed = "fenetre_auto" in settings and settings["fenetre_auto"] is None and window in WRITTEN_BY_LUTIN
+    if fixed:
+        changes.append(
+            {
+                "cle": "fenetre_auto",
+                "actuel": False,
+                "conseille": True,
+                "texte": _t(
+                    "Taille du contexte : fixée à {} jetons pour tous les modèles → adaptée à chaque modèle. Un réglage fait pour un modèle freine les autres."
+                ).format(window),
+            }
+        )
+    if not is_small(profil):
+        return changes
+    if not fixed and settings.get("fenetre_auto") is not True and window > SMALL_MACHINE_CTX:
         changes.append(
             {
                 "cle": "num_ctx",

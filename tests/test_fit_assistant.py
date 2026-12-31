@@ -485,5 +485,96 @@ class Probe(Known):
         self.assertNotIn("card_busy", [note["code"] for note in plan["notes"]])
 
 
+class TheWindowFollowsTheModel(unittest.TestCase):
+    """The window worked out for the first model stayed for every other one, and Lutin took it for the person's own."""
+
+    SMALL, BIG = "small", "big"
+
+    def setUp(self):
+        before = A.read_json(A.DATA / "reglages.json", {})
+        self.addCleanup(lambda: (A.DATA / "reglages.json").write_text(json.dumps(before), encoding="utf-8"))
+        (A.DATA / "reglages.json").write_text(json.dumps({"moteur": "llamacpp"}), encoding="utf-8")
+        windows = {self.SMALL: 8192, self.BIG: 24576}
+        for patch in (
+            known_machine(),
+            mock.patch.object(
+                fit_assistant,
+                "plan_of_installed",
+                lambda engine, name, context, *_a: (
+                    {"context": min(context, windows[name])} if name in windows else None
+                ),
+            ),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def kept(self):
+        now = A.settings()
+        return now["num_ctx"], now["fenetre_auto"]
+
+    def test_each_model_gets_its_own(self):
+        A.save_settings({"modele": self.SMALL, "num_ctx": 8192, "fenetre_auto": True})  # what the first launch keeps
+        self.assertEqual(self.kept(), (8192, True))
+        A.save_settings({"modele": self.BIG})
+        self.assertEqual(self.kept(), (24576, True), "a bigger one is not held back by the first")
+        A.save_settings({"modele": self.SMALL})
+        self.assertEqual(self.kept(), (8192, True))
+        A.save_settings({"modele": "unknown"})
+        self.assertEqual(self.kept(), (24576, True), "nothing is known of it: the usual window")
+
+    def test_a_window_that_was_typed_is_kept_for_every_model(self):
+        A.save_settings({"modele": self.BIG})
+        A.save_settings({"num_ctx": 16384})
+        self.assertEqual(self.kept(), (16384, False))
+        A.save_settings({"modele": self.SMALL})
+        self.assertEqual(self.kept(), (16384, False))
+        A.save_settings({"fenetre_auto": True})
+        self.assertEqual(self.kept(), (8192, True), "given back to Lutin")
+
+    def test_a_turn_fits_the_model_it_uses(self):
+        from lutin import agent
+        from lutin.agent import room
+
+        A.save_settings({"modele": self.SMALL})
+        r = dict(A.settings(), modele=self.BIG)  # the automatic choice, or a project
+        agent.context.fit_window(r, lambda event: None, "c")
+        self.assertEqual(r["num_ctx"], 24576)
+        self.assertEqual(self.kept()[0], 8192, "the setting stays the one of the model chosen there")
+        self.assertEqual(room.suited(dict(r, fenetre_auto=False, num_ctx=12288), 12288), 12288)
+        self.assertEqual(room.suited(dict(r, machine="other"), 12288), 12288)
+
+    def test_a_machine_known_too_late_is_caught_up_by_the_first_turn(self):
+        from lutin import agent
+
+        with mock.patch.object(model_fit, "ready_profile", lambda *_a: None):
+            A.save_settings({"modele": self.SMALL})
+        self.assertEqual(self.kept()[0], 24576)
+        r = A.settings()
+        agent.context.fit_window(r, lambda event: None, "c")
+        self.assertEqual((r["num_ctx"], self.kept()[0]), (8192, 8192))
+
+    def test_a_window_kept_by_an_older_version_is_offered_not_taken(self):
+        from lutin import low_end_mode
+
+        for window, offered in ((8192, True), (9216, False)):
+            (A.DATA / "reglages.json").write_text(
+                json.dumps({"moteur": "llamacpp", "modele": self.BIG, "num_ctx": window}), encoding="utf-8"
+            )
+            A.save_settings({"web": True})
+            self.assertEqual(self.kept(), (window, None), "nobody knows who chose it")
+            changes = low_end_mode.apply(hardware.demo_profile(), A.settings())
+            self.assertEqual(changes == {"fenetre_auto": True}, offered)
+        A.save_settings({"fenetre_auto": True})
+        self.assertEqual(self.kept(), (24576, True))
+
+    def test_the_advice_for_a_model_does_not_depend_on_another_one(self):
+        A.save_settings({"modele": self.SMALL})
+        self.assertEqual(self.kept()[0], 8192)
+        profile = hardware.demo_profile()
+        self.assertEqual(fit_assistant.wanted_window(profile), 24576)
+        profile.gpus = []
+        self.assertEqual(fit_assistant.wanted_window(profile), 12288, "a processor reads a long conversation slowly")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -92,6 +92,9 @@ DEFAULT_SETTINGS = {
     "modele": _SETTINGS.default_model,
     "avance": False,
     "num_ctx": 24576,
+    # The window follows the model in use (`fit_assistant.window_of`): False once the person typed theirs, None in the settings of
+    # an older version, which did not say who chose.
+    "fenetre_auto": None,
     "temperature": None,  # None = the one the maker of the model advises (`model_advice`)
     "reflexion": False,
     "auto_ecriture": False,
@@ -380,6 +383,8 @@ def settings():
     # not rewritten.
     r["memoire_longue"] = "fichier"
     r["num_ctx"] = max(4096, min(131072, int(r["num_ctx"])))
+    if not isinstance(r["fenetre_auto"], bool):
+        r["fenetre_auto"] = True if r["num_ctx"] == DEFAULT_SETTINGS["num_ctx"] else None
     r["temperature"] = read_temperature(r["temperature"])
     r["num_predict"] = max(0, min(32768, int(r.get("num_predict", 0))))
     r["tours_max"] = max(4, min(40, int(r.get("tours_max", 14))))
