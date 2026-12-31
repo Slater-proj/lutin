@@ -221,6 +221,13 @@ def ready_profile(detecter=None):
     return _state["profil"]
 
 
+def known_profile():
+    """The machine profile if it was read, else None: nothing is started. For what only keeps a setting in step, which must not
+    run the detection by itself."""
+    with _lock:
+        return _state["profil"]
+
+
 def awaited_profile(timeout=25, detecter=None):
     """Like ready_profile, but wait for detection to finish (at most `delai` seconds).
 

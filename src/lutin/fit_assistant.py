@@ -621,7 +621,7 @@ def window_of(engine, name):
         return accepted
     if getattr(engine, "online", False):
         return _m.DEFAULT_SETTINGS["num_ctx"]  # nothing of it is held here
-    profile = model_fit.ready_profile()
+    profile = model_fit.known_profile()  # a setting that is kept starts no detection: the next turn catches up
     if profile is None or machine(profile, models_folder(engine)) is None:
         return 0
     usual = wanted_window(profile)

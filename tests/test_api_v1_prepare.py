@@ -72,7 +72,9 @@ class Prepare(unittest.TestCase):
                 lambda: {"actif": self.engine.active, "installes": list(self.models), "tailles": {}},
             ),
             mock.patch.object(A, "install_model", self.install),
-            mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()),
+            mock.patch.dict(
+                model_fit._state, {"profil": hardware.demo_profile(), "quand": time.time(), "en_cours": False}
+            ),
             mock.patch.object(offline, "is_active", lambda *a: False),
             mock.patch.object(prepare, "PAUSE", 0.01),
             mock.patch("lutin.api_v1.local_models._free_gb", lambda running: 200.0),

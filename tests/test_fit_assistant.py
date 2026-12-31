@@ -566,8 +566,14 @@ class TheWindowFollowsTheModel(unittest.TestCase):
     def test_a_machine_known_too_late_is_caught_up_by_the_first_turn(self):
         from lutin import agent
 
-        with mock.patch.object(model_fit, "ready_profile", lambda *_a: None):
+        with (
+            mock.patch.dict(model_fit._state, {"profil": None, "quand": 0.0, "en_cours": False}),
+            mock.patch.object(
+                hardware, "detect", side_effect=AssertionError("a setting that is kept reads no hardware")
+            ),
+        ):
             A.save_settings({"modele": self.SMALL})
+            self.assertFalse(model_fit._state["en_cours"], "no detection was started")
         self.assertEqual(self.kept()[0], 24576)
         r = A.settings()
         agent.context.fit_window(r, lambda event: None, "c")
