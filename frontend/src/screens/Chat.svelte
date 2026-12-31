@@ -50,6 +50,7 @@
   import { may } from "../lib/rights.svelte";
   import { fromStored, turnFields, uploading, type Attachment } from "../lib/attachments";
   import { conversationOf } from "../lib/address";
+  import { areaOf } from "../lib/areas";
   import { latestOnly } from "../lib/latest";
   import { markSeen } from "../lib/marks";
   import { tabMark } from "../lib/tab_mark.svelte";
@@ -386,8 +387,9 @@
 
   /** Puts the open conversation in the address (a reload or a bookmark opens it again) and tells the shell, whose « Chat » link then comes back to it. */
   function showAddress(id: string | null): void {
-    // a conversation still being read when the person leaves the Chat must not pull the address back to it: another screen would stay open under a chat address
-    if (!gone) history.replaceState(null, "", id ? "#/chat/" + id : "#/chat");
+    // a conversation still being read when the person leaves the Chat must not pull the address back to it: another screen would stay open under a chat address.
+    // The address changes at the press, this screen leaves a moment later: in between, it is the address that says where the person goes.
+    if (!gone && areaOf(location.hash) === "chat") history.replaceState(null, "", id ? "#/chat/" + id : "#/chat");
     dispatchEvent(new CustomEvent<string | null>("lutin-chat-open", { detail: id }));
   }
 

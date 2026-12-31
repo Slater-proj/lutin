@@ -340,6 +340,25 @@ class TheListsOfAProject(unittest.TestCase):
         p.attendre("!!document.querySelector('.composer textarea, .dock textarea')")
         self.assertTrue(p.evaluer("location.hash").endswith(conv["id"]))
 
+    def test_9_a_link_pressed_while_a_conversation_is_read_is_followed(self):
+        """The address changes at the press, the screen a moment later: a conversation read in between took its address back, and the press was lost."""
+        first, second = self.conversation("La première"), self.conversation("La seconde")
+        self.visit("#/chat/" + first["id"], "document.querySelector('header h1')?.innerText === 'La première'")
+        p = self.page
+        # the press falls exactly there: once the answer has come, before the page takes it
+        p.evaluer(
+            "(() => { const real = Response.prototype.json; window.__pressed = false; Response.prototype.json = async function () {"
+            " const read = await real.call(this); if (!window.__pressed && this.url.endsWith(%s)) { window.__pressed = true; location.hash = '#/settings'; }"
+            " return read; }; })()" % js("/conversations/" + second["id"])
+        )
+        p.evaluer(
+            "[...document.querySelectorAll('.list .entry')].find(e => e.innerText.includes('La seconde')).click()"
+        )
+        p.attendre("window.__pressed")
+        p.attendre("document.querySelector('main')?.innerText.includes('Un changement est gardé')", 8)
+        self.assertEqual(p.evaluer("location.hash"), "#/settings")
+        self.clean()
+
 
 if __name__ == "__main__":
     unittest.main()
