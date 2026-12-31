@@ -267,13 +267,14 @@ def quantizations(kind, repo):
     if quants is None:
         raise ValueError(_t("Ce serveur n'a pas de quantifications à choisir."))
     judge = _judge(kind)
-    on_disk = {entry.get("revision") or "main" for entry in installed if entry.get("depot") == repo}
+    on_disk = {entry.get("revision") or "main": entry["nom"] for entry in installed if entry.get("depot") == repo}
     found = quants(repo)
     kv = _kv_of_repo(repo, [item["revision"] for item in found]) if kind == "exllamav3" and found else None
     more = _beyond_size(kind, server, repo, found)
     for item in found:
         item["adequation"] = judge(item["go"], kv, **more) if item.get("go") else None
         item["installe"] = item["revision"] in on_disk
+        item["nom_ici"] = on_disk.get(item["revision"], "")
     return found
 
 
@@ -288,7 +289,8 @@ GOOD = ("ideal", "bien")
 def recommended(kind, uncensored=False):
     """The models this machine runs well, one line each with the quantisation to take.
 
-    Returns `[{id, nom, revision, go, adequation, installe}]`, the largest first, at most `RECOMMENDED`.
+    Returns `[{id, nom, revision, go, adequation, installe, nom_ici}]` (`nom_ici`: its name on the engine once it is
+    here), the largest first, at most `RECOMMENDED`.
     The rule, plainly: among the most downloaded repositories, keep those whose size judged here is not « too big »,
     read their real quantisations (exact sizes), take the heaviest quantisation that is judged « ideal » or « good »,
     and list the repositories by that size: of two models that run well, the larger is the more capable. Colibri
@@ -326,7 +328,7 @@ def recommended(kind, uncensored=False):
         if verdict is not None and verdict["niveau"] != "trop_gros":
             candidates.append(m)
     candidates = sorted(candidates, key=lambda model: -model["estimation_go"])[:RECOMMENDED_CANDIDATES]
-    on_disk = {(entry.get("depot", ""), entry.get("revision") or "main") for entry in installed}
+    on_disk = {(entry.get("depot", ""), entry.get("revision") or "main"): entry["nom"] for entry in installed}
 
     def best(m):
         try:
@@ -351,6 +353,7 @@ def recommended(kind, uncensored=False):
             "go": quant["go"],
             "adequation": verdict,
             "installe": (m["id"], quant["revision"]) in on_disk,
+            "nom_ici": on_disk.get((m["id"], quant["revision"]), ""),
         }
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:

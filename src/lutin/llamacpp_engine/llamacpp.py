@@ -1316,9 +1316,11 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, LlamaCppLoca
             if running
             else (_t("Installé : il démarre à la demande.") if exe or self.server_ready() else _t("Pas installé."))
         )
+        program = self.server_ready() is not None
         return {
-            "installe": self.server_ready() is not None,
+            "installe": program,
             "actif": running,
+            "a_la_demande": program,
             "version": self.version(),
             "detail": detail,
             "mode": "gere",

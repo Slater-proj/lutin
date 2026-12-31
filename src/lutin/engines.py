@@ -192,7 +192,9 @@ class Engine:
 
     # -- what the page asks to manage the engine
     def status(self):
-        """{installe, actif, version, detail}: the state of the engine itself."""
+        """{installe, actif, version, detail}: the state of the engine itself.
+
+        `a_la_demande`, when it is there and true: nothing runs yet, the first request starts it (see `ready`)."""
         return {"installe": True, "actif": bool(self.is_active()), "version": "", "detail": ""}
 
     def actions(self):
@@ -425,6 +427,14 @@ def entries():
     """The registered engines."""
     with LOCK:
         return list(ENGINES.values())
+
+
+def ready(status):
+    """Can an engine with this `status()` be asked something now? It runs, or it starts by itself at the first request.
+
+    « Does it run » is another question: llama.cpp is stopped whenever nobody uses it, and has no button to start it. What
+    asked it to run first refused to measure a model that « Optimise », beside, started without a word."""
+    return bool(status.get("actif") or status.get("a_la_demande"))
 
 
 def by_id(ident):

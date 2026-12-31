@@ -47,6 +47,13 @@ class Engine:
         yield {"done": True, "prompt_eval_count": read}
 
 
+class Asleep(Engine):
+    """llama.cpp while nobody uses it: its first request starts it."""
+
+    def status(self):
+        return {"actif": False, "a_la_demande": True, "version": "1"}
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         _core.DATA.mkdir(parents=True, exist_ok=True)
@@ -81,6 +88,13 @@ class Lengths(Case):
         self.assertGreater(window, held, "the text held fits in the part a request may take")
         self.assertLessEqual(window * agent.context.REQUEST_SHARE, held)
         self.assertIn("puis il oublie", model_limits.advice(entry)[0])
+
+    def test_an_engine_that_starts_at_the_first_request_does_not_have_to_run_first(self):
+        self.assertIsNotNone(self.measure(Asleep())["essais"])
+        stopped = Engine()
+        stopped.status = lambda: {"actif": False, "version": "1"}
+        with self.assertRaises(ValueError):
+            self.measure(stopped)
 
     def test_a_length_that_was_not_tried_is_not_a_limit(self):
         entry = self.measure(Engine(), window=12000)

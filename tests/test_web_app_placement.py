@@ -20,7 +20,8 @@ import test_engine as T  # the fake engine and a server at the " this machine " 
 
 import cdp  # noqa: E402
 from lutin import agent, engine_metrics, engines, hardware, llamacpp_engine, llamacpp_sweep, llamacpp_tuning  # noqa: E402
-from lutin import measured_speed, model_fit, model_limits, model_variants, offline, web_app  # noqa: E402
+from lutin import measured_speed, model_compat, model_fit, model_limits, model_variants, offline, web_app  # noqa: E402
+from lutin.llamacpp_engine import model_files  # noqa: E402
 from test_web_app_chat import AXE, CHROME, SETTLED, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
 
 SHARES = (("q2_K", 0.55), ("q4_K_M", 1.0), ("q6_K", 1.35), ("q8_0", 1.75), ("fp16", 6.0))
@@ -334,6 +335,59 @@ class Optimise(unittest.TestCase):
         self.click(self.button("Revenir"))
         self.page.attendre("!%s.querySelector('.in-use')" % self.AT)
         self.assertEqual(self.kept, {})
+        self.assertEqual(self.page.erreurs, [])
+
+    def test_a_recommended_model_that_is_here_is_measured_while_llama_cpp_sleeps(self):
+        """It was named after its repository, which the three buttons looked for in vain, and two of them asked for an engine already started."""
+        several = [one for one in T.A._CATALOGUE["modeles"] if len(one.get("precisions") or ()) > 1]
+        model = min(several, key=lambda one: one["precisions"][0]["go"])  # it fits the fictitious machine
+        name = model_files.installed_name(model["precisions"][0]["fichier"])
+        here = {"installes": [name], "actif": True, "tailles": {name: int(model["precisions"][0]["go"] * 1e9)}}
+        asked = []
+
+        def measured(_engine, wanted, *_):
+            asked.append(("speed", wanted))
+            time.sleep(1.0)
+            return {"ok": True, "tok_s": 20.0}
+
+        def follows(_engine, wanted, *_):
+            asked.append(("limits", wanted))
+
+        self.addCleanup(engine_metrics.STATE.update, en_cours=False, erreur="")
+        self.addCleanup(lambda: (T.A.DATA / engine_metrics.FILE).unlink(missing_ok=True))
+        engine = llamacpp_engine.LlamaCppEngine
+        for patch in (
+            mock.patch.object(engine, "models", lambda self: here),
+            mock.patch.object(engine, "server_installed", lambda self: Path("llama-server")),
+            mock.patch.object(engine, "server_ready", lambda self: Path("llama-server")),
+            mock.patch.object(engine, "version", lambda self: "1"),
+            mock.patch.object(engine, "is_external", lambda self: False),
+            mock.patch.object(model_compat, "roles_for", lambda *a: {"polyvalent": mock.Mock(id="x", modele=model)}),
+            mock.patch.object(engine_metrics.engine_bench, "measure", measured),
+            mock.patch.object(engine_metrics.engine_bench, "reading", lambda *_: []),
+            mock.patch.object(model_limits, "_measure", follows),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.page.aller(T.BASE + "/app/?again=%s#/models/recommended" % time.time())
+        self.page.attendre("!!%s" % self.AT)
+        in_panel = "[...%s.querySelectorAll('button')].find(b => b.innerText.includes(%s))"
+        self.click(in_panel % (PANEL, json.dumps("Mesurer de nouveau")))
+        limits = in_panel % ("document.querySelector('.model-limits')", json.dumps("Mesurer"))
+        self.page.attendre(
+            "(%s)?.disabled === true" % limits
+        )  # one measure at a time: its button waits for the end of the first
+        self.page.attendre("(%s)?.disabled === false" % limits, 30)
+        self.click(limits)
+        for _ in range(200):
+            if len(asked) > 1:
+                break
+            time.sleep(0.05)
+        self.assertEqual(asked, [("speed", name), ("limits", name)])
+        self.click(self.button("Optimiser"))
+        self.page.attendre("!!%s.querySelector('[role=progressbar]')" % self.AT)
+        self.assertEqual(self.asked, [name])
+        self.assertFalse(self.js("!!%s.querySelector('.problem')" % PANEL))
         self.assertEqual(self.page.erreurs, [])
 
     def test_how_far_the_model_follows_is_shown_and_can_be_ignored(self):

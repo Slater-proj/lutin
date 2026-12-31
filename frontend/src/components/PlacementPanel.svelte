@@ -9,7 +9,7 @@
   import SpeedGauge from "./SpeedGauge.svelte";
   import SpeedSearch from "./SpeedSearch.svelte";
   import { api, ApiError } from "../lib/api";
-  import { downloadLabel, variantsPath, type Entry } from "../lib/library";
+  import { downloadLabel, nameHere, variantsPath, type Entry } from "../lib/library";
   import { language, t, type MessageKey } from "../lib/messages";
   import { memoryText, contextSteps, faithfulness, lighter, planPath, precisionName, type PlanAnswer } from "../lib/placement";
 
@@ -117,7 +117,7 @@
     const one = shown;
     try {
       const found = await api<PlanAnswer>("GET", planPath(engine, {
-        ref: one.id, revision: one.revision, size: one.size_gb ? one.size_gb * 1e9 : undefined, installed: one.installed, context: context || undefined, insist, exact,
+        ref: nameHere(one), revision: one.revision, size: one.size_gb ? one.size_gb * 1e9 : undefined, installed: one.installed, context: context || undefined, insist, exact,
       }));
       if (!alive || mine !== seq) return;
       if (!found.detected) {
@@ -168,7 +168,7 @@
     measuring = true;
     problem = "";
     try {
-      await api("POST", `/engines/${encodeURIComponent(engine)}/measure`, { model: shown.id, mode: "quick" });
+      await api("POST", `/engines/${encodeURIComponent(engine)}/measure`, { model: nameHere(shown), mode: "quick" });
       let state = { running: true, error: "" };
       while (alive && state.running) {
         await new Promise((done) => setTimeout(done, 1000));
@@ -290,8 +290,8 @@
         <span class="muted">{t("placement.verify_none")}</span>
       {/if}
     </div>
-    {#if engine === "llamacpp" && shown.installed && !blocked}<SpeedSearch model={shown.id} {canConfigure} onchanged={() => void ask()} />{/if}
-    {#if shown.installed && !blocked}<ModelLimits {engine} model={shown.id} {canConfigure} />{/if}
+    {#if engine === "llamacpp" && shown.installed && !blocked}<SpeedSearch model={nameHere(shown)} {canConfigure} waiting={measuring} onchanged={() => void ask()} />{/if}
+    {#if shown.installed && !blocked}<ModelLimits {engine} model={nameHere(shown)} {canConfigure} waiting={measuring} />{/if}
   {:else if !problem}
     <p class="muted" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> {t("placement.working")}</p>
   {/if}

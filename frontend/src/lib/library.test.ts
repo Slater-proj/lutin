@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, recommendedPath, removePath, searchPath, shortName, sizesShown, variantsPath } from "./library";
+import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, nameHere, recommendedPath, removePath, searchPath, shortName, sizesShown, variantsPath } from "./library";
 
 describe("paths", () => {
   it("encode the engine, the words and the repository", () => {
@@ -82,5 +82,14 @@ describe("bestVariant", () => {
   });
   it("advises nothing when nothing runs well (the machine not measured yet: no verdict)", () => {
     expect(bestVariant([v(14, "tight"), { size_gb: 5, fit: null, download: { possible: true, reason: "" }, installed: false }])).toBeNull();
+  });
+});
+
+describe("the name to give the server", () => {
+  it("is the one of the engine once the model is here, the one of the list before", () => {
+    const repository = { id: "owner/Model-GGUF", installed_as: "Model-Q4_K_M" };
+    expect(nameHere({ ...repository, installed: true })).toBe("Model-Q4_K_M");
+    expect(nameHere({ ...repository, installed: false })).toBe("owner/Model-GGUF");
+    expect(nameHere({ id: "qwen3:8b", installed: true, installed_as: "" })).toBe("qwen3:8b");
   });
 });

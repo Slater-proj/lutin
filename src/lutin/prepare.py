@@ -122,7 +122,7 @@ def _engine(engine, stop):
     """Installed when it is missing, started when it is stopped, and answering at the end."""
     for name in ("installer", "demarrer"):
         state = engine.status()
-        if state["actif"]:
+        if engines.ready(state):
             return
         if name == "installer" and state["installe"]:
             continue
@@ -151,7 +151,7 @@ def _engine(engine, stop):
             raise Failed(task.get("erreur") or _t("Le moteur n'a pas pu être préparé."))
     _note("engine", text=_t("le moteur démarre"), done=0, total=0)
     limit = time.monotonic() + PATIENCE
-    while not engine.status()["actif"]:
+    while not engines.ready(engine.status()):
         if time.monotonic() > limit:
             raise Failed(_t("Le moteur est installé, mais il ne répond pas encore. Réessaie dans un instant."))
         _wait(stop)

@@ -120,7 +120,7 @@ def _preparation(profile):
     from here: `engine.reason`), `offline`, `no_model`, or null. The page compares the space left with what is asked for."""
     engine, state = _m.current_engine(), _m.engine_state()
     about, installed = engine.status(), set(state["installes"])
-    action = "none" if about["actif"] else "start" if about["installe"] else "install"
+    action = "none" if engines.ready(about) else "start" if about["installe"] else "install"
     possible = engine.actions().get({"install": "installer", "start": "demarrer"}.get(action)) or {}
     chosen = _model_compat.roles_for(profile, _m._CATALOGUE, engine, installed, easy=True)
     role = next((one for one in _models.USES["unsure"] if chosen.get(one)), "")

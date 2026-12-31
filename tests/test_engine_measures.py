@@ -20,7 +20,7 @@ for key, value in {
 
 from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import engine_metrics as MM  # noqa: E402
-from lutin import measured_speed  # noqa: E402
+from lutin import engines, measured_speed  # noqa: E402
 
 
 class Flux:
@@ -179,6 +179,29 @@ class Measures(unittest.TestCase):
         with self.assertRaises(ValueError):
             MM.launch(self.dossier, FauxMoteur(), "inconnu", synchrone=True)
         self.assertEqual(MM.load(self.dossier), [], "rien n'est noté quand rien n'a été mesuré")
+
+    def test_an_engine_that_starts_at_the_first_request_is_measured_while_it_sleeps(self):
+        """llama.cpp stops when nobody uses it and has no button to start it: « start it first » could not be obeyed."""
+
+        class Asleep(FauxMoteur):
+            def status(self):
+                return {"actif": False, "installe": True, "a_la_demande": True, "version": "1.2"}
+
+        MM.launch(self.dossier, Asleep(), "petit", synchrone=True)
+        self.assertTrue(MM.load(self.dossier)[-1]["ok"])
+        self.assertEqual([one["modele"] for one in MM.candidates({"a": Asleep()}, {})], ["petit"])
+
+    def test_the_llama_cpp_of_lutin_is_ready_without_running(self):
+        engine = engines.ENGINES["llamacpp"]
+        for program, ready in ((None, False), ("llama-server", True)):
+            with (
+                mock.patch.object(engine, "is_external", lambda: False),
+                mock.patch.object(engine, "server_installed", lambda program=program: program),
+                mock.patch.object(engine, "server_ready", lambda program=program: program),
+                mock.patch.object(engine, "version", lambda: ""),
+            ):
+                status = engine.status()
+            self.assertEqual((status["actif"], engines.ready(status)), (False, ready))
 
     def test_one_measure_at_a_time(self):
         MM.STATE["en_cours"] = True

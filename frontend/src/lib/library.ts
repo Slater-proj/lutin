@@ -18,6 +18,7 @@ export interface Entry {
   approximate: boolean;
   fit: Fit;
   installed: boolean;
+  installed_as: string; // its name on the engine once it is here (a repository's model is named after its file), "" before
   in_use: boolean;
   summary: string;
   download: { possible: boolean; reason: string; insist?: boolean }; // `insist`: refused for its speed alone, the person may try anyway
@@ -61,6 +62,9 @@ export function searchPath(engine: string, options: SearchOptions): string {
   if (options.uncensored) query.set("uncensored", "1");
   return `${base(engine)}/search?${query.toString()}`;
 }
+
+/** The name to give the server for this model: the one it has on the engine once it is here. */
+export const nameHere = (entry: Pick<Entry, "id" | "installed" | "installed_as">): string => (entry.installed && entry.installed_as) || entry.id;
 
 /** A model is offered for download only when the server says it can be; otherwise its reason is shown instead of the button. */
 export function canDownload(entry: Pick<Entry, "download">): boolean {

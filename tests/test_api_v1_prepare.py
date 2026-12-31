@@ -171,6 +171,17 @@ class Prepare(unittest.TestCase):
         with mock.patch.object(fit_assistant, "judged", lambda *a, **k: dict(judged(*a), juste=True)):
             self.assertIsNotNone(self.ask()[1]["plan"]["model"], "all tight: the best of them")
 
+    def test_an_engine_that_starts_at_the_first_request_is_not_waited_for(self):
+        """llama.cpp, installed and at rest: the plan said that it could not be started, and the work waited for it in vain."""
+        self.engine.installed = True
+        status = self.engine.status
+        self.engine.status = lambda: dict(status(), a_la_demande=self.engine.installed)
+        self.engine.actions = lambda: {"demarrer": {"possible": False, "raison": "Il démarre tout seul."}}
+        plan = self.ask()[1]["plan"]
+        self.assertEqual((plan["engine"]["action"], plan["blocker"]), ("none", None))
+        self.ask("POST", {"confirm": True})
+        self.assertEqual((self.wait()["state"], self.engine.did), ("done", []))
+
     def test_what_is_there_is_not_done_again(self):
         self.engine.installed = self.engine.active = True
         self.models = [self.ask()[1]["plan"]["model"]["model"]["id"]]

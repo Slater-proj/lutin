@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 from . import app_context as _context
-from . import engine_bench, engine_metrics, gate
+from . import engine_bench, engine_metrics, engines, gate
 from .config import replace_retrying
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
@@ -236,7 +236,7 @@ def verdict(thinking):
 
 def launch(engine, model, window, thinks, synchronous=False):
     """Measure this model in the background. ValueError when the engine is stopped, lacks the model or is measured."""
-    if not engine.status().get("actif"):
+    if not engines.ready(engine.status()):
         raise ValueError(_t("Ce moteur ne répond pas : démarre-le d'abord (Modèles › Moteurs)."))
     if model not in (engine.models().get("installes") or []):
         raise ValueError(_t("Ce modèle n'est pas installé sur ce moteur : {}").format(str(model)[:60]))

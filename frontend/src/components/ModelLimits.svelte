@@ -9,7 +9,7 @@
   import { language, t } from "../lib/messages";
   import { scale, short, type Limits, type Mark } from "../lib/model_limits";
 
-  let { engine, model, canConfigure }: { engine: string; model: string; canConfigure: boolean } = $props();
+  let { engine, model, canConfigure, waiting = false }: { engine: string; model: string; canConfigure: boolean; waiting?: boolean } = $props(); // `waiting`: the panel measures the speed
 
   const uid = $props.id();
   const seconds = new Intl.NumberFormat(language(), { maximumFractionDigits: 0 });
@@ -93,7 +93,7 @@
     {#if limits?.running}
       <button type="button" class="button" disabled={busy || !canConfigure} onclick={() => send({ stop: true })}>{t("search.stop")}</button>
     {:else}
-      <button type="button" class="button" disabled={busy || !limits || limits.busy || !canConfigure} onclick={() => send()}><Icon name="search" size={16} />{" "}{t(measure ? "placement.measure_again" : "limits.start")}</button>
+      <button type="button" class="button" disabled={busy || waiting || !limits || limits.busy || !canConfigure} onclick={() => send()}><Icon name="search" size={16} />{" "}{t(measure ? "placement.measure_again" : "limits.start")}</button>
     {/if}
   </div>
 

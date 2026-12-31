@@ -22,6 +22,7 @@ from lutin import (
     model_trust,
     model_variants,
 )  # noqa: E402
+from lutin.llamacpp_engine import model_files  # noqa: E402
 
 A = V.A
 ENTRY_KEYS = [
@@ -33,6 +34,7 @@ ENTRY_KEYS = [
     "in_use",
     "incomplete",
     "installed",
+    "installed_as",
     "licence",
     "name",
     "removable",
@@ -322,6 +324,28 @@ class LlamaCpp(InUse):
             [(v["revision"], v["size_gb"]) for v in answer["variants"]],
             [("Model-Q4_K_M.gguf", 4.9), ("Model-Q8_0.gguf", 8.5)],
         )
+
+    def test_a_recommended_model_that_is_here_says_the_name_it_has_on_the_engine(self):
+        """It was called after its repository, which nothing that measures it, plans it or tunes it could find."""
+        model = next(one for one in A._CATALOGUE["modeles"] if len(one.get("precisions") or ()) > 1)
+        taken = model["precisions"][1]["fichier"]
+        name = model_files.installed_name(taken)
+        roles, kept = {"polyvalent": mock.Mock(id=model["id"], modele=model)}, A.settings()
+        for here, expected in (([], (False, "", False)), ([name], (True, name, True))):
+            with (
+                mock.patch.object(model_fit, "ready_profile", lambda *a: hardware.demo_profile()),
+                mock.patch.object(model_compat, "roles_for", lambda *a: roles),
+                mock.patch.object(
+                    engines.ENGINES["llamacpp"],
+                    "models",
+                    lambda here=here: {"actif": True, "installes": here, "tailles": {}},
+                ),
+                mock.patch.object(A, "settings", lambda: dict(kept, modele=name)),
+            ):
+                (shown,) = get("/engines/llamacpp/models/recommended")[1]["models"]
+            self.assertEqual(shown["id"], model["depot"])
+            self.assertEqual((shown["installed"], shown["installed_as"], shown["in_use"]), expected)
+        self.assertEqual(shown["revision"], taken, "the precision that is here, not another one")
 
     def test_a_server_started_without_lutin_is_said_instead_of_nothing_fits(self):
         engine = engines.ENGINES["llamacpp"]

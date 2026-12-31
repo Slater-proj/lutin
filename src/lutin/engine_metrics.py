@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import engine_bench, memory_peak
+from . import engine_bench, engines, memory_peak
 from .config import replace_retrying
 from .i18n import t as _t
 from . import app_context as _context
@@ -97,14 +97,14 @@ def ranking(mesures):
 
 
 def candidates(moteurs_, settings):
-    """The ACTIVE engines on which a measurement is possible, with the model that would be used.
+    """The engines on which a measurement is possible now, with the model that would be used.
 
-    Returns [{moteur, nom, modele}]. A stopped engine is not started in the user's place.
+    Returns [{moteur, nom, modele}]. A stopped engine is not started in the user's place, unless the first request does it.
     """
     result = []
     for engine in moteurs_.values():
         try:
-            if not engine.status().get("actif"):
+            if not engines.ready(engine.status()):
                 continue
             installed = list(engine.models().get("installes") or [])
         except Exception:  # noqa: BLE001  (an engine that does not answer is simply not offered)
@@ -161,7 +161,7 @@ def launch(
     """
     if mode not in engine_bench.PASSES:
         mode = "rapide"
-    if not moteur.status().get("actif"):
+    if not engines.ready(moteur.status()):
         raise ValueError(_t("Ce moteur ne répond pas : démarre-le d'abord (Modèles › Moteurs)."))
     if model not in (moteur.models().get("installes") or []):
         raise ValueError(_t("Ce modèle n'est pas installé sur ce moteur : {}").format(str(model)[:60]))

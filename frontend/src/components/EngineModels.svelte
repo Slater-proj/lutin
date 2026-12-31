@@ -460,7 +460,7 @@
           {/if}
           {#if other.repo.trim()}
             {@render offer("other", { id: other.repo.trim(), name: other.repo.trim(), revision: engine === "ollama" ? "" : other.revision.trim(), size_gb: null, approximate: false, fit: null,
-                                      installed: false, in_use: false, summary: "", download: { possible: true, reason: "" }, has_variants: false, incomplete: false, removable: false })}
+                                      installed: false, installed_as: "", in_use: false, summary: "", download: { possible: true, reason: "" }, has_variants: false, incomplete: false, removable: false })}
           {/if}
         </div>
         <p class="muted">{t("emodels.other_help." + (engine === "ollama" ? "ollama" : engine === "llamacpp" ? "llamacpp" : "repo") as MessageKey)}</p>

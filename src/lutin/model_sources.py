@@ -112,13 +112,16 @@ def entry(
     removable=None,
     strengths=(),
     licence=None,
+    installed_as=None,
 ):
     """One model, in the shape every source gives.
 
     `fit` is the verdict as the judge writes it (`{niveau, texte}`). An installed model is removable unless said.
     `strengths`: the roles it is good at, when the source rates them (the catalogue of Lutin), so that every card says
     it whatever the engine. `licence`: `{name, free, note}` of a model of the catalogue (`note`: one sentence when it is
-    not a standard free licence), None when the source does not say it.
+    not a standard free licence), None when the source does not say it. `installed_as`: the name of an installed model on
+    its engine when it is not `ident` (a repository, whose file gives its name to the model): what measures it, plans it
+    or runs it wants that one.
     """
     return {
         "id": ident,
@@ -136,6 +139,7 @@ def entry(
         "removable": bool(installed) if removable is None else bool(removable and installed),
         "strengths": list(strengths),
         "licence": licence,
+        "installed_as": (installed_as or ident) if installed else "",
     }
 
 
@@ -252,6 +256,8 @@ class CatalogueSource(ModelSource):
             size_gb=offered["size_gb"],
             fit=offered["fit"],
             installed=offered["installed"],
+            installed_as=offered["installed_as"],
+            in_use=offered["installed"] and offered["installed_as"] == str(_m.settings().get("modele") or ""),
             summary=_t(model.get("phrase", "")),
             strengths=strengths_of(model),
             can=can or self.engine.downloadable(),
@@ -493,6 +499,7 @@ class LlamaCppSource(CatalogueSource):
                 size_gb=round(item["taille"] / 1e9, 1) if item["taille"] else None,
                 fit=judge(item["taille"] / 1e9, entry=base, name=ref) if item["taille"] else None,
                 installed=installed_name(item["fichier"]) in here,
+                installed_as=installed_name(item["fichier"]),
                 can=self.engine.downloadable(),
             )
             for item in files
@@ -555,6 +562,7 @@ class ManagedSource(ModelSource):
                 size_gb=item["go"],
                 fit=item["adequation"],
                 installed=item["installe"],
+                installed_as=item.get("nom_ici"),
                 can=self._can(),
             )
             for item in self._managed().recommended(self.engine.id, **({"uncensored": True} if uncensored else {}))
@@ -607,6 +615,7 @@ class ManagedSource(ModelSource):
                 size_gb=q.get("go"),
                 fit=q.get("adequation"),
                 installed=bool(q.get("installe")),
+                installed_as=q.get("nom_ici"),
                 can=self._can(),
             )
             for q in self._managed().quantizations(self.engine.id, ref)

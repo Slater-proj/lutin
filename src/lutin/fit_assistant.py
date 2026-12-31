@@ -468,7 +468,9 @@ def advise(entries):
 
 
 def offer(engine, model, profile=None, installed=(), depots=True):
-    """How this engine would take a model of the catalogue here: {"id", "revision", "size_gb", "fit", "installed"}.
+    """How this engine would take a model of the catalogue here: {"id", "revision", "size_gb", "fit", "installed",
+    "installed_as"}. `installed_as`: the name it has on this engine once it is here, "" before; a model downloaded from a
+    repository is named after its file, and only that name is known to what measures or runs it.
 
     With `depots`, an engine that takes files of Hugging Face gets the precision that suits the machine; the others, and
     a model without precisions, get its Ollama name."""
@@ -476,7 +478,14 @@ def offer(engine, model, profile=None, installed=(), depots=True):
     if not listed:
         here = model["id"] in installed
         fit = verdict(engine, model["go"] * GB, model, download=not here, profile=profile)
-        return {"id": model["id"], "revision": "", "size_gb": model["go"], "fit": fit, "installed": here}
+        return {
+            "id": model["id"],
+            "revision": "",
+            "size_gb": model["go"],
+            "fit": fit,
+            "installed": here,
+            "installed_as": model["id"] if here else "",
+        }
     from .llamacpp_engine.model_files import installed_name
 
     here = next((index for index, one in enumerate(listed) if installed_name(one["fichier"]) in installed), None)
@@ -498,6 +507,7 @@ def offer(engine, model, profile=None, installed=(), depots=True):
         "size_gb": chosen["go"],
         "fit": fits[index],
         "installed": index == here,
+        "installed_as": installed_name(chosen["fichier"]) if index == here else "",
     }
 
 

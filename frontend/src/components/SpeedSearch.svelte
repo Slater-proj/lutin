@@ -7,7 +7,7 @@
   import { language, t } from "../lib/messages";
   import { bars, optionsName, progress, type Figures, type Search } from "../lib/speed_search";
 
-  let { model, canConfigure, onchanged }: { model: string; canConfigure: boolean; onchanged?: () => void } = $props();
+  let { model, canConfigure, waiting = false, onchanged }: { model: string; canConfigure: boolean; waiting?: boolean; onchanged?: () => void } = $props();
 
   const PATH = "/engines/llamacpp/sweep";
   const uid = $props.id();
@@ -79,7 +79,7 @@
     {#if running && mine}
       <button type="button" class="button" disabled={busy || !canConfigure} onclick={() => send({ stop: true })}>{t("search.stop")}</button>
     {:else}
-      <button type="button" class="button" disabled={busy || running || !canConfigure} onclick={() => send({ model })}><Icon name="spark" size={16} />{" "}{t(mine ? "search.again" : "search.start")}</button>
+      <button type="button" class="button" disabled={busy || running || waiting || !canConfigure} onclick={() => send({ model })}><Icon name="spark" size={16} />{" "}{t(mine ? "search.again" : "search.start")}</button>
     {/if}
   </div>
 
