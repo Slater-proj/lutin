@@ -619,7 +619,7 @@ def window_of(engine, name):
     """The window that suits this model on this machine, 0 while the machine is not known."""
     if accepted := accepted_window(engine, name):
         return accepted
-    if engine.online:
+    if getattr(engine, "online", False):
         return _m.DEFAULT_SETTINGS["num_ctx"]  # nothing of it is held here
     profile = model_fit.ready_profile()
     if profile is None or machine(profile, models_folder(engine)) is None:

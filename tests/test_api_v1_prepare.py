@@ -55,8 +55,11 @@ class Prepare(unittest.TestCase):
         real = engines.by_id(engines.OLLAMA)
         for name in ("grid", "loop_capabilities", "models"):
             setattr(self.engine, name, getattr(real, name))
-        kept = {key: A.settings()[key] for key in ("modele", "num_ctx", "routage")}
-        self.addCleanup(A.save_settings, kept)
+        # each test starts from the settings of a first launch: what another one kept would change what is advised
+        path = A.DATA / "reglages.json"
+        before = path.read_bytes() if path.exists() else None
+        self.addCleanup(lambda: path.unlink(missing_ok=True) if before is None else path.write_bytes(before))
+        path.unlink(missing_ok=True)
         self.addCleanup(prepare._reset)
         self.addCleanup(engines.TASKS.clear)
         self.addCleanup(A.PULLS.clear)

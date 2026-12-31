@@ -146,7 +146,10 @@ class TeamPage(unittest.TestCase):
             self.assertIn("Lutin prépare l'espace de travail", self.text(), "a big project takes a while to copy")
             self.assertNotIn("Attend ta décision", self.text())
             go.set()
-        self.eventually(lambda: T.appel("GET", "/team/" + started["id"])["phase"] == "working", "the plan is approved")
+        # git makes the workspace: a second alone, fifteen on a busy machine (the page says that it is being prepared)
+        self.eventually(
+            lambda: T.appel("GET", "/team/" + started["id"])["phase"] == "working", "the plan is approved", seconds=60
+        )
         p.attendre("document.querySelector('.team .card').innerText.includes('Au travail')")
         self.assertEqual(p.evaluer("document.querySelectorAll('.team .workers > li').length"), 2)
         self.assertEqual(p.evaluer("document.querySelectorAll('.team .card .flow').length"), 1, "the graph of the team")
