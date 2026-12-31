@@ -824,8 +824,9 @@ def conv_write(c):
     if c.get("temporaire"):  # a temporary chat: in memory only, never the store, never the work folder
         _keep_temporary(c)
         return
-    from . import store
+    from . import projects, store
 
+    projects.ensure(str(c.get("travail") or ""))
     store.write(c)  # one transaction: a reader never sees half of it (ADR 0017)
     try:
         copy_to_work_folder(c)

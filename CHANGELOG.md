@@ -338,6 +338,9 @@ first point below is why.
 
 ### Since 3.0.0rc8
 
+- **A conversation is found in its project from its first message**: written in a folder just added, it belonged to no project until the Projects screen
+  had been opened. Those left out go back to their project.
+- **The folder of a conversation takes its new title** even when an antivirus is reading a file in it at that moment.
 - **« Measure » works while llama.cpp sleeps**: it asked to start the engine first, which has no such button; « Optimise », beside, started it by itself.
   « Prepare Lutin for me » waited for it in the same way.
 - **A recommended model that is already here is found**: it was looked for under the name of its repository instead of its own; its card also says when it

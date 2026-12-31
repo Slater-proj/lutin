@@ -69,6 +69,27 @@ class Settings(Base):
         projects.sync(A.read_config())
         self.assertEqual(len([p for p in projects.listing() if p["id"] == "site"]), 1, "once")
 
+    def listed(self):
+        cfg = {"travail": str(self.main), "travaux": [{"id": "site", "nom": "Site", "chemin": str(self.site)}]}
+        self.config.write_text(json.dumps({"emplacements": cfg}), encoding="utf-8")
+
+    def test_a_conversation_belongs_to_its_project_before_the_projects_are_ever_read(self):
+        """Only `GET /projects` made the project of a new folder: a conversation written before it was one of no project."""
+        self.listed()
+        storage.conv_write({"id": "0000000d", "titre": "x", "travail": "site", "messages": []})
+        self.assertEqual(projects.get("site")["conversations"], 1)
+        storage.conv_write({"id": "0000000e", "titre": "x", "travail": "gone", "messages": []})
+        self.assertIsNone(projects.get("gone"), "a folder that is not in the list makes no project")
+
+    def test_a_conversation_left_out_goes_back_to_its_project(self):
+        for ident, folder in (("0000000d", "site"), ("0000000e", "gone"), ("0000000f", "")):
+            store.write({"id": ident, "titre": "x", "maj": "", "travail": folder, "messages": []})
+        self.listed()
+        projects.sync(A.read_config())
+        self.assertEqual(
+            {c["id"]: c["project"] for c in store.listing()}, {"0000000d": "site", "0000000e": "", "0000000f": ""}
+        )
+
     def test_the_settings_of_a_project_are_checked_and_kept(self):
         changed = projects.update(
             "principal",

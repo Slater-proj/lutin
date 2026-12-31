@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 from . import app_context as _context
+from . import config
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -518,7 +519,7 @@ def follow_title(conv):
     if folder.name == name or not folder.is_dir() or folder.is_symlink() or target.exists():
         return False
     try:
-        folder.rename(target)
+        config.replace_retrying(folder, target)  # an antivirus or an indexer holds a new file for a moment
     except OSError as error:
         _m.log_event(f"Le dossier de la conversation garde son nom : {error}")
         return False

@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import prompt_layout, workspaces
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
 
@@ -100,7 +101,10 @@ def _connection() -> sqlite3.Connection:
 
 def sync(cfg: dict) -> None:
     """Every work folder of the configuration has its project (a folder added after M-4 too); a folder moved by hand
-    moves the main folder of its project. Nothing is removed: a project outlives its folder's place in the list."""
+    moves the main folder of its project. Nothing is removed: a project outlives its folder's place in the list.
+
+    A conversation written before its project existed here was stored as one of no project, though it says which folder it
+    works in: it goes back to it."""
     if not _ready():
         return
     from . import store
@@ -128,10 +132,27 @@ def sync(cfg: dict) -> None:
                         "UPDATE project_folders SET path = ? WHERE project = ? AND main = 1",
                         (entry["chemin"], entry["id"]),
                     )
+            connection.execute(
+                "UPDATE conversations SET project = json_extract(fields, '$.travail') WHERE project = '' AND json_valid(fields)"
+                " AND json_extract(fields, '$.travail') IN (SELECT id FROM projects)"
+            )
             connection.execute("COMMIT")
         except BaseException:
             connection.execute("ROLLBACK")
             raise
+
+
+def ensure(ident: str) -> None:
+    """The work folder `ident` has its project before something is stored as belonging to it. Only `GET /projects` made it, so
+    a conversation written before that screen was read belonged to no project."""
+    if not ident or not _ready():
+        return
+    from . import store
+
+    with store.LOCK:
+        known = _connection().execute("SELECT 1 FROM projects WHERE id = ?", (ident,)).fetchone()
+    if not known and workspaces.by_id(cfg := _m.read_config(), ident):  # a folder that left the list makes no project
+        sync(cfg)
 
 
 def get(ident: str) -> dict | None:

@@ -1,5 +1,6 @@
 """One folder per conversation in the working folder: a readable, stable name, found again from the end of the identifier, announced to the model."""
 
+import os
 import json
 import tempfile
 import unittest
@@ -114,10 +115,26 @@ class TheFolderFollowsTheTitle(unittest.TestCase):
         self.assertEqual((folder / "jeu.html").read_text(encoding="utf-8"), "<p>zéro</p>")
 
     def test_a_folder_in_use_keeps_its_name_and_the_title_changes(self):
-        with mock.patch.object(Path, "rename", side_effect=PermissionError("in use")):
+        with mock.patch.object(produced_files.config, "replace_retrying", side_effect=PermissionError("in use")):
             self.assertEqual(m.conv_rename(self.conv["id"], "Autre")["titre"], "Autre")
         self.assertTrue(self.page.is_file())
         self.assertEqual(produced_files.read(self.conv["id"], self.ident)[0], b"<p>un</p>")
+
+    def test_a_folder_held_for_a_moment_still_takes_its_name(self):
+        """An antivirus or an indexer reads a file just written: the folder kept its old name for good."""
+        real, refused = os.replace, []
+
+        def replace(before, after):
+            if Path(before).is_dir() and len(refused) < 3:
+                refused.append(before)
+                raise PermissionError("held")
+            real(before, after)
+
+        with mock.patch("os.replace", replace):
+            m.conv_rename(self.conv["id"], "Autre")
+        self.assertEqual(len(refused), 3)
+        [folder] = (self.root / "conversations").iterdir()
+        self.assertTrue(folder.name.startswith("autre-"), folder.name)
 
     def test_a_link_that_leaves_the_project_is_not_followed(self):
         outside = Path(tempfile.mkdtemp(prefix="lutin-out-")).resolve()
