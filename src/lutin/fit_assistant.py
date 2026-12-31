@@ -33,6 +33,7 @@ from . import (
     offline,
     placement,
     placement_texts,
+    storage,
     updates,
 )
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -609,8 +610,15 @@ def wanted_window(profile):
     return min(usual, low_end_mode.SMALL_MACHINE_CTX) if profile.sans_gpu() else usual
 
 
+def accepted_window(engine, name):
+    """The size the person accepted for this model alone, or 0."""
+    return int(_m.settings()["fenetres_par_modele"].get(storage.window_key(engine.id, name)) or 0)
+
+
 def window_of(engine, name):
     """The window that suits this model on this machine, 0 while the machine is not known."""
+    if accepted := accepted_window(engine, name):
+        return accepted
     if engine.online:
         return _m.DEFAULT_SETTINGS["num_ctx"]  # nothing of it is held here
     profile = model_fit.ready_profile()

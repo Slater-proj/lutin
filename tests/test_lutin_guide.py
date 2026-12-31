@@ -41,6 +41,8 @@ class TheGuide(unittest.TestCase):
         for words, name in (
             ("fenêtre de contexte", "num_ctx"),
             ("Fenetre de CONTEXTE", "num_ctx"),
+            ("taille du contexte", "num_ctx"),
+            ("adapter la taille du contexte", "num_ctx_auto"),
             ("context window", "num_ctx"),
             ("garder le modèle en mémoire", "keep_alive_min"),
         ):

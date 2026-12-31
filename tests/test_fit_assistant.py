@@ -513,7 +513,7 @@ class TheWindowFollowsTheModel(unittest.TestCase):
         return now["num_ctx"], now["fenetre_auto"]
 
     def test_each_model_gets_its_own(self):
-        A.save_settings({"modele": self.SMALL, "num_ctx": 8192, "fenetre_auto": True})  # what the first launch keeps
+        A.save_settings({"modele": self.SMALL, "fenetre_auto": True})  # what the first launch keeps
         self.assertEqual(self.kept(), (8192, True))
         A.save_settings({"modele": self.BIG})
         self.assertEqual(self.kept(), (24576, True), "a bigger one is not held back by the first")
@@ -530,6 +530,26 @@ class TheWindowFollowsTheModel(unittest.TestCase):
         self.assertEqual(self.kept(), (16384, False))
         A.save_settings({"fenetre_auto": True})
         self.assertEqual(self.kept(), (8192, True), "given back to Lutin")
+
+    def test_a_size_accepted_for_one_model_leaves_the_others_alone(self):
+        from lutin import lutin_guide
+        from lutin.agent import room
+
+        A.save_settings({"modele": self.BIG})
+        [smaller] = lutin_guide.lighter(A.settings(), "again")  # it lacked memory
+        self.assertEqual((smaller["scope"], smaller["before"]), ("model", 24576))
+        A.save_settings({"num_ctx": 12288, "fenetre_auto": True})
+        self.assertEqual(self.kept(), (12288, True))
+        made = {"messages": [{"role": "user", "content": "Make a pinball game."}]}
+        self.assertFalse(room.give(made, A.settings()), "no longer window for a model that lacked memory")
+        A.save_settings({"modele": "unknown"})
+        self.assertEqual(self.kept(), (24576, True))
+        A.save_settings({"modele": self.BIG, "fenetre_auto": True})
+        self.assertEqual(self.kept(), (12288, True), "still the size accepted for it")
+        A.save_settings({"fenetre_auto": False})
+        self.assertEqual(lutin_guide.lighter(A.settings(), "")[0]["scope"], "everywhere")
+        A.save_settings({"fenetre_auto": True})
+        self.assertEqual(self.kept(), (24576, True), "given back to Lutin")
 
     def test_a_turn_fits_the_model_it_uses(self):
         from lutin import agent

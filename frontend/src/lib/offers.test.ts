@@ -15,5 +15,6 @@ describe("a setting that is proposed", () => {
 
   it("is written under its own name, and nothing else", () => {
     expect(written({ setting: "num_ctx", value: 32768, before: 8192, scope: "everywhere", name: "", why: "", then: "" })).toEqual({ num_ctx: 32768 });
+    expect(written({ setting: "num_ctx", value: 8192, before: 24576, scope: "model", name: "", why: "", then: "" })).toEqual({ num_ctx: 8192, num_ctx_auto: true });
   });
 });

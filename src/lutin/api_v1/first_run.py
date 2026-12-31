@@ -202,7 +202,6 @@ def start_preparation(request):
         _prepare.launch(
             _m.current_engine(),
             [(step, choice["model"]["id"], choice["model"]["name"]) for step, choice in models],
-            window=main["context_tokens"],
             router=bool(fast),
         )
     except ValueError as error:

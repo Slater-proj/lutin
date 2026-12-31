@@ -25,7 +25,7 @@
 {#each offers as offer, index (index)}
   <div class="offer">
     <p class="what"><Icon name="settings" size={16} /><strong>{offer.name}</strong> <span class="values"><span class="visually-hidden">{t("offer.from")} </span>{valueText(offer.setting, offer.before)}<span class="arrow" aria-hidden="true">→</span><span class="visually-hidden"> {t("offer.to")} </span><b>{valueText(offer.setting, offer.value)}</b></span></p>
-    <p class="why">{typeset(offer.why)} {t(offer.scope === "conversation" ? "offer.this_conversation" : "offer.everywhere")}</p>
+    <p class="why">{typeset(offer.why)} {t(offer.scope === "conversation" ? "offer.this_conversation" : offer.scope === "model" ? "offer.this_model" : "offer.everywhere")}</p>
     {#if done.includes(index)}
       <p class="done" role="status"><Icon name="check" size={16} />{t("offer.done")}</p>
     {:else if onapply && (offer.scope === "conversation" || may())}

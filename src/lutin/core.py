@@ -95,6 +95,8 @@ DEFAULT_SETTINGS = {
     # The window follows the model in use (`fit_assistant.window_of`): False once the person typed theirs, None in the settings of
     # an older version, which did not say who chose.
     "fenetre_auto": None,
+    # {"engine|model": tokens, as text}: the size accepted for one model alone, after a lack of memory or of room.
+    "fenetres_par_modele": {},
     "temperature": None,  # None = the one the maker of the model advises (`model_advice`)
     "reflexion": False,
     "auto_ecriture": False,

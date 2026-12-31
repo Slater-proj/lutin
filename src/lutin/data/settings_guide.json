@@ -405,11 +405,11 @@
  "num_ctx_auto": {
   "en": [
    "Fit the context size to the model",
-   "Lutin works out the size that suits this machine for the chosen model, and does it again when you change models. If you type a size below, yours is used for every model."
+   "Lutin works out the size that suits this machine for the chosen model, and does it again when you change models. If you type a size, yours is used for every model."
   ],
   "fr": [
    "Adapter la taille du contexte au modèle",
-   "Lutin calcule, pour le modèle choisi, la taille qui convient à cette machine, et la recalcule quand tu changes de modèle. Si tu tapes toi-même une taille ci-dessous, c'est la tienne qui sert pour tous les modèles."
+   "Lutin calcule, pour le modèle choisi, la taille qui convient à cette machine, et la recalcule quand tu changes de modèle. Si tu tapes toi-même une taille, c'est la tienne qui sert pour tous les modèles."
   ],
   "kind": "boolean",
   "place": "#/settings/general"

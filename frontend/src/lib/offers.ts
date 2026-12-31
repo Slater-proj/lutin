@@ -5,8 +5,8 @@ export interface Offer {
   setting: string;
   value: unknown;
   before: unknown;
-  /** `conversation`: an option of this conversation alone. */
-  scope: "everywhere" | "conversation";
+  /** `conversation`: an option of this conversation alone; `model`: the size of the context of the model in use alone. */
+  scope: "everywhere" | "conversation" | "model";
   name: string;
   why: string;
   /** What the page does once it is written: the answer goes on, the same request is asked again, or nothing. */
@@ -27,4 +27,7 @@ export function valueText(setting: string, value: unknown): string {
 }
 
 /** Where an offer is written, and what is written there. */
-export const written = (offer: Offer): Record<string, unknown> => ({ [offer.setting]: offer.value });
+export const written = (offer: Offer): Record<string, unknown> => ({
+  [offer.setting]: offer.value,
+  ...(offer.scope === "model" ? { num_ctx_auto: true } : {}),
+});

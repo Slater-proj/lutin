@@ -125,7 +125,7 @@ def facts(text):
 
 def offer(name, value, why, then="", scope="everywhere", before=None):
     """One change to accept. `then`: what the page does once it is written, `continue` (the work goes on) or `again` (the same
-    request is sent again). `scope`: `conversation` for an option of this one alone."""
+    request is sent again). `scope`: `conversation` for an option of this one alone, `model` for the model in use alone."""
     return {
         "setting": name,
         "value": value,
@@ -178,7 +178,15 @@ def longer(r, online, then):
     why = _t(
         "Le modèle aura plus de place pour lire et pour écrire. Il prend un peu plus de mémoire, et il est rechargé une fois."
     )
-    return [offer("num_ctx", window, why, then, before=int(r["num_ctx"]))]
+    return [offer("num_ctx", window, why, then, _reach(r), int(r["num_ctx"]))]
+
+
+def _reach(r):
+    """What an accepted window is for: the model in use alone when the window follows the model. One that failed would
+    otherwise hold every other one to its small window."""
+    chosen = _m.settings()
+    same = all(r.get(key) in (None, chosen.get(key)) for key in ("moteur", "modele"))
+    return "model" if chosen.get("fenetre_auto") is True and same else "everywhere"
 
 
 def lighter(r, then):
@@ -188,7 +196,7 @@ def lighter(r, then):
     if not smaller or r.get("machine"):
         return []
     why = _t("Le modèle a besoin de moins de mémoire, et il garde moins de la conversation en tête.")
-    return [offer("num_ctx", smaller, why, then, before=now)]
+    return [offer("num_ctx", smaller, why, then, _reach(r), now)]
 
 
 def calmer(then):
@@ -253,6 +261,9 @@ def search(words):
     for name, entry in settings().items():
         title, body = _fold(" ".join([name, entry["fr"][0], entry["en"][0]])), _fold(entry["fr"][1] + entry["en"][1])
         points = sum(3 * (" " + word in " " + title) + (" " + word in " " + body) for word in wanted)
+        said = _fold(words).strip()
+        if said and any(_fold(entry[language][0]).startswith(said) for language in ("fr", "en")):
+            points += 10  # its very name
         if points and name not in [known for known, _points in found[:1]]:
             found.append((name, points))
     return sorted(found, key=lambda pair: (-pair[1], pair[0]))[:FOUND_MAX]
@@ -326,9 +337,9 @@ def answer(args, ctx, error):
     if value == _now(name):
         return _t("Ce réglage vaut déjà cela : {}").format(_line(name))
     why = " ".join(str(args.get("pourquoi") or "").split())[:300]
-    ctx["emit"](
-        {"type": "info", "texte": _t("Un réglage peut aider :"), "advice": [offer(name, value, why or _words(name)[1])]}
-    )
+    scope = _reach({}) if name == "num_ctx" else "everywhere"
+    proposed = offer(name, value, why or _words(name)[1], scope=scope)
+    ctx["emit"]({"type": "info", "texte": _t("Un réglage peut aider :"), "advice": [proposed]})
     return _t(
         "Proposition montrée à la personne avec un bouton. Rien n'est changé tant qu'elle n'a pas cliqué : ne dis pas que c'est fait."
     )

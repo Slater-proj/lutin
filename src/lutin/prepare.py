@@ -41,7 +41,7 @@ def running():
     return STATE["state"] == "running"
 
 
-def launch(engine, models, *, window, router=False):
+def launch(engine, models, *, router=False):
     """Prepares `engine`, then downloads `models` (`[(step, model, its name in plain words)]`, the last one is the model in use) in the background.
     ValueError when a preparation already runs."""
     steps = [("engine", engine.name), *((step, said) for step, _, said in models), ("settings", "")]
@@ -58,7 +58,7 @@ def launch(engine, models, *, window, router=False):
             ],
         )
         thread = threading.Thread(
-            target=_work, args=(engine, list(models), window, bool(router), stop), daemon=True, name="prepare"
+            target=_work, args=(engine, list(models), bool(router), stop), daemon=True, name="prepare"
         )
         RUN.update(stop=stop, thread=thread, engine=engine.id, download="")
     thread.start()
@@ -84,7 +84,7 @@ def _note(step, **what):
                 one.update(what)
 
 
-def _work(engine, models, window, router, stop):
+def _work(engine, models, router, stop):
     step = "engine"
     try:
         _note(step, state="running")
@@ -93,12 +93,12 @@ def _work(engine, models, window, router, stop):
         for step, name, _ in models:  # noqa: B007 — the step that fails is named after the loop too
             _note(step, state="running")
             if step == "model":
-                _m.save_settings({"modele": name, "num_ctx": window, "fenetre_auto": True})
+                _m.save_settings({"modele": name, "fenetre_auto": True})
             _model(step, name, stop)
             _note(step, state="done", text="")
         step = "settings"
         _note(step, state="running")
-        _m.save_settings({"modele": models[-1][1], "num_ctx": window, "fenetre_auto": True, "routage": router})
+        _m.save_settings({"modele": models[-1][1], "fenetre_auto": True, "routage": router})
         _note(step, state="done")
         end = "done"
     except _Stopped:

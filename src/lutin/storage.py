@@ -99,10 +99,28 @@ def save_settings(new_settings):
 
     with SETTINGS_LOCK:  # two saves that cross do not overwrite each other
         try:
-            saved = _save_settings(new_settings)
+            saved = _save_settings(_for_this_model(new_settings))
         finally:
             traces.forget_level()
     return follow_model(saved) if WINDOW_DEPENDS_ON & set(new_settings) else saved
+
+
+def _for_this_model(new_settings):
+    """`new_settings` with what they say of the window of one model: a size given while the window follows the model is for the
+    model in use alone, and giving the window back to Lutin forgets those sizes."""
+    if new_settings.get("fenetre_auto") is not True:
+        return new_settings
+    now = _m.settings()
+    if "num_ctx" in new_settings:
+        chosen = dict(now, **new_settings)
+        key = window_key(chosen["moteur"], chosen["modele"])
+        window = max(4096, min(131072, int(new_settings["num_ctx"])))
+        return {**new_settings, "fenetres_par_modele": {**now["fenetres_par_modele"], key: str(window)}}
+    return new_settings if now["fenetre_auto"] is True else {**new_settings, "fenetres_par_modele": {}}
+
+
+def window_key(engine, model):
+    return f"{engine or 'ollama'}|{model}"
 
 
 def follow_model(saved):
@@ -218,6 +236,16 @@ def _save_settings(new_settings):
     if r["temperature"] == OLD_TEMPERATURE:
         r["temperature"] = str(OLD_TEMPERATURE)
     r["num_ctx"] = max(4096, min(131072, int(r["num_ctx"])))
+    windows = r.get("fenetres_par_modele")
+    r["fenetres_par_modele"] = (
+        {
+            str(key)[:200]: str(max(4096, min(131072, int(size))))
+            for key, size in list(windows.items())[-100:]
+            if str(size).isdigit()
+        }
+        if isinstance(windows, dict)
+        else {}
+    )
     if "fenetre_auto" not in new_settings and r["num_ctx"] != window_before:
         r["fenetre_auto"] = False  # a window that was typed is kept for every model
     r["num_predict"] = max(0, min(32768, int(r.get("num_predict", 0))))

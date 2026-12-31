@@ -183,11 +183,11 @@ class OptionsMixin:
             self.wrong(str(error))
             return self._KEEP
 
-    def change_setting(self, name, value):
+    def change_setting(self, name, value, for_model=False):
         from ..api_v1.configuration import TOOL_SAFETY
 
         path = "/settings/tool-safety" if name in TOOL_SAFETY else "/settings"
-        self.client.send(path, {name: value}, "PATCH")
+        self.client.send(path, {name: value, **({"num_ctx_auto": True} if for_model else {})}, "PATCH")
         self.refresh()
 
     # ------------------------------------------------------------------------------------------------- the changed files
@@ -259,7 +259,7 @@ class OptionsMixin:
         if offer.get("scope") == "conversation":
             self.set_options(**{name: offer.get("value")})
         else:
-            self.change_setting(name, offer.get("value"))
+            self.change_setting(name, offer.get("value"), for_model=offer.get("scope") == "model")
         self.note("✓ " + t("C'est fait."), "accent")
         return True
 

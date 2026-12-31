@@ -67,6 +67,8 @@ def give(conv, r):
         return False
     asked = suited(r, int(r.get("_num_ctx_asked") or r["num_ctx"]))
     try:
+        if r.get("fenetre_auto") and fit_assistant.accepted_window(agent.current_engine(r), r["modele"]):
+            return False  # the person said how long for this model
         window = fit_assistant.roomier_window(agent.current_engine(r), r["modele"], asked)
     except Exception as error:  # noqa: BLE001  (an estimate must never prevent answering)
         _m.log_event(f"Fenêtre de travail : {error!r}")

@@ -135,6 +135,7 @@ SETTINGS = {
     "docker_network": ("docker_reseau", "boolean"),
     "num_ctx": ("num_ctx", "integer"),
     "num_ctx_auto": ("fenetre_auto", "boolean?"),
+    "num_ctx_by_model": ("fenetres_par_modele", "object"),
     "num_predict": ("num_predict", "integer"),
     "temperature": ("temperature", "number?"),
     "top_p": ("top_p", "number?"),
@@ -325,7 +326,8 @@ TOOL_SAFETY = (
 @route("PATCH", "/settings", SESSION)
 def update_settings(request):
     """Changes some settings: {"temperature": 0.4, "web": false}. All or nothing: one unknown name or one value of the
-    wrong kind and nothing is written. The values are then checked and bounded by the function the French route calls;
+    wrong kind and nothing is written. A `num_ctx` alone is for every model; with `"num_ctx_auto": true`, for the model in use
+    alone. The values are then checked and bounded by the function the French route calls;
     the answer is every setting as it now stands. A `model` without `routing` turns `routing` off: a model picked by hand is
     never replaced. The settings of TOOL_SAFETY are refused here: they go through PATCH /settings/tool-safety."""
     reserved = sorted(set(request.body) & set(TOOL_SAFETY))

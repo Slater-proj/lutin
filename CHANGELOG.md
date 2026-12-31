@@ -340,7 +340,8 @@ first point below is why.
 
 - **The context size follows the model**: the one worked out at the first launch stayed for every other model, and held a bigger one back. Lutin now works
   it out for the model in use, again at each change. A size you typed is kept for all of them (Settings › General, « Fit the context size to the model »).
-  An installation that kept a size from before is offered the change in Machines; nothing is changed without a click.
+  A size accepted after a lack
+  of memory is for that model alone. An installation that kept a size from before is offered the change in Machines; nothing is changed without a click.
 - **A mixture of experts larger than the memory keeps a longer conversation**: it was cut to 8,192 tokens to spare a few megabytes of disk, out of tens
   of gigabytes.
 - **A model keeps the verdict it was advised with once it is installed**: Qwen 4 became « does not fit here », its table of words, which stays on the disk,
