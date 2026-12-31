@@ -2,7 +2,7 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc7`, published on 2026-12-31)
+## 3.0.0 (in preparation on `lutin/v3.0`; last release candidate `3.0.0rc8`, published on 2026-12-31)
 
 What changes for you; the state of each step, with what was tried only with fake programs, is in `docs/v3/ROADMAP_V3.md`.
 
@@ -336,6 +336,13 @@ first point below is why.
 - **A page whose name stands under its opening fence** is recognised and saved.
 - **The model knows how Lutin runs it**: its engine, when it leaves the memory, and where that is changed.
 
+### Since 3.0.0rc8
+
+- **« Measure » works while llama.cpp sleeps**: it asked to start the engine first, which has no such button; « Optimise », beside, started it by itself.
+  « Prepare Lutin for me » waited for it in the same way.
+- **A recommended model that is already here is found**: it was looked for under the name of its repository instead of its own; its card also says when it
+  is the one in use.
+
 ### Since 3.0.0rc7
 
 - **The context size follows the model**: the one worked out at the first launch stayed for every other model, and held a bigger one back. Lutin now works
@@ -349,10 +356,6 @@ first point below is why.
 - **A conversation longer than the model's window says so once**, in plain words, instead of coming back under the answers.
 - **A press on a menu while a conversation opens is always followed**: it could be lost, the conversation taking its place back.
 - **A message sent just before opening another conversation is not found again as a draft**: it was kept in the field, ready to leave twice.
-- **« Measure » works while llama.cpp sleeps**: it asked to start the engine first, which has no such button; « Optimise », beside, started it by itself.
-  « Prepare Lutin for me » waited for it in the same way.
-- **A recommended model that is already here is found**: it was looked for under the name of its repository instead of its own; its card also says when it
-  is the one in use.
 - **A slow Docker is said to be slow**: its image was called missing.
 - **The lists of models are worked out faster**: llama.cpp was looked for through the whole system twice for each model.
 
