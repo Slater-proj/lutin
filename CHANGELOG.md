@@ -348,6 +348,7 @@ first point below is why.
   being counted as memory. An installed model is now judged on its own file.
 - **A conversation longer than the model's window says so once**, in plain words, instead of coming back under the answers.
 - **A press on a menu while a conversation opens is always followed**: it could be lost, the conversation taking its place back.
+- **A message sent just before opening another conversation is not found again as a draft**: it was kept in the field, ready to leave twice.
 - **A slow Docker is said to be slow**: its image was called missing.
 - **The lists of models are worked out faster**: llama.cpp was looked for through the whole system twice for each model.
 

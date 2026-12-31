@@ -243,6 +243,7 @@
   let entered = false; // the field holds what was kept for the conversation on screen
   let waitingQueue: string[] = []; // the messages kept for it: they leave once the page knows whether an answer is still being written there
   let visit = 0; // moved each time another conversation comes on screen
+  let heldThen = ""; // what the field held when the conversation being read was asked for: what is typed since is for that one
 
   /** What the person is writing, the message being edited left out. */
   function writing(): { draft: string; files: Attachment[] } {
@@ -282,7 +283,7 @@
     if (entered && !temporary) keptFields.keep(fieldKey(conversation?.id ?? "", where), { ...writing(), edit: editNow(), queue: [...waitingQueue, ...queue] });
   }
 
-  /** The field of the next conversation, before it comes on screen. `before`: what the field held when that one was asked for; what was typed since is for it.
+  /** The field of the next conversation, before it comes on screen. `before`: what of the field belongs to the one that is left; what was typed since is for the next.
    *  Returns the edit it was left with, to take up again once its messages are there. */
   function changeField(key: string, before: string = draft): Edit | null {
     const text = editing === null && (held || !entered || draft !== before) ? draft : null;
@@ -315,6 +316,7 @@
       editing = from;
     } else {
       draft = joined(text, draft);
+      heldThen = joined(text, heldThen); // it belongs here, even when another conversation is already being read
       attached.list = joinedFiles(files, attached.list);
     }
   }
@@ -471,7 +473,7 @@
   /** Opens a conversation of this machine, or of the paired machine `machine`: that one keeps it, runs its turns and has its own options. */
   async function open(id: string, machine = ""): Promise<void> {
     const ticket = opening.begin();
-    const before = draft;
+    heldThen = draft;
     let settle = (): void => undefined;
     const mine = { id, machine, settled: new Promise<void>((resolve) => (settle = resolve)) };
     reading = mine;
@@ -494,7 +496,7 @@
         edit = editNow();
         cancelEdit();
       } else {
-        edit = changeField(fieldKey(id, machine), before);
+        edit = changeField(fieldKey(id, machine), heldThen);
         discardTemporary();
         visit += 1;
         verify = null; // the sources checked for an answer of the conversation left
@@ -1271,7 +1273,10 @@
     draft = text;
     leave();
     if (draft === text) draft = now; // it did not leave
-    else if (since) draft = joined(draft, since);
+    else {
+      heldThen = joined(draft, typedSince(text, heldThen)); // it left: another conversation asked for meanwhile does not find it here as a draft
+      if (since) draft = joined(draft, since);
+    }
   }
 
   async function submit(text: string): Promise<void> {

@@ -16,20 +16,20 @@ import test_web_app_chat as W  # the harness: the browser, the server and the he
 
 T, js = W.T, W.js
 
-# `__rules`: the requests to hold (their answer comes once `__go` is true), to refuse, or to answer here. `__log`: what the page asked for.
+# `__rules`: the requests to hold (their answer comes once `__go` is true, or the rule is `free`), to refuse, or to answer here. `__log`: what the page asked for.
 NETWORK = """
 window.__rules = []; window.__log = []; window.__go = false;
 (() => {
-  const real = window.fetch.bind(window), opened = async () => { while (!window.__go) await new Promise(done => setTimeout(done, 20)); };
+  const real = window.fetch.bind(window), opened = async rule => { while (!window.__go && !rule.free) await new Promise(done => setTimeout(done, 20)); };
   window.fetch = async (input, init = {}) => {
     const method = init.method || 'GET', path = String(input).replace('/api/v1', '');
     window.__log.push(method + ' ' + path);
     const rule = window.__rules.find(one => one.method === method && new RegExp(one.path).test(path));
     if (!rule) return real(input, init);
-    if (rule.fail) { if (!rule.now) await opened(); throw new TypeError('Failed to fetch'); }
-    if (rule.answer) { if (!rule.now) await opened(); return new Response(JSON.stringify(rule.answer), {status: rule.status || 200, headers: {'Content-Type': 'application/json'}}); }
+    if (rule.fail) { if (!rule.now) await opened(rule); throw new TypeError('Failed to fetch'); }
+    if (rule.answer) { if (!rule.now) await opened(rule); return new Response(JSON.stringify(rule.answer), {status: rule.status || 200, headers: {'Content-Type': 'application/json'}}); }
     const answer = await real(input, init);
-    await opened();
+    await opened(rule);
     return answer;
   };
 })();
@@ -93,6 +93,31 @@ class Races(unittest.TestCase):
     def let_go(self):
         """What was held comes in, and the page has the time to draw it."""
         self.page.evaluer("window.__go = true, window.__rules = [], new Promise(done => setTimeout(done, 400))")
+
+    def let_through(self, path):
+        """Only what this rule held comes in; the others still wait."""
+        self.page.evaluer(
+            "window.__rules.filter(rule => rule.path === %s).forEach(rule => (rule.free = true))" % js(path)
+        )
+
+    def leaving_while_another_is_read(self, **turns):
+        """Enter pressed in A, B asked for before the message could leave, then the message leaves while B is still being read."""
+        first, second = self.conversation("A"), self.conversation("B")
+        self.visit(second, "Answer B1")
+        self.rule("GET", "^/online/place")
+        self.click_conversation(first, "Answer A1")
+        self.rule("GET", "^/conversations/%s$" % second)
+        if turns:
+            self.rule("POST", "/turns$", **turns)
+        T.SCENARIO[:] = [[{"content": "Answer A2"}]]
+        self.fill("Said in A")
+        self.enter()
+        self.page.evaluer("location.hash = %s" % js("#/chat/" + second))
+        self.page.attendre("window.__log.filter(line => line === %s).length > 1" % js("GET /conversations/" + second))
+        self.assertEqual(self.asked("POST /conversations/%s/turns" % first), [], "it has not left yet")
+        self.let_through("^/online/place")
+        self.page.attendre("window.__log.includes(%s)" % js("POST /conversations/%s/turns" % first))
+        return first, second
 
     def asked(self, start):
         return [line for line in self.page.evaluer("window.__log") if line.startswith(start)]
@@ -828,6 +853,29 @@ class Races(unittest.TestCase):
         self.press("document.querySelector('.dock .approval .button.danger')")
         p.attendre(THREAD + ".includes('Not written.')")
         self.assertLessEqual(over[0], 0, over)
+
+    def test_56_a_message_that_leaves_while_another_conversation_is_read_is_not_kept_as_a_draft(self):
+        """The field was put away as it was when the other conversation was asked for: the message sent was found there again, ready to leave twice."""
+        first, _ = self.leaving_while_another_is_read()
+        self.page.attendre(FIELD + " === ''")
+        self.fill("Typed for B")
+        self.let_go()
+        self.page.attendre(THREAD + ".includes('Answer B1')")
+        self.assertEqual(self.field(), "Typed for B", "what is typed since is for the one asked for")
+        self.ended(first)
+        self.click_conversation(first, "Answer A2")
+        self.assertEqual(self.field(), "")
+        self.assertEqual(self.stored(first), ["Request A1", "Answer A1", "Said in A", "Answer A2"])
+
+    def test_57_a_message_refused_while_another_conversation_is_read_comes_back_in_its_own(self):
+        """Not taken for something typed since, which goes with the person into the other conversation."""
+        first, _ = self.leaving_while_another_is_read(fail=True, now=True)
+        self.page.attendre(FIELD + " === 'Said in A'")
+        self.let_go()
+        self.page.attendre(THREAD + ".includes('Answer B1')")
+        self.assertEqual(self.field(), "")
+        self.click_conversation(first, "Answer A1")
+        self.assertEqual(self.field(), "Said in A", "once, where it was written")
 
     def test_53_the_example_of_a_recipe_is_in_the_language_of_the_page(self):
         p = self.page
