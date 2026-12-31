@@ -80,6 +80,21 @@ class Base(unittest.TestCase):
 
 
 class Detection(Base):
+    def test_a_docker_that_does_not_answer_is_not_an_image_that_is_missing(self):
+        for answer, code, said in (
+            ((124, "", ""), "unavailable", "assez vite"),
+            ((1, "", "error during connect: the pipe is closed"), "unavailable", "ne tourne pas"),
+            ((1, "", "Error: No such image: workspace-test:1"), "no_image", "n'est pas sur cette machine"),
+        ):
+            with (
+                self.subTest(answer),
+                mock.patch.object(docker_workspace, "_docker", return_value=answer),
+                self.assertRaises(docker_workspace.DockerError) as caught,
+            ):
+                docker_workspace._check_image_present(IMAGE)
+            self.assertEqual(caught.exception.code, code)
+            self.assertIn(said, str(caught.exception))
+
     def test_not_installed(self):
         with mock.patch.dict(os.environ, {"LUTIN_DOCKER_EXE": str(_TEMP / "no-such-docker")}):
             status = docker_workspace.detect()

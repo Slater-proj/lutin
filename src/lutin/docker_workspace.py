@@ -220,8 +220,14 @@ def settings():
 
 
 def _check_image_present(image):
-    code, _out, _err = _docker(["image", "inspect", "--format", "{{.Id}}", image], INFO_TIMEOUT)
+    code, out, err = _docker(["image", "inspect", "--format", "{{.Id}}", image], INFO_TIMEOUT)
     if code != 0:
+        # a Docker that is slow, or that stopped since, says nothing of the image: it must not be called missing
+        reason = {124: "timeout", 127: "no_cli"}.get(code) or _classify(out + err)
+        if reason != "error":
+            raise DockerError(
+                _t("L'espace Docker n'est pas utilisable : {}").format(message({"reason": reason})), "unavailable"
+            )
         raise DockerError(
             _t(
                 "L'image Docker « {} » n'est pas sur cette machine. Lutin ne télécharge jamais d'image tout seul : télécharge-la toi-même (docker pull {}) ou choisis une autre image dans les réglages."
