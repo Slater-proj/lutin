@@ -182,6 +182,8 @@ branch from `main`, carried into 3.0; publication only with the maintainer's agr
 
 ## 6. After 3.0
 
+The order proposed since, and what 4.0 would be: [ROADMAP_V4](../v4/ROADMAP_V4.md).
+
 | Version | Content | Exit |
 |---|---|---|
 | 3.1 | Advanced RAG (OCR, tables, pages), document connectors, visual workflow studio, development studio (editor, terminal, LSP, Git); verified skills; personal benchmark from the project's documents; recipe inbox; remote idle jobs on paired machines; Tauri shell if the study says so | scenarios 5 and 6 |
